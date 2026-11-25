@@ -17,8 +17,6 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.inventory.models import SkinInstance
-from apps.marketplace import services, views
-from apps.marketplace.models import MarketListing
 from apps.trades import services as trades_services
 
 from .conftest import LISTINGS_URL, criar_instancia, criar_skin, logado
