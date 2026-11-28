@@ -81,7 +81,7 @@ export default function NovaOfertaPage() {
 
   const lista = amigos.data;
   const candidato = escolha ?? params.get("para");
-  const amigo = lista?.find((a) => a.username === candidato)?.username ?? null;
+  const amigo = candidato;
 
   // Estado ajustado durante o render (padrão "guardar o valor anterior" da documentação do React):
   // o React descarta este render e refaz antes de mostrar qualquer coisa. Sem amigo (ele saiu da
