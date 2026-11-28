@@ -1,11 +1,55 @@
-// ESQUELETO (commit 1): assinaturas finais, comportamento neutro (chave nova a cada chamada, sem
-// invalidar cache). A implementação vem no commit 2.
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRef } from "react";
 
 import { buyListing } from "../../services/marketplace";
+import { INVENTORY_ROOT_KEY } from "../inventory/useInventory";
+import { WALLET_KEY } from "../wallet/useWallet";
+import { chaveRecusada } from "./idempotencia";
+import { LISTINGS_ROOT_KEY } from "./useListings";
 
+/**
+ * Comprar um anúncio: move saldo e troca o dono do item. A `Idempotency-Key` é por ANÚNCIO: o
+ * pedido do servidor é (comprador, anúncio) (`request_fingerprint("market_buy", ...)` em
+ * `buy_listing`, apps/marketplace/services.py, lido em 2026-11-28), então reenviar a compra do
+ * mesmo anúncio depois de timeout, 5xx, erro de rede ou "saldo insuficiente" reutiliza a chave, e
+ * o servidor devolve a venda original em vez de cobrar de novo. A chave de um anúncio é zerada
+ * depois de um sucesso e quando o servidor recusa a CHAVE (`chaveRecusada`, conferida pelo `code`
+ * e não pelo status: `insufficient_funds` também é 422 e NÃO renova a chave).
+ *
+ * As chaves vivem num `Map` dentro de um `useRef` (anúncio -> chave): duram enquanto o componente
+ * que chama o hook estiver montado, e comprar um anúncio não mexe na chave pendente de outro.
+ * `crypto.randomUUID` só existe em contexto seguro (HTTPS ou localhost).
+ *
+ * Invalida os anúncios, a carteira e o inventário também em ERRO: um timeout pode ter comprado no
+ * servidor, e mostrar saldo ou itens velhos depois de dinheiro movido é o pior defeito possível.
+ * Só dados: a navegação depois da compra é da tela.
+ */
 export function useBuyListing() {
+  const queryClient = useQueryClient();
+  const chaves = useRef(new Map<string, string>());
+
   return useMutation({
-    mutationFn: (id: string) => buyListing(id, crypto.randomUUID()),
+    mutationFn: async (id: string) => {
+      const chave = chaves.current.get(id) ?? crypto.randomUUID();
+      chaves.current.set(id, chave);
+
+      try {
+        const compra = await buyListing(id, chave);
+        // Só apaga se a chave do anúncio ainda é esta: uma tentativa mais nova já pode ter posto a
+        // sua no lugar.
+        if (chaves.current.get(id) === chave) chaves.current.delete(id);
+        return compra;
+      } catch (erro) {
+        // Mesma guarda do sucesso: uma recusa atrasada não apaga a chave de uma tentativa mais nova.
+        if (chaveRecusada(erro) && chaves.current.get(id) === chave) chaves.current.delete(id);
+        throw erro;
+      }
+    },
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: LISTINGS_ROOT_KEY }),
+        queryClient.invalidateQueries({ queryKey: WALLET_KEY }),
+        queryClient.invalidateQueries({ queryKey: INVENTORY_ROOT_KEY }),
+      ]),
   });
 }
