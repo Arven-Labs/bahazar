@@ -11,6 +11,7 @@ import ProfilePage from "./features/profile/ProfilePage";
 import RoomDetailPage from "./features/rooms/RoomDetailPage";
 import RoomsPage from "./features/rooms/RoomsPage";
 import SkinsPage from "./features/skins/SkinsPage";
+import NovaOfertaPage from "./features/trades/NovaOfertaPage";
 import TradesPage from "./features/trades/TradesPage";
 import WalletPage from "./features/wallet/WalletPage";
 
@@ -83,6 +84,14 @@ export default function App() {
           element={
             <RequireAuth>
               <TradesPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/trocas/nova"
+          element={
+            <RequireAuth>
+              <NovaOfertaPage />
             </RequireAuth>
           }
         />

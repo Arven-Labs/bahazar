@@ -165,6 +165,13 @@ export default function FriendsPage() {
                 >
                   Inventário
                 </Link>
+                <Link
+                  to={`/trocas/nova?para=${encodeURIComponent(amigo.username)}`}
+                  aria-label={`Propor troca a ${amigo.username}`}
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                >
+                  Propor troca
+                </Link>
                 <ConfirmButton
                   label="Remover"
                   name={amigo.username}

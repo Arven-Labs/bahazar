@@ -120,6 +120,23 @@ describe("TradesPage", () => {
     expect(screen.getByRole("link", { name: "Trocas" })).toHaveAttribute("href", "/trocas");
   });
 
+  it("tem o link 'Nova oferta' para /trocas/nova, mesmo sem nenhuma oferta", async () => {
+    await abrir([]);
+
+    expect(await screen.findByRole("link", { name: "Nova oferta" })).toHaveAttribute(
+      "href",
+      "/trocas/nova",
+    );
+    expect(await screen.findByText("Nenhuma oferta.")).toBeInTheDocument();
+  });
+
+  it("o link 'Nova oferta' também aparece com ofertas na lista, uma vez só", async () => {
+    await abrir([OFERTA_DO_BRUNO, OFERTA_DA_ANA]);
+    await screen.findByRole("article", { name: "Oferta de bruno_02 para ana_01" });
+
+    expect(screen.getAllByRole("link", { name: "Nova oferta" })).toHaveLength(1);
+  });
+
   // --- leitura -------------------------------------------------------------------------------
 
   it("mostra a oferta com quem propôs, os itens de cada lado, o desgaste e o preço de referência", async () => {

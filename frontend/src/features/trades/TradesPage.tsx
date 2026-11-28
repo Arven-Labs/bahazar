@@ -1,9 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link } from "react-router";
 
 import { AtribuicaoSkinport } from "../../components/AtribuicaoSkinport";
 import { Avatar } from "../../components/ui/avatar";
-import { Button } from "../../components/ui/button";
+import { Button, buttonVariants } from "../../components/ui/button";
 import { ConfirmButton } from "../../components/ui/ConfirmButton";
 import { formatUsd } from "../../lib/money";
 import { ApiError } from "../../services/http";
@@ -165,8 +166,12 @@ export default function TradesPage() {
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-12">
-      <h1 className="text-2xl font-bold tracking-tight">Trocas</h1>
-
+      <header className="flex items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold tracking-tight">Trocas</h1>
+        <Link to="/trocas/nova" className={buttonVariants({ size: "sm" })}>
+          Nova oferta
+        </Link>
+      </header>
       {ofertas.isError && (
         <p role="alert" className="text-sm text-primary">
           Não foi possível carregar suas ofertas. Tente novamente.
