@@ -5,12 +5,12 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { ApiError } from "../../services/http";
 import { mockFetch, type MockHandler, type MockReply } from "../../test/fetchMock";
-import { pagina } from "../../test/fixtures";
-import { INVENTORY_ROOT_KEY } from "../inventory/useInventory";
+import { WALLET_PODE_RESGATAR, inventoryRoute, pagina } from "../../test/fixtures";
+import { INVENTORY_ROOT_KEY, useInventory } from "../inventory/useInventory";
 import { TRADES_ROOT_KEY } from "../trades/useTrades";
-import { WALLET_KEY } from "../wallet/useWallet";
+import { WALLET_KEY, useWallet } from "../wallet/useWallet";
 import { useBuyListing } from "./useBuyListing";
-import { LISTINGS_ROOT_KEY } from "./useListings";
+import { LISTINGS_ROOT_KEY, useListings } from "./useListings";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -61,6 +61,14 @@ const ERRO_CHAVE_INVALIDA = () => ({
   status: 400,
   body: { code: "invalid_idempotency_key", message: "Envie o cabeçalho Idempotency-Key com um UUID." },
 });
+// 400 que NÃO é da chave. A compra não manda corpo e o servidor não responde isto hoje; o caso fixa
+// que a recusa da chave se decide pelo `code` e que um 400 qualquer não descarta a chave
+// (`status === 400` genérico não pode passar). Os `code` são os de `parse_create_body`
+// (apps/marketplace/serializers.py, lido em 2026-11-28).
+const ERRO_400_OUTRO_CODE = () => ({
+  status: 400,
+  body: { code: "invalid_body", message: "O corpo precisa ser um objeto JSON." },
+});
 
 function montar() {
   const client = new QueryClient({
@@ -102,6 +110,7 @@ describe("useBuyListing: a chave por anúncio", () => {
     ["503 do servidor", ERRO_503],
     ["409 do servidor", ERRO_409],
     ["422 insufficient_funds (saldo; NÃO é recusa da chave)", ERRO_SALDO],
+    ["400 de outro code que não o da chave (invalid_body)", ERRO_400_OUTRO_CODE],
   ])("comprar o MESMO anúncio de novo depois de %s reutiliza a chave", async (_nome, falha) => {
     const m = mockFetch({ [COMPRAR(L1)]: sequencia(falha, OK) });
     const { comprar } = montar();
@@ -293,7 +302,64 @@ describe("useBuyListing: a chave por anúncio", () => {
     await outro.comprar(L1);
 
     const chaves = chavesDe(m, L1);
+    expect(chaves).toHaveLength(2);
+    expect(chaves[0]).toMatch(UUID);
+    expect(chaves[1]).toMatch(UUID);
     expect(chaves[1]).not.toBe(chaves[0]);
+  });
+
+  it("dois cliques em voo no MESMO anúncio saem com a MESMA chave (o servidor só compra uma vez)", async () => {
+    let liberar: () => void = () => {};
+    const segurada = new Promise<void>((resolve) => {
+      liberar = resolve;
+    });
+    const m = mockFetch({
+      [COMPRAR(L1)]: sequencia(() => ({ status: 201, body: COMPRA, wait: segurada }), OK),
+    });
+    const { result } = montar();
+
+    // O 1º clique fica preso na rede; o 2º sai enquanto o 1º ainda não voltou.
+    let primeira: Promise<unknown> = Promise.resolve();
+    let segunda: Promise<unknown> = Promise.resolve();
+    act(() => {
+      primeira = result.current.mutateAsync(L1);
+    });
+    await waitFor(() => expect(m.callsTo(COMPRAR(L1))).toHaveLength(1));
+    act(() => {
+      segunda = result.current.mutateAsync(L1);
+    });
+    await waitFor(() => expect(m.callsTo(COMPRAR(L1))).toHaveLength(2));
+    await act(async () => {
+      liberar();
+      await Promise.all([primeira, segunda]);
+    });
+
+    const chaves = chavesDe(m, L1);
+    expect(chaves).toHaveLength(2);
+    expect(chaves[0]).toMatch(UUID);
+    expect(chaves[1]).toBe(chaves[0]);
+  });
+});
+
+describe("useBuyListing: o que a tela lê do erro", () => {
+  it("422 insufficient_funds chega em `error` como ApiError com status e `code` (a T2 decide pelo code)", async () => {
+    mockFetch({ [COMPRAR(L1)]: sequencia(ERRO_SALDO) });
+    const { comprar, result } = montar();
+
+    await comprar(L1);
+
+    await waitFor(() => expect(result.current.error).toBeInstanceOf(ApiError));
+    expect(result.current.error).toMatchObject({ status: 422, code: "insufficient_funds" });
+  });
+
+  it("409 listing_not_active chega em `error` com o `code`", async () => {
+    mockFetch({ [COMPRAR(L1)]: sequencia(ERRO_409) });
+    const { comprar, result } = montar();
+
+    await comprar(L1);
+
+    await waitFor(() => expect(result.current.error).toBeInstanceOf(ApiError));
+    expect(result.current.error).toMatchObject({ status: 409, code: "listing_not_active" });
   });
 });
 
@@ -339,4 +405,85 @@ describe("useBuyListing: o cache", () => {
     expect(client.getQueryState(INVENTARIO)?.isInvalidated).toBe(true);
     expect(client.getQueryState(TROCAS)?.isInvalidated).toBe(false);
   });
+});
+
+// `isInvalidated` é síncrono e continua verdadeiro com `refetchType: "none"` ou sem ninguém
+// observando. Aqui há OBSERVADORES ativos (os hooks reais da vitrine, da carteira e do inventário)
+// e o que se conta é a leitura de verdade (GET) depois da compra.
+describe("useBuyListing: o refetch de verdade", () => {
+  const LISTAR = "GET /api/v1/listings/?page=1";
+  const CARTEIRA = "GET /api/v1/wallet/";
+  const INVENTARIO = inventoryRoute();
+
+  it.each<[string, () => MockReply]>([
+    ["sucesso", OK],
+    ["erro de rede (a compra pode ter acontecido)", REDE],
+    ["409 (o anúncio já fechou)", ERRO_409],
+    ["422 insufficient_funds", ERRO_SALDO],
+  ])(
+    "depois de %s, anúncios, carteira e inventário observados são lidos de novo e a mutação só termina depois",
+    async (_nome, desfecho) => {
+      let liberar: () => void = () => {};
+      const segurada = new Promise<void>((resolve) => {
+        liberar = resolve;
+      });
+      let leiturasDosAnuncios = 0;
+      const m = mockFetch({
+        [COMPRAR(L1)]: sequencia(desfecho),
+        // A 1ª leitura (a de montar) é imediata; as seguintes ficam presas até `liberar()`.
+        [LISTAR]: () =>
+          ++leiturasDosAnuncios === 1
+            ? { status: 200, body: pagina([]) }
+            : { status: 200, body: pagina([]), wait: segurada },
+        [CARTEIRA]: { status: 200, body: WALLET_PODE_RESGATAR },
+        [INVENTARIO]: { status: 200, body: pagina([]) },
+      });
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+      });
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      );
+      const { result } = renderHook(
+        () => ({
+          compra: useBuyListing(),
+          anuncios: useListings(1),
+          carteira: useWallet(),
+          inventario: useInventory(undefined, {}),
+        }),
+        { wrapper },
+      );
+      await waitFor(() => {
+        expect(result.current.anuncios.isSuccess).toBe(true);
+        expect(result.current.carteira.isSuccess).toBe(true);
+        expect(result.current.inventario.isSuccess).toBe(true);
+      });
+      // A premissa: uma leitura de cada antes da compra.
+      expect(m.callsTo(LISTAR)).toHaveLength(1);
+      expect(m.callsTo(CARTEIRA)).toHaveLength(1);
+      expect(m.callsTo(INVENTARIO)).toHaveLength(1);
+
+      let compra: Promise<unknown> = Promise.resolve();
+      act(() => {
+        compra = result.current.compra.mutateAsync(L1).catch(() => undefined);
+      });
+
+      await waitFor(() => expect(m.callsTo(LISTAR)).toHaveLength(2));
+      await waitFor(() => expect(m.callsTo(CARTEIRA)).toHaveLength(2));
+      await waitFor(() => expect(m.callsTo(INVENTARIO)).toHaveLength(2));
+      // A leitura dos anúncios está presa: a mutação espera por ela (o `Promise.all` do onSettled).
+      expect(result.current.compra.isPending).toBe(true);
+
+      await act(async () => {
+        liberar();
+        await compra;
+      });
+      await waitFor(() => expect(result.current.compra.isPending).toBe(false));
+      // A premissa: a compra terminou do jeito que o caso pede.
+      expect(result.current.compra.isError).toBe(desfecho !== OK);
+      expect(m.callsTo(LISTAR)).toHaveLength(2);
+      expect(m.callsTo(CARTEIRA)).toHaveLength(2);
+      expect(m.callsTo(INVENTARIO)).toHaveLength(2);
+    },
+  );
 });

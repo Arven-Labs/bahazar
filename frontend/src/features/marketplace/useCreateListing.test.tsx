@@ -5,12 +5,12 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { ApiError } from "../../services/http";
 import { mockFetch, type MockHandler, type MockReply } from "../../test/fetchMock";
-import { pagina } from "../../test/fixtures";
+import { WALLET_PODE_RESGATAR, inventoryRoute, pagina } from "../../test/fixtures";
 import type { CreateListingBody } from "../../types/api";
-import { INVENTORY_ROOT_KEY } from "../inventory/useInventory";
-import { WALLET_KEY } from "../wallet/useWallet";
+import { INVENTORY_ROOT_KEY, useInventory } from "../inventory/useInventory";
+import { WALLET_KEY, useWallet } from "../wallet/useWallet";
 import { useCreateListing } from "./useCreateListing";
-import { LISTINGS_ROOT_KEY } from "./useListings";
+import { LISTINGS_ROOT_KEY, useListings } from "./useListings";
 
 const CRIAR = "POST /api/v1/listings/";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -75,6 +75,19 @@ const ERRO_422_OUTRO_CODE = () => ({
   body: { code: "insufficient_funds", message: "Saldo insuficiente." },
 });
 
+// 400 do CORPO, não da chave: `parse_create_body` (apps/marketplace/serializers.py, lido em
+// 2026-11-28) responde `invalid_price` e `invalid_body`, e `post` os mapeia para 400 em
+// apps/marketplace/views.py. Só `invalid_idempotency_key` descarta a chave: `status === 400`
+// genérico não pode passar.
+const ERRO_400_INVALID_PRICE = () => ({
+  status: 400,
+  body: { code: "invalid_price", message: "O preço deve ser um inteiro positivo em centavos." },
+});
+const ERRO_400_INVALID_BODY = () => ({
+  status: 400,
+  body: { code: "invalid_body", message: "O corpo tem campos que a API não conhece." },
+});
+
 function montar() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -114,6 +127,8 @@ describe("useCreateListing: o corpo e a chave", () => {
     ["409 do servidor", ERRO_409],
     ["404 do servidor", ERRO_404],
     ["422 de outro code que não o da chave", ERRO_422_OUTRO_CODE],
+    ["400 invalid_price (o preço foi recusado, não a chave)", ERRO_400_INVALID_PRICE],
+    ["400 invalid_body (o corpo foi recusado, não a chave)", ERRO_400_INVALID_BODY],
   ])("reenviar o MESMO pedido depois de %s reutiliza a chave", async (_nome, falha) => {
     const m = mockFetch({ [CRIAR]: sequencia(falha, OK) });
     const { enviar } = montar();
@@ -306,7 +321,27 @@ describe("useCreateListing: o corpo e a chave", () => {
     await outro.enviar(CORPO);
 
     const chaves = chavesEnviadas(m);
+    expect(chaves).toHaveLength(2);
+    expect(chaves[0]).toMatch(UUID);
+    expect(chaves[1]).toMatch(UUID);
     expect(chaves[1]).not.toBe(chaves[0]);
+  });
+});
+
+describe("useCreateListing: o que a tela lê do erro", () => {
+  it.each<[string, () => MockReply, number, string]>([
+    ["409 item_already_listed", ERRO_409, 409, "item_already_listed"],
+    ["404 instance_not_found", ERRO_404, 404, "instance_not_found"],
+    ["400 invalid_price", ERRO_400_INVALID_PRICE, 400, "invalid_price"],
+    ["422 insufficient_funds (outro code)", ERRO_422_OUTRO_CODE, 422, "insufficient_funds"],
+  ])("%s chega em `error` como ApiError com status e `code`", async (_nome, falha, status, code) => {
+    mockFetch({ [CRIAR]: sequencia(falha) });
+    const { enviar, result } = montar();
+
+    await enviar(CORPO);
+
+    await waitFor(() => expect(result.current.error).toBeInstanceOf(ApiError));
+    expect(result.current.error).toMatchObject({ status, code });
   });
 });
 
@@ -346,4 +381,81 @@ describe("useCreateListing: o cache", () => {
     expect(client.getQueryState(INVENTARIO)?.isInvalidated).toBe(false);
     expect(client.getQueryState(WALLET_KEY)?.isInvalidated).toBe(false);
   });
+});
+
+// `isInvalidated` é síncrono e continua verdadeiro com `refetchType: "none"`. Aqui há OBSERVADORES
+// ativos e o que se conta é a leitura de verdade (GET) depois de anunciar.
+describe("useCreateListing: o refetch de verdade", () => {
+  const LISTAR = "GET /api/v1/listings/?page=1";
+  const CARTEIRA = "GET /api/v1/wallet/";
+  const INVENTARIO = inventoryRoute();
+
+  it.each<[string, () => MockReply]>([
+    ["sucesso", OK],
+    ["erro de rede (o anúncio pode ter sido criado)", REDE],
+    ["409 item_already_listed", ERRO_409],
+  ])(
+    "depois de %s, os anúncios observados são lidos de novo, a carteira e o inventário NÃO, e a mutação só termina depois",
+    async (_nome, desfecho) => {
+      let liberar: () => void = () => {};
+      const segurada = new Promise<void>((resolve) => {
+        liberar = resolve;
+      });
+      let leiturasDosAnuncios = 0;
+      const m = mockFetch({
+        [CRIAR]: sequencia(desfecho),
+        // A 1ª leitura (a de montar) é imediata; as seguintes ficam presas até `liberar()`.
+        [LISTAR]: () =>
+          ++leiturasDosAnuncios === 1
+            ? { status: 200, body: pagina([]) }
+            : { status: 200, body: pagina([]), wait: segurada },
+        [CARTEIRA]: { status: 200, body: WALLET_PODE_RESGATAR },
+        [INVENTARIO]: { status: 200, body: pagina([]) },
+      });
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+      });
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      );
+      const { result } = renderHook(
+        () => ({
+          criar: useCreateListing(),
+          anuncios: useListings(1),
+          carteira: useWallet(),
+          inventario: useInventory(undefined, {}),
+        }),
+        { wrapper },
+      );
+      await waitFor(() => {
+        expect(result.current.anuncios.isSuccess).toBe(true);
+        expect(result.current.carteira.isSuccess).toBe(true);
+        expect(result.current.inventario.isSuccess).toBe(true);
+      });
+      // A premissa: uma leitura de cada antes de anunciar.
+      expect(m.callsTo(LISTAR)).toHaveLength(1);
+      expect(m.callsTo(CARTEIRA)).toHaveLength(1);
+      expect(m.callsTo(INVENTARIO)).toHaveLength(1);
+
+      let criacao: Promise<unknown> = Promise.resolve();
+      act(() => {
+        criacao = result.current.criar.mutateAsync(CORPO).catch(() => undefined);
+      });
+
+      await waitFor(() => expect(m.callsTo(LISTAR)).toHaveLength(2));
+      // A leitura dos anúncios está presa: a mutação espera por ela (o retorno do onSettled).
+      expect(result.current.criar.isPending).toBe(true);
+
+      await act(async () => {
+        liberar();
+        await criacao;
+      });
+      await waitFor(() => expect(result.current.criar.isPending).toBe(false));
+      // A premissa: anunciar terminou do jeito que o caso pede.
+      expect(result.current.criar.isError).toBe(desfecho !== OK);
+      expect(m.callsTo(LISTAR)).toHaveLength(2);
+      expect(m.callsTo(CARTEIRA)).toHaveLength(1);
+      expect(m.callsTo(INVENTARIO)).toHaveLength(1);
+    },
+  );
 });
