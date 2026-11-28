@@ -90,7 +90,6 @@ export default function NovaOfertaPage() {
   if (amigo !== amigoAnterior) {
     setAmigoAnterior(amigo);
     setPedidos(SEM_ITENS);
-    if (amigo === null) setEscolha("");
   }
 
   const pronto = amigo !== null && oferecidos.size > 0 && pedidos.size > 0;
