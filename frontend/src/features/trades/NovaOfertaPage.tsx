@@ -48,16 +48,24 @@ const SEM_ITENS: ReadonlyMap<string, InventoryItem> = new Map();
  * `ItemPicker` nem ao POST sem passar por essa lista.
  *
  * As seleções moram aqui (o `ItemPicker` é controlado). A de "Eu peço" é do amigo escolhido: toda
- * vez que o amigo efetivo muda (pelo select, pelo `?para=` com a página montada ou porque ele
- * saiu da lista) ela é zerada, para que itens de um jogador não sigam na oferta pedindo o
- * inventário de outro e não voltem sozinhos se o amigo reaparecer.
+ * vez que o amigo efetivo muda ela é zerada, para que itens de um jogador não sigam na oferta
+ * pedindo o inventário de outro e não voltem sozinhos se o amigo reaparecer. O amigo muda pelo
+ * select, pelo `?para=` (navegação com a página montada) ou porque saiu da lista. Ressalva: o
+ * `?para=` só vale enquanto o select nunca foi mexido e o amigo nunca sumiu da lista nesta
+ * montagem; depois disso `escolha` (um texto, possivelmente "") vence a URL, e uma navegação
+ * posterior por `?para=` não troca mais o amigo.
  *
- * A `Idempotency-Key` vive num `useRef` DENTRO de `useCreateTrade` (lido em useCreateTrade.ts):
- * dura enquanto ESTA página estiver montada, então remontar os pickers não a perde; só desmontar a
- * página a perde. A página usa uma única instância do hook e nunca chama `mutate` por outro caminho.
+ * A `Idempotency-Key` vive num `useRef` DENTRO de `useCreateTrade` (lido em useCreateTrade.ts) e
+ * segue as regras do hook: é zerada em sucesso e em 422 ou 400 `invalid_idempotency_key`, e troca
+ * quando o corpo normalizado de um `mutate` seguinte muda. O `criar.reset()` e o remonte dos
+ * pickers NÃO a perdem. A página usa uma única instância do hook e só chama `mutate` em `enviar`.
  * `criar.reset()` (usado só para tirar o aviso de erro quando o corpo muda) mexe no estado da
  * mutação, não nesse `useRef`; nunca é chamado durante `isPending`, porque soltaria o observador e o
  * `onSuccess` do `mutate` (a navegação) deixaria de disparar.
+ *
+ * Lacuna aceita: se o corpo mudar ENQUANTO o POST está na rede e ele falhar, o aviso aparece ao
+ * lado de uma seleção que já não é a do pedido (`corpoMudou` só chama `reset` se `isError`). É só
+ * uma mensagem, sem dano.
  */
 export default function NovaOfertaPage() {
   const navigate = useNavigate();
