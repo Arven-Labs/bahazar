@@ -8,9 +8,11 @@ export function getTrades(pagina: number): Promise<Paginated<TradeOffer>> {
 }
 
 /**
- * Propor uma troca. `Idempotency-Key` é obrigatória (apps/trades/views.py:83-97,
- * `_executar_uma_vez`, lido em 2026-11-28) e a chave é do CHAMADOR: quem reenvia o mesmo pedido depois de uma falha
- * incerta reutiliza a chave (ver `useCreateTrade`). Aqui o corpo vai como veio, sem reordenar.
+ * Propor uma troca. `Idempotency-Key` é obrigatória e precisa ser um UUID
+ * (`_executar_uma_vez`, apps/trades/views.py:83-103; `normalize_idempotency_key`,
+ * apps/economy/rules.py:43; lidos em 2026-11-28). A chave é do CHAMADOR: quem reenvia o mesmo
+ * pedido depois de uma falha incerta reutiliza a chave (ver `useCreateTrade`). Aqui o corpo vai
+ * como veio, sem reordenar.
  */
 export function createTrade(corpo: CreateTradeBody, chave: string): Promise<TradeOffer> {
   return request<TradeOffer>(base, {
