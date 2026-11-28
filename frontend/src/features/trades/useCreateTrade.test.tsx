@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -134,7 +134,8 @@ describe("useCreateTrade: o corpo e a chave", () => {
     expect(m.callsTo(CRIAR)).toHaveLength(1);
     expect(m.callsTo(CRIAR)[0]!.body).toStrictEqual(CORPO);
     expect(chavesEnviadas(m)[0]).toMatch(UUID);
-    expect(result.current.data).toEqual(OFERTA_CRIADA);
+    // O estado do hook chega ao React um tick depois de `mutateAsync` resolver.
+    await waitFor(() => expect(result.current.data).toEqual(OFERTA_CRIADA));
   });
 
   it.each<[string, () => MockReply]>([
