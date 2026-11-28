@@ -89,7 +89,6 @@ export default function NovaOfertaPage() {
   const [amigoAnterior, setAmigoAnterior] = useState(amigo);
   if (amigo !== amigoAnterior) {
     setAmigoAnterior(amigo);
-    setPedidos(SEM_ITENS);
     if (amigo === null) setEscolha("");
   }
 
