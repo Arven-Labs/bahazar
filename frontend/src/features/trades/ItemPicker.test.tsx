@@ -315,7 +315,7 @@ describe("ItemPicker: a seleção sobrevive à página e à busca", () => {
     expect(screen.getByLabelText("Buscar por nome")).toHaveAttribute("maxlength", "50");
   });
 
-  it("Enter na busca dispara a busca e NÃO submete o <form> do pai; o botão Buscar também não", async () => {
+  it("Enter é cancelado (não aciona o envio implícito do <form> do pai) e dispara a busca", async () => {
     const m = mockFetch({
       [inventoryRoute()]: { status: 200, body: pagina([ITEM_AK]) },
       [inventoryRoute({ q: "dune" })]: { status: 200, body: pagina([ITEM_BARATO]) },
@@ -346,7 +346,57 @@ describe("ItemPicker: a seleção sobrevive à página e à busca", () => {
     fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
 
     await esperarNaPagina("Fade");
+    // Este `aoSubmeter` não chamado vale para o botão Buscar (`type="button"`); o jsdom não faz o
+    // envio implícito do Enter, que só é provado pelo `keyDown` cancelado acima.
     expect(aoSubmeter).not.toHaveBeenCalled();
+  });
+
+  it("Enter durante a composição de IME não busca (ele só confirma o texto composto)", async () => {
+    const m = mockFetch({
+      [inventoryRoute()]: { status: 200, body: pagina([ITEM_AK]) },
+      [inventoryRoute({ q: "dune" })]: { status: 200, body: pagina([ITEM_BARATO]) },
+    });
+    renderComponent(<Pai aoMudar={vi.fn()} />);
+    await esperarNaPagina("Redline");
+    const campo = screen.getByLabelText("Buscar por nome");
+    fireEvent.change(campo, { target: { value: "dune" } });
+
+    fireEvent.keyDown(campo, { key: "Enter", isComposing: true });
+
+    // Premissa: o evento chegou ao handler (o campo tem o texto) e nenhuma busca saiu.
+    expect(campo).toHaveValue("dune");
+    expect(m.callsTo(inventoryRoute({ q: "dune" }))).toHaveLength(0);
+    expect(aPagina().getByText("Redline")).toBeInTheDocument();
+
+    fireEvent.keyDown(campo, { key: "Enter" });
+
+    await esperarNaPagina("Sand Dune");
+    expect(m.callsTo(inventoryRoute({ q: "dune" }))).toHaveLength(1);
+  });
+
+  it("dois seletores na tela têm buscas com nome (landmark) e ids distintos", async () => {
+    mockFetch({
+      [inventoryRoute()]: { status: 200, body: pagina([ITEM_AK]) },
+      [inventoryRoute({}, "carla_03")]: { status: 200, body: pagina([ITEM_DA_CARLA]) },
+    });
+    const vazio = new Map<string, InventoryItem>();
+    renderComponent(
+      <>
+        <ItemPicker titulo="Eu ofereço" selecionados={vazio} onChange={() => {}} />
+        <ItemPicker titulo="Eu peço" username="carla_03" selecionados={vazio} onChange={() => {}} />
+      </>,
+    );
+
+    const minha = screen.getByRole("search", { name: "Buscar em Eu ofereço" });
+    const dela = screen.getByRole("search", { name: "Buscar em Eu peço" });
+
+    const campoMeu = within(minha).getByLabelText("Buscar por nome");
+    const campoDela = within(dela).getByLabelText("Buscar por nome");
+    expect(campoMeu.id).not.toBe("");
+    expect(campoMeu.id).not.toBe(campoDela.id);
+    fireEvent.change(campoMeu, { target: { value: "dune" } });
+    expect(campoMeu).toHaveValue("dune");
+    expect(campoDela).toHaveValue("");
   });
 });
 
@@ -441,8 +491,9 @@ describe("ItemPicker: teto de itens por lado", () => {
     expect(caixa("Asiimov")).toBeDisabled();
     // O marcado continua habilitado, para dar para desmarcar.
     expect(caixa("Redline")).toBeEnabled();
-    // Não se clica no desabilitado: no jsdom o `fireEvent.click` o atravessa (o navegador de
-    // verdade não entrega clique a um checkbox `disabled`), então o teto é provado pelo `disabled`.
+    // O jsdom atravessa o `disabled`; no navegador o `disabled` já bloqueia, e a guarda em
+    // `alternar` é defesa para um pai que atualiza a seleção de forma adiada.
+    fireEvent.click(caixa("Asiimov"));
     expect(aoMudar).toHaveBeenCalledTimes(1);
 
     fireEvent.click(caixa("Redline"));
@@ -468,6 +519,8 @@ describe("ItemPicker: teto de itens por lado", () => {
     expect(caixa("Sand Dune")).toBeDisabled();
     expect(caixa("Redline")).toBeEnabled();
     expect(caixa("Asiimov")).toBeEnabled();
+    // O jsdom atravessa o `disabled`: quem segura o 3º item é a guarda de `alternar`.
+    fireEvent.click(caixa("Sand Dune"));
     expect(aoMudar).toHaveBeenCalledTimes(1);
     expect(idsDaUltima(aoMudar)).toEqual(["i1", "i2"]);
   });
