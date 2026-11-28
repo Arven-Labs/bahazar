@@ -1,4 +1,6 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useNavigate } from "react-router";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { mockFetch, type MockHandler, type MockReply, type RecordedCall } from "../../test/fetchMock";
@@ -22,6 +24,8 @@ import {
   pagina,
 } from "../../test/fixtures";
 import { renderApp } from "../../test/renderApp";
+import { FRIENDS_LIST_KEY } from "../friends/useFriends";
+import NovaOfertaPage from "./NovaOfertaPage";
 
 beforeEach(() => {
   document.cookie = "csrftoken=tok";
@@ -527,6 +531,188 @@ describe("NovaOfertaPage: erros do envio", () => {
       offered: ["i1"],
       requested: ["c1"],
     });
+    // O corpo mudou: é outro pedido, então a chave é outra (a regra é do `useCreateTrade`).
+    const [primeira, segunda] = m.callsTo(CRIAR);
+    expect(primeira!.headers["Idempotency-Key"]).toMatch(UUID);
+    expect(segunda!.headers["Idempotency-Key"]).toMatch(UUID);
+    expect(segunda!.headers["Idempotency-Key"]).not.toBe(primeira!.headers["Idempotency-Key"]);
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+// --- O erro velho some quando o corpo muda -----------------------------------------------------
+// `criar.isError` só sairia no próximo `mutate`; sem isto, o aviso de um corpo antigo ficaria na
+// tela ao lado de uma seleção que já é outra.
+
+describe("NovaOfertaPage: o aviso de erro não sobrevive a uma mudança do corpo", () => {
+  it("erro 409, depois desmarcar um item: o aviso some", async () => {
+    await abrir("/trocas/nova?para=carla_03", { [CRIAR]: erro(409, "item_already_offered") });
+    await montarOfertaParaCarla();
+    fireEvent.click(enviar());
+    expect((await screen.findByRole("alert")).textContent).toBe(INDISPONIVEL);
+
+    await marcar(ofereco, "Asiimov"); // desmarca
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(resumo(ofereco)).toHaveTextContent(/^1 selecionado,/);
+  });
+
+  it("erro 409, depois desmarcar o item de 'Eu peço': o aviso some", async () => {
+    await abrir("/trocas/nova?para=carla_03", { [CRIAR]: erro(409, "item_already_offered") });
+    await montarOfertaParaCarla();
+    fireEvent.click(enviar());
+    await screen.findByRole("alert");
+
+    await marcar(peco, "Fade"); // desmarca
+
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("erro 409, depois trocar de amigo pelo select: o aviso some", async () => {
+    await abrir("/trocas/nova?para=carla_03", { [CRIAR]: erro(409, "item_already_offered") });
+    await montarOfertaParaCarla();
+    fireEvent.click(enviar());
+    await screen.findByRole("alert");
+
+    fireEvent.change(seletor(), { target: { value: "eva_05" } });
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    await peco().findByText("Hyper Beast");
+  });
+
+  it("limpar o aviso não perde a chave: erro 5xx, mexer na seleção e voltar ao MESMO corpo reenvia com a MESMA chave", async () => {
+    const { m } = await abrir("/trocas/nova?para=carla_03", {
+      [CRIAR]: sequencia(() => ({ status: 500 }), OK),
+    });
+    await montarOfertaParaCarla();
+    fireEvent.click(enviar());
+    await screen.findByRole("alert");
+
+    await marcar(ofereco, "Asiimov"); // desmarca: o aviso some
+    expect(screen.queryByRole("alert")).toBeNull();
+    await marcar(ofereco, "Asiimov"); // marca de novo: mesmo pedido, em outra ordem de seleção
+    fireEvent.click(enviar());
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Trocas" })).toBeInTheDocument();
+    const [primeira, segunda] = m.callsTo(CRIAR);
+    expect(m.callsTo(CRIAR)).toHaveLength(2);
+    expect(primeira!.headers["Idempotency-Key"]).toMatch(UUID);
+    expect(segunda!.headers["Idempotency-Key"]).toBe(primeira!.headers["Idempotency-Key"]);
+    expect(segunda!.body).toStrictEqual({ ...CORPO_PARA_CARLA, offered: ["i1", "i2"] });
+  });
+
+  it("mexer na seleção ENQUANTO o envio está na rede não impede a navegação do sucesso", async () => {
+    let liberar: () => void = () => {};
+    const segurada = new Promise<void>((resolve) => {
+      liberar = resolve;
+    });
+    const { m } = await abrir("/trocas/nova?para=carla_03", {
+      [CRIAR]: { status: 201, body: OFERTA_CRIADA, wait: segurada },
+    });
+    await montarOfertaParaCarla();
+    fireEvent.click(enviar());
+    await waitFor(() => expect(m.callsTo(CRIAR)).toHaveLength(1));
+    await waitFor(() => expect(enviar()).toBeDisabled());
+
+    await marcar(ofereco, "Sand Dune"); // a oferta já saiu; esta mudança não a cancela
+    await act(async () => {
+      liberar();
+    });
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Trocas" })).toBeInTheDocument();
+    expect(m.callsTo(CRIAR)).toHaveLength(1);
+  });
+});
+
+// --- A seleção de 'Eu peço' é do amigo a quem ela pertence -------------------------------------
+// Aqui o amigo muda SEM passar pelo select: pela URL (a página continua montada) e pela lista de
+// amigos, que o servidor pode devolver diferente numa recarga.
+
+/** O botão leva ao mesmo componente com outro `?para=`: a rota é a mesma, então não desmonta. */
+function IrParaAEva() {
+  const navigate = useNavigate();
+  return (
+    <button type="button" onClick={() => navigate("/trocas/nova?para=eva_05")}>
+      Ir para a Eva
+    </button>
+  );
+}
+
+function renderNova(caminho: string) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[caminho]}>
+        <IrParaAEva />
+        <Routes>
+          <Route path="/trocas/nova" element={<NovaOfertaPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  return client;
+}
+
+describe("NovaOfertaPage: o amigo muda sem passar pelo select", () => {
+  it("navegar de ?para=carla_03 para ?para=eva_05 (página montada) zera 'Eu peço', mantém 'Eu ofereço' e o POST não leva o item da Carla", async () => {
+    const m = simular({ [CRIAR]: OK() });
+    renderNova("/trocas/nova?para=carla_03");
+    await screen.findByRole("region", { name: "Eu peço" });
+    await marcar(ofereco, "Redline");
+    await marcar(peco, "Fade");
+    expect(resumo(peco)).toHaveTextContent(/^1 selecionado,/);
+
+    fireEvent.click(screen.getByRole("button", { name: "Ir para a Eva" }));
+
+    await peco().findByText("Hyper Beast");
+    expect(seletor()).toHaveValue("eva_05");
+    expect(resumo(peco)).toHaveTextContent(/^0 selecionados,/);
+    // Premissa: a página NÃO foi remontada (a seleção de "Eu ofereço" sobreviveu).
+    expect(resumo(ofereco)).toHaveTextContent(/^1 selecionado,/);
+    expect(enviar()).toBeDisabled();
+
+    await marcar(peco, "Hyper Beast");
+    fireEvent.click(enviar());
+    await waitFor(() => expect(m.callsTo(CRIAR)).toHaveLength(1));
+    expect(m.callsTo(CRIAR)[0]!.body).toStrictEqual({
+      recipient: "eva_05",
+      offered: ["i1"],
+      requested: ["e1"],
+    });
+  });
+
+  it("a Carla some da lista de amigos e volta: a seleção antiga NÃO volta e o select fica em 'Escolha um amigo'", async () => {
+    let amigos: unknown[] = [CARLA, EVA];
+    const m = simular({ [FRIENDS]: () => ({ status: 200, body: amigos }), [CRIAR]: OK() });
+    const client = renderNova("/trocas/nova?para=carla_03");
+    await screen.findByRole("region", { name: "Eu peço" });
+    await marcar(ofereco, "Redline");
+    await marcar(peco, "Fade");
+
+    // Recarga da lista SEM a Carla (ela me removeu): "Eu peço" some.
+    amigos = [EVA];
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: FRIENDS_LIST_KEY });
+    });
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Eu peço" })).toBeNull());
+    expect(within(seletor()).queryByRole("option", { name: "carla_03" })).toBeNull();
+    expect(seletor()).toHaveValue("");
+
+    // Recarga COM a Carla de novo: ela é opção outra vez, mas não está escolhida e nada volta.
+    amigos = [CARLA, EVA];
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: FRIENDS_LIST_KEY });
+    });
+    await within(seletor()).findByRole("option", { name: "carla_03" });
+    expect(m.callsTo(FRIENDS).length).toBeGreaterThanOrEqual(3);
+    expect(seletor()).toHaveValue("");
+    expect(screen.queryByRole("region", { name: "Eu peço" })).toBeNull();
+    expect(enviar()).toBeDisabled();
+
+    // Escolher a Carla de novo recomeça do zero.
+    fireEvent.change(seletor(), { target: { value: "carla_03" } });
+    await peco().findByText("Fade");
+    expect(resumo(peco)).toHaveTextContent(/^0 selecionados,/);
+    expect(enviar()).toBeDisabled();
   });
 });
