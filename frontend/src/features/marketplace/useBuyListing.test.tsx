@@ -144,6 +144,8 @@ describe("useBuyListing: a chave por anúncio", () => {
 
     const [l1a, l1b] = chavesDe(m, L1);
     const [l2a, l2b] = chavesDe(m, L2);
+    expect(chavesDe(m, L1)).toHaveLength(2);
+    expect(chavesDe(m, L2)).toHaveLength(2);
     expect(l1a).toMatch(UUID);
     expect(l2a).toMatch(UUID);
     expect(l2a).not.toBe(l1a);
@@ -162,7 +164,10 @@ describe("useBuyListing: a chave por anúncio", () => {
     await comprar(L2); // sucesso do L2
     await comprar(L1); // reenvio do L1
 
+    // Sem o `toHaveLength` e o formato, duas listas vazias passariam (`undefined` é `undefined`).
     const [l1a, l1b] = chavesDe(m, L1);
+    expect(chavesDe(m, L1)).toHaveLength(2);
+    expect(l1a).toMatch(UUID);
     expect(l1b).toBe(l1a);
   });
 
@@ -199,7 +204,10 @@ describe("useBuyListing: a chave por anúncio", () => {
     await comprar(L2);
     await comprar(L1);
 
+    // Sem o `toHaveLength` e o formato, duas listas vazias passariam (`undefined` é `undefined`).
     const [l1a, l1b] = chavesDe(m, L1);
+    expect(chavesDe(m, L1)).toHaveLength(2);
+    expect(l1a).toMatch(UUID);
     expect(l1b).toBe(l1a);
   });
 
