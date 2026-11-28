@@ -8,20 +8,24 @@ import { TRADES_ROOT_KEY } from "./useTrades";
 
 /**
  * O corpo como o servidor o enxerga para decidir se dois pedidos são o mesmo: `recipient` sem
- * espaços nas pontas e em minúsculas (`valor.strip().lower()`, apps/trades/serializers.py:48) e os
- * ids de cada lado em minúsculas e ORDENADOS (o hash do pedido usa `sorted(str(i) ...)`,
- * apps/trades/views.py:172-173; `str(UUID)` é minúsculo). Ids repetidos ficam: o hash ordena a
- * lista, não a reduz a um conjunto. Lido em 2026-11-28. Serve só para comparar; o que vai na
- * requisição é o corpo do chamador.
+ * espaços nas pontas e em minúsculas (`_recipient` em apps/trades/serializers.py faz
+ * `strip().lower()`) e os ids de cada lado em minúsculas e ORDENADOS (o `post` de
+ * `TradeListCreateView`, em apps/trades/views.py, calcula o hash com `sorted(str(i) ...)`;
+ * `str(UUID)` é minúsculo). Ids repetidos ficam: o hash ordena a lista, não a reduz a um conjunto.
+ * Lido em 2026-11-28. Serve só para comparar; o que vai na requisição é o corpo do chamador.
  *
- * Limites. Lido no servidor: `_recipient` recusa com 400 o nome que não é `isprintable`
- * (serializers.py:50), então um caractere que o `trim` do JS tira e o `strip` do Python não (como
- * U+FEFF) nunca chega ao hash; `_item_ids` aceita qualquer forma que `uuid.UUID` leia (sem hífens,
- * com chaves), e `str(UUID)` a reescreve em minúsculas com hífens (serializers.py:62-66, e `str` em
- * views.py:172-173), o que esta função NÃO faz: o formulário só manda ids no formato da API. Não
- * verificado: casos raros de Unicode em que `toLowerCase` do JS e `lower` do Python diferem. Se
- * divergirem, o efeito é chave nova num reenvio (o servidor o recusa com 409 enquanto a 1ª oferta
- * estiver pendente) ou a mesma chave para dois nomes que ele distingue (422).
+ * Limites. Lido no servidor: `_recipient` recusa com 400 o nome que não é `isprintable`, então um
+ * caractere que o `trim` do JS tira e o `strip` do Python não (como U+FEFF) nunca chega ao hash.
+ * `_item_ids` aceita qualquer forma que `uuid.UUID` leia (sem hífens, com chaves) e o hash usa
+ * `str(UUID)`, que a reescreve em minúsculas com hífens; esta função NÃO faz isso: o formulário
+ * só manda ids no formato da API.
+ *
+ * Sentido inverso, lido no Python mas NÃO verificado por teste: `str.strip()` tira também
+ * U+001C a U+001F e U+0085, que o `trim()` do JS não tira. "bruno\u001f" vira "bruno" no servidor
+ * e é outro corpo aqui; o efeito é chave nova no reenvio (o servidor o recusa com 409 enquanto a
+ * 1ª oferta estiver pendente). Também não verificado: casos raros de Unicode em que `toLowerCase`
+ * do JS e `lower` do Python diferem; ali, ao contrário, a mesma chave pode ir para dois nomes que
+ * o servidor distingue (422).
  */
 export function normalizarCorpo(corpo: CreateTradeBody): CreateTradeBody {
   const ids = (lista: string[]) => lista.map((id) => id.toLowerCase()).sort();
@@ -33,8 +37,12 @@ export function normalizarCorpo(corpo: CreateTradeBody): CreateTradeBody {
 }
 
 /**
- * O servidor recusou a CHAVE, não o pedido: 422 (a chave já foi usada com outro pedido,
- * views.py:108-109) ou 400 `invalid_idempotency_key` (views.py:96-103).
+ * O servidor recusou a CHAVE, não o pedido: 422 (`IdempotencyKeyReused` em `_executar_uma_vez`,
+ * apps/trades/views.py: a chave já foi usada com outro pedido) ou 400 `invalid_idempotency_key`
+ * (a mesma função, quando o cabeçalho falta ou não é UUID).
+ *
+ * O 422 é conferido só pelo status: lido em 2026-11-28, o único 422 do endpoint é o de
+ * `IdempotencyKeyReused` na view; nenhuma exceção do app `trades` usa 422.
  */
 function chaveRecusada(erro: unknown): boolean {
   return (
@@ -61,9 +69,10 @@ interface Tentativa {
  *
  * Se o corpo muda e depois volta ao anterior, a chave antiga já foi trocada. Mas, enquanto a 1ª
  * oferta estiver pendente, o reenvio com chave nova não cria outra: `create_offer` recusa com 409
- * `item_already_offered` (apps/trades/services.py:213-214) e o índice único parcial
- * `tradeitem_one_active_per_instance` também (services.py:227-230). Só viraria duplicata se a 1ª
- * oferta já tivesse saído de pendente (aceita, recusada, cancelada ou expirada).
+ * `item_already_offered` (`busy_instance_ids` em apps/trades/services.py) e o índice único parcial
+ * `tradeitem_one_active_per_instance` também. Se a 1ª oferta foi ACEITA, os itens trocaram de dono
+ * e o reenvio dá 409 `item_not_owned` (`_conferir_itens`). Só recusada, cancelada ou expirada
+ * liberam os itens e deixam o reenvio criar uma segunda oferta.
  *
  * Falha também invalida as listas de trocas: um timeout pode ter criado a oferta no servidor.
  * Criar oferta não muda donos, então o inventário não é tocado.
@@ -88,6 +97,7 @@ export function useCreateTrade() {
         if (tentativa.current === atual) tentativa.current = null;
         return oferta;
       } catch (erro) {
+        // Mesma guarda do sucesso: uma recusa atrasada não apaga a tentativa de um corpo mais novo.
         if (chaveRecusada(erro) && tentativa.current === atual) tentativa.current = null;
         throw erro;
       }

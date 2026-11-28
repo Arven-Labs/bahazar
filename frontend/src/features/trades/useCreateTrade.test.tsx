@@ -103,10 +103,10 @@ const REDE = (): never => {
   throw new TypeError("Failed to fetch");
 };
 const ERRO_5XX = () => ({ status: 500 });
-// O `code` do 503 é `IdempotencyExhausted.code` (apps/economy/idempotency.py:55, lido em 2026-11-28).
+// O `code` do 503 é `IdempotencyExhausted.code` (apps/economy/idempotency.py, lido em 2026-11-28).
 const ERRO_503 = () => ({ status: 503, body: { code: "idempotency_unavailable", message: "Tente de novo." } });
-// 422: `IdempotencyKeyReused.code` (idempotency.py:43), a view o devolve em views.py:108-109. 400: o
-// cabeçalho ausente ou que não é UUID (views.py:96-103).
+// 422: `IdempotencyKeyReused.code` (idempotency.py), que `_executar_uma_vez` (apps/trades/views.py)
+// devolve como 422. 400: o cabeçalho ausente ou que não é UUID, na mesma função.
 const ERRO_422 = () => ({
   status: 422,
   body: { code: "idempotency_key_reused", message: "Chave já usada com outro pedido." },

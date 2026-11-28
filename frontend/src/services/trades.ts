@@ -9,8 +9,8 @@ export function getTrades(pagina: number): Promise<Paginated<TradeOffer>> {
 
 /**
  * Propor uma troca. `Idempotency-Key` é obrigatória e precisa ser um UUID
- * (`_executar_uma_vez`, apps/trades/views.py:83-103; `normalize_idempotency_key`,
- * apps/economy/rules.py:43; lidos em 2026-11-28). A chave é do CHAMADOR: quem reenvia o mesmo
+ * (`_executar_uma_vez` em apps/trades/views.py; `normalize_idempotency_key` em
+ * apps/economy/rules.py; lidos em 2026-11-28). A chave é do CHAMADOR: quem reenvia o mesmo
  * pedido depois de uma falha incerta reutiliza a chave (ver `useCreateTrade`). Aqui o corpo vai
  * como veio, sem reordenar.
  */
