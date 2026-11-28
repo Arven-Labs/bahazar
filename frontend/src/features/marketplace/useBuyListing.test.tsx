@@ -240,6 +240,42 @@ describe("useBuyListing: a chave por anúncio", () => {
     expect(k4).toBe(k3);
   });
 
+  it("um sucesso atrasado não apaga a chave de uma tentativa mais nova do mesmo anúncio", async () => {
+    let liberar: () => void = () => {};
+    const segurada = new Promise<void>((resolve) => {
+      liberar = resolve;
+    });
+    // Chamadas ao L1, em ordem: 1 (presa, depois vende), 2 (reutiliza a chave e vende), 3 (chave
+    // nova, 5xx), 4 (reutiliza a chave da 3).
+    const m = mockFetch({
+      [COMPRAR(L1)]: sequencia(() => ({ status: 201, body: COMPRA, wait: segurada }), OK, ERRO_5XX, OK),
+    });
+    const { comprar, result } = montar();
+
+    let primeira: Promise<unknown> = Promise.resolve();
+    act(() => {
+      primeira = result.current.mutateAsync(L1);
+    });
+    await waitFor(() => expect(m.callsTo(COMPRAR(L1))).toHaveLength(1));
+    await comprar(L1); // 2: vende e zera a chave
+    await comprar(L1); // 3: chave nova, falha
+    let resultadoDaPrimeira: unknown;
+    await act(async () => {
+      liberar();
+      resultadoDaPrimeira = await primeira;
+    });
+    // A premissa: a 1 de fato terminou em sucesso, que é o caso que zera a chave.
+    expect(resultadoDaPrimeira).toEqual(COMPRA);
+    await comprar(L1); // 4
+
+    const [k1, k2, k3, k4] = chavesDe(m, L1);
+    expect(m.callsTo(COMPRAR(L1))).toHaveLength(4);
+    expect(k2).toBe(k1);
+    expect(k3).toMatch(UUID);
+    expect(k3).not.toBe(k1);
+    expect(k4).toBe(k3);
+  });
+
   it("cada instância do hook tem as suas chaves: duas telas com o mesmo anúncio não as dividem", async () => {
     const m = mockFetch({ [COMPRAR(L1)]: sequencia(ERRO_5XX, ERRO_5XX) });
     const um = montar();
