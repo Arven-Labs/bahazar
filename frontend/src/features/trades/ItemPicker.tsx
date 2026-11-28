@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState, type KeyboardEvent } from "react";
 
 import { Button } from "../../components/ui/button";
 import { formatUsd } from "../../lib/money";
@@ -7,21 +7,27 @@ import type { InventoryItem } from "../../types/api";
 import { useInventory, usernameImpossivel } from "../inventory/useInventory";
 
 // Mesma mensagem única da InventoryPage: quem não pode ver e usuário inexistente recebem o MESMO
-// 404 (apps/inventory/views.py:58 e 69), então a tela não distingue o motivo.
+// 404 (apps/inventory/views.py:58 e 69), então a tela não distingue o motivo. A InventoryPage trata
+// do mesmo jeito o 404 de uma `page` que não existe (InventoryPage.tsx:224-228), e aqui também.
 const NAO_ENCONTRADO = "Inventário não encontrado.";
 const FALHOU = "Não foi possível carregar o inventário. Tente novamente.";
 
-// Espelha `MAX_ITEMS_PER_SIDE` (backend/apps/trades/rules.py:33, valor lido). É só a trava da
-// tela; quem decide a regra é o servidor (onde ela é aplicada não foi lido por aqui).
+// Espelha `MAX_ITEMS_PER_SIDE` (backend/apps/trades/rules.py:33). O servidor aplica o teto em
+// apps/trades/rules.py:66 e apps/trades/serializers.py:59 (lidos), e o valor é HIPÓTESE lá
+// (rules.py:30-32). Aqui o teto é garantido pelo `disabled` dos checkboxes não marcados.
 const MAX_ITENS_POR_LADO = 20;
 
 const CLASSE_CAMPO =
   "h-10 rounded-md border border-border bg-secondary px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 export interface ItemPickerProps {
-  /** Nome do lado, ex.: "Eu ofereço": vira o título e nomeia a lista. */
+  /** Nome do lado, ex.: "Eu ofereço": vira o título e nomeia as listas. */
   titulo: string;
-  /** Ausente = o meu inventário; presente = o de um amigo. */
+  /**
+   * Ausente = o meu inventário; presente = o de um amigo. Ao trocar, a página e a busca voltam ao
+   * início, mas a SELEÇÃO é do pai: ele deve limpar `selecionados` ao trocar de dono (itens de um
+   * jogador não podem ir para a oferta pedindo o inventário de outro).
+   */
   username?: string;
   /** A seleção mora no pai (componente controlado). A chave é o id do item. */
   selecionados: ReadonlyMap<string, InventoryItem>;
@@ -29,6 +35,10 @@ export interface ItemPickerProps {
   onChange: (proximo: Map<string, InventoryItem>) => void;
   max?: number;
 }
+
+/** Identifica o item sem ambiguidade (dois itens da mesma skin só diferem no float). */
+const descricao = (item: InventoryItem) =>
+  `${item.skin.name} (${item.wear}, float ${item.float_value})`;
 
 function Cartao({
   item,
@@ -49,7 +59,7 @@ function Cartao({
       >
         <input
           type="checkbox"
-          aria-label={`Selecionar ${skin.name}`}
+          aria-label={`Selecionar ${descricao(item)}`}
           checked={marcado}
           disabled={desabilitado}
           onChange={onAlternar}
@@ -60,6 +70,7 @@ function Cartao({
           <span className="text-sm">{skin.weapon}</span>
           <span className="text-sm text-muted-foreground">{skin.rarity}</span>
           <span className="text-sm">{item.wear}</span>
+          <span className="text-sm text-muted-foreground">{`Float ${item.float_value}`}</span>
           <span className="font-semibold">{formatUsd(item.reference_price)}</span>
         </span>
       </label>
@@ -71,10 +82,20 @@ function Cartao({
  * Escolhe itens do inventário de UM jogador (o meu ou o de um amigo) para um lado da oferta.
  *
  * A seleção guarda o item INTEIRO (não só o id): ao trocar de página ou de busca o item some da
- * tela, mas o resumo e o pai ainda precisam do nome e do preço dele. O preço é só formatado, e o
- * total é a soma de inteiros em centavos (o dono pediu o total na tela).
+ * tela, mas o resumo precisa do nome e do preço dele. Por isso o resumo lista todos os
+ * selecionados (com botão de remover), inclusive os que não estão na página atual.
+ *
+ * O preço de cada item é só formatado; o total do resumo é uma SOMA de inteiros em centavos feita
+ * aqui (o dono pediu o total na tela), o que vai além do "só formatar" do GUIDELINES 11.
+ *
+ * A busca NÃO é um `<form>`: o pai pode envolver o seletor num `<form>` sem submeter nada.
  */
-export function ItemPicker({
+export function ItemPicker(props: ItemPickerProps) {
+  // `key`: trocar de dono recria o estado interno (página e busca voltam ao início).
+  return <SeletorDoInventario key={props.username ?? ""} {...props} />;
+}
+
+function SeletorDoInventario({
   titulo,
   username,
   selecionados,
@@ -96,24 +117,35 @@ export function ItemPicker({
   // cuidado da InventoryPage).
   const dados = inventario.isSuccess ? inventario.data : null;
 
-  const cheio = selecionados.size >= max;
-  const total = [...selecionados.values()].reduce((soma, item) => soma + item.reference_price, 0);
+  const lista = [...selecionados.values()];
+  const cheio = lista.length >= max;
+  const total = lista.reduce((soma, item) => soma + item.reference_price, 0);
 
-  function buscar(evento: FormEvent) {
-    evento.preventDefault();
+  function buscar() {
     setBusca(rascunho.trim());
     setPagina(1);
+  }
+
+  function aoTeclar(evento: KeyboardEvent<HTMLInputElement>) {
+    if (evento.key !== "Enter") return;
+    // Sem isto o Enter submeteria o `<form>` do pai (envio implícito).
+    evento.preventDefault();
+    buscar();
   }
 
   function alternar(item: InventoryItem) {
     const proximo = new Map(selecionados);
     if (proximo.has(item.id)) {
       proximo.delete(item.id);
-    } else if (proximo.size < max) {
-      proximo.set(item.id, item);
     } else {
-      return;
+      proximo.set(item.id, item);
     }
+    onChange(proximo);
+  }
+
+  function remover(id: string) {
+    const proximo = new Map(selecionados);
+    proximo.delete(id);
     onChange(proximo);
   }
 
@@ -121,7 +153,7 @@ export function ItemPicker({
     <section aria-label={titulo} className="flex flex-col gap-4">
       <h2 className="text-lg font-semibold">{titulo}</h2>
 
-      <form onSubmit={buscar} className="flex items-end gap-2">
+      <div role="search" className="flex items-end gap-2">
         <div className="flex flex-col gap-1.5">
           <label htmlFor={idBusca} className="text-sm font-medium">
             Buscar por nome
@@ -131,18 +163,54 @@ export function ItemPicker({
             value={rascunho}
             maxLength={50}
             onChange={(e) => setRascunho(e.target.value)}
+            onKeyDown={aoTeclar}
             className={CLASSE_CAMPO}
           />
         </div>
-        <Button type="submit" variant="outline">
+        <Button type="button" variant="outline" onClick={buscar}>
           Buscar
         </Button>
-      </form>
+      </div>
 
-      <p className="text-sm">
-        {`${selecionados.size} ${selecionados.size === 1 ? "selecionado" : "selecionados"}, total de referência ${formatUsd(total)}`}
+      <p role="status" className="text-sm">
+        {`${lista.length} ${lista.length === 1 ? "selecionado" : "selecionados"}, total de referência ${formatUsd(total)}`}
       </p>
       {cheio && <p className="text-sm text-primary">{`Máximo de ${max} itens por lado`}</p>}
+      {lista.length > 0 && (
+        <>
+          <ul aria-label={`Selecionados de ${titulo}`} className="flex flex-col gap-2">
+            {lista.map((item) => (
+              <li
+                key={item.id}
+                className="flex items-center justify-between gap-3 rounded-md border border-border bg-card px-3 py-2 text-sm"
+              >
+                <span className="flex flex-wrap gap-x-3">
+                  <span className="font-semibold">{item.skin.name}</span>
+                  <span>{item.wear}</span>
+                  <span>{formatUsd(item.reference_price)}</span>
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`Remover ${descricao(item)}`}
+                  onClick={() => remover(item.id)}
+                >
+                  Remover
+                </Button>
+              </li>
+            ))}
+          </ul>
+          <Button
+            type="button"
+            variant="outline"
+            className="self-start"
+            onClick={() => onChange(new Map())}
+          >
+            Limpar seleção
+          </Button>
+        </>
+      )}
 
       {inventario.isPending && !naoEncontrado && (
         <p role="status" className="text-sm text-muted-foreground">
@@ -150,9 +218,16 @@ export function ItemPicker({
         </p>
       )}
       {naoEncontrado && (
-        <p role="alert" className="text-sm text-primary">
-          {NAO_ENCONTRADO}
-        </p>
+        <div className="flex flex-col items-start gap-3">
+          <p role="alert" className="text-sm text-primary">
+            {NAO_ENCONTRADO}
+          </p>
+          {pagina > 1 && (
+            <Button type="button" variant="outline" onClick={() => setPagina(1)}>
+              Voltar à primeira página
+            </Button>
+          )}
+        </div>
       )}
       {inventario.isError && !naoEncontrado && (
         <p role="alert" className="text-sm text-primary">
@@ -181,7 +256,10 @@ export function ItemPicker({
             </ul>
           )}
           {dados.count > 0 && (
-            <nav aria-label={`Paginação de ${titulo}`} className="flex items-center justify-between gap-3">
+            <nav
+              aria-label={`Paginação de ${titulo}`}
+              className="flex items-center justify-between gap-3"
+            >
               <Button
                 type="button"
                 variant="outline"
