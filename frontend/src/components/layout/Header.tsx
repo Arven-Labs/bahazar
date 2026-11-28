@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { SESSION_KEY, useSession } from "../../features/auth/useSession";
 import { FRIENDS_ROOT_KEY } from "../../features/friends/useFriends";
 import { INVENTORY_ROOT_KEY } from "../../features/inventory/useInventory";
+import { LISTINGS_ROOT_KEY } from "../../features/marketplace/useListings";
 import { ME_KEY } from "../../features/profile/useMe";
 import { ROOMS_ROOT_KEY } from "../../features/rooms/useRooms";
 import { TRADES_ROOT_KEY } from "../../features/trades/useTrades";
@@ -33,6 +34,8 @@ export default function Header() {
     queryClient.removeQueries({ queryKey: INVENTORY_ROOT_KEY });
     // E as ofertas de troca (itens e jogadores de quem saiu).
     queryClient.removeQueries({ queryKey: TRADES_ROOT_KEY });
+    // E a vitrine do mercado (vendedores e anúncios que quem saiu viu; mesma chave raiz).
+    queryClient.removeQueries({ queryKey: LISTINGS_ROOT_KEY });
   }
 
   return (
