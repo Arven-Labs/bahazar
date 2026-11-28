@@ -3,12 +3,13 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { ApiError } from "../../services/http";
 import { mockFetch, type MockHandler, type MockReply } from "../../test/fetchMock";
-import { pagina } from "../../test/fixtures";
-import { INVENTORY_ROOT_KEY } from "../inventory/useInventory";
-import { WALLET_KEY } from "../wallet/useWallet";
+import { WALLET_PODE_RESGATAR, inventoryRoute, pagina } from "../../test/fixtures";
+import { INVENTORY_ROOT_KEY, useInventory } from "../inventory/useInventory";
+import { WALLET_KEY, useWallet } from "../wallet/useWallet";
 import { useCancelListing } from "./useCancelListing";
-import { LISTINGS_ROOT_KEY } from "./useListings";
+import { LISTINGS_ROOT_KEY, useListings } from "./useListings";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -134,4 +135,93 @@ describe("useCancelListing: o cache", () => {
     expect(client.getQueryState(INVENTARIO)?.isInvalidated).toBe(false);
     expect(client.getQueryState(WALLET_KEY)?.isInvalidated).toBe(false);
   });
+});
+
+describe("useCancelListing: o que a tela lê do erro", () => {
+  it("409 listing_not_active chega em `error` como ApiError com status e `code`", async () => {
+    mockFetch({ [CANCELAR(L1)]: sequencia(ERRO_409) });
+    const { cancelar, result } = montar();
+
+    await cancelar(L1);
+
+    await waitFor(() => expect(result.current.error).toBeInstanceOf(ApiError));
+    expect(result.current.error).toMatchObject({ status: 409, code: "listing_not_active" });
+  });
+});
+
+// `isInvalidated` é síncrono e continua verdadeiro com `refetchType: "none"`. Aqui há OBSERVADORES
+// ativos e o que se conta é a leitura de verdade (GET) depois de cancelar.
+describe("useCancelListing: o refetch de verdade", () => {
+  const LISTAR = "GET /api/v1/listings/?page=1";
+  const CARTEIRA = "GET /api/v1/wallet/";
+  const INVENTARIO = inventoryRoute();
+
+  it.each<[string, () => MockReply]>([
+    ["sucesso", OK],
+    ["erro de rede (o cancelamento pode ter acontecido)", REDE],
+    ["409 (o anúncio já tinha fechado)", ERRO_409],
+  ])(
+    "depois de %s, os anúncios observados são lidos de novo, a carteira e o inventário NÃO, e a mutação só termina depois",
+    async (_nome, desfecho) => {
+      let liberar: () => void = () => {};
+      const segurada = new Promise<void>((resolve) => {
+        liberar = resolve;
+      });
+      let leiturasDosAnuncios = 0;
+      const m = mockFetch({
+        [CANCELAR(L1)]: sequencia(desfecho),
+        // A 1ª leitura (a de montar) é imediata; as seguintes ficam presas até `liberar()`.
+        [LISTAR]: () =>
+          ++leiturasDosAnuncios === 1
+            ? { status: 200, body: pagina([]) }
+            : { status: 200, body: pagina([]), wait: segurada },
+        [CARTEIRA]: { status: 200, body: WALLET_PODE_RESGATAR },
+        [INVENTARIO]: { status: 200, body: pagina([]) },
+      });
+      const client = new QueryClient({
+        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+      });
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      );
+      const { result } = renderHook(
+        () => ({
+          cancelamento: useCancelListing(),
+          anuncios: useListings(1),
+          carteira: useWallet(),
+          inventario: useInventory(undefined, {}),
+        }),
+        { wrapper },
+      );
+      await waitFor(() => {
+        expect(result.current.anuncios.isSuccess).toBe(true);
+        expect(result.current.carteira.isSuccess).toBe(true);
+        expect(result.current.inventario.isSuccess).toBe(true);
+      });
+      // A premissa: uma leitura de cada antes de cancelar.
+      expect(m.callsTo(LISTAR)).toHaveLength(1);
+      expect(m.callsTo(CARTEIRA)).toHaveLength(1);
+      expect(m.callsTo(INVENTARIO)).toHaveLength(1);
+
+      let cancelamento: Promise<unknown> = Promise.resolve();
+      act(() => {
+        cancelamento = result.current.cancelamento.mutateAsync(L1).catch(() => undefined);
+      });
+
+      await waitFor(() => expect(m.callsTo(LISTAR)).toHaveLength(2));
+      // A leitura dos anúncios está presa: a mutação espera por ela (o retorno do onSettled).
+      expect(result.current.cancelamento.isPending).toBe(true);
+
+      await act(async () => {
+        liberar();
+        await cancelamento;
+      });
+      await waitFor(() => expect(result.current.cancelamento.isPending).toBe(false));
+      // A premissa: cancelar terminou do jeito que o caso pede.
+      expect(result.current.cancelamento.isError).toBe(desfecho !== OK);
+      expect(m.callsTo(LISTAR)).toHaveLength(2);
+      expect(m.callsTo(CARTEIRA)).toHaveLength(1);
+      expect(m.callsTo(INVENTARIO)).toHaveLength(1);
+    },
+  );
 });

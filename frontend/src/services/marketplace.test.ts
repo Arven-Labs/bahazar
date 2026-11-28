@@ -126,12 +126,39 @@ describe("buyListing", () => {
     expect(call.headers["X-CSRFToken"]).toBe("abc");
   });
 
-  it("codifica o id no caminho (nada de '/' solto na URL)", async () => {
-    const m = mockFetch({ "POST /api/v1/listings/a%2Fb/buy/": { status: 201, body: COMPRA } });
+  it("o id em maiúsculas é lido como o mesmo UUID, mas vai em minúsculas no caminho", async () => {
+    // O conversor `<uuid:...>` do Django só casa minúsculas (`UUIDConverter.regex` em
+    // django/urls/converters.py, lido na versão instalada no ambiente de desenvolvimento, 6.1.3; o
+    // projeto fixa a 5.2.19 e eu não conferi lá): maiúsculas dariam 404 no servidor.
+    const m = mockFetch({ [`POST /api/v1/listings/${ANUNCIO}/buy/`]: { status: 201, body: COMPRA } });
 
-    await buyListing("a/b", CHAVE);
+    await buyListing(ANUNCIO.toUpperCase(), CHAVE);
 
-    expect(m.calls[0]!.url).toBe("/api/v1/listings/a%2Fb/buy/");
+    expect(m.calls).toHaveLength(1);
+    expect(m.calls[0]!.url).toBe(`/api/v1/listings/${ANUNCIO}/buy/`);
+  });
+
+  // `encodeURIComponent` não neutraliza "." nem "..": o `fetch` normaliza `/listings/../buy/` para
+  // `/buy/` antes de enviar. A única defesa é recusar o id que não é UUID, sem fazer a requisição.
+  it.each<[string, string]>([
+    ["ponto-ponto", ".."],
+    ["ponto", "."],
+    ["vazio", ""],
+    ["com barra", "a/b"],
+    ["com barra e ponto-ponto", `${ANUNCIO}/../x`],
+    ["UUID com texto depois", `${ANUNCIO}x`],
+    ["UUID com quebra de linha no fim", `${ANUNCIO}\n`],
+    ["UUID sem hífens", ANUNCIO.replaceAll("-", "")],
+    ["codificado", "%2e%2e"],
+  ])("recusa o id %s sem fazer requisição", async (_nome, id) => {
+    const m = mockFetch({});
+
+    const erro = await buyListing(id, CHAVE).catch((e: unknown) => e);
+
+    expect(erro).toBeInstanceOf(Error);
+    expect(erro).not.toBeInstanceOf(ApiError);
+    expect((erro as Error).message).toBe("id de anúncio inválido");
+    expect(m.calls).toHaveLength(0);
   });
 
   it("422 `insufficient_funds` vira ApiError com o status e o `code` (a tela decide pelo code)", async () => {
@@ -176,6 +203,37 @@ describe("cancelListing", () => {
     expect(primeira).toMatch(UUID);
     expect(segunda).toMatch(UUID);
     expect(segunda).not.toBe(primeira);
+  });
+
+  it("o id em maiúsculas é lido como o mesmo UUID, mas vai em minúsculas no caminho", async () => {
+    const m = mockFetch({ [CANCELAR]: { status: 200, body: ANUNCIO_CANCELADO } });
+
+    await cancelListing(ANUNCIO.toUpperCase());
+
+    expect(m.calls).toHaveLength(1);
+    expect(m.calls[0]!.url).toBe(`/api/v1/listings/${ANUNCIO}/cancel/`);
+  });
+
+  // Mesma defesa da compra: "." e ".." atravessam o `encodeURIComponent` (ver `buyListing` acima).
+  it.each<[string, string]>([
+    ["ponto-ponto", ".."],
+    ["ponto", "."],
+    ["vazio", ""],
+    ["com barra", "a/b"],
+    ["com barra e ponto-ponto", `${ANUNCIO}/../x`],
+    ["UUID com texto depois", `${ANUNCIO}x`],
+    ["UUID com quebra de linha no fim", `${ANUNCIO}\n`],
+    ["UUID sem hífens", ANUNCIO.replaceAll("-", "")],
+    ["codificado", "%2e%2e"],
+  ])("recusa o id %s sem fazer requisição", async (_nome, id) => {
+    const m = mockFetch({});
+
+    const erro = await cancelListing(id).catch((e: unknown) => e);
+
+    expect(erro).toBeInstanceOf(Error);
+    expect(erro).not.toBeInstanceOf(ApiError);
+    expect((erro as Error).message).toBe("id de anúncio inválido");
+    expect(m.calls).toHaveLength(0);
   });
 
   it("erro do servidor (409 listing_not_active) vira ApiError com o `code`", async () => {
