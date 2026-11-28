@@ -102,7 +102,18 @@ const REDE = (): never => {
   throw new TypeError("Failed to fetch");
 };
 const ERRO_5XX = () => ({ status: 500 });
-const ERRO_503 = () => ({ status: 503, body: { code: "idempotency_exhausted", message: "Tente de novo." } });
+// O `code` do 503 é `IdempotencyExhausted.code` (apps/economy/idempotency.py:55, lido em 2026-11-28).
+const ERRO_503 = () => ({ status: 503, body: { code: "idempotency_unavailable", message: "Tente de novo." } });
+// 422: `IdempotencyKeyReused.code` (idempotency.py:43), a view o devolve em views.py:108-109. 400: o
+// cabeçalho ausente ou que não é UUID (views.py:96-103).
+const ERRO_422 = () => ({
+  status: 422,
+  body: { code: "idempotency_key_reused", message: "Chave já usada com outro pedido." },
+});
+const ERRO_CHAVE_INVALIDA = () => ({
+  status: 400,
+  body: { code: "invalid_idempotency_key", message: "Envie o cabeçalho Idempotency-Key com um UUID." },
+});
 const ERRO_409 = () => ({ status: 409, body: { code: "item_already_offered", message: "Item em oferta." } });
 
 function montar() {
@@ -228,6 +239,64 @@ describe("useCreateTrade: o corpo e a chave", () => {
     const chaves = chavesEnviadas(m);
     expect(chaves).toHaveLength(2);
     expect(chaves[1]).toBe(chaves[0]);
+    // A normalização só serve para comparar: o corpo enviado é o do chamador, com o nome como digitado.
+    expect(m.callsTo(CRIAR)[1]!.body).toStrictEqual({ ...CORPO, recipient: "  Bruno_02 " });
+  });
+
+  it.each<[string, () => MockReply]>([
+    ["422 (chave já usada com outro pedido)", ERRO_422],
+    ["400 (chave de idempotência inválida)", ERRO_CHAVE_INVALIDA],
+  ])(
+    "depois de %s a chave não pode ser reutilizada: o mesmo corpo vai com chave nova e passa",
+    async (_nome, recusa) => {
+      const m = mockFetch({ [CRIAR]: sequencia(recusa, OK) });
+      const { enviar, result } = montar();
+
+      await enviar(CORPO);
+      await enviar(CORPO);
+
+      // Reenviar a mesma chave daria o mesmo erro para sempre: a tentativa tem de ser descartada.
+      const chaves = chavesEnviadas(m);
+      expect(chaves).toHaveLength(2);
+      expect(chaves[0]).toMatch(UUID);
+      expect(chaves[1]).toMatch(UUID);
+      expect(chaves[1]).not.toBe(chaves[0]);
+      await waitFor(() => expect(result.current.data).toEqual(OFERTA_CRIADA));
+    },
+  );
+
+  it("um sucesso atrasado não apaga a chave de uma chamada mais nova (outro corpo)", async () => {
+    let liberar: () => void = () => {};
+    const segurada = new Promise<void>((resolve) => {
+      liberar = resolve;
+    });
+    const m = mockFetch({
+      [CRIAR]: sequencia(() => ({ status: 201, body: OFERTA_CRIADA, wait: segurada }), ERRO_5XX, OK),
+    });
+    const { enviar, result } = montar();
+    const outro = { ...CORPO, offered: [D] };
+
+    // 1: corpo X, fica pendente na rede.
+    let primeira: Promise<unknown> = Promise.resolve();
+    act(() => {
+      primeira = result.current.mutateAsync(CORPO);
+    });
+    await waitFor(() => expect(m.callsTo(CRIAR)).toHaveLength(1));
+    // 2: corpo Y, falha (a chave de Y passa a ser a tentativa atual).
+    await enviar(outro);
+    // 1 termina com sucesso DEPOIS: não pode zerar a tentativa de Y.
+    await act(async () => {
+      liberar();
+      await primeira;
+    });
+    // 3: Y de novo.
+    await enviar(outro);
+
+    const [k1, k2, k3] = chavesEnviadas(m);
+    expect(m.callsTo(CRIAR)).toHaveLength(3);
+    expect(k2).toMatch(UUID);
+    expect(k2).not.toBe(k1);
+    expect(k3).toBe(k2);
   });
 
   it("a chave nova de um corpo que mudou é a que o reenvio seguinte reutiliza", async () => {
