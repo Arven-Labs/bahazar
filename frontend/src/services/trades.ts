@@ -1,10 +1,20 @@
-import type { Paginated, TradeOffer } from "../types/api";
+import type { CreateTradeBody, Paginated, TradeOffer } from "../types/api";
 import { request } from "./http";
 
 const base = "/api/v1/trades/";
 
 export function getTrades(pagina: number): Promise<Paginated<TradeOffer>> {
   return request<Paginated<TradeOffer>>(`${base}?page=${pagina}`);
+}
+
+// ESQUELETO (só para o commit dos testes compilar): manda a chave num cabeçalho que o servidor
+// não lê. A implementação vem no commit seguinte.
+export function createTrade(corpo: CreateTradeBody, chave: string): Promise<TradeOffer> {
+  return request<TradeOffer>(base, {
+    method: "POST",
+    body: corpo,
+    headers: { "X-Request-Id": chave },
+  });
 }
 
 /**
