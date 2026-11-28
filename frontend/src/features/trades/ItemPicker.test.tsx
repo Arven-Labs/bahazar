@@ -441,7 +441,8 @@ describe("ItemPicker: teto de itens por lado", () => {
     expect(caixa("Asiimov")).toBeDisabled();
     // O marcado continua habilitado, para dar para desmarcar.
     expect(caixa("Redline")).toBeEnabled();
-    fireEvent.click(caixa("Asiimov"));
+    // Não se clica no desabilitado: no jsdom o `fireEvent.click` o atravessa (o navegador de
+    // verdade não entrega clique a um checkbox `disabled`), então o teto é provado pelo `disabled`.
     expect(aoMudar).toHaveBeenCalledTimes(1);
 
     fireEvent.click(caixa("Redline"));
@@ -467,7 +468,6 @@ describe("ItemPicker: teto de itens por lado", () => {
     expect(caixa("Sand Dune")).toBeDisabled();
     expect(caixa("Redline")).toBeEnabled();
     expect(caixa("Asiimov")).toBeEnabled();
-    fireEvent.click(caixa("Sand Dune"));
     expect(aoMudar).toHaveBeenCalledTimes(1);
     expect(idsDaUltima(aoMudar)).toEqual(["i1", "i2"]);
   });
