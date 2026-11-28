@@ -1,10 +1,25 @@
-import type { Paginated, TradeOffer } from "../types/api";
+import type { CreateTradeBody, Paginated, TradeOffer } from "../types/api";
 import { request } from "./http";
 
 const base = "/api/v1/trades/";
 
 export function getTrades(pagina: number): Promise<Paginated<TradeOffer>> {
   return request<Paginated<TradeOffer>>(`${base}?page=${pagina}`);
+}
+
+/**
+ * Propor uma troca. `Idempotency-Key` é obrigatória e precisa ser um UUID
+ * (`_executar_uma_vez` em apps/trades/views.py; `normalize_idempotency_key` em
+ * apps/economy/rules.py; lidos em 2026-11-28). A chave é do CHAMADOR: quem reenvia o mesmo
+ * pedido depois de uma falha incerta reutiliza a chave (ver `useCreateTrade`). Aqui o corpo vai
+ * como veio, sem reordenar.
+ */
+export function createTrade(corpo: CreateTradeBody, chave: string): Promise<TradeOffer> {
+  return request<TradeOffer>(base, {
+    method: "POST",
+    body: corpo,
+    headers: { "Idempotency-Key": chave },
+  });
 }
 
 /**

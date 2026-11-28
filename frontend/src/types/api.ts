@@ -165,6 +165,16 @@ export interface TradeOffer {
   items: TradeItem[];
 }
 
+/**
+ * Corpo de `POST /api/v1/trades/`: `parse_create_body` (apps/trades/serializers.py, lido em
+ * 2026-11-28) recusa qualquer outro campo com 400. `offered` e `requested` são ids de instância.
+ */
+export interface CreateTradeBody {
+  recipient: string;
+  offered: string[];
+  requested: string[];
+}
+
 /** O que o frontend guarda do usuário da sessão (o allauth devolve mais campos). */
 export interface SessionUser {
   id: string;
