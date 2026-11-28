@@ -175,6 +175,65 @@ export interface CreateTradeBody {
   requested: string[];
 }
 
+/** Estado de um anúncio: `ListingStatus` (apps/marketplace/models.py, lido em 2026-11-28). */
+export type ListingStatus = "active" | "sold" | "cancelled";
+
+/**
+ * A skin de um anúncio: `ListingSkinSerializer` (apps/marketplace/serializers.py, lido em
+ * 2026-11-28). Sem `collection`, ao contrário de `InventorySkin`.
+ */
+export interface ListingSkin {
+  id: string;
+  name: string;
+  weapon: string;
+  rarity: string;
+}
+
+/**
+ * Um anúncio do mercado: `ListingSerializer`, `SellerSerializer` e `ListingInstanceSerializer`
+ * (apps/marketplace/serializers.py, lidos em 2026-11-28). `price` é inteiro em centavos de USD
+ * (`MarketListing.price` é BigInteger e `rules.MAX_PRICE` é 2**53 - 1, o maior que o JavaScript
+ * representa sem arredondar); `float_value` é TEXTO; `closed_at` é nulo se, e só se, o anúncio
+ * está `active` (`_ATIVO_SEM_FIM` em apps/marketplace/models.py). O cliente não calcula taxa nem
+ * dinheiro (GUIDELINES 1 e 11).
+ */
+export interface Listing {
+  id: string;
+  price: number;
+  status: ListingStatus;
+  created_at: string;
+  closed_at: string | null;
+  seller: { id: string; username: string };
+  instance: {
+    id: string;
+    float_value: string;
+    skin: ListingSkin;
+  };
+}
+
+/**
+ * Corpo de `POST /api/v1/listings/`: `parse_create_body` (apps/marketplace/serializers.py, lido em
+ * 2026-11-28) recusa qualquer outro campo com 400 `invalid_body`. `price` é inteiro de centavos,
+ * de 1 a 2**53 - 1 (`price_is_valid` em apps/marketplace/rules.py); fora disso, 400 `invalid_price`.
+ */
+export interface CreateListingBody {
+  instance_id: string;
+  price: number;
+}
+
+/**
+ * Resposta (201) de `POST /api/v1/listings/<id>/buy/` (`BuyListingView.post`, apps/marketplace/
+ * views.py, lido em 2026-11-28). `price` e `fee` em centavos de USD; repetir a chave devolve a
+ * venda original, também com 201.
+ */
+export interface PurchaseResult {
+  id: string;
+  listing_id: string;
+  price: number;
+  fee: number;
+  ledger_group_id: string;
+}
+
 /** O que o frontend guarda do usuário da sessão (o allauth devolve mais campos). */
 export interface SessionUser {
   id: string;
