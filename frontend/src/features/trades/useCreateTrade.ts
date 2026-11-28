@@ -6,8 +6,8 @@ import { createTrade } from "../../services/trades";
 import type { CreateTradeBody } from "../../types/api";
 import { TRADES_ROOT_KEY } from "./useTrades";
 
-// MUTAÇÃO M1 (controle): comentários encurtados; a única mudança de lógica é o sucesso zerar a
-// tentativa SEM a guarda `tentativa.current === atual`.
+// MUTAÇÃO M2 (controle): comentários encurtados; a única mudança de lógica é o `catch` zerar a
+// tentativa SEM a guarda `tentativa.current === atual` (o ramo de sucesso mantém a guarda).
 export function normalizarCorpo(corpo: CreateTradeBody): CreateTradeBody {
   const ids = (lista: string[]) => lista.map((id) => id.toLowerCase()).sort();
   return {
@@ -43,10 +43,10 @@ export function useCreateTrade() {
 
       try {
         const oferta = await createTrade(corpo, atual.chave);
-        tentativa.current = null;
+        if (tentativa.current === atual) tentativa.current = null;
         return oferta;
       } catch (erro) {
-        if (chaveRecusada(erro) && tentativa.current === atual) tentativa.current = null;
+        if (chaveRecusada(erro)) tentativa.current = null;
         throw erro;
       }
     },
