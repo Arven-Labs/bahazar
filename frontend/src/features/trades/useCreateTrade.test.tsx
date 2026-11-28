@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { mockFetch, type MockHandler, type MockReply } from "../../test/fetchMock";
 import { pagina } from "../../test/fixtures";
+import { ApiError } from "../../services/http";
 import type { CreateTradeBody } from "../../types/api";
 import { INVENTORY_ROOT_KEY } from "../inventory/useInventory";
 import { normalizarCorpo, useCreateTrade } from "./useCreateTrade";
@@ -285,10 +286,51 @@ describe("useCreateTrade: o corpo e a chave", () => {
     // 2: corpo Y, falha (a chave de Y passa a ser a tentativa atual).
     await enviar(outro);
     // 1 termina com sucesso DEPOIS: não pode zerar a tentativa de Y.
+    let resultadoDaPrimeira: unknown;
     await act(async () => {
       liberar();
-      await primeira;
+      resultadoDaPrimeira = await primeira;
     });
+    // A premissa: a 1 de fato terminou em sucesso (não foi outro caminho que deixou a chave em paz).
+    expect(resultadoDaPrimeira).toEqual(OFERTA_CRIADA);
+    // 3: Y de novo.
+    await enviar(outro);
+
+    const [k1, k2, k3] = chavesEnviadas(m);
+    expect(m.callsTo(CRIAR)).toHaveLength(3);
+    expect(k2).toMatch(UUID);
+    expect(k2).not.toBe(k1);
+    expect(k3).toBe(k2);
+  });
+
+  it("uma recusa de chave (422) atrasada não apaga a chave de uma chamada mais nova (outro corpo)", async () => {
+    let liberar: () => void = () => {};
+    const segurada = new Promise<void>((resolve) => {
+      liberar = resolve;
+    });
+    const m = mockFetch({
+      [CRIAR]: sequencia(() => ({ ...ERRO_422(), wait: segurada }), ERRO_5XX, OK),
+    });
+    const { enviar, result } = montar();
+    const outro = { ...CORPO, offered: [D] };
+
+    // 1: corpo X, fica pendente na rede.
+    let primeira: Promise<unknown> = Promise.resolve();
+    act(() => {
+      primeira = result.current.mutateAsync(CORPO).catch((erro: unknown) => erro);
+    });
+    await waitFor(() => expect(m.callsTo(CRIAR)).toHaveLength(1));
+    // 2: corpo Y, falha com 5xx (a chave de Y passa a ser a tentativa atual).
+    await enviar(outro);
+    // 1 termina com 422 DEPOIS: descarta a tentativa de X, não a de Y.
+    let erroDaPrimeira: unknown;
+    await act(async () => {
+      liberar();
+      erroDaPrimeira = await primeira;
+    });
+    // A premissa: a 1 de fato terminou em 422 de chave, que é o caso que zera a tentativa.
+    expect(erroDaPrimeira).toBeInstanceOf(ApiError);
+    expect(erroDaPrimeira).toMatchObject({ status: 422, code: "idempotency_key_reused" });
     // 3: Y de novo.
     await enviar(outro);
 
