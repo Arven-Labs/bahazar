@@ -114,6 +114,32 @@ describe("FriendsPage", () => {
     expect(screen.getByRole("link", { name: "Amigos" })).toBeInTheDocument();
   });
 
+  it("cada amigo tem o link 'Propor troca' para /trocas/nova?para=<amigo>", async () => {
+    await abrir();
+
+    const link = within(secao("Seus amigos")).getByRole("link", { name: "Propor troca a carla_03" });
+
+    expect(link).toHaveTextContent("Propor troca");
+    expect(link).toHaveAttribute("href", "/trocas/nova?para=carla_03");
+  });
+
+  it("o username vai codificado no link 'Propor troca' (encodeURIComponent)", async () => {
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [FRIENDS]: { status: 200, body: [{ username: "a b&c/d", avatar: "default" }] },
+      [REQUESTS]: { status: 200, body: [] },
+      [SENT]: { status: 200, body: [] },
+      [BLOCKS]: { status: 200, body: [] },
+    });
+
+    renderApp("/amigos");
+
+    expect(await screen.findByRole("link", { name: "Propor troca a a b&c/d" })).toHaveAttribute(
+      "href",
+      "/trocas/nova?para=a%20b%26c%2Fd",
+    );
+  });
+
   it("listas vazias mostram uma mensagem em vez de ficar em branco", async () => {
     mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
