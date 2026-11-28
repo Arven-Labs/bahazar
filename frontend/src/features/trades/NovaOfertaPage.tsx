@@ -99,7 +99,7 @@ export default function NovaOfertaPage() {
    * ficaria ao lado de uma seleção nova. Só com erro: durante `isPending` o `reset` quebraria o
    * `onSuccess`. */
   function corpoMudou() {
-    if (criar.isError) criar.reset();
+    if (criar.isError) void 0;
   }
 
   function trocarAmigo(evento: ChangeEvent<HTMLSelectElement>) {
