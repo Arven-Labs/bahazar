@@ -144,6 +144,8 @@ describe("useBuyListing: a chave por anúncio", () => {
 
     const [l1a, l1b] = chavesDe(m, L1);
     const [l2a, l2b] = chavesDe(m, L2);
+    expect(chavesDe(m, L1)).toHaveLength(2);
+    expect(chavesDe(m, L2)).toHaveLength(2);
     expect(l1a).toMatch(UUID);
     expect(l2a).toMatch(UUID);
     expect(l2a).not.toBe(l1a);
@@ -162,7 +164,10 @@ describe("useBuyListing: a chave por anúncio", () => {
     await comprar(L2); // sucesso do L2
     await comprar(L1); // reenvio do L1
 
+    // Sem o `toHaveLength` e o formato, duas listas vazias passariam (`undefined` é `undefined`).
     const [l1a, l1b] = chavesDe(m, L1);
+    expect(chavesDe(m, L1)).toHaveLength(2);
+    expect(l1a).toMatch(UUID);
     expect(l1b).toBe(l1a);
   });
 
@@ -199,7 +204,10 @@ describe("useBuyListing: a chave por anúncio", () => {
     await comprar(L2);
     await comprar(L1);
 
+    // Sem o `toHaveLength` e o formato, duas listas vazias passariam (`undefined` é `undefined`).
     const [l1a, l1b] = chavesDe(m, L1);
+    expect(chavesDe(m, L1)).toHaveLength(2);
+    expect(l1a).toMatch(UUID);
     expect(l1b).toBe(l1a);
   });
 
@@ -230,6 +238,42 @@ describe("useBuyListing: a chave por anúncio", () => {
     // A premissa: a 1 de fato terminou em 422 de chave, que é o caso que descarta a chave.
     expect(erroDaPrimeira).toBeInstanceOf(ApiError);
     expect(erroDaPrimeira).toMatchObject({ status: 422, code: "idempotency_key_reused" });
+    await comprar(L1); // 4
+
+    const [k1, k2, k3, k4] = chavesDe(m, L1);
+    expect(m.callsTo(COMPRAR(L1))).toHaveLength(4);
+    expect(k2).toBe(k1);
+    expect(k3).toMatch(UUID);
+    expect(k3).not.toBe(k1);
+    expect(k4).toBe(k3);
+  });
+
+  it("um sucesso atrasado não apaga a chave de uma tentativa mais nova do mesmo anúncio", async () => {
+    let liberar: () => void = () => {};
+    const segurada = new Promise<void>((resolve) => {
+      liberar = resolve;
+    });
+    // Chamadas ao L1, em ordem: 1 (presa, depois vende), 2 (reutiliza a chave e vende), 3 (chave
+    // nova, 5xx), 4 (reutiliza a chave da 3).
+    const m = mockFetch({
+      [COMPRAR(L1)]: sequencia(() => ({ status: 201, body: COMPRA, wait: segurada }), OK, ERRO_5XX, OK),
+    });
+    const { comprar, result } = montar();
+
+    let primeira: Promise<unknown> = Promise.resolve();
+    act(() => {
+      primeira = result.current.mutateAsync(L1);
+    });
+    await waitFor(() => expect(m.callsTo(COMPRAR(L1))).toHaveLength(1));
+    await comprar(L1); // 2: vende e zera a chave
+    await comprar(L1); // 3: chave nova, falha
+    let resultadoDaPrimeira: unknown;
+    await act(async () => {
+      liberar();
+      resultadoDaPrimeira = await primeira;
+    });
+    // A premissa: a 1 de fato terminou em sucesso, que é o caso que zera a chave.
+    expect(resultadoDaPrimeira).toEqual(COMPRA);
     await comprar(L1); // 4
 
     const [k1, k2, k3, k4] = chavesDe(m, L1);
