@@ -14,7 +14,8 @@ const FALHOU = "Não foi possível carregar o inventário. Tente novamente.";
 
 // Espelha `MAX_ITEMS_PER_SIDE` (backend/apps/trades/rules.py:33). O servidor aplica o teto em
 // apps/trades/rules.py:66 e apps/trades/serializers.py:59 (lidos), e o valor é HIPÓTESE lá
-// (rules.py:30-32). Aqui o teto é garantido pelo `disabled` dos checkboxes não marcados.
+// (rules.py:30-32). Aqui o teto vem do `disabled` dos checkboxes não marcados e da guarda em
+// `alternar`.
 const MAX_ITENS_POR_LADO = 20;
 
 const CLASSE_CAMPO =
@@ -33,6 +34,11 @@ export interface ItemPickerProps {
   selecionados: ReadonlyMap<string, InventoryItem>;
   /** Recebe sempre um Map NOVO; o Map recebido em `selecionados` nunca é alterado no lugar. */
   onChange: (proximo: Map<string, InventoryItem>) => void;
+  /**
+   * Teto de itens selecionados (padrão 20). Ao atingi-lo, os não marcados ficam `disabled` e
+   * `alternar` recusa acrescentar (guarda); desmarcar e remover seguem permitidos, inclusive com
+   * mais selecionados que o teto.
+   */
   max?: number;
 }
 
@@ -127,7 +133,8 @@ function SeletorDoInventario({
   }
 
   function aoTeclar(evento: KeyboardEvent<HTMLInputElement>) {
-    if (evento.key !== "Enter") return;
+    // Durante a composição de IME o Enter só confirma o texto composto: não é uma busca.
+    if (evento.key !== "Enter" || evento.nativeEvent.isComposing) return;
     // Sem isto o Enter submeteria o `<form>` do pai (envio implícito).
     evento.preventDefault();
     buscar();
@@ -137,8 +144,12 @@ function SeletorDoInventario({
     const proximo = new Map(selecionados);
     if (proximo.has(item.id)) {
       proximo.delete(item.id);
-    } else {
+    } else if (proximo.size < max) {
       proximo.set(item.id, item);
+    } else {
+      // No navegador o `disabled` já bloqueia o clique; a guarda cobre um pai que atualiza a
+      // seleção de forma adiada (o clique chegaria com a prop antiga, ainda com espaço).
+      return;
     }
     onChange(proximo);
   }
@@ -153,7 +164,7 @@ function SeletorDoInventario({
     <section aria-label={titulo} className="flex flex-col gap-4">
       <h2 className="text-lg font-semibold">{titulo}</h2>
 
-      <div role="search" className="flex items-end gap-2">
+      <div role="search" aria-label={`Buscar em ${titulo}`} className="flex items-end gap-2">
         <div className="flex flex-col gap-1.5">
           <label htmlFor={idBusca} className="text-sm font-medium">
             Buscar por nome
