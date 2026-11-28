@@ -7,13 +7,16 @@ export function getTrades(pagina: number): Promise<Paginated<TradeOffer>> {
   return request<Paginated<TradeOffer>>(`${base}?page=${pagina}`);
 }
 
-// ESQUELETO (só para o commit dos testes compilar): manda a chave num cabeçalho que o servidor
-// não lê. A implementação vem no commit seguinte.
+/**
+ * Propor uma troca. `Idempotency-Key` é obrigatória (apps/trades/views.py:83-97,
+ * `_executar_uma_vez`, lido em 2026-11-28) e a chave é do CHAMADOR: quem reenvia o mesmo pedido depois de uma falha
+ * incerta reutiliza a chave (ver `useCreateTrade`). Aqui o corpo vai como veio, sem reordenar.
+ */
 export function createTrade(corpo: CreateTradeBody, chave: string): Promise<TradeOffer> {
   return request<TradeOffer>(base, {
     method: "POST",
     body: corpo,
-    headers: { "X-Request-Id": chave },
+    headers: { "Idempotency-Key": chave },
   });
 }
 
