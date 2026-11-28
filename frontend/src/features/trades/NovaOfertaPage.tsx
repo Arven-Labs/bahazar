@@ -42,22 +42,22 @@ const CLASSE_CAMPO =
 
 const SEM_ITENS: ReadonlyMap<string, InventoryItem> = new Map();
 
-/** A seleção de "Eu peço" junto do amigo a quem ela pertence: só vale enquanto ele é o escolhido. */
-interface SelecaoDoAmigo {
-  dono: string | null;
-  itens: Map<string, InventoryItem>;
-}
-
 /**
  * Montar e enviar uma oferta a um amigo. O destinatário vem do select ou de `?para=`, mas só vale
  * se estiver na lista de amigos já carregada: o `?para=` é entrada não confiável e nunca vai ao
  * `ItemPicker` nem ao POST sem passar por essa lista.
  *
- * As seleções moram aqui (o `ItemPicker` é controlado). A de "Eu peço" é do amigo escolhido e é
- * zerada ao trocar de amigo, para que itens de um jogador não sigam na oferta pedindo o inventário
- * de outro. A `Idempotency-Key` é do `useCreateTrade`: esta página mantém UMA instância do hook
- * enquanto estiver montada e não reinicia a mutação, para que o reenvio do mesmo corpo após erro
- * reutilize a chave.
+ * As seleções moram aqui (o `ItemPicker` é controlado). A de "Eu peço" é do amigo escolhido: toda
+ * vez que o amigo efetivo muda (pelo select, pelo `?para=` com a página montada ou porque ele
+ * saiu da lista) ela é zerada, para que itens de um jogador não sigam na oferta pedindo o
+ * inventário de outro e não voltem sozinhos se o amigo reaparecer.
+ *
+ * A `Idempotency-Key` vive num `useRef` DENTRO de `useCreateTrade` (lido em useCreateTrade.ts):
+ * dura enquanto ESTA página estiver montada, então remontar os pickers não a perde; só desmontar a
+ * página a perde. A página usa uma única instância do hook e nunca chama `mutate` por outro caminho.
+ * `criar.reset()` (usado só para tirar o aviso de erro quando o corpo muda) mexe no estado da
+ * mutação, não nesse `useRef`; nunca é chamado durante `isPending`, porque soltaria o observador e o
+ * `onSuccess` do `mutate` (a navegação) deixaria de disparar.
  */
 export default function NovaOfertaPage() {
   const navigate = useNavigate();
@@ -69,22 +69,38 @@ export default function NovaOfertaPage() {
   // `null` = o select ainda não foi mexido: vale o `?para=`. Depois disso vale só o select.
   const [escolha, setEscolha] = useState<string | null>(null);
   const [oferecidos, setOferecidos] = useState<ReadonlyMap<string, InventoryItem>>(SEM_ITENS);
-  const [pedido, setPedido] = useState<SelecaoDoAmigo>({ dono: null, itens: new Map() });
+  const [pedidos, setPedidos] = useState<ReadonlyMap<string, InventoryItem>>(SEM_ITENS);
 
   const lista = amigos.data;
   const candidato = escolha ?? params.get("para");
   const amigo = lista?.find((a) => a.username === candidato)?.username ?? null;
-  const pedidos = pedido.dono === amigo ? pedido.itens : SEM_ITENS;
+
+  // Estado ajustado durante o render (padrão "guardar o valor anterior" da documentação do React):
+  // o React descarta este render e refaz antes de mostrar qualquer coisa. Sem amigo (ele saiu da
+  // lista), o select também volta a "Escolha um amigo" e a escolha antiga não renasce se ele voltar.
+  const [amigoAnterior, setAmigoAnterior] = useState(amigo);
+  if (amigo !== amigoAnterior) {
+    setAmigoAnterior(amigo);
+    setPedidos(SEM_ITENS);
+    if (amigo === null) setEscolha("");
+  }
 
   const pronto = amigo !== null && oferecidos.size > 0 && pedidos.size > 0;
 
+  /** O aviso de erro é de um corpo que já não existe; o próximo `mutate` o trocaria, mas até lá ele
+   * ficaria ao lado de uma seleção nova. Só com erro: durante `isPending` o `reset` quebraria o
+   * `onSuccess`. */
+  function corpoMudou() {
+    if (criar.isError) criar.reset();
+  }
+
   function trocarAmigo(evento: ChangeEvent<HTMLSelectElement>) {
+    corpoMudou();
     setEscolha(evento.target.value);
-    setPedido({ dono: null, itens: new Map() });
   }
 
   function enviar() {
-    if (amigo === null || !pronto || criar.isPending) return;
+    if (amigo === null) return;
     criar.mutate(
       { recipient: amigo, offered: [...oferecidos.keys()], requested: [...pedidos.keys()] },
       { onSuccess: () => navigate("/trocas") },
@@ -136,13 +152,23 @@ export default function NovaOfertaPage() {
             </select>
           </div>
 
-          <ItemPicker titulo="Eu ofereço" selecionados={oferecidos} onChange={setOferecidos} />
+          <ItemPicker
+            titulo="Eu ofereço"
+            selecionados={oferecidos}
+            onChange={(itens) => {
+              corpoMudou();
+              setOferecidos(itens);
+            }}
+          />
           {amigo !== null && (
             <ItemPicker
               titulo="Eu peço"
               username={amigo}
               selecionados={pedidos}
-              onChange={(itens) => setPedido({ dono: amigo, itens })}
+              onChange={(itens) => {
+                corpoMudou();
+                setPedidos(itens);
+              }}
             />
           )}
 
