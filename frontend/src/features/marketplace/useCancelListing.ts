@@ -1,8 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { cancelListing } from "../../services/marketplace";
-import { INVENTORY_ROOT_KEY } from "../inventory/useInventory";
-import { WALLET_KEY } from "../wallet/useWallet";
 import { LISTINGS_ROOT_KEY } from "./useListings";
 
 /**
@@ -29,15 +27,6 @@ export function useCancelListing() {
 
   return useMutation({
     mutationFn: (id: string) => cancelListing(id),
-    onSettled: (_dados, erro) =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: LISTINGS_ROOT_KEY }),
-        ...(erro
-          ? [
-              queryClient.invalidateQueries({ queryKey: WALLET_KEY }),
-              queryClient.invalidateQueries({ queryKey: INVENTORY_ROOT_KEY }),
-            ]
-          : []),
-      ]),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: LISTINGS_ROOT_KEY }),
   });
 }
