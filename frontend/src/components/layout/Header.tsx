@@ -1,15 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 
+import { limparCacheDeUsuario } from "../../features/auth/limparCacheDeUsuario";
 import { SESSION_KEY, useSession } from "../../features/auth/useSession";
-import { FRIENDS_ROOT_KEY } from "../../features/friends/useFriends";
-import { INVENTORY_ROOT_KEY } from "../../features/inventory/useInventory";
-import { LISTINGS_ROOT_KEY } from "../../features/marketplace/useListings";
-import { ME_KEY } from "../../features/profile/useMe";
-import { ROOMS_ROOT_KEY } from "../../features/rooms/useRooms";
-import { TRADES_ROOT_KEY } from "../../features/trades/useTrades";
-import { TRANSACTIONS_ROOT_KEY } from "../../features/wallet/useTransactions";
-import { WALLET_KEY } from "../../features/wallet/useWallet";
 import { logout } from "../../services/auth";
 import { Button } from "../ui/button";
 
@@ -23,22 +16,9 @@ export default function Header() {
     // o RequireAuth leva ao login se a página for protegida; numa página pública não muda nada.
     // (Um navigate("/") explícito disputaria com esse redirecionamento e o último venceria.)
     await queryClient.invalidateQueries({ queryKey: SESSION_KEY });
-    // O perfil do usuário que saiu não pode sobrar em cache para o próximo que entrar.
-    queryClient.removeQueries({ queryKey: ME_KEY });
-    // Idem para o saldo: dado de dinheiro de um usuário nunca pode aparecer para o próximo.
-    queryClient.removeQueries({ queryKey: WALLET_KEY });
-    // E o extrato (as linhas de dinheiro de quem saiu; chave raiz própria, fora de WALLET_KEY).
-    queryClient.removeQueries({ queryKey: TRANSACTIONS_ROOT_KEY });
-    // E as listas de amigos, pedidos e bloqueados (chaves hierárquicas: um comando apaga todas).
-    queryClient.removeQueries({ queryKey: FRIENDS_ROOT_KEY });
-    // E os grupos, os detalhes e os membros (mesma chave raiz).
-    queryClient.removeQueries({ queryKey: ROOMS_ROOT_KEY });
-    // E o inventário, o meu e o dos amigos que chegou a ver (mesma chave raiz).
-    queryClient.removeQueries({ queryKey: INVENTORY_ROOT_KEY });
-    // E as ofertas de troca (itens e jogadores de quem saiu).
-    queryClient.removeQueries({ queryKey: TRADES_ROOT_KEY });
-    // E a vitrine do mercado (vendedores e anúncios que quem saiu viu; mesma chave raiz).
-    queryClient.removeQueries({ queryKey: LISTINGS_ROOT_KEY });
+    // Nada do usuário que saiu (perfil, saldo, extrato, inventário...) pode sobrar em cache para o
+    // próximo que entrar. É a mesma limpeza do login: tudo menos a sessão, sem lista de chaves.
+    limparCacheDeUsuario(queryClient);
   }
 
   return (
