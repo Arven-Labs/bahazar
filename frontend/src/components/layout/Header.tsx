@@ -28,7 +28,7 @@ export default function Header() {
     // Idem para o saldo: dado de dinheiro de um usuário nunca pode aparecer para o próximo.
     queryClient.removeQueries({ queryKey: WALLET_KEY });
     // E o extrato (as linhas de dinheiro de quem saiu; chave raiz própria, fora de WALLET_KEY).
-    queryClient.removeQueries({ queryKey: TRANSACTIONS_ROOT_KEY });
+    void queryClient.invalidateQueries({ queryKey: TRANSACTIONS_ROOT_KEY });
     // E as listas de amigos, pedidos e bloqueados (chaves hierárquicas: um comando apaga todas).
     queryClient.removeQueries({ queryKey: FRIENDS_ROOT_KEY });
     // E os grupos, os detalhes e os membros (mesma chave raiz).
