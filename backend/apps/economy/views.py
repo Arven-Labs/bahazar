@@ -55,7 +55,7 @@ class WalletTransactionsView(APIView):
     #   a linha inteira.
     # - `test_wallet_transactions_api.py` prova o filtro sobre grupos montados à mão com
     #   `post_entries`. O fluxo real (a compra pela API e o extrato dos dois lados) está em
-    #   `test_marketplace_extrato.py`.
+    #   `tests/marketplace/test_marketplace_extrato.py`.
     permission_classes = [IsAuthenticated]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "wallet_read"
