@@ -22,9 +22,14 @@ O que faria estes testes falharem (conferido no código de produção):
 - Lançar o líquido do vendedor como o preço cheio (`Entry(destino.id, anuncio.price)` em
   `buy_listing`) ou deixar `if taxa:` incondicional (linha da `system` com valor 0): a compra falha
   ANTES de o extrato ser lido, porque `rules.validate_entries` (`apps/economy/rules.py`) levanta
-  `ValueError` para soma diferente de zero e para valor nulo, e o POST deixa de dar 201. Nesses
-  dois casos quem cai é a premissa (`_comprar`), não uma asserção do extrato; a proteção própria
-  dessas duas linhas do serviço é `test_marketplace_compra.py`.
+  `ValueError` para soma diferente de zero e para valor nulo. Esse `ValueError` não é um
+  `MarketError`, nada no caminho (`buy_listing`, `run_once`, a view) o captura, e o `APIClient` o
+  relança na própria chamada `.post` dentro de `_comprar`: o POST levanta `ValueError`, não
+  devolve outro status. Quem cai é a premissa (`_comprar`), não uma asserção do extrato; a
+  proteção própria dessas duas linhas do serviço é `test_marketplace_compra.py`. Ressalvas:
+  `if taxa:` incondicional só afeta o preço 19 (taxa 0); nos casos 1000 e 20 o mutante é
+  equivalente. E o líquido do vendedor como `anuncio.price` só é pego nos casos 1000 e 20; no 19
+  (taxa 0) o líquido já é o preço, o mutante é equivalente e sobrevive nos três testes.
 - A view mostrar o valor errado de uma linha ou perder a ordem `-created_at, -id`: derruba as
   listas exatas (`kind`, `amount`, `balance_after`, nesta ordem) dos extratos de comprador e
   vendedor.
@@ -38,6 +43,7 @@ from typing import Any
 import pytest
 from django.core.cache import cache
 
+from apps.economy.audit import check_ledger
 from apps.economy.models import Wallet, WalletTransaction
 from apps.marketplace.models import MarketListing
 
@@ -141,10 +147,13 @@ def test_a_taxa_existe_na_system_e_nenhum_extrato_a_mostra(
     grupo = WalletTransaction.objects.filter(group_id=corpo["ledger_group_id"])
     taxas = WalletTransaction.objects.filter(kind="market_fee")
     assert sistema.balance == antes_system + taxa
+    assert check_ledger() == []
     if taxa:
         linha_da_taxa = taxas.get()
         assert linha_da_taxa.wallet_id == sistema.id
         assert (linha_da_taxa.amount, linha_da_taxa.ref_id) == (taxa, anuncio.pk)
+        # `post_entries` grava `balance_after = saldo da carteira antes + amount`
+        assert linha_da_taxa.balance_after == antes_system + taxa
         assert str(linha_da_taxa.group_id) == corpo["ledger_group_id"]
         assert grupo.count() == 3
     else:
