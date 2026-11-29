@@ -133,7 +133,7 @@ export default function MercadoPage() {
   const [aviso, setAviso] = useState<Aviso | null>(null);
 
   // Um clique por vez: enquanto qualquer ação corre, todos os botões de ação ficam travados.
-  const ocupado = comprar.isPending || cancelar.isPending;
+  const ocupado = comprar.isPending;
   // `data`, e não `isSuccess`: o id do jogador não muda numa sessão, então um refetch transitório
   // do perfil que falha mantém o id da leitura anterior e os botões (e a confirmação aberta) ficam.
   // Quem protege é o servidor, que recusa comprar o próprio anúncio e cancelar o de outro.
