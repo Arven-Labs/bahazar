@@ -20,6 +20,13 @@ import { LISTINGS_ROOT_KEY } from "./useListings";
  * que chama o hook estiver montado, e comprar um anúncio não mexe na chave pendente de outro.
  * `crypto.randomUUID` só existe em contexto seguro (HTTPS ou localhost).
  *
+ * ATENÇÃO para a tela: a chave morre com o componente. Se ele desmontar depois de um timeout e
+ * montar de novo, a compra do mesmo anúncio sai com chave NOVA; se a 1ª compra de fato aconteceu,
+ * o servidor responde 409 `listing_not_active` (o anúncio já está vendido, `buy_listing` em
+ * apps/marketplace/services.py, lido em 2026-11-28) em vez de devolver a venda original. A tela
+ * deve tratar esse 409 sabendo que pode ser a própria compra do jogador; invalidar a carteira e o
+ * inventário (o `onSettled` abaixo já faz) é o que mostra o saldo e o item reais.
+ *
  * Invalida os anúncios, a carteira e o inventário também em ERRO: um timeout pode ter comprado no
  * servidor, e mostrar saldo ou itens velhos depois de dinheiro movido é o pior defeito possível.
  * Só dados: a navegação depois da compra é da tela.

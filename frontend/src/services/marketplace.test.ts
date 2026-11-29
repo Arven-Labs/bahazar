@@ -31,6 +31,30 @@ const ANUNCIO_ATIVO = {
 };
 const ANUNCIO_CANCELADO = { ...ANUNCIO_ATIVO, status: "cancelled", closed_at: "2026-11-28T13:00:00Z" };
 
+/**
+ * Ids que NÃO são UUID e que a compra e o cancelamento recusam sem fazer requisição. Os que trocam
+ * um dígito por ".", "?" ou "#" pegam uma regex em que a classe `[0-9a-f]` virou `.`; o que tem um
+ * dígito a mais num grupo pega a que perdeu a contagem `{n}`.
+ */
+const IDS_INVALIDOS: Array<[string, string]> = [
+  ["ponto-ponto", ".."],
+  ["ponto", "."],
+  ["vazio", ""],
+  ["com barra", "a/b"],
+  ["com barra e ponto-ponto", `${ANUNCIO}/../x`],
+  ["UUID com texto depois", `${ANUNCIO}x`],
+  ["UUID com texto antes", `x${ANUNCIO}`],
+  ["UUID com quebra de linha no fim", `${ANUNCIO}\n`],
+  ["UUID sem hífens", ANUNCIO.replaceAll("-", "")],
+  ["codificado", "%2e%2e"],
+  ["../../.. no lugar dos dígitos", "../../..-0000-0000-0000-000000000000"],
+  ["com ? no lugar de um dígito", `${ANUNCIO.slice(0, -1)}?`],
+  ["com # no lugar de um dígito", `#${ANUNCIO.slice(1)}`],
+  ["com . no lugar de um dígito", `${ANUNCIO.slice(0, 7)}.${ANUNCIO.slice(8)}`],
+  ["com um dígito a mais num grupo", `${ANUNCIO}a`],
+  ["com um dígito a mais no 1º grupo", `a${ANUNCIO}`],
+];
+
 /** Resposta 201 de `BuyListingView` (apps/marketplace/views.py, lido em 2026-11-28). */
 const COMPRA = {
   id: "t9",
@@ -127,9 +151,9 @@ describe("buyListing", () => {
   });
 
   it("o id em maiúsculas é lido como o mesmo UUID, mas vai em minúsculas no caminho", async () => {
-    // O conversor `<uuid:...>` do Django só casa minúsculas (`UUIDConverter.regex` em
-    // django/urls/converters.py, lido na versão instalada no ambiente de desenvolvimento, 6.1.3; o
-    // projeto fixa a 5.2.19 e eu não conferi lá): maiúsculas dariam 404 no servidor.
+    // O conversor `<uuid:...>` do Django só casa minúsculas: `UUIDConverter.regex` em
+    // django/urls/converters.py é `[0-9a-f]{8}-...` (lido na tag 5.2.19, a fixada em
+    // backend/requirements.txt, e no 6.1.3 instalado). Maiúsculas dariam 404 no servidor.
     const m = mockFetch({ [`POST /api/v1/listings/${ANUNCIO}/buy/`]: { status: 201, body: COMPRA } });
 
     await buyListing(ANUNCIO.toUpperCase(), CHAVE);
@@ -138,20 +162,9 @@ describe("buyListing", () => {
     expect(m.calls[0]!.url).toBe(`/api/v1/listings/${ANUNCIO}/buy/`);
   });
 
-  // `encodeURIComponent` não neutraliza "." nem "..": o `fetch` normaliza `/listings/../buy/` para
-  // `/buy/` antes de enviar. A única defesa é recusar o id que não é UUID, sem fazer a requisição.
-  it.each<[string, string]>([
-    ["ponto-ponto", ".."],
-    ["ponto", "."],
-    ["vazio", ""],
-    ["com barra", "a/b"],
-    ["com barra e ponto-ponto", `${ANUNCIO}/../x`],
-    ["UUID com texto depois", `${ANUNCIO}x`],
-    ["UUID com texto antes", `x${ANUNCIO}`],
-    ["UUID com quebra de linha no fim", `${ANUNCIO}\n`],
-    ["UUID sem hífens", ANUNCIO.replaceAll("-", "")],
-    ["codificado", "%2e%2e"],
-  ])("recusa o id %s sem fazer requisição", async (_nome, id) => {
+  // `encodeURIComponent` não neutraliza "." nem "..": o `fetch` normaliza `/api/v1/listings/../buy/`
+  // para `/api/v1/buy/` (e `.` dá `/api/v1/listings/buy/`) antes de enviar. A única defesa é recusar o id que não é UUID, sem fazer a requisição.
+  it.each<[string, string]>(IDS_INVALIDOS)("recusa o id %s sem fazer requisição", async (_nome, id) => {
     const m = mockFetch({});
 
     const erro = await buyListing(id, CHAVE).catch((e: unknown) => e);
@@ -216,18 +229,7 @@ describe("cancelListing", () => {
   });
 
   // Mesma defesa da compra: "." e ".." atravessam o `encodeURIComponent` (ver `buyListing` acima).
-  it.each<[string, string]>([
-    ["ponto-ponto", ".."],
-    ["ponto", "."],
-    ["vazio", ""],
-    ["com barra", "a/b"],
-    ["com barra e ponto-ponto", `${ANUNCIO}/../x`],
-    ["UUID com texto depois", `${ANUNCIO}x`],
-    ["UUID com texto antes", `x${ANUNCIO}`],
-    ["UUID com quebra de linha no fim", `${ANUNCIO}\n`],
-    ["UUID sem hífens", ANUNCIO.replaceAll("-", "")],
-    ["codificado", "%2e%2e"],
-  ])("recusa o id %s sem fazer requisição", async (_nome, id) => {
+  it.each<[string, string]>(IDS_INVALIDOS)("recusa o id %s sem fazer requisição", async (_nome, id) => {
     const m = mockFetch({});
 
     const erro = await cancelListing(id).catch((e: unknown) => e);

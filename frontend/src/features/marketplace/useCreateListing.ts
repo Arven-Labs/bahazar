@@ -41,6 +41,13 @@ interface Tentativa {
  * Mesmo assim, enquanto o 1º anúncio estiver ativo, o reenvio com chave nova dá 409
  * `item_already_listed`.
  *
+ * Risco residual (aceito; a mesma fragilidade existe em `useCreateTrade`): a tentativa retida
+ * depois de uma falha incerta + cancelar o anúncio + anunciar o MESMO item pelo MESMO preço, no
+ * mesmo componente montado, reenvia a chave antiga e o servidor devolve o 201 gravado de um
+ * anúncio que já foi cancelado (`run_once` devolve a resposta gravada enquanto o registro da chave
+ * existir; apps/economy/idempotency.py, lido em 2026-11-28). A tela mostraria um anúncio criado que
+ * não está ativo; só o refetch dos anúncios (abaixo) mostra a verdade.
+ *
  * Falha também invalida as listas de anúncios: um timeout pode ter criado o anúncio no servidor.
  * O inventário não é tocado: lido em 2026-11-28, `apps/inventory` (serializers, views, selectors)
  * não marca item anunciado, e a carteira não muda ao anunciar.

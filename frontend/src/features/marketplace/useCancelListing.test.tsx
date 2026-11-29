@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../../services/http";
 import { mockFetch, type MockHandler, type MockReply } from "../../test/fetchMock";
@@ -34,6 +34,10 @@ const ANUNCIO_CANCELADO = {
 
 beforeEach(() => {
   document.cookie = "csrftoken=abc";
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 function sequencia(...passos: Array<() => MockReply>): MockHandler {
@@ -122,18 +126,21 @@ describe("useCancelListing: o cache", () => {
     expect(client.getQueryState(WALLET_KEY)?.isInvalidated).toBe(false);
   });
 
+  // Em erro o jogador não sabe se o anúncio foi cancelado ou VENDIDO (um 409 `listing_not_active`
+  // vale para qualquer estado que não seja `active`): carteira e inventário podem ter mudado.
   it.each<[string, () => MockReply]>([
     ["erro de rede (o cancelamento pode ter acontecido)", REDE],
-    ["409 (o anúncio já tinha fechado)", ERRO_409],
-  ])("falha por %s também invalida as listas de anúncios", async (_nome, falha) => {
+    ["5xx", () => ({ status: 500 })],
+    ["409 (já não está ativo: cancelado ou vendido)", ERRO_409],
+  ])("falha por %s invalida os anúncios, a carteira E o inventário", async (_nome, falha) => {
     mockFetch({ [CANCELAR(L1)]: sequencia(falha) });
     const { client, cancelar } = semear();
 
     await cancelar(L1);
 
     expect(client.getQueryState(LISTA)?.isInvalidated).toBe(true);
-    expect(client.getQueryState(INVENTARIO)?.isInvalidated).toBe(false);
-    expect(client.getQueryState(WALLET_KEY)?.isInvalidated).toBe(false);
+    expect(client.getQueryState(INVENTARIO)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(WALLET_KEY)?.isInvalidated).toBe(true);
   });
 });
 
@@ -156,27 +163,44 @@ describe("useCancelListing: o refetch de verdade", () => {
   const CARTEIRA = "GET /api/v1/wallet/";
   const INVENTARIO = inventoryRoute();
 
-  it.each<[string, () => MockReply]>([
-    ["sucesso", OK],
-    ["erro de rede (o cancelamento pode ter acontecido)", REDE],
-    ["409 (o anúncio já tinha fechado)", ERRO_409],
-  ])(
-    "depois de %s, os anúncios observados são lidos de novo, a carteira e o inventário NÃO, e a mutação só termina depois",
-    async (_nome, desfecho) => {
+  type Leitura = "anúncios" | "carteira" | "inventário";
+  // Sucesso: só os anúncios são relidos (carteira e inventário NÃO). Erro: os três, e a mutação
+  // espera por CADA um (um caso por leitura presa).
+  const CASOS: Array<{ nome: string; desfecho: () => MockReply; presa: Leitura }> = [
+    { nome: "sucesso", desfecho: OK, presa: "anúncios" },
+    ...(
+      [
+        ["erro de rede (o cancelamento pode ter acontecido)", REDE],
+        ["409 (já não está ativo: cancelado ou vendido)", ERRO_409],
+      ] as Array<[string, () => MockReply]>
+    ).flatMap(([nome, desfecho]) =>
+      (["anúncios", "carteira", "inventário"] as Leitura[]).map((presa) => ({
+        nome,
+        desfecho,
+        presa,
+      })),
+    ),
+  ];
+
+  it.each(CASOS)(
+    "depois de $nome, a mutação só termina depois da leitura presa de $presa e carteira e inventário só são relidos em erro",
+    async ({ desfecho, presa }) => {
       let liberar: () => void = () => {};
       const segurada = new Promise<void>((resolve) => {
         liberar = resolve;
       });
-      let leiturasDosAnuncios = 0;
+      // A 1ª leitura de cada rota (a de montar) é imediata; da 2ª em diante, só a da rota `presa`
+      // fica parada até `liberar()`.
+      const contagem: Record<Leitura, number> = { anúncios: 0, carteira: 0, inventário: 0 };
+      const leitura = (quem: Leitura, corpo: unknown) => () =>
+        ++contagem[quem] > 1 && quem === presa
+          ? { status: 200, body: corpo, wait: segurada }
+          : { status: 200, body: corpo };
       const m = mockFetch({
         [CANCELAR(L1)]: sequencia(desfecho),
-        // A 1ª leitura (a de montar) é imediata; as seguintes ficam presas até `liberar()`.
-        [LISTAR]: () =>
-          ++leiturasDosAnuncios === 1
-            ? { status: 200, body: pagina([]) }
-            : { status: 200, body: pagina([]), wait: segurada },
-        [CARTEIRA]: { status: 200, body: WALLET_PODE_RESGATAR },
-        [INVENTARIO]: { status: 200, body: pagina([]) },
+        [LISTAR]: leitura("anúncios", pagina([])),
+        [CARTEIRA]: leitura("carteira", WALLET_PODE_RESGATAR),
+        [INVENTARIO]: leitura("inventário", pagina([])),
       });
       const client = new QueryClient({
         defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -208,8 +232,13 @@ describe("useCancelListing: o refetch de verdade", () => {
         cancelamento = result.current.cancelamento.mutateAsync(L1).catch(() => undefined);
       });
 
+      const lidasDeNovo = desfecho === OK ? 1 : 3;
       await waitFor(() => expect(m.callsTo(LISTAR)).toHaveLength(2));
-      // A leitura dos anúncios está presa: a mutação espera por ela (o retorno do onSettled).
+      if (lidasDeNovo === 3) {
+        await waitFor(() => expect(m.callsTo(CARTEIRA)).toHaveLength(2));
+        await waitFor(() => expect(m.callsTo(INVENTARIO)).toHaveLength(2));
+      }
+      // A leitura `presa` está parada: a mutação espera por ela (o retorno do onSettled).
       expect(result.current.cancelamento.isPending).toBe(true);
 
       await act(async () => {
@@ -220,8 +249,32 @@ describe("useCancelListing: o refetch de verdade", () => {
       // A premissa: cancelar terminou do jeito que o caso pede.
       expect(result.current.cancelamento.isError).toBe(desfecho !== OK);
       expect(m.callsTo(LISTAR)).toHaveLength(2);
-      expect(m.callsTo(CARTEIRA)).toHaveLength(1);
-      expect(m.callsTo(INVENTARIO)).toHaveLength(1);
+      expect(m.callsTo(CARTEIRA)).toHaveLength(desfecho === OK ? 1 : 2);
+      expect(m.callsTo(INVENTARIO)).toHaveLength(desfecho === OK ? 1 : 2);
     },
   );
+});
+
+// O cancelamento não guarda chave, então não há entrada a vazar; o que se prova é que um id que não
+// é UUID dá erro do próprio cliente, sem requisição e sem gerar chave. O `onSettled` ainda roda
+// (documentado no JSDoc do hook).
+describe("useCancelListing: id que não é UUID", () => {
+  it.each<[string, string]>([
+    ["ponto-ponto", ".."],
+    ["vazio", ""],
+    ["com barra", "a/b"],
+    ["UUID com texto depois", `${L1}x`],
+  ])("o id %s dá erro que não é do servidor, sem requisição e sem gerar chave", async (_nome, id) => {
+    const m = mockFetch({});
+    const gerar = vi.spyOn(crypto, "randomUUID");
+    const { cancelar, result } = montar();
+
+    await cancelar(id);
+
+    await waitFor(() => expect(result.current.error).toBeInstanceOf(Error));
+    expect(result.current.error).not.toBeInstanceOf(ApiError);
+    expect((result.current.error as Error).message).toBe("id de anúncio inválido");
+    expect(m.calls).toHaveLength(0);
+    expect(gerar).not.toHaveBeenCalled();
+  });
 });
