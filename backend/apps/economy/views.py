@@ -61,7 +61,9 @@ class WalletTransactionsView(APIView):
 
     def get(self, request: Request) -> Response:
         carteira = services.ensure_wallet(request.user)
-        linhas = WalletTransaction.objects.filter(wallet=carteira).order_by("-created_at", "-id")
+        linhas = WalletTransaction.objects.filter(wallet=carteira).order_by(
+            "-created_at", "-amount"
+        )
         paginacao = ExtractPagination()
         pagina = paginacao.paginate_queryset(linhas, request)
         if pagina is None:
