@@ -34,7 +34,7 @@ export default function Header() {
     if (saiu) {
       limparCacheDeUsuario(queryClient);
     } else {
-      setFalhouAoSair(true);
+      setFalhouAoSair(false);
     }
   }
 
