@@ -7,6 +7,8 @@ import SignupPage from "./features/auth/SignupPage";
 import FriendsPage from "./features/friends/FriendsPage";
 import HomePage from "./features/home/HomePage";
 import InventoryPage from "./features/inventory/InventoryPage";
+import MercadoPage from "./features/marketplace/MercadoPage";
+import VenderPage from "./features/marketplace/VenderPage";
 import ProfilePage from "./features/profile/ProfilePage";
 import RoomDetailPage from "./features/rooms/RoomDetailPage";
 import RoomsPage from "./features/rooms/RoomsPage";
@@ -92,6 +94,22 @@ export default function App() {
           element={
             <RequireAuth>
               <NovaOfertaPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/mercado"
+          element={
+            <RequireAuth>
+              <MercadoPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/mercado/vender"
+          element={
+            <RequireAuth>
+              <VenderPage />
             </RequireAuth>
           }
         />

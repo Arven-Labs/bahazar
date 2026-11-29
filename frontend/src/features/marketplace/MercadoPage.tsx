@@ -1,7 +1,8 @@
 import { useState } from "react";
+import { Link } from "react-router";
 
 import { AtribuicaoSkinport } from "../../components/AtribuicaoSkinport";
-import { Button } from "../../components/ui/button";
+import { Button, buttonVariants } from "../../components/ui/button";
 import { ConfirmButton } from "../../components/ui/ConfirmButton";
 import { formatUsd } from "../../lib/money";
 import { ApiError } from "../../services/http";
@@ -171,7 +172,12 @@ export default function MercadoPage() {
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-12">
-      <h1 className="text-2xl font-bold tracking-tight">Mercado</h1>
+      <header className="flex items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold tracking-tight">Mercado</h1>
+        <Link to="/mercado/vender" className={buttonVariants({ size: "sm" })}>
+          Vender um item
+        </Link>
+      </header>
       {me.isError && me.data === undefined && (
         <p role="alert" className="text-sm text-primary">
           {PERFIL}
