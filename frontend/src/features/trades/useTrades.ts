@@ -2,7 +2,8 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { getTrades } from "../../services/trades";
 
-// Chave hierárquica: um único `removeQueries(TRADES_ROOT_KEY)` no logout apaga as listas todas.
+// Chave hierárquica sob uma raiz. Ela sai do cache na limpeza por exceção de
+// `limparCacheDeUsuario` (logout, login e cadastro): uma chave nova já nasce coberta.
 export const TRADES_ROOT_KEY = ["trades"] as const;
 
 /** Uma página das ofertas de que o jogador faz parte. Mantém a página anterior na tela enquanto

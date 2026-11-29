@@ -5,8 +5,9 @@ import { getInventory, type InventoryQuery } from "../../services/inventory";
 import { fetchFacets, type CatalogFacets } from "../../services/skins";
 import { FACETS_KEY } from "../../features/skins/useSkins";
 
-// Chave hierárquica: um único `removeQueries(INVENTORY_ROOT_KEY)` no logout apaga o inventário
-// de todos os jogadores que esta sessão chegou a ver.
+// Chave hierárquica sob uma raiz: o inventário de todos os jogadores que esta sessão chegou a ver
+// sai do cache na limpeza por exceção de `limparCacheDeUsuario` (logout, login e cadastro); uma
+// chave nova já nasce coberta.
 export const INVENTORY_ROOT_KEY = ["inventory"] as const;
 
 /** Meu inventário ("mine") ou o de um jogador ("user"): partes distintas, para que um jogador

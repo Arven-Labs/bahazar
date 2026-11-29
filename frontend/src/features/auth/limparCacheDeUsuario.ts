@@ -5,11 +5,17 @@ import { SESSION_KEY } from "./useSession";
 /**
  * Apaga do cache tudo que é dado de usuário: carteira, extrato, inventário, trocas, amigos, grupos,
  * anúncios, perfil... Só a sessão fica (o app acabou de invalidá-la e precisa dela para saber quem
- * entrou).
+ * entrou, ou que ninguém está logado).
  *
- * Chamar quando entra outra pessoa (login ou cadastro com sucesso), ANTES de reler a sessão e de
- * navegar: a página nova não pode montar com o que o usuário anterior deixou no cache (o `gcTime`
- * padrão guarda query sem uso por 5 min; a sessão de A pode ter expirado sem ele clicar em "Sair").
+ * Quem chama: o login e o cadastro com sucesso (outra pessoa entra) e o logout (`Header.sair()`).
+ *
+ * No login e no cadastro, chamar ANTES de reler a sessão e de navegar: a página nova não pode
+ * montar com o que o usuário anterior deixou no cache (o `gcTime` padrão guarda query sem uso por
+ * 5 min; a sessão de A pode ter expirado sem ele clicar em "Sair").
+ *
+ * No logout, chamar DEPOIS de reler a sessão: limpar antes faria as páginas protegidas, ainda
+ * montadas, refazerem o fetch e tomarem 401 (a sessão ainda diria "autenticado"); relida como
+ * anônima, o `RequireAuth` as desmonta e ninguém refaz o fetch.
  *
  * É lista de exceção (tudo menos a sessão), não lista de chaves: uma feature nova com cache de
  * usuário já nasce coberta, sem ninguém precisar lembrar de acrescentá-la aqui. `removeQueries`, e

@@ -3,7 +3,8 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ApiError } from "../../services/http";
 import { getListings } from "../../services/marketplace";
 
-// Chave hierárquica: um único `removeQueries(LISTINGS_ROOT_KEY)` no logout apaga as páginas todas.
+// Chave hierárquica sob uma raiz. Ela sai do cache na limpeza por exceção de
+// `limparCacheDeUsuario` (logout, login e cadastro): uma chave nova já nasce coberta.
 export const LISTINGS_ROOT_KEY = ["listings"] as const;
 
 /** 4xx (página inexistente, sem permissão) não muda ao tentar de novo; o resto repete até 3 vezes.

@@ -5,8 +5,8 @@ import { getTransactions } from "../../services/wallet";
 
 // Chave raiz PRÓPRIA, de propósito fora de `WALLET_KEY` (`["wallet"]`): o TanStack casa a chave por
 // prefixo, então um `invalidateQueries({ queryKey: WALLET_KEY })` apagaria ou relia o extrato se ele
-// morasse sob `["wallet", ...]`. Raiz hierárquica: um `removeQueries(TRANSACTIONS_ROOT_KEY)` no
-// logout apaga as páginas todas.
+// morasse sob `["wallet", ...]`. Raiz hierárquica: as páginas todas saem do cache na limpeza por
+// exceção de `limparCacheDeUsuario` (logout, login e cadastro), que não depende desta chave.
 export const TRANSACTIONS_ROOT_KEY = ["wallet-transactions"] as const;
 
 /** 4xx (página inexistente, sem permissão, 429) não muda ao tentar de novo; o resto repete até 3
