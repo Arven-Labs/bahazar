@@ -176,6 +176,35 @@ export const DAILY_RESGATADA = {
   next_available_at: "2026-11-24T12:00:00+00:00",
 };
 
+/**
+ * Resgate depois que a sequência quebrou (rules.py:36-40: 48h ou mais sem resgatar volta ao dia 1).
+ * A tela foi carregada com a sequência ainda viva (dia 7, diária 250 x 7 = 1_750) e o clique veio
+ * depois das 48h: o servidor paga o dia 1 (250), não o 1_750 que a tela anunciava. O POST (250,
+ * dia 1) difere do que a tela mostra ANTES (1_750, dia 7) e DEPOIS do refetch (500, dia 2), então
+ * só `resgatar.data` pode produzir "US$ 2,50 (dia 1)". Saldo: 10_000 + 250 = 10_250.
+ */
+export const WALLET_SEQUENCIA_VIVA = {
+  balance: 10_000,
+  daily: { can_claim: true, available_at: null, next_streak_day: 7, next_amount: 1_750 },
+};
+
+export const DAILY_RESGATADA_APOS_QUEBRA = {
+  amount: 250,
+  streak_day: 1,
+  balance: 10_250,
+  next_available_at: "2026-11-24T12:00:00+00:00",
+};
+
+export const WALLET_APOS_QUEBRA = {
+  balance: 10_250,
+  daily: {
+    can_claim: false,
+    available_at: "2026-11-24T12:00:00+00:00",
+    next_streak_day: 2,
+    next_amount: 500,
+  },
+};
+
 /** 409 de `DailyClaimView`: corpo no formato do nosso DRF (não o do allauth). */
 export const ERRO_DIARIA_NAO_LIBERADA = {
   code: "daily_not_ready",

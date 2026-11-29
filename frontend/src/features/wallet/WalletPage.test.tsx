@@ -5,6 +5,7 @@ import { mockFetch } from "../../test/fetchMock";
 import {
   DAILY,
   DAILY_RESGATADA,
+  DAILY_RESGATADA_APOS_QUEBRA,
   ERRO_DIARIA_NAO_LIBERADA,
   LOGOUT,
   SESSION,
@@ -12,8 +13,10 @@ import {
   SESSION_AUTENTICADA,
   WALLET,
   WALLET_AGUARDANDO,
+  WALLET_APOS_QUEBRA,
   WALLET_NO_TETO,
   WALLET_PODE_RESGATAR,
+  WALLET_SEQUENCIA_VIVA,
 } from "../../test/fixtures";
 import { renderApp } from "../../test/renderApp";
 import { WALLET_KEY } from "./useWallet";
@@ -25,9 +28,19 @@ beforeEach(() => {
 // Diária do dia 1 na economia vigente: 250 centavos (apps/economy/rules.py:15).
 const RESGATAR = /Resgatar US\$\s2,50/;
 
-/** Servidor simulado com estado: depois do resgate, a carteira passa a ser a "aguardando". */
-function simularLogado(opcoes: { esperaDoResgate?: Promise<unknown> } = {}) {
-  let carteira: unknown = WALLET_PODE_RESGATAR;
+/**
+ * Servidor simulado com estado: depois do resgate, a carteira passa a ser a "aguardando".
+ * `antes`, `resgate` e `depois` trocam a carteira inicial, o corpo do POST e a carteira do refetch.
+ */
+function simularLogado(
+  opcoes: {
+    esperaDoResgate?: Promise<unknown>;
+    antes?: unknown;
+    resgate?: unknown;
+    depois?: unknown;
+  } = {},
+) {
+  let carteira: unknown = opcoes.antes ?? WALLET_PODE_RESGATAR;
   let logado = true;
   return mockFetch({
     [SESSION]: () =>
@@ -40,8 +53,12 @@ function simularLogado(opcoes: { esperaDoResgate?: Promise<unknown> } = {}) {
     },
     [WALLET]: () => ({ status: 200, body: carteira }),
     [DAILY]: () => {
-      carteira = WALLET_AGUARDANDO;
-      return { status: 201, body: DAILY_RESGATADA, wait: opcoes.esperaDoResgate };
+      carteira = opcoes.depois ?? WALLET_AGUARDANDO;
+      return {
+        status: 201,
+        body: opcoes.resgate ?? DAILY_RESGATADA,
+        wait: opcoes.esperaDoResgate,
+      };
     },
   });
 }
@@ -67,7 +84,7 @@ describe("WalletPage", () => {
     expect(screen.getByText(/Dia 1 da sequência/)).toBeInTheDocument();
   });
 
-  it("formata o valor recebido, não um literal: dia 20 da sequência, diária no teto e saldo quebrado", async () => {
+  it("formata o que o servidor manda no GET: dia 20 da sequência, diária no teto e saldo quebrado", async () => {
     mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
       [WALLET]: { status: 200, body: WALLET_NO_TETO },
@@ -87,9 +104,17 @@ describe("WalletPage", () => {
   });
 
   it("clicar em Resgatar faz um POST com token CSRF e mostra o que foi recebido", async () => {
-    const m = simularLogado();
+    // A tela foi carregada com a sequência no dia 7 (diária US$ 17,50) e o servidor, ao receber o
+    // clique, já a tinha quebrado: paga o dia 1 (US$ 2,50). Esse valor (US$ 2,50, dia 1) não é o
+    // da tela antes (17,50, dia 7) nem o do refetch (5,00, dia 2): só o corpo do POST o produz.
+    const m = simularLogado({
+      antes: WALLET_SEQUENCIA_VIVA,
+      resgate: DAILY_RESGATADA_APOS_QUEBRA,
+      depois: WALLET_APOS_QUEBRA,
+    });
     renderApp("/carteira");
-    fireEvent.click(await screen.findByRole("button", { name: RESGATAR }));
+    expect(await screen.findByText(/Dia 7 da sequência/)).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: /Resgatar US\$\s17,50/ }));
 
     expect(await screen.findByRole("status")).toHaveTextContent(
       /Você recebeu US\$\s2,50 \(dia 1\)/,
@@ -99,9 +124,10 @@ describe("WalletPage", () => {
     // O valor nunca sai do navegador: o corpo do POST é vazio.
     expect(m.callsTo(DAILY)[0]!.body).toBeUndefined();
     // O saldo novo vem do servidor (refetch), não de uma conta feita no cliente.
-    await waitFor(() => expect(screen.getByTestId("saldo")).toHaveTextContent(/US\$\s27,50/));
+    await waitFor(() => expect(screen.getByTestId("saldo")).toHaveTextContent(/US\$\s102,50/));
     // Já resgatou hoje: o botão passa a anunciar a diária de amanhã (US$ 5,00) e fica bloqueado.
     expect(screen.getByRole("button", { name: /Resgatar US\$\s5,00/ })).toBeDisabled();
+    expect(screen.getByText(/Dia 2 da sequência/)).toBeInTheDocument();
     expect(screen.getByText(/Disponível a partir de/)).toHaveTextContent(/24\/11\/2026/);
   });
 
