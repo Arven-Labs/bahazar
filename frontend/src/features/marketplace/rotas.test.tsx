@@ -233,7 +233,9 @@ describe("do anúncio criado de volta à vitrine", () => {
     await waitFor(() => expect(m.callsTo(CRIAR)).toHaveLength(1));
     // O corpo é o que o jogador escolheu e digitou (12,5 dólares = 1250 centavos), e não a
     // resposta simulada (Dragon Lore por 4321).
-    expect(m.callsTo(CRIAR)[0].body).toEqual({ instance_id: ITEM_AWP.id, price: 1250 });
+    expect(m.callsTo(CRIAR).map((c) => c.body)).toEqual([
+      { instance_id: ITEM_AWP.id, price: 1250 },
+    ]);
 
     fireEvent.click(await screen.findByRole("link", { name: "Ver no mercado" }));
 
