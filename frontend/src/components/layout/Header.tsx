@@ -46,7 +46,6 @@ export default function Header() {
     // avisa, e o cache é do mesmo usuário (só se limpa se o `logout()` disse que saiu).
     const aindaLogada = queryClient.getQueryData(SESSION_KEY) != null;
     if (saiu || !aindaLogada) limparCacheDeUsuario(queryClient);
-    if (aindaLogada) setFalhouAoSair(true);
   }
 
   return (
