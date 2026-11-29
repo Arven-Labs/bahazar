@@ -7,7 +7,7 @@ const MAX_CENTAVOS = Number.MAX_SAFE_INTEGER;
 // Dólares com 0 a 2 casas, vírgula ou ponto como separador. Sem sinal, sem separador de milhar
 // ("1.000,00" e "1.000" não casam), sem notação científica, sem parte inteira vazia (",50") e sem
 // separador solto ("12,"). `\d` sem a flag `u` só casa 0-9, não dígitos de outros alfabetos.
-const FORMATO_DO_PRECO = /^(\d+)(?:[.,](\d{1,2}))?$/;
+const FORMATO_DO_PRECO = /^(\d+)(?:[.,](\d{1,3}))?$/;
 
 /**
  * Converte o texto digitado ("12,50") em centavos inteiros de USD (1250), ou `null` se não for um
