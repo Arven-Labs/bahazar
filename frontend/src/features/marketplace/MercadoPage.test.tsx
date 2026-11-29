@@ -509,6 +509,44 @@ describe("MercadoPage: comprar", () => {
     expect(chaveGlock).not.toBe(chaveAk);
   });
 
+  it("a chave de uma compra que falhou sobrevive a trocar de página e voltar (o hook vive na página, não no cartão)", async () => {
+    let n = 0;
+    const m = mockFetch({
+      [ME]: { status: 200, body: EU },
+      [LISTAGEM(1)]: {
+        status: 200,
+        body: pagina([A_GLOCK], { count: 21, next: "http://localhost/api/v1/listings/?page=2" }),
+      },
+      [LISTAGEM(2)]: {
+        status: 200,
+        body: pagina([A_AK], { count: 21, previous: "http://localhost/api/v1/listings/" }),
+      },
+      [COMPRAR(L_GLOCK)]: () =>
+        ++n === 1
+          ? { status: 500, body: { code: "x", message: SERVIDOR } }
+          : { status: 201, body: COMPRA_GLOCK },
+    });
+    renderComponent(<MercadoPage />);
+    const card = await screen.findByRole("article", { name: CARD_GLOCK });
+    await within(card).findByRole("button", { name: "Comprar Glock-18 Fade" });
+    comprar(card, "Glock-18 Fade");
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await screen.findByRole("article", { name: CARD_AK });
+    // Premissa: o cartão da Glock desmontou (a página 2 mostra outro anúncio) e vai montar de novo.
+    expect(screen.queryByRole("article", { name: CARD_GLOCK })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Anterior" }));
+
+    comprar(await screen.findByRole("article", { name: CARD_GLOCK }), "Glock-18 Fade");
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Compra concluída");
+    const chamadas = m.callsTo(COMPRAR(L_GLOCK));
+    expect(chamadas).toHaveLength(2);
+    const chave = chamadas[0]!.headers["Idempotency-Key"];
+    expect(chave).toMatch(UUID);
+    expect(chamadas[1]!.headers["Idempotency-Key"]).toBe(chave);
+  });
+
   it("o aviso de uma compra que falhou some quando a próxima ação começa", async () => {
     await abrir(TRES, {
       [COMPRAR(L_AK)]: { status: 500, body: { code: "x", message: SERVIDOR } },
