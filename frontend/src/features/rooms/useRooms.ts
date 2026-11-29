@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { getInvites, getMembers, getRoom, getRooms } from "../../services/rooms";
 import type { RoomRole } from "../../types/api";
 
-// Chaves hierárquicas: um único `removeQueries(ROOMS_ROOT_KEY)` no logout apaga todas.
+// Chaves hierárquicas sob uma raiz. Elas saem do cache na limpeza por exceção de
+// `limparCacheDeUsuario` (logout, login e cadastro): uma chave nova já nasce coberta.
 export const ROOMS_ROOT_KEY = ["rooms"] as const;
 export const ROOMS_LIST_KEY = ["rooms", "list"] as const;
 export const roomKey = (id: string) => ["rooms", "detail", id] as const;

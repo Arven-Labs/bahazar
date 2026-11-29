@@ -2,7 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 
 import { getBlocked, getFriends, getReceivedRequests, getSentRequests } from "../../services/friends";
 
-// Chaves hierárquicas: um único `removeQueries(FRIENDS_ROOT_KEY)` no logout apaga todas.
+// Chaves hierárquicas sob uma raiz. Elas saem do cache na limpeza por exceção de
+// `limparCacheDeUsuario` (logout, login e cadastro): uma chave nova já nasce coberta.
 export const FRIENDS_ROOT_KEY = ["friends"] as const;
 export const FRIENDS_LIST_KEY = ["friends", "list"] as const;
 export const REQUESTS_KEY = ["friends", "requests"] as const;
