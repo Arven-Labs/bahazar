@@ -4,13 +4,19 @@ A API inteira exige login (`DEFAULT_PERMISSION_CLASSES`), então toda resposta p
 usuário (saldo, extrato, inventário, trocas...). Um middleware põe o header por prefixo de URL, e
 uma rota nova já nasce coberta. Dois níveis de prova:
 
-- Unidade: a classe do middleware, com uma resposta qualquer. Prova o prefixo (inclusive os que
-  quase casam), o método e o status (os erros 403, 404, 429 e 500 também levam o header).
+- Unidade: a classe do middleware, com uma resposta qualquer (um `HttpResponse` com o status
+  pedido, e não o erro real). Prova o prefixo (inclusive os que quase casam e o `SCRIPT_NAME`), o
+  método, o status e que um `Cache-Control` que a view já tenha não impede o `no-store`.
 - Por rota: o cliente de teste roda o `MIDDLEWARE` de verdade; uma rota por app, anônima (403) e
-  autenticada (200), um POST, um HEAD e um 404. Estes provam que o middleware está REGISTRADO.
+  autenticada (200), um POST, um HEAD, um 404 e um 405. Estes provam que o middleware está
+  REGISTRADO e que o header chega nas respostas de erro de verdade (o 429 e o 500 reais ficam sem
+  teste por rota: só a unidade os cobre).
+- Roteador: toda rota está sob `api/v1/` ou na lista conhecida do allauth; rota nova em outro
+  prefixo derruba o teste e obriga a decidir.
 
 O contrato é conter `no-store` (o que o Django junta, como `private` e `max-age=0`, não é
-afirmado). `/_allauth/` e `accounts/` ficam fora do prefixo, de propósito (ver o PENDING).
+afirmado). `/_allauth/` não passa pelo middleware: o próprio allauth manda `no-store` (confere o
+teste do fim).
 """
 
 from typing import Any
@@ -19,11 +25,20 @@ from uuid import uuid4
 import pytest
 from django.http import HttpResponse
 from django.test import RequestFactory
+from django.urls import get_resolver
 from rest_framework.test import APIClient
 
 from apps.core.middleware import ApiNoStoreMiddleware
 
-from .conftest import CATALOG_URL, DAILY_URL, INVENTORY_URL, ROOMS_URL, WALLET_URL, logado
+from .conftest import (
+    CATALOG_URL,
+    CONFIG_URL,
+    DAILY_URL,
+    INVENTORY_URL,
+    ROOMS_URL,
+    WALLET_URL,
+    logado,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -52,9 +67,16 @@ def _tem_no_store(resposta: Any) -> bool:
     return "no-store" in resposta.headers.get("Cache-Control", "")
 
 
-def _passar_pelo_middleware(metodo: str, caminho: str, status: int = 200) -> HttpResponse:
-    pedido = getattr(RequestFactory(), metodo)(caminho)
-    return ApiNoStoreMiddleware(lambda _: HttpResponse(status=status))(pedido)
+def _passar_pelo_middleware(
+    metodo: str,
+    caminho: str,
+    status: int = 200,
+    cabecalhos: dict[str, str] | None = None,
+    **ambiente: str,
+) -> HttpResponse:
+    pedido = getattr(RequestFactory(), metodo)(caminho, **ambiente)
+    resposta = HttpResponse(status=status, headers=cabecalhos)
+    return ApiNoStoreMiddleware(lambda _: resposta)(pedido)
 
 
 @pytest.mark.parametrize("caminho", ["/api/v1/x", "/api/v1/", "/api/v1/wallet/qualquer/coisa/"])
@@ -64,11 +86,27 @@ def test_o_prefixo_da_api_ganha_no_store(caminho: str) -> None:
 
 @pytest.mark.parametrize(
     "caminho",
-    ["/api/v2/x", "/api/v10/x", "/api/v1", "/outro/api/v1/x", "/_allauth/browser/v1/config", "/"],
+    ["/api/v2/x", "/api/v10/x", "/api/v1", "/outro/api/v1/x", "/"],
 )
 def test_fora_do_prefixo_da_api_nao_ganha(caminho: str) -> None:
     """Inclui os que quase casam: `/api/v10/` e `/api/v1` (sem a barra) não são `/api/v1/`."""
     assert not _tem_no_store(_passar_pelo_middleware("get", caminho))
+
+
+def test_sob_um_subcaminho_de_proxy_o_prefixo_ainda_casa() -> None:
+    """Com `SCRIPT_NAME`, `request.path` vira `/app/api/v1/x` mas `path_info` segue `/api/v1/x`, que
+    é o que o roteador usa. Comparar `path` deixaria a API inteira sem o header, em silêncio."""
+    resposta = _passar_pelo_middleware("get", "/api/v1/x", SCRIPT_NAME="/app")
+
+    assert _tem_no_store(resposta)
+
+
+def test_um_cache_control_que_a_view_ja_tenha_nao_impede_o_no_store() -> None:
+    resposta = _passar_pelo_middleware(
+        "get", "/api/v1/x", cabecalhos={"Cache-Control": "public, max-age=600"}
+    )
+
+    assert _tem_no_store(resposta)
 
 
 @pytest.mark.parametrize("metodo", ["get", "head", "post", "put", "patch", "delete", "options"])
@@ -129,4 +167,35 @@ def test_405_de_metodo_errado_leva_no_store(ana: Any) -> None:
     resposta = logado(ana).delete(WALLET_URL)
 
     assert resposta.status_code == 405
+    assert _tem_no_store(resposta)
+
+
+def test_404_do_roteador_dentro_da_api_leva_no_store() -> None:
+    """Um caminho que nenhuma rota resolve nem chega a uma view do DRF."""
+    resposta = APIClient().get("/api/v1/nao-existe/")
+
+    assert resposta.status_code == 404
+    assert _tem_no_store(resposta)
+
+
+def test_toda_rota_esta_sob_a_api_ou_na_lista_conhecida() -> None:
+    """Uma rota fora de `api/v1/` não passa pelo middleware. Se aparecer um prefixo novo (admin,
+    métricas, `api/v2/`), este teste falha e obriga a decidir: pôr sob `api/v1/`, ampliar o
+    middleware ou registrar a exceção no ADR 0022."""
+    conhecidos_fora_da_api = {"_allauth/", "accounts/"}
+
+    prefixos = [str(padrao.pattern) for padrao in get_resolver().url_patterns]
+
+    fora = [p for p in prefixos if not p.startswith("api/v1/") and p not in conhecidos_fora_da_api]
+    assert fora == []
+    assert conhecidos_fora_da_api <= set(prefixos)  # premissa: a lista ainda é a do roteador
+
+
+def test_o_allauth_headless_ja_manda_no_store_na_config() -> None:
+    """`/_allauth/` fica fora do prefixo da API: o allauth monta as respostas dele com
+    `add_never_cache_headers` (lido no código do allauth 65.22.1). Confere o fato, para a exclusão
+    não virar uma lacuna sem aviso se uma atualização do allauth mudar isso."""
+    resposta = APIClient().get(CONFIG_URL)
+
+    assert resposta.status_code == 200
     assert _tem_no_store(resposta)
