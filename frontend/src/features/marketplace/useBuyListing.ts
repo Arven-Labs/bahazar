@@ -60,11 +60,12 @@ export function useBuyListing() {
         throw erro;
       }
     },
-    onSettled: () =>
-      Promise.all([
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: INVENTORY_ROOT_KEY });
+      return Promise.all([
         queryClient.invalidateQueries({ queryKey: LISTINGS_ROOT_KEY }),
         queryClient.invalidateQueries({ queryKey: WALLET_KEY }),
-        queryClient.invalidateQueries({ queryKey: INVENTORY_ROOT_KEY }),
-      ]),
+      ]);
+    },
   });
 }
