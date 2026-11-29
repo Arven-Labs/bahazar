@@ -886,9 +886,11 @@ describe("MercadoPage: falha ao carregar a lista", () => {
     expect(tentar).toBeEnabled();
 
     fireEvent.click(tentar);
-    fireEvent.click(tentar);
 
+    // O estado de `isFetching` chega à tela de forma assíncrona (o TanStack agrupa as notificações),
+    // então o 2º clique só vale depois de o botão ficar desabilitado, como com um usuário real.
     await waitFor(() => expect(tentar).toBeDisabled());
+    fireEvent.click(tentar);
     expect(m.callsTo(LISTAGEM(1))).toHaveLength(3); // a carga, o refetch que falhou e UMA nova leitura
     liberar();
     expect(await screen.findByRole("article", { name: CARD_GLOCK })).toBeInTheDocument();
