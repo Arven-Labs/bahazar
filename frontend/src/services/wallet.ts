@@ -23,5 +23,5 @@ export async function getTransactions(pagina: number): Promise<Paginated<WalletT
   if (!Number.isInteger(pagina) || pagina < 1) {
     throw new RangeError(`Página do extrato é inteiro >= 1, recebido: ${pagina}`);
   }
-  return request<Paginated<WalletTransaction>>(`/api/v1/wallet/transactions/?page=${pagina}`);
+  return request<Paginated<WalletTransaction>>(`http://example.test/api/v1/wallet/transactions/?page=${pagina}`);
 }
