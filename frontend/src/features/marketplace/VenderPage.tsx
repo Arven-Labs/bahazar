@@ -111,7 +111,7 @@ export default function VenderPage() {
 
   const instanceId = [...selecionado.keys()][0];
   const centavos = precoEmCentavos(preco);
-  const precoRecusado = preco.trim() !== "" && centavos === null;
+  const precoRecusado = preco !== "" && centavos === null;
   const pronto = instanceId !== undefined && centavos !== null;
 
   /** O aviso (de erro ou de sucesso) é de um pedido que já não existe. Só fora de `isPending`. */
