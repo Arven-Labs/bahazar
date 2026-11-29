@@ -62,7 +62,7 @@ export default function Header() {
     // velha: o aviso diz "pode", e o `logout()` bem-sucedido ainda limpa o cache.
     const sessaoRelida = sessaoNoCache();
     const aindaPareceLogada = (sessaoRelida?.id ?? null) === idAoSair;
-    setFalhouAoSair(aindaPareceLogada);
+    if (aindaPareceLogada) setFalhouAoSair(true);
     // O cache: limpa se o `logout()` disse que saiu OU se a releitura veio anônima (não espera o
     // próximo login). Só fica quando o logout falhou e a sessão ainda parece aberta: se ela está
     // mesmo aberta, o cache é do mesmo usuário (salvo se outra pessoa assumiu: ver abaixo) e
