@@ -3,6 +3,7 @@ import { useRef } from "react";
 
 import { buyListing, idNoCaminho } from "../../services/marketplace";
 import { INVENTORY_ROOT_KEY } from "../inventory/useInventory";
+import { TRANSACTIONS_ROOT_KEY } from "../wallet/useTransactions";
 import { WALLET_KEY } from "../wallet/useWallet";
 import { chaveRecusada } from "./idempotencia";
 import { LISTINGS_ROOT_KEY } from "./useListings";
@@ -24,18 +25,21 @@ import { LISTINGS_ROOT_KEY } from "./useListings";
  * montar de novo, a compra do mesmo anúncio sai com chave NOVA; se a 1ª compra de fato aconteceu,
  * o servidor responde 409 `listing_not_active` (o anúncio já está vendido, `buy_listing` em
  * apps/marketplace/services.py, lido em 2026-11-28) em vez de devolver a venda original. A tela
- * deve tratar esse 409 sabendo que pode ser a própria compra do jogador; invalidar a carteira e o
- * inventário (o `onSettled` abaixo já faz) é o que mostra o saldo e o item reais.
+ * deve tratar esse 409 sabendo que pode ser a própria compra do jogador; invalidar a carteira, o
+ * extrato e o inventário (o `onSettled` abaixo já faz) é o que mostra o saldo, as linhas e o item
+ * reais.
  *
- * Invalida os anúncios, a carteira e o inventário também em ERRO: um timeout pode ter comprado no
- * servidor, e mostrar saldo ou itens velhos depois de dinheiro movido é o pior defeito possível.
- * A mutação só termina depois das três leituras. Só dados: a navegação depois da compra é da tela.
+ * Invalida os anúncios, a carteira, o extrato e o inventário também em ERRO: um timeout pode ter
+ * comprado no servidor, e mostrar saldo, extrato ou itens velhos depois de dinheiro movido é o
+ * pior defeito possível. A mutação só termina depois das leituras. Só dados: a navegação depois da
+ * compra é da tela.
  *
  * Um id que não é UUID (`idNoCaminho`) dá erro do próprio cliente (não é `ApiError`), sem
  * requisição, e é validado ANTES de gravar a chave: não deixa entrada no `Map` nem gera chave. O
- * `onSettled` ainda roda e relê as três leituras (anúncios, carteira, inventário) que estiverem
- * observadas, sem POST; sem observador não há GET. É inofensivo. O id vai para o `Map` e para a
- * requisição em minúsculas, então o mesmo anúncio em duas grafias compartilha a mesma chave.
+ * `onSettled` ainda roda e relê as leituras (anúncios, carteira, extrato, inventário) que
+ * estiverem observadas, sem POST; sem observador não há GET. É inofensivo. O id vai para o `Map` e
+ * para a requisição em minúsculas, então o mesmo anúncio em duas grafias compartilha a mesma
+ * chave.
  */
 export function useBuyListing() {
   const queryClient = useQueryClient();
@@ -64,6 +68,8 @@ export function useBuyListing() {
       Promise.all([
         queryClient.invalidateQueries({ queryKey: LISTINGS_ROOT_KEY }),
         queryClient.invalidateQueries({ queryKey: WALLET_KEY }),
+        // A compra lança linhas no extrato do comprador (`market_purchase`).
+        queryClient.invalidateQueries({ queryKey: TRANSACTIONS_ROOT_KEY }),
         queryClient.invalidateQueries({ queryKey: INVENTORY_ROOT_KEY }),
       ]),
   });

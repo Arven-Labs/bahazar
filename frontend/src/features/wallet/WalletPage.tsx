@@ -6,6 +6,8 @@ import { formatUsd } from "../../lib/money";
 import { ApiError } from "../../services/http";
 import { claimDaily } from "../../services/wallet";
 import type { Wallet } from "../../types/api";
+import TransactionsCard from "./TransactionsCard";
+import { TRANSACTIONS_ROOT_KEY } from "./useTransactions";
 import { WALLET_KEY, useWallet } from "./useWallet";
 
 const DAILY_NOT_READY = "daily_not_ready";
@@ -14,8 +16,20 @@ function DailyCard({ daily }: { daily: Wallet["daily"] }) {
   const queryClient = useQueryClient();
   const resgatar = useMutation({
     mutationFn: claimDaily,
-    // O estado novo (saldo, quando libera) vem do servidor, não de conta feita aqui.
-    onSettled: () => queryClient.invalidateQueries({ queryKey: WALLET_KEY }),
+    // O estado novo (saldo, quando libera) vem do servidor, não de conta feita aqui. A mutação só
+    // vira sucesso depois que o `onSettled` resolve: por isso só a carteira é aguardada. O resgate
+    // cria uma linha no extrato (`daily_reward`), então o extrato também é relido, mesmo em erro
+    // (um 409 pode ser um resgate feito em outra aba), mas SEM aguardar: um extrato lento ou com
+    // 5xx (o `retry` repete até 3 vezes, ~7 s) não pode segurar o "Você recebeu…" com o dinheiro
+    // já creditado. Promessa solta com `void`, como `RoomDetailPage.tsx:40`. O `void` é seguro
+    // porque `invalidateQueries` não rejeita por erro da query: `refetchQueries` aplica
+    // `.catch(noop)` quando não há `throwOnError` (@tanstack/query-core 5.107.0, `queryClient.ts:540-563`);
+    // e o "só vira sucesso depois do `onSettled`" está em `mutation.ts:395-403` da mesma versão.
+    // Os dois trechos foram lidos pelo revisor, não por mim (não li o `node_modules`).
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: TRANSACTIONS_ROOT_KEY });
+      return queryClient.invalidateQueries({ queryKey: WALLET_KEY });
+    },
   });
 
   const naoLiberada = resgatar.error instanceof ApiError && resgatar.error.code === DAILY_NOT_READY;
@@ -79,6 +93,7 @@ export default function WalletPage() {
             </p>
           </section>
           <DailyCard daily={wallet.data.daily} />
+          <TransactionsCard />
         </>
       )}
     </main>

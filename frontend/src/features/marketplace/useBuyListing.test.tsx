@@ -5,9 +5,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../../services/http";
 import { mockFetch, type MockHandler, type MockReply } from "../../test/fetchMock";
-import { WALLET_PODE_RESGATAR, inventoryRoute, pagina } from "../../test/fixtures";
+import {
+  EXTRATO_PAGINA_1,
+  WALLET_PODE_RESGATAR,
+  extratoRoute,
+  inventoryRoute,
+  pagina,
+} from "../../test/fixtures";
 import { INVENTORY_ROOT_KEY, useInventory } from "../inventory/useInventory";
 import { TRADES_ROOT_KEY } from "../trades/useTrades";
+import { TRANSACTIONS_ROOT_KEY, useTransactions } from "../wallet/useTransactions";
 import { WALLET_KEY, useWallet } from "../wallet/useWallet";
 import { useBuyListing } from "./useBuyListing";
 import { LISTINGS_ROOT_KEY, useListings } from "./useListings";
@@ -371,6 +378,7 @@ describe("useBuyListing: o cache", () => {
   const LISTA = [...LISTINGS_ROOT_KEY, "list", 1] as const;
   const INVENTARIO = [...INVENTORY_ROOT_KEY, "mine", {}] as const;
   const TROCAS = [...TRADES_ROOT_KEY, "list", 1] as const;
+  const EXTRATO = [...TRANSACTIONS_ROOT_KEY, "list", 1] as const;
 
   function semear() {
     const montagem = montar();
@@ -378,10 +386,11 @@ describe("useBuyListing: o cache", () => {
     montagem.client.setQueryData(INVENTARIO, pagina([]));
     montagem.client.setQueryData(WALLET_KEY, { balance: 5000 });
     montagem.client.setQueryData(TROCAS, pagina([]));
+    montagem.client.setQueryData(EXTRATO, pagina([]));
     return montagem;
   }
 
-  it("sucesso invalida os anúncios, a carteira e o inventário, e só eles", async () => {
+  it("sucesso invalida os anúncios, a carteira, o inventário e o extrato, e só eles", async () => {
     mockFetch({ [COMPRAR(L1)]: sequencia(OK) });
     const { client, comprar } = semear();
 
@@ -390,6 +399,7 @@ describe("useBuyListing: o cache", () => {
     expect(client.getQueryState(LISTA)?.isInvalidated).toBe(true);
     expect(client.getQueryState(WALLET_KEY)?.isInvalidated).toBe(true);
     expect(client.getQueryState(INVENTARIO)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(EXTRATO)?.isInvalidated).toBe(true);
     expect(client.getQueryState(TROCAS)?.isInvalidated).toBe(false);
   });
 
@@ -398,7 +408,7 @@ describe("useBuyListing: o cache", () => {
     ["5xx", ERRO_5XX],
     ["409 (o anúncio já fechou)", ERRO_409],
     ["422 insufficient_funds (o saldo mostrado estava velho)", ERRO_SALDO],
-  ])("falha por %s também invalida anúncios, carteira e inventário", async (_nome, falha) => {
+  ])("falha por %s também invalida anúncios, carteira, inventário e extrato", async (_nome, falha) => {
     mockFetch({ [COMPRAR(L1)]: sequencia(falha) });
     const { client, comprar } = semear();
 
@@ -407,7 +417,67 @@ describe("useBuyListing: o cache", () => {
     expect(client.getQueryState(LISTA)?.isInvalidated).toBe(true);
     expect(client.getQueryState(WALLET_KEY)?.isInvalidated).toBe(true);
     expect(client.getQueryState(INVENTARIO)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(EXTRATO)?.isInvalidated).toBe(true);
     expect(client.getQueryState(TROCAS)?.isInvalidated).toBe(false);
+  });
+});
+
+// A compra lança linhas no ledger do comprador (`market_purchase`): o extrato mostrado precisa ser
+// lido de novo, e a mutação só termina depois dessa leitura (o `Promise.all` do `onSettled`). Aqui
+// há um OBSERVADOR ativo do extrato e o que se conta é o GET de verdade na rota dele.
+describe("useBuyListing: o extrato é relido de verdade", () => {
+  const EXTRATO_1 = extratoRoute(1);
+
+  it.each<[string, () => MockReply]>([
+    ["sucesso", OK],
+    ["erro de rede (a compra pode ter acontecido)", REDE],
+    ["409 (o anúncio já fechou)", ERRO_409],
+  ])("depois de %s, a leitura observada do extrato sai de novo e a mutação espera por ela", async (_nome, desfecho) => {
+    let liberar: () => void = () => {};
+    const segurada = new Promise<void>((resolve) => {
+      liberar = resolve;
+    });
+    // A 1ª leitura do extrato (a de montar) é imediata; a 2ª fica parada até `liberar()`.
+    let leituras = 0;
+    const m = mockFetch({
+      [COMPRAR(L1)]: sequencia(desfecho),
+      [EXTRATO_1]: () =>
+        ++leituras > 1
+          ? { status: 200, body: EXTRATO_PAGINA_1, wait: segurada }
+          : { status: 200, body: EXTRATO_PAGINA_1 },
+    });
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(
+      () => ({ compra: useBuyListing(), extrato: useTransactions(1) }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.extrato.isSuccess).toBe(true));
+    // A premissa: uma leitura do extrato antes da compra.
+    expect(m.callsTo(EXTRATO_1)).toHaveLength(1);
+
+    let compra: Promise<unknown> = Promise.resolve();
+    act(() => {
+      compra = result.current.compra.mutateAsync(L1).catch(() => undefined);
+    });
+
+    await waitFor(() => expect(m.callsTo(EXTRATO_1)).toHaveLength(2));
+    // A leitura está parada: a mutação espera por ela.
+    expect(result.current.extrato.isFetching).toBe(true);
+    expect(result.current.compra.isPending).toBe(true);
+
+    await act(async () => {
+      liberar();
+      await compra;
+    });
+    await waitFor(() => expect(result.current.compra.isPending).toBe(false));
+    // A premissa: a compra terminou do jeito que o caso pede.
+    expect(result.current.compra.isError).toBe(desfecho !== OK);
+    expect(m.callsTo(EXTRATO_1)).toHaveLength(2);
   });
 });
 

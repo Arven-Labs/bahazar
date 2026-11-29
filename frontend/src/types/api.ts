@@ -48,6 +48,41 @@ export interface DailyClaimResult {
 }
 
 /**
+ * Natureza de uma linha do extrato: os 13 valores de `TransactionKind`
+ * (apps/economy/models.py:14-27, lido em 2026-11-29). O servidor pode ganhar um valor novo sem o
+ * frontend saber: a tela trata o desconhecido (ver `features/wallet/TransactionsCard.tsx`).
+ */
+export type TransactionKind =
+  | "starting_grant"
+  | "daily_reward"
+  | "ad_reward"
+  | "transfer"
+  | "trade"
+  | "market_sale"
+  | "market_purchase"
+  | "market_fee"
+  | "case_open"
+  | "case_reward"
+  | "tradeup"
+  | "quest_reward"
+  | "adjustment";
+
+/**
+ * Uma linha de `GET /api/v1/wallet/transactions/` (`WalletTransactionsView`,
+ * apps/economy/views.py:42-69, e `WalletTransactionSerializer`, apps/economy/serializers.py:8-19;
+ * lidos em 2026-11-29). Só estes cinco campos: o servidor não expõe `ref_id` nem `group_id`.
+ * `amount` e `balance_after` são inteiros em centavos de USD (`amount` negativo é saída, e nunca é
+ * zero: `wallettx_amount_not_zero`, models.py:94); `created_at` é ISO 8601.
+ */
+export interface WalletTransaction {
+  id: string;
+  kind: TransactionKind;
+  amount: number;
+  balance_after: number;
+  created_at: string;
+}
+
+/**
  * Outro jogador, como o backend o mostra a quem pode vê-lo: `FriendSerializer`
  * (apps/friends/serializers.py, lido em 2026-11-23). Sem e-mail e sem id.
  */
