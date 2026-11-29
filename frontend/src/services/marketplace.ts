@@ -8,14 +8,15 @@ const FORMATO_DE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 
 /**
  * O id de um anúncio no caminho da URL: só UUID, e em minúsculas. `encodeURIComponent` não basta:
- * "." e ".." passam sem mudança e o `fetch` normaliza `/listings/../buy/` para `/buy/` antes de
- * enviar. Recusa antes de qualquer requisição. Minúsculas porque o conversor `<uuid:...>` do Django
- * só casa minúsculas (`UUIDConverter.regex` em django/urls/converters.py, lido na versão instalada
- * no ambiente de desenvolvimento, 6.1.3; o projeto fixa a 5.2.19 e não conferi lá): com maiúsculas
- * o servidor responderia 404. O UUID em maiúsculas é o mesmo UUID, então a função o baixa em vez
- * de recusar.
+ * "." e ".." passam sem mudança e o `fetch` normaliza `/api/v1/listings/../buy/` para
+ * `/api/v1/buy/` (e `.` dá `/api/v1/listings/buy/`) antes de enviar. Recusa antes de qualquer
+ * requisição. Minúsculas porque o conversor `<uuid:...>` do Django só casa minúsculas
+ * (`UUIDConverter.regex` em django/urls/converters.py é `[0-9a-f]{8}-...`; lido na tag 5.2.19, a
+ * fixada em backend/requirements.txt, e no 6.1.3 instalado no ambiente de desenvolvimento): com
+ * maiúsculas o servidor responderia 404. O UUID em maiúsculas é o mesmo UUID, então a função o
+ * baixa em vez de recusar. Exportada para o hook de compra validar o id ANTES de guardar a chave.
  */
-function idNoCaminho(id: string): string {
+export function idNoCaminho(id: string): string {
   if (!FORMATO_DE_UUID.test(id)) throw new Error("id de anúncio inválido");
   return id.toLowerCase();
 }
@@ -57,9 +58,11 @@ export async function buyListing(id: string, chave: string): Promise<PurchaseRes
  * Cancelar um anúncio do próprio jogador exige `Idempotency-Key` (apps/marketplace/views.py, lido
  * em 2026-11-28). A chave é nova a cada chamada, de propósito: a proteção que importa é o estado
  * do anúncio no servidor (só sai de `active` uma vez; `_fechar_anuncio` em
- * apps/marketplace/services.py). Consequência para a tela: um 409 `listing_not_active` ao cancelar
- * pode ser "já fechado", inclusive por ESTE cancelamento cuja resposta se perdeu (timeout); a tela
- * deve tratar como sucesso silencioso e deixar o refetch mostrar o estado real.
+ * apps/marketplace/services.py). Consequência para a tela: `_fechar_anuncio` levanta
+ * `ListingNotActive` (409 `listing_not_active`) para QUALQUER status diferente de `active`, e
+ * `buy_listing` grava `SOLD`; então o 409 significa "já não está ativo": cancelado (talvez por
+ * ESTE mesmo pedido, cuja resposta se perdeu) OU VENDIDO. A tela não pode afirmar "cancelado" a
+ * partir dele; deve mostrar o estado real que o refetch traz.
  * `crypto.randomUUID` só existe em contexto seguro (HTTPS ou localhost), o mesmo risco de
  * `resolver` em services/trades.ts. Recusa, sem requisição, id que não é UUID (ver `idNoCaminho`).
  */

@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 
-import { buyListing } from "../../services/marketplace";
+import { buyListing, idNoCaminho } from "../../services/marketplace";
 import { INVENTORY_ROOT_KEY } from "../inventory/useInventory";
 import { WALLET_KEY } from "../wallet/useWallet";
 import { chaveRecusada } from "./idempotencia";
@@ -29,14 +29,22 @@ import { LISTINGS_ROOT_KEY } from "./useListings";
  *
  * Invalida os anúncios, a carteira e o inventário também em ERRO: um timeout pode ter comprado no
  * servidor, e mostrar saldo ou itens velhos depois de dinheiro movido é o pior defeito possível.
- * Só dados: a navegação depois da compra é da tela.
+ * A mutação só termina depois das três leituras. Só dados: a navegação depois da compra é da tela.
+ *
+ * Um id que não é UUID (`idNoCaminho`) dá erro do próprio cliente (não é `ApiError`), sem
+ * requisição, e é validado ANTES de gravar a chave: não deixa entrada no `Map` nem gera chave. O
+ * `onSettled` ainda roda e relê as listas observadas (três GET sem POST), o que é inofensivo. O id
+ * vai para o `Map` e para a requisição em minúsculas, então o mesmo anúncio em duas grafias divide
+ * a chave.
  */
 export function useBuyListing() {
   const queryClient = useQueryClient();
   const chaves = useRef(new Map<string, string>());
 
   return useMutation({
-    mutationFn: async (id: string) => {
+    mutationFn: async (idBruto: string) => {
+      // Antes de tocar no `Map`: id inválido lança aqui e não deixa entrada nem gera chave.
+      const id = idNoCaminho(idBruto);
       const chave = chaves.current.get(id) ?? crypto.randomUUID();
       chaves.current.set(id, chave);
 

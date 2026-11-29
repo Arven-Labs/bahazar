@@ -1,24 +1,42 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { cancelListing } from "../../services/marketplace";
+import { INVENTORY_ROOT_KEY } from "../inventory/useInventory";
+import { WALLET_KEY } from "../wallet/useWallet";
 import { LISTINGS_ROOT_KEY } from "./useListings";
 
 /**
  * Cancelar um anúncio do próprio jogador. A chave de idempotência é nova a cada chamada (ver
  * `cancelListing`): o estado do anúncio no servidor é a guarda, e é uma decisão consciente (sem
- * reutilizar chave no reenvio). Invalida as listas de anúncios também em erro (um timeout pode ter
- * cancelado). O item continua do vendedor e não há dinheiro em jogo, então carteira e inventário
- * não são tocados. Só dados: sem navegação.
+ * reutilizar chave no reenvio).
  *
- * ATENÇÃO para a tela: um 409 `listing_not_active` ao cancelar pode significar "já fechado",
- * inclusive por ESTE cancelamento cuja resposta se perdeu. A tela deve tratá-lo como sucesso
- * silencioso (o refetch dos anúncios, acima, mostra o estado real), não como falha.
+ * Em sucesso invalida só as listas de anúncios (o item continua do vendedor). Em QUALQUER erro
+ * invalida também a carteira e o inventário, como `useBuyListing`: o jogador não sabe o que
+ * aconteceu (um 409 `listing_not_active` vale para qualquer anúncio que não esteja ativo, e um
+ * anúncio pode ter sido VENDIDO entre a tela e o clique), então saldo e itens podem ter mudado.
+ * A mutação só termina depois dessas leituras. Só dados: sem navegação.
+ *
+ * Um id que não é UUID dá erro do próprio cliente (não é `ApiError`), sem requisição; o
+ * `onSettled` ainda roda e relê as listas observadas.
+ *
+ * ATENÇÃO para a tela: um 409 `listing_not_active` ao cancelar significa "já não está ativo":
+ * cancelado (talvez por ESTE mesmo pedido, cuja resposta se perdeu) OU VENDIDO. A tela não pode
+ * afirmar "cancelado" a partir dele; deve mostrar o estado real que o refetch traz.
  */
 export function useCancelListing() {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: (id: string) => cancelListing(id),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: LISTINGS_ROOT_KEY }),
+    onSettled: (_dados, erro) =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: LISTINGS_ROOT_KEY }),
+        ...(erro
+          ? [
+              queryClient.invalidateQueries({ queryKey: WALLET_KEY }),
+              queryClient.invalidateQueries({ queryKey: INVENTORY_ROOT_KEY }),
+            ]
+          : []),
+      ]),
   });
 }
