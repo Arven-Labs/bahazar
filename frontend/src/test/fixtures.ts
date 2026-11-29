@@ -139,28 +139,73 @@ export const SENHA = "Tr0ub4dor&3-horse-battery";
 /**
  * Formato de `GET /api/v1/wallet/` (apps/economy/views.py, WalletView, lido em 2026-11-23;
  * fixado pelo backend em tests/economy/test_wallet_api.py). Valores em centavos de USD.
+ *
+ * Valores da economia vigente (apps/economy/rules.py, lido em 2026-11-29): saldo inicial 2_500
+ * (linha 14), diária = 250 x min(dia da sequência, 14) (linhas 15, 16 e 28). Carteira nova: saldo
+ * 2_500 e diária de 250 no dia 1; resgatar soma 250 (saldo 2_750) e a do dia 2 passa a 500.
  */
 export const WALLET_PODE_RESGATAR = {
-  balance: 10_000,
-  daily: { can_claim: true, available_at: null, next_streak_day: 1, next_amount: 1_000 },
+  balance: 2_500,
+  daily: { can_claim: true, available_at: null, next_streak_day: 1, next_amount: 250 },
 };
 
 export const WALLET_AGUARDANDO = {
-  balance: 11_000,
+  balance: 2_750,
   daily: {
     can_claim: false,
     available_at: "2026-11-24T12:00:00+00:00",
     next_streak_day: 2,
-    next_amount: 2_000,
+    next_amount: 500,
   },
+};
+
+/**
+ * Jogador no dia 20 da sequência: a diária parou de crescer no dia 14 (250 x 14 = 3_500), e o
+ * saldo (12_345) não é redondo. Nenhum valor daqui coincide com os das carteiras acima.
+ */
+export const WALLET_NO_TETO = {
+  balance: 12_345,
+  daily: { can_claim: true, available_at: null, next_streak_day: 20, next_amount: 3_500 },
 };
 
 /** Formato de `POST /api/v1/wallet/daily/` (DailyClaimView): 201 com o resgate feito. */
 export const DAILY_RESGATADA = {
-  amount: 1_000,
+  amount: 250,
   streak_day: 1,
-  balance: 11_000,
+  balance: 2_750,
   next_available_at: "2026-11-24T12:00:00+00:00",
+};
+
+/**
+ * Resgate depois que a sequência quebrou (rules.py:36-40: 48h ou mais sem resgatar volta ao dia 1).
+ * A tela foi carregada com a sequência ainda viva (dia 7, diária 250 x 7 = 1_750) e o clique veio
+ * depois das 48h: o servidor paga o dia 1 (250), não o 1_750 que a tela anunciava. O POST (250,
+ * dia 1) difere do que a tela mostra ANTES (1_750, dia 7) e DEPOIS do refetch (500, dia 2), então
+ * a linha "Você recebeu US$ 2,50 (dia 1)" não pode vir de `daily.next_amount`, de
+ * `daily.next_streak_day` nem do GET. Limite: um literal 250/dia 1 (ou `DAILY_STEP`) passaria,
+ * porque a quebra de sequência sempre cai no dia 1; isso não é provado.
+ * Saldo: 10_000 + 250 = 10_250.
+ */
+export const WALLET_SEQUENCIA_VIVA = {
+  balance: 10_000,
+  daily: { can_claim: true, available_at: null, next_streak_day: 7, next_amount: 1_750 },
+};
+
+export const DAILY_RESGATADA_APOS_QUEBRA = {
+  amount: 250,
+  streak_day: 1,
+  balance: 10_250,
+  next_available_at: "2026-11-24T12:00:00+00:00",
+};
+
+export const WALLET_APOS_QUEBRA = {
+  balance: 10_250,
+  daily: {
+    can_claim: false,
+    available_at: "2026-11-24T12:00:00+00:00",
+    next_streak_day: 2,
+    next_amount: 500,
+  },
 };
 
 /** 409 de `DailyClaimView`: corpo no formato do nosso DRF (não o do allauth). */
