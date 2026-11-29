@@ -1,5 +1,6 @@
 from typing import Any
 
+from django.db.models import Q
 from rest_framework import status
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
@@ -61,7 +62,9 @@ class WalletTransactionsView(APIView):
 
     def get(self, request: Request) -> Response:
         carteira = services.ensure_wallet(request.user)
-        linhas = WalletTransaction.objects.filter(wallet=carteira).order_by("-created_at", "-id")
+        linhas = WalletTransaction.objects.filter(
+            Q(wallet=carteira) | Q(wallet__kind="system")
+        ).order_by("-created_at", "-id")
         paginacao = ExtractPagination()
         pagina = paginacao.paginate_queryset(linhas, request)
         if pagina is None:
