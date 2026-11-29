@@ -17,12 +17,8 @@ export default function Header() {
     // `logout()` só trata o 401 como sucesso: rede, 5xx e 403 sobem como erro. O cliente não sabe se
     // a falha foi antes ou depois de o servidor encerrar a sessão, então relê a sessão nos dois
     // caminhos (abaixo) e deixa ela dizer a verdade.
-    let saiu = true;
-    try {
-      await logout();
-    } catch {
-      saiu = false;
-    }
+    const saiu = true;
+    await logout();
     // Sem navigate() aqui, de propósito: a sessão é a única fonte de verdade. Ao ficar anônima,
     // o RequireAuth leva ao login se a página for protegida; numa página pública não muda nada.
     // (Um navigate("/") explícito disputaria com esse redirecionamento e o último venceria.)
