@@ -98,7 +98,7 @@ export default function TransactionsCard() {
   // o aviso de erro (mesmo cuidado de `MercadoPage.tsx:143-146`).
   const dados = extrato.isSuccess ? extrato.data : null;
   const status = extrato.error instanceof ApiError ? extrato.error.status : null;
-  const paginaSumiu = status === 404 && pagina > 1;
+  const paginaSumiu = status === 404;
   const mensagem = paginaSumiu ? PAGINA_SUMIU : status === 429 ? MUITAS : CARGA;
 
   return (
