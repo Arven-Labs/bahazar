@@ -1,12 +1,16 @@
 from typing import Any
 
 from rest_framework import status
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from . import services
+from .models import WalletTransaction
+from .serializers import WalletTransactionSerializer
 
 
 def _diaria(estado: services.WalletStatus) -> dict[str, Any]:
@@ -27,6 +31,42 @@ class WalletView(APIView):
     def get(self, request: Request) -> Response:
         estado = services.get_wallet_status(request.user)
         return Response({"balance": estado.balance, "daily": _diaria(estado)})
+
+
+class ExtractPagination(PageNumberPagination):
+    page_size = 20
+    page_size_query_param = "page_size"
+    max_page_size = 100
+
+
+class WalletTransactionsView(APIView):
+    """O extrato do próprio usuário: as linhas do ledger da carteira dele, da mais nova para a
+    mais antiga, paginadas. Só leitura, sem id na URL."""
+
+    # Só o contrato público fica no docstring: o OPTIONS do DRF o serve a qualquer autenticado.
+    # O resto é para quem mantém o código:
+    # - A carteira vem de `request.user` (como na `WalletView`, que também abre a carteira de
+    #   quem ainda não tem). O filtro é pela carteira: as linhas da `system` e as de outros
+    #   jogadores nunca entram.
+    # - Quando há taxa, o mercado a lança na carteira `system` (`marketplace/services.py`,
+    #   `if taxa:` perto da linha 381), então o vendedor vê só o líquido dele. Com taxa 0 (preço
+    #   até 19 centavos, `split_price` em `marketplace/rules.py`) não há linha de taxa e ele vê
+    #   a linha inteira.
+    # - Os testes provam o filtro sobre grupos montados à mão com `post_entries`, não o fluxo
+    #   de compra do mercado.
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "wallet_read"
+    http_method_names = ["get", "head", "options"]
+
+    def get(self, request: Request) -> Response:
+        carteira = services.ensure_wallet(request.user)
+        linhas = WalletTransaction.objects.filter(wallet=carteira).order_by("-created_at", "-id")
+        paginacao = ExtractPagination()
+        pagina = paginacao.paginate_queryset(linhas, request)
+        if pagina is None:
+            raise RuntimeError("ExtractPagination precisa de page_size")
+        return paginacao.get_paginated_response(WalletTransactionSerializer(pagina, many=True).data)
 
 
 class DailyClaimView(APIView):
