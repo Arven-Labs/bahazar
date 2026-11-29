@@ -167,7 +167,7 @@ export default function TransactionsCard() {
           <Button
             variant="outline"
             size="sm"
-            disabled={!dados.previous || extrato.isPlaceholderData}
+            disabled={!dados.previous}
             onClick={() => setPagina((p) => p - 1)}
           >
             Anterior
