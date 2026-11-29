@@ -62,7 +62,7 @@ export function useBuyListing() {
     },
     onSettled: () =>
       Promise.all([
-        queryClient.invalidateQueries({ queryKey: LISTINGS_ROOT_KEY }),
+        queryClient.invalidateQueries({ queryKey: LISTINGS_ROOT_KEY, refetchType: "none" }),
         queryClient.invalidateQueries({ queryKey: WALLET_KEY }),
         queryClient.invalidateQueries({ queryKey: INVENTORY_ROOT_KEY }),
       ]),
