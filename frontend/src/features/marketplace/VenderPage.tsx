@@ -1,30 +1,163 @@
-import { useId } from "react";
+import { useId, useState, type ChangeEvent } from "react";
+import { Link } from "react-router";
 
+import { AtribuicaoSkinport } from "../../components/AtribuicaoSkinport";
 import { Button } from "../../components/ui/button";
+import { ApiError } from "../../services/http";
 import type { InventoryItem } from "../../types/api";
 import { ItemPicker } from "../trades/ItemPicker";
+import { precoEmCentavos } from "./precoEmCentavos";
+import { useCreateListing } from "./useCreateListing";
 
-const SEM_ITENS: ReadonlyMap<string, InventoryItem> = new Map();
+const FALHOU = "Não foi possível concluir a ação. Tente novamente.";
+const INDISPONIVEL = "Este item não está disponível para ser anunciado.";
+// Aconselha o usuário: "positivo" e "2 casas" são o que `precoEmCentavos` aceita, e o piso de 1
+// centavo e o preço inteiro vêm de `price_is_valid` (apps/marketplace/rules.py, lido em 2026-11-29).
+const PRECO_INVALIDO = "Preço inválido. Use um valor positivo, com até 2 casas decimais, como 12,50.";
+
+// Genéricos de propósito (ADR 0017 e 0021): o texto do servidor nunca é mostrado. Os `code` são os
+// de `MarketError` (apps/marketplace/services.py) e de `InvalidInput` (serializers.py), e os
+// status de `_STATUS_DO_ERRO` (views.py), lidos em 2026-11-29. `player_unavailable` não está aqui
+// de propósito: em services.py só `buy_listing` o levanta, criar não, então cai em `FALHOU`.
+const POR_CODIGO: Record<string, string> = {
+  item_already_listed: "Este item já está anunciado.",
+  item_consumed: INDISPONIVEL,
+  item_locked: INDISPONIVEL,
+  instance_not_found: INDISPONIVEL,
+  invalid_price: PRECO_INVALIDO,
+};
+
+function mensagemDoErro(erro: unknown): string {
+  if (!(erro instanceof ApiError)) return FALHOU;
+  const doCodigo = erro.code ? POR_CODIGO[erro.code] : undefined;
+  if (doCodigo) return doCodigo;
+  if (erro.status === 429) return "Muitas ações seguidas. Espere um pouco.";
+  return FALHOU;
+}
 
 const CLASSE_CAMPO =
   "h-10 rounded-md border border-border bg-secondary px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
-/** ESQUELETO (commit só de testes): a estrutura da tela, sem seleção, preço, envio nem avisos. */
+const SEM_ITENS: ReadonlyMap<string, InventoryItem> = new Map();
+
+/**
+ * Anunciar UM item do meu inventário por um preço. O seletor é o `ItemPicker` do meu inventário
+ * (sem `username`) com `max={1}`; a seleção mora aqui (o seletor é controlado). O preço é um texto
+ * em dólares ("12,50") e só vai ao servidor em centavos inteiros, convertido por
+ * `precoEmCentavos`; o botão só habilita com um item e um preço que ele aceita.
+ *
+ * Não mostra taxa nem "você recebe": a taxa é hipótese do backend (`MARKET_FEE_BPS` em
+ * apps/marketplace/rules.py, lido em 2026-11-29), e conta de dinheiro não é do componente
+ * (GUIDELINES 11). A atribuição "via Skinport" aparece uma vez, porque o seletor mostra o preço
+ * de referência dos itens.
+ *
+ * A `Idempotency-Key` vive num `useRef` DENTRO de `useCreateListing` (lido em
+ * useCreateListing.ts) e segue as regras do hook: reenviar o mesmo pedido (mesmo item, mesmos
+ * centavos) depois de erro reutiliza a chave; ela só renova depois de sucesso ou quando o corpo
+ * muda. Por isso a página usa UMA instância do hook e só chama `mutate` em `enviar`.
+ * `criar.reset()` mexe no estado da mutação, não nesse `useRef`, e nunca é chamado durante
+ * `isPending`, porque soltaria o observador e o `onSuccess` do `mutate` (que limpa o formulário)
+ * deixaria de disparar.
+ *
+ * Lacunas aceitas: (1) se o pedido mudar ENQUANTO o POST está na rede e ele falhar, o aviso
+ * aparece ao lado de um formulário que já não é o do pedido; é só uma mensagem. (2) Se o pedido
+ * mudar enquanto o POST está na rede e ele der certo, o formulário é limpo e o que foi digitado
+ * depois do clique se perde.
+ */
 export default function VenderPage() {
   const idPreco = useId();
+  const idAviso = useId();
+  const criar = useCreateListing();
+
+  const [selecionado, setSelecionado] = useState<ReadonlyMap<string, InventoryItem>>(SEM_ITENS);
+  const [preco, setPreco] = useState("");
+
+  const instanceId = [...selecionado.keys()][0];
+  const centavos = precoEmCentavos(preco);
+  const precoRecusado = preco.trim() !== "" && centavos === null;
+  const pronto = instanceId !== undefined && centavos !== null;
+
+  /** O aviso (de erro ou de sucesso) é de um pedido que já não existe. Só fora de `isPending`. */
+  function pedidoMudou() {
+    if (criar.isError || criar.isSuccess) criar.reset();
+  }
+
+  function trocarPreco(evento: ChangeEvent<HTMLInputElement>) {
+    pedidoMudou();
+    setPreco(evento.target.value);
+  }
+
+  function enviar() {
+    if (instanceId === undefined || centavos === null) return;
+    criar.mutate(
+      { instance_id: instanceId, price: centavos },
+      {
+        onSuccess: () => {
+          setSelecionado(SEM_ITENS);
+          setPreco("");
+        },
+      },
+    );
+  }
+
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-12">
       <h1 className="text-2xl font-bold tracking-tight">Vender</h1>
-      <ItemPicker titulo="Item a vender" max={1} selecionados={SEM_ITENS} onChange={() => {}} />
+
+      <ItemPicker
+        titulo="Item a vender"
+        max={1}
+        selecionados={selecionado}
+        onChange={(itens) => {
+          pedidoMudou();
+          setSelecionado(itens);
+        }}
+      />
+
       <div className="flex flex-col gap-1.5">
         <label htmlFor={idPreco} className="text-sm font-medium">
           Preço (US$)
         </label>
-        <input id={idPreco} inputMode="decimal" className={`${CLASSE_CAMPO} self-start`} />
+        <input
+          id={idPreco}
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
+          value={preco}
+          onChange={trocarPreco}
+          aria-invalid={precoRecusado}
+          aria-describedby={precoRecusado ? idAviso : undefined}
+          className={`${CLASSE_CAMPO} self-start`}
+        />
+        {precoRecusado && (
+          <p id={idAviso} className="text-sm text-primary">
+            {PRECO_INVALIDO}
+          </p>
+        )}
       </div>
-      <Button type="button" className="self-start">
+
+      {criar.isError && (
+        <p role="alert" className="text-sm text-primary">
+          {mensagemDoErro(criar.error)}
+        </p>
+      )}
+      {criar.isSuccess && (
+        <div role="status" className="flex flex-col items-start gap-1 text-sm">
+          <p>Anúncio criado.</p>
+          <Link to="/mercado" className="underline">
+            Ver no mercado
+          </Link>
+        </div>
+      )}
+      <Button
+        type="button"
+        className="self-start"
+        disabled={!pronto || criar.isPending}
+        onClick={enviar}
+      >
         Anunciar
       </Button>
+      <AtribuicaoSkinport />
     </main>
   );
 }
