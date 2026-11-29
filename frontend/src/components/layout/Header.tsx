@@ -32,7 +32,6 @@ export default function Header() {
       await logout();
     } catch {
       saiu = false;
-      setFalhouAoSair(true);
     }
     // Sem navigate() aqui, de propósito: a sessão é a única fonte de verdade. Ao ficar anônima,
     // o RequireAuth leva ao login se a página for protegida; numa página pública não muda nada.
