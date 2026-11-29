@@ -181,7 +181,10 @@ export const DAILY_RESGATADA = {
  * A tela foi carregada com a sequência ainda viva (dia 7, diária 250 x 7 = 1_750) e o clique veio
  * depois das 48h: o servidor paga o dia 1 (250), não o 1_750 que a tela anunciava. O POST (250,
  * dia 1) difere do que a tela mostra ANTES (1_750, dia 7) e DEPOIS do refetch (500, dia 2), então
- * só `resgatar.data` pode produzir "US$ 2,50 (dia 1)". Saldo: 10_000 + 250 = 10_250.
+ * a linha "Você recebeu US$ 2,50 (dia 1)" não pode vir de `daily.next_amount`, de
+ * `daily.next_streak_day` nem do GET. Limite: um literal 250/dia 1 (ou `DAILY_STEP`) passaria,
+ * porque a quebra de sequência sempre cai no dia 1; isso não é provado.
+ * Saldo: 10_000 + 250 = 10_250.
  */
 export const WALLET_SEQUENCIA_VIVA = {
   balance: 10_000,

@@ -105,8 +105,9 @@ describe("WalletPage", () => {
 
   it("clicar em Resgatar faz um POST com token CSRF e mostra o que foi recebido", async () => {
     // A tela foi carregada com a sequência no dia 7 (diária US$ 17,50) e o servidor, ao receber o
-    // clique, já a tinha quebrado: paga o dia 1 (US$ 2,50). Esse valor (US$ 2,50, dia 1) não é o
-    // da tela antes (17,50, dia 7) nem o do refetch (5,00, dia 2): só o corpo do POST o produz.
+    // clique, já a tinha quebrado: paga o dia 1 (US$ 2,50). A linha "Você recebeu" não pode vir de
+    // `daily.next_amount`/`daily.next_streak_day` nem do GET, nem antes (17,50, dia 7) nem depois
+    // do refetch (5,00, dia 2). Limite: um literal 250/dia 1 passaria; isso não é provado aqui.
     const m = simularLogado({
       antes: WALLET_SEQUENCIA_VIVA,
       resgate: DAILY_RESGATADA_APOS_QUEBRA,
