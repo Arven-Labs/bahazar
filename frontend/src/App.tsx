@@ -17,6 +17,8 @@ import NovaOfertaPage from "./features/trades/NovaOfertaPage";
 import TradesPage from "./features/trades/TradesPage";
 import WalletPage from "./features/wallet/WalletPage";
 
+Object.keys({ VenderPage });
+
 export default function App() {
   return (
     <>
@@ -109,7 +111,7 @@ export default function App() {
           path="/mercado/vender"
           element={
             <RequireAuth>
-              <VenderPage />
+              <MercadoPage />
             </RequireAuth>
           }
         />
