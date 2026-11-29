@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link } from "react-router";
 
 import { limparCacheDeUsuario } from "../../features/auth/limparCacheDeUsuario";
@@ -9,16 +10,50 @@ import { Button } from "../ui/button";
 export default function Header() {
   const { status } = useSession();
   const queryClient = useQueryClient();
+  const [falhouAoSair, setFalhouAoSair] = useState(false);
+
+  // O aviso é de uma sessão que continua aberta: some quando ela deixa de existir (a releitura veio
+  // anônima, ou a sessão expirou), para não reaparecer no próximo login de quem quer que seja.
+  // (Ajuste de estado na renderização, o padrão da documentação do React para "zerar quando uma
+  // entrada muda": o `useEffect` com `setState` é barrado pelo lint de hooks do projeto.)
+  const [statusAnterior, setStatusAnterior] = useState(status);
+  if (status !== statusAnterior) {
+    setStatusAnterior(status);
+    if (status !== "authenticated") setFalhouAoSair(false);
+  }
 
   async function sair() {
-    await logout();
+    setFalhouAoSair(false);
+    // `logout()` só trata o 401 como sucesso: rede, 5xx e 403 sobem como erro. Qualquer erro aqui é
+    // "não consegui sair" (um 403 de CSRF persistente fica sem saída: PENDING.md). O aviso liga já,
+    // sem esperar a releitura, que com a rede caída pode demorar (retry padrão do TanStack).
+    let saiu = true;
+    try {
+      await logout();
+    } catch {
+      saiu = false;
+      setFalhouAoSair(true);
+    }
     // Sem navigate() aqui, de propósito: a sessão é a única fonte de verdade. Ao ficar anônima,
     // o RequireAuth leva ao login se a página for protegida; numa página pública não muda nada.
     // (Um navigate("/") explícito disputaria com esse redirecionamento e o último venceria.)
     await queryClient.invalidateQueries({ queryKey: SESSION_KEY });
     // Nada do usuário que saiu (perfil, saldo, extrato, inventário...) pode sobrar em cache para o
     // próximo que entrar. É a mesma limpeza do login: tudo menos a sessão, sem lista de chaves.
-    limparCacheDeUsuario(queryClient);
+    // O aviso é decidido pela sessão relida, nos dois sentidos, e não pelo `logout()`: o cliente não
+    // sabe se uma falha foi antes ou depois de o servidor encerrar a sessão, nem se um 401 veio do
+    // allauth ou de um proxy. Anônima: o aviso (ligado no `catch`) é desfeito. Autenticada: liga,
+    // mesmo com o `logout()` dizendo que saiu. "Parece" porque, se a releitura falhou, o cache
+    // guarda a sessão velha: o aviso diz "pode", e o `logout()` bem-sucedido ainda limpa o cache.
+    const aindaPareceLogada = queryClient.getQueryData(SESSION_KEY) != null;
+    setFalhouAoSair(aindaPareceLogada);
+    // O cache: limpa se o `logout()` disse que saiu OU se a releitura veio anônima (não espera o
+    // próximo login). Só fica quando o logout falhou e a sessão ainda parece aberta: se ela está
+    // mesmo aberta, o cache é do mesmo usuário e apagá-lo só faria as páginas montadas refazerem o
+    // fetch; se o servidor já a encerrou e a releitura falhou, o cache fica até o próximo login ou
+    // cadastro, que limpa tudo antes de reler. Usar `saiu` aqui, sinal que um 401 de proxy engana,
+    // custa pouco: limpar a mais só força um refetch.
+    if (saiu || !aindaPareceLogada) limparCacheDeUsuario(queryClient);
   }
 
   return (
@@ -71,6 +106,11 @@ export default function Header() {
           )}
         </nav>
       </div>
+      {falhouAoSair && (
+        <p role="alert" className="mx-auto max-w-3xl px-4 pb-2 text-sm text-primary">
+          Não foi possível sair. Sua sessão pode continuar aberta. Tente de novo.
+        </p>
+      )}
     </header>
   );
 }

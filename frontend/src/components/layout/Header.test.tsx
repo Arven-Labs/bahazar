@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { SESSION_KEY } from "../../features/auth/useSession";
@@ -89,5 +89,227 @@ describe("Header: sair", () => {
     expect(client.getQueryData(SESSION_KEY)).toBeNull();
     // E não sobra mais nada no cache além dela (pega chave que o apoio não semeou).
     expect(client.getQueryCache().findAll().map((query) => query.queryKey)).toEqual([SESSION_KEY]);
+  });
+});
+
+const AVISO = "Não foi possível sair. Sua sessão pode continuar aberta. Tente de novo.";
+const FALHA = { status: 500, body: { code: "server_error", message: "x" } };
+
+function porta() {
+  let liberar: () => void = () => undefined;
+  const espera = new Promise<void>((resolve) => {
+    liberar = resolve;
+  });
+  return { espera, liberar: () => liberar() };
+}
+
+// O `logout()` só trata o 401 como sucesso (`services/auth.ts`): rede, 5xx e 403 sobem como erro. A
+// sessão do servidor, nesses casos, normalmente segue aberta: o cache é do MESMO usuário, então
+// não se limpa; o que falta é dizer à pessoa que ela continua logada.
+describe("Header: sair quando o logout falha", () => {
+  it("avisa que a sessão continua aberta, relê a sessão e NÃO limpa o cache de usuário", async () => {
+    const m = mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [LOGOUT]: FALHA,
+    });
+    const { client } = renderComponent(<Header />);
+    const sair = await screen.findByRole("button", { name: "Sair" });
+    semearCacheDeOutroUsuario(client);
+    // A premissa: o cache de usuário está cheio e a sessão foi lida uma vez.
+    expect(chavesComDadoDeOutroUsuario(client)).toHaveLength(CHAVES_DE_OUTRO_USUARIO.length);
+    expect(m.callsTo(SESSION)).toHaveLength(1);
+
+    fireEvent.click(sair);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(AVISO);
+    // Continua logada: o botão fica e não aparece "Entrar".
+    expect(screen.getByRole("button", { name: "Sair" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Entrar" })).not.toBeInTheDocument();
+    // A sessão foi relida (o cliente não sabe se a falha foi antes ou depois do servidor). O aviso
+    // liga ao falhar, antes da releitura, então ela é esperada, não presumida.
+    await waitFor(() => expect(m.callsTo(SESSION)).toHaveLength(2));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(chavesComDadoDeOutroUsuario(client)).toHaveLength(CHAVES_DE_OUTRO_USUARIO.length);
+  });
+
+  it("tentar de novo apaga o aviso enquanto o logout está em voo e, dando certo, sai e limpa o cache", async () => {
+    const { espera, liberar } = porta();
+    let logado = true;
+    let tentativas = 0;
+    const m = mockFetch({
+      [SESSION]: () =>
+        logado
+          ? { status: 200, body: SESSION_AUTENTICADA }
+          : { status: 401, body: SESSION_ANONIMA },
+      [LOGOUT]: () => {
+        tentativas += 1;
+        if (tentativas === 1) return FALHA;
+        logado = false;
+        return { status: 401, body: SESSION_ANONIMA, wait: espera };
+      },
+    });
+    const { client } = renderComponent(<Header />);
+    const sair = await screen.findByRole("button", { name: "Sair" });
+    semearCacheDeOutroUsuario(client);
+    fireEvent.click(sair);
+    await screen.findByRole("alert");
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+
+    fireEvent.click(screen.getByRole("button", { name: "Sair" }));
+
+    await waitFor(() => expect(m.callsTo(LOGOUT)).toHaveLength(2));
+    // O aviso da tentativa anterior some assim que a nova começa, e não só quando ela termina.
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    liberar();
+    expect(await screen.findByRole("link", { name: "Entrar" })).toBeInTheDocument();
+    await waitFor(() => expect(chavesComDadoDeOutroUsuario(client)).toEqual([]));
+  });
+
+  it("se a resposta se perdeu mas o servidor já encerrou a sessão, vira anônima e não mostra o aviso", async () => {
+    let logado = true;
+    mockFetch({
+      [SESSION]: () =>
+        logado
+          ? { status: 200, body: SESSION_AUTENTICADA }
+          : { status: 401, body: SESSION_ANONIMA },
+      [LOGOUT]: () => {
+        logado = false;
+        return FALHA;
+      },
+    });
+    const { client } = renderComponent(<Header />);
+    const sair = await screen.findByRole("button", { name: "Sair" });
+    semearCacheDeOutroUsuario(client);
+
+    fireEvent.click(sair);
+
+    expect(await screen.findByRole("link", { name: "Entrar" })).toBeInTheDocument();
+    // Como a releitura disse anônimo, o cache de quem saiu é limpo sem esperar o próximo login. A
+    // limpeza e a decisão final do aviso rodam no mesmo trecho síncrono do `sair()`: com o cache
+    // limpo, o aviso já foi decidido, e só então vale afirmar a ausência. (Aqui quem desliga o aviso
+    // é o reset por mudança de `status`, de autenticado para anônimo; a decisão pela releitura é
+    // provada no teste seguinte, em que o `status` já era anônimo.)
+    await waitFor(() => expect(chavesComDadoDeOutroUsuario(client)).toEqual([]));
+    // "Sua sessão pode continuar aberta" seria falso aqui: a releitura diz que não há sessão.
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("o aviso velho não volta quando a sessão expira e alguém entra de novo", async () => {
+    let logado = true;
+    mockFetch({
+      [SESSION]: () =>
+        logado
+          ? { status: 200, body: SESSION_AUTENTICADA }
+          : { status: 401, body: SESSION_ANONIMA },
+      [LOGOUT]: FALHA,
+    });
+    const { client } = renderComponent(<Header />);
+    fireEvent.click(await screen.findByRole("button", { name: "Sair" }));
+    await screen.findByRole("alert");
+    // Deixa o `sair()` terminar a releitura dele antes de mexer na sessão (senão ele leria a
+    // sessão já trocada).
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+
+    // A sessão expira (a releitura volta 401) e o aviso some com ela.
+    logado = false;
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: SESSION_KEY });
+    });
+    expect(await screen.findByRole("link", { name: "Entrar" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    // Alguém entra: o aviso da falha antiga não pode reaparecer.
+    logado = true;
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: SESSION_KEY });
+    });
+    expect(await screen.findByRole("button", { name: "Sair" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("se o logout 'deu certo' (401) mas a sessão relida segue autenticada, avisa também", async () => {
+    // Um 401 de proxy na frente do allauth: o cliente o lê como "saiu", e a sessão não saiu.
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [LOGOUT]: { status: 401, body: SESSION_ANONIMA },
+    });
+    const { client } = renderComponent(<Header />);
+    const sair = await screen.findByRole("button", { name: "Sair" });
+    semearCacheDeOutroUsuario(client);
+    expect(chavesComDadoDeOutroUsuario(client)).toHaveLength(CHAVES_DE_OUTRO_USUARIO.length);
+
+    fireEvent.click(sair);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(AVISO);
+    expect(screen.queryByRole("link", { name: "Entrar" })).not.toBeInTheDocument();
+    // Um dos quatro ramos da regra do cache (`saiu || !aindaPareceLogada`), os outros estão nos
+    // testes de falha acima: aqui o `logout()` não falhou, e isso já basta para limpar, mesmo com a
+    // sessão relida ainda aberta. Limpar o cache de quem segue logado só faz as páginas montadas
+    // refazerem o fetch. (A releitura aqui devolve 200, não falha: o caso "releitura com erro" não
+    // tem teste, PENDING.md.)
+    await waitFor(() => expect(chavesComDadoDeOutroUsuario(client)).toEqual([]));
+  });
+
+  it("se o logout falha só depois de a sessão já ter ficado anônima, o aviso não fica preso", async () => {
+    const { espera, liberar } = porta();
+    let logado = true;
+    mockFetch({
+      [SESSION]: () =>
+        logado
+          ? { status: 200, body: SESSION_AUTENTICADA }
+          : { status: 401, body: SESSION_ANONIMA },
+      [LOGOUT]: { ...FALHA, wait: espera },
+    });
+    const { client } = renderComponent(<Header />);
+    const sair = await screen.findByRole("button", { name: "Sair" });
+    semearCacheDeOutroUsuario(client);
+    expect(chavesComDadoDeOutroUsuario(client)).toHaveLength(CHAVES_DE_OUTRO_USUARIO.length);
+    fireEvent.click(sair);
+    // O `DELETE` está pendurado; nesse meio tempo a sessão expira e a tela vira anônima.
+    logado = false;
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: SESSION_KEY });
+    });
+    expect(await screen.findByRole("link", { name: "Entrar" })).toBeInTheDocument();
+
+    // Agora o `DELETE` falha: o aviso liga no `catch` com a tela já anônima, e a releitura o desfaz.
+    // Aqui o `status` não muda (já era anônimo), então quem desliga o aviso é a decisão pela
+    // releitura (`setFalhouAoSair(aindaPareceLogada)`), e não o reset por mudança de status. A
+    // limpeza do cache roda logo depois dessa decisão, no mesmo trecho síncrono do `sair()`: cache
+    // limpo quer dizer que o `sair()` chegou ao fim (`isFetching` não serve, o `DELETE` não é query).
+    liberar();
+    await waitFor(() => expect(chavesComDadoDeOutroUsuario(client)).toEqual([]));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    // Alguém entra: o aviso da falha antiga não pode reaparecer.
+    logado = true;
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: SESSION_KEY });
+    });
+    expect(await screen.findByRole("button", { name: "Sair" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("o aviso aparece já ao falhar, sem esperar a releitura da sessão (lenta com a rede caída)", async () => {
+    const { espera, liberar } = porta();
+    let leituras = 0;
+    mockFetch({
+      [SESSION]: () => {
+        leituras += 1;
+        return leituras === 1
+          ? { status: 200, body: SESSION_AUTENTICADA }
+          : { status: 200, body: SESSION_AUTENTICADA, wait: espera };
+      },
+      [LOGOUT]: FALHA,
+    });
+    const { client } = renderComponent(<Header />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Sair" }));
+
+    // A releitura (2ª leitura da sessão) começou e está pendurada: o aviso já está na tela.
+    expect(await screen.findByRole("alert")).toHaveTextContent(AVISO);
+    await waitFor(() => expect(leituras).toBe(2));
+    liberar();
+    await waitFor(() => expect(client.isFetching()).toBe(0));
   });
 });
