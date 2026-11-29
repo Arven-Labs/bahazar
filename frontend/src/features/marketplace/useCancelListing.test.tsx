@@ -161,11 +161,13 @@ describe("useCancelListing: o cache", () => {
 describe("useCancelListing: o extrato é relido de verdade só em erro", () => {
   const EXTRATO_1 = extratoRoute(1);
 
-  it.each<[string, () => MockReply, number]>([
-    ["sucesso", OK, 1],
-    ["erro de rede (o cancelamento pode ter acontecido)", REDE, 2],
-    ["409 (já não está ativo: cancelado ou vendido)", ERRO_409, 2],
-  ])("depois de %s, o extrato é lido %i vez(es) no total", async (_nome, desfecho, leituras) => {
+  // Objetos e `$campo` no título: com tupla, o `%i` pegaria o 2º argumento (a função `desfecho`) e
+  // o título sairia "NaN vez(es)".
+  it.each<{ nome: string; desfecho: () => MockReply; leituras: number }>([
+    { nome: "sucesso", desfecho: OK, leituras: 1 },
+    { nome: "erro de rede (o cancelamento pode ter acontecido)", desfecho: REDE, leituras: 2 },
+    { nome: "409 (já não está ativo: cancelado ou vendido)", desfecho: ERRO_409, leituras: 2 },
+  ])("depois de $nome, o extrato é lido $leituras vez(es) no total", async ({ desfecho, leituras }) => {
     const m = mockFetch({
       [CANCELAR(L1)]: sequencia(desfecho),
       [EXTRATO_1]: { status: 200, body: EXTRATO_PAGINA_1 },
