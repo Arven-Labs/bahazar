@@ -164,8 +164,7 @@ const FALHOU = "Não foi possível concluir a ação. Tente novamente.";
 const NAO_ATIVO = "Esse anúncio não está mais ativo.";
 const CARGA = "Não foi possível carregar os anúncios. Tente novamente.";
 const PAGINA_SUMIU = "Essa página não existe mais.";
-const PERFIL =
-  "Não foi possível carregar seu perfil. Se os botões de comprar e cancelar não aparecem, recarregue a página.";
+const PERFIL = "Não foi possível carregar seu perfil. Recarregue a página para comprar ou cancelar.";
 
 /** Servidor simulado com estado: comprar ou cancelar tira o anúncio da próxima leitura da lista. */
 function simular(anuncios: Anuncio[], extras: Record<string, MockHandler> = {}) {
@@ -336,7 +335,7 @@ describe("MercadoPage: leitura", () => {
     [404, PAGINA_SUMIU],
     [500, CARGA],
   ])("a página 2 que responde %i mostra '%s' e oferece voltar à primeira", async (status, texto) => {
-    mockFetch({
+    const m = mockFetch({
       [ME]: { status: 200, body: EU },
       [LISTAGEM(1)]: {
         status: 200,
@@ -352,6 +351,8 @@ describe("MercadoPage: leitura", () => {
     const aviso = await screen.findByRole("alert");
     expect(aviso).toHaveTextContent(texto);
     expect(aviso).not.toHaveTextContent(SERVIDOR);
+    // 4xx não é repetido (1 chamada); 5xx é, até `FALHAS_DA_LISTA` leituras.
+    expect(m.callsTo(LISTAGEM(2))).toHaveLength(status === 404 ? 1 : FALHAS_DA_LISTA);
     fireEvent.click(screen.getByRole("button", { name: "Voltar à primeira página" }));
     expect(await screen.findByRole("article", { name: CARD_AK })).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
@@ -967,7 +968,7 @@ describe("MercadoPage: falha ao carregar a lista", () => {
 });
 
 describe("MercadoPage: perfil que muda depois de carregado", () => {
-  it("se o refetch do perfil falha, os botões CONTINUAM (o id é o da sessão), a confirmação aberta fica e o alerta do perfil aparece", async () => {
+  it("se o refetch do perfil falha, os botões CONTINUAM (o id é o da sessão), a confirmação aberta fica e NÃO há alerta (o perfil já tinha carregado)", async () => {
     let leituras = 0;
     const { m, client } = await abrir(TRES, {
       [ME]: () =>
@@ -983,10 +984,12 @@ describe("MercadoPage: perfil que muda depois de carregado", () => {
       await client.invalidateQueries({ queryKey: ME_KEY });
     });
 
-    expect(m.callsTo(ME)).toHaveLength(2); // premissa: a 2ª leitura do perfil foi a que falhou
-    const aviso = await screen.findByRole("alert");
-    expect(aviso).toHaveTextContent(PERFIL);
-    expect(aviso).not.toHaveTextContent(SERVIDOR);
+    // Premissa: a 2ª leitura do perfil falhou e o TanStack reteve o dado da 1ª (erro COM dado).
+    expect(m.callsTo(ME)).toHaveLength(2);
+    expect(client.getQueryState(ME_KEY)?.status).toBe("error");
+    expect(client.getQueryData(ME_KEY)).toEqual(EU);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText(PERFIL)).not.toBeInTheDocument();
     expect(
       within(cartao(CARD_AWP)).getByRole("button", { name: `Cancelar anúncio ${D_AWP}` }),
     ).toBeEnabled();

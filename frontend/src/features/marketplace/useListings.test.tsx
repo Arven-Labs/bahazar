@@ -89,7 +89,7 @@ describe("useListings", () => {
   // Sem ele o padrão do TanStack repete até 3 vezes, também em 4xx, e a tela fica segurando a
   // página velha (`keepPreviousData`) por vários segundos até o erro aparecer.
 
-  it.each([[400], [404]])(
+  it.each([[400], [404], [429]])(
     "%i não é repetido: uma requisição e o erro aparece logo",
     async (status) => {
       const m = mockFetch({ [PAG(2)]: { status, body: { code: "not_found", message: "x" } } });
@@ -100,6 +100,22 @@ describe("useListings", () => {
       expect(m.callsTo(PAG(2))).toHaveLength(1);
     },
   );
+
+  it("erro de rede (o fetch rejeita, não é ApiError) é repetido: a 2ª tentativa dá certo", async () => {
+    let n = 0;
+    const m = mockFetch({
+      [PAG(1)]: () => {
+        if (++n === 1) throw new TypeError("Failed to fetch");
+        return { status: 200, body: PAGINA_1 };
+      },
+    });
+    const { result } = montar(1, { retryDelay: 0 });
+
+    await waitFor(() => expect(result.current.data).toEqual(PAGINA_1));
+
+    expect(m.callsTo(PAG(1))).toHaveLength(2); // premissa: a 1ª chamada rejeitou e foi repetida
+    expect(result.current.isError).toBe(false);
+  });
 
   it("500 é repetido: a 2ª tentativa dá certo e a lista chega", async () => {
     let n = 0;
