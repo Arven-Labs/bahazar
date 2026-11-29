@@ -53,8 +53,9 @@ class WalletTransactionsView(APIView):
     #   `if taxa:` perto da linha 381), então o vendedor vê só o líquido dele. Com taxa 0 (preço
     #   até 19 centavos, `split_price` em `marketplace/rules.py`) não há linha de taxa e ele vê
     #   a linha inteira.
-    # - Os testes provam o filtro sobre grupos montados à mão com `post_entries`, não o fluxo
-    #   de compra do mercado.
+    # - `test_wallet_transactions_api.py` prova o filtro sobre grupos montados à mão com
+    #   `post_entries`. O fluxo real (a compra pela API e o extrato dos dois lados) está em
+    #   `test_marketplace_extrato.py`.
     permission_classes = [IsAuthenticated]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "wallet_read"
