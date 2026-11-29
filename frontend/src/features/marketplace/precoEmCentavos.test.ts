@@ -33,14 +33,21 @@ describe("precoEmCentavos: aceita dólares com 0 a 2 casas (vírgula ou ponto) e
 });
 
 describe("precoEmCentavos: perto do teto o texto não perde um centavo para o float", () => {
-  // Com o preço perto de 2**53 centavos, `Math.round(parseFloat(x.replace(",", ".")) * 100)` erra por
-  // 1 centavo: o produto não é representável e arredonda para o inteiro vizinho. Achados por
-  // varredura aritmética offline em 2026-11-29 (não é teste nem build): em 200 mil valores seguidos
-  // a partir de cada base de 1e8 a ~4,6e15 centavos (inclusive 2**52) o float NÃO errou nenhum; os
-  // erros apareceram perto de 2**53 (a varredura não foi exaustiva abaixo disso).
-  // O inteiro por texto (esperado, escrito por extenso) acerta sempre. O terceiro número de cada
-  // linha é o que o float devolveria, só para o leitor.
+  // `Math.round(parseFloat(x.replace(",", ".")) * 100)` erra por 1 centavo em preços grandes. A
+  // causa é o `parseFloat` do texto decimal: acima de 2**45 dólares o double já não guarda os
+  // centavos com folga (o passo entre doubles vizinhos é 2**-7 dólar, e passa de 0,01 dólar a
+  // partir de 2**46 dólares); o `* 100` e o `Math.round` só expõem o erro. O inteiro por texto
+  // (esperado, escrito por extenso) acerta sempre. O terceiro número de cada linha é o que o float
+  // devolveria, só para o leitor.
+  //
+  // Medido por aritmética pura offline em 2026-11-29 (`node -e`; não é teste nem build), por
+  // amostra aleatória de 200 mil valores por faixa, NÃO exaustiva: 0 erros abaixo de 2**45 dólares
+  // (3,5e15 centavos); cerca de 11% da faixa 3,5e15 a 5e15 (erros só abaixo de 2**52 centavos,
+  // 4,5e15); 0 erros entre 2**52 centavos e 2**46 dólares (7,04e15 centavos); cerca de 36% de
+  // 7,04e15 até o teto. A faixa sem erro é medida, não explicada. Por isso os pares abaixo não
+  // ficam todos perto de 2**53: o fenômeno começa antes.
   it.each<[string, number, number]>([
+    ["39000000000000,02", 3900000000000002, 3900000000000003], // float: +1 centavo, abaixo de 2**52
     ["90071992547409,90", 9007199254740990, 9007199254740991], // float: +1 centavo
     ["90071992547409,82", 9007199254740982, 9007199254740981], // float: -1 centavo
     ["90071992547409,37", 9007199254740937, 9007199254740938], // float: +1 centavo

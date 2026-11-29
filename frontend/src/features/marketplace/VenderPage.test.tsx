@@ -375,8 +375,8 @@ describe("VenderPage: o envio", () => {
 
     expect(await screen.findByText(CRIADO)).toBeInTheDocument();
     const envios = m.callsTo(CRIAR);
-    // Observado no CI (run 46209541269, log de 2026-11-29): saem 2 POSTs (o botão ainda não tinha
-    // travado no 2º clique), então a defesa real contra o duplo clique é a MESMA chave nos dois (o
+    // Observado no CI: saem 2 POSTs com a mesma chave (o botão ainda não tinha travado no 2º clique),
+    // então a defesa real contra o duplo clique é a MESMA chave nos dois (o
     // servidor devolve o anúncio já criado, não cria outro; useCreateListing.ts). Aceita-se 1 para
     // não depender de a tela travar a tempo.
     expect([1, 2]).toContain(envios.length);
@@ -478,7 +478,7 @@ describe("VenderPage: depois do sucesso", () => {
     return { m, soltar };
   }
 
-  it("mexer no PREÇO enquanto o envio está na rede: o sucesso NÃO limpa o que foi digitado e o aviso diz o que foi anunciado", async () => {
+  it("mexer no PREÇO enquanto o envio está na rede: o sucesso tira o item anunciado, mantém o preço digitado e o aviso diz o que foi anunciado", async () => {
     const { m, soltar } = await enviarEsperandoARede();
 
     digitar("99"); // outro pedido, já em preparo
@@ -486,9 +486,11 @@ describe("VenderPage: depois do sucesso", () => {
 
     expect((await screen.findByText(CRIADO)).textContent).toBe(CRIADO_DO_SERVIDOR);
     expect(campoPreco()).toHaveValue("99");
-    expect(await caixa("Asiimov")).toBeChecked();
-    expect(resumo()).toHaveTextContent(/^1 selecionado,/);
-    expect(anunciar()).toBeEnabled();
+    // O Asiimov já está à venda, qualquer que seja o preço digitado depois: não fica marcado, e sem
+    // item o botão fica desabilitado (um novo clique daria 409 item_already_listed).
+    expect(await caixa("Asiimov")).not.toBeChecked();
+    expect(resumo()).toHaveTextContent(/^0 selecionados,/);
+    expect(anunciar()).toBeDisabled();
     expect(m.callsTo(CRIAR)).toHaveLength(1);
   });
 
@@ -519,7 +521,7 @@ describe("VenderPage: depois do sucesso", () => {
     expect(anunciar()).toBeDisabled();
   });
 
-  it("apagar o preço durante o envio: o sucesso NÃO limpa o item que continua marcado", async () => {
+  it("apagar o preço durante o envio: o sucesso tira o item anunciado, o preço continua vazio e o botão fica desabilitado", async () => {
     const { soltar } = await enviarEsperandoARede();
 
     digitar("");
@@ -527,8 +529,9 @@ describe("VenderPage: depois do sucesso", () => {
 
     expect(await screen.findByText(CRIADO)).toBeInTheDocument();
     expect(campoPreco()).toHaveValue("");
-    expect(await caixa("Asiimov")).toBeChecked();
-    expect(resumo()).toHaveTextContent(/^1 selecionado,/);
+    expect(await caixa("Asiimov")).not.toBeChecked();
+    expect(resumo()).toHaveTextContent(/^0 selecionados,/);
+    expect(anunciar()).toBeDisabled();
   });
 });
 
