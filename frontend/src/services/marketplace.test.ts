@@ -53,6 +53,13 @@ const IDS_INVALIDOS: Array<[string, string]> = [
   ["com . no lugar de um dígito", `${ANUNCIO.slice(0, 7)}.${ANUNCIO.slice(8)}`],
   ["com um dígito a mais num grupo", `${ANUNCIO}a`],
   ["com um dígito a mais no 1º grupo", `a${ANUNCIO}`],
+  // Um grupo por vez, para que relaxar a classe ou a contagem de UM grupo não passe despercebido.
+  ["com ? no lugar de um dígito do 2º grupo", `${ANUNCIO.slice(0, 9)}?${ANUNCIO.slice(10)}`],
+  ["com ? no lugar de um dígito do 3º grupo", `${ANUNCIO.slice(0, 14)}?${ANUNCIO.slice(15)}`],
+  ["com ? no lugar de um dígito do 4º grupo", `${ANUNCIO.slice(0, 19)}?${ANUNCIO.slice(20)}`],
+  ["com um dígito a mais no 2º grupo", `${ANUNCIO.slice(0, 13)}a${ANUNCIO.slice(13)}`],
+  ["com um dígito a mais no 3º grupo", `${ANUNCIO.slice(0, 18)}a${ANUNCIO.slice(18)}`],
+  ["com um dígito a mais no 4º grupo", `${ANUNCIO.slice(0, 23)}a${ANUNCIO.slice(23)}`],
 ];
 
 /** Resposta 201 de `BuyListingView` (apps/marketplace/views.py, lido em 2026-11-28). */
