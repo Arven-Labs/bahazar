@@ -45,6 +45,9 @@ export default function Header() {
           bahazar
         </Link>
         <nav className="flex items-center gap-4 text-sm">
+          <Link to="/mercado" className="hover:underline">
+            Mercado
+          </Link>
           {status === "authenticated" && (
             <>
               <Link to="/amigos" className="hover:underline">
@@ -61,9 +64,6 @@ export default function Header() {
               </Link>
               <Link to="/trocas" className="hover:underline">
                 Trocas
-              </Link>
-              <Link to="/mercado" className="hover:underline">
-                Mercado
               </Link>
               <Link to="/carteira" className="hover:underline">
                 Carteira
