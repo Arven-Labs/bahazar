@@ -12,6 +12,7 @@ import {
   SESSION_AUTENTICADA,
   WALLET,
   WALLET_AGUARDANDO,
+  WALLET_NO_TETO,
   WALLET_PODE_RESGATAR,
 } from "../../test/fixtures";
 import { renderApp } from "../../test/renderApp";
@@ -21,7 +22,8 @@ beforeEach(() => {
   document.cookie = "csrftoken=tok";
 });
 
-const RESGATAR = /Resgatar US\$\s10,00/;
+// Diária do dia 1 na economia vigente: 250 centavos (apps/economy/rules.py:15).
+const RESGATAR = /Resgatar US\$\s2,50/;
 
 /** Servidor simulado com estado: depois do resgate, a carteira passa a ser a "aguardando". */
 function simularLogado(opcoes: { esperaDoResgate?: Promise<unknown> } = {}) {
@@ -60,9 +62,22 @@ describe("WalletPage", () => {
     renderApp("/carteira");
 
     expect(await screen.findByRole("heading", { name: "Sua carteira" })).toBeInTheDocument();
-    expect(await screen.findByTestId("saldo")).toHaveTextContent(/US\$\s100,00/);
+    expect(await screen.findByTestId("saldo")).toHaveTextContent(/US\$\s25,00/);
     expect(screen.getByRole("button", { name: RESGATAR })).toBeEnabled();
     expect(screen.getByText(/Dia 1 da sequência/)).toBeInTheDocument();
+  });
+
+  it("formata o valor recebido, não um literal: dia 20 da sequência, diária no teto e saldo quebrado", async () => {
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [WALLET]: { status: 200, body: WALLET_NO_TETO },
+    });
+
+    renderApp("/carteira");
+
+    expect(await screen.findByTestId("saldo")).toHaveTextContent(/US\$\s123,45/);
+    expect(screen.getByRole("button", { name: /Resgatar US\$\s35,00/ })).toBeEnabled();
+    expect(screen.getByText(/Dia 20 da sequência/)).toBeInTheDocument();
   });
 
   it("o link Carteira aparece no cabeçalho só com sessão", async () => {
@@ -77,16 +92,16 @@ describe("WalletPage", () => {
     fireEvent.click(await screen.findByRole("button", { name: RESGATAR }));
 
     expect(await screen.findByRole("status")).toHaveTextContent(
-      /Você recebeu US\$\s10,00 \(dia 1\)/,
+      /Você recebeu US\$\s2,50 \(dia 1\)/,
     );
     expect(m.callsTo(DAILY)).toHaveLength(1);
     expect(m.callsTo(DAILY)[0]!.headers["X-CSRFToken"]).toBe("tok");
     // O valor nunca sai do navegador: o corpo do POST é vazio.
     expect(m.callsTo(DAILY)[0]!.body).toBeUndefined();
     // O saldo novo vem do servidor (refetch), não de uma conta feita no cliente.
-    await waitFor(() => expect(screen.getByTestId("saldo")).toHaveTextContent(/US\$\s110,00/));
-    // Já resgatou hoje: o botão passa a anunciar a diária de amanhã (US$ 20,00) e fica bloqueado.
-    expect(screen.getByRole("button", { name: /Resgatar US\$\s20,00/ })).toBeDisabled();
+    await waitFor(() => expect(screen.getByTestId("saldo")).toHaveTextContent(/US\$\s27,50/));
+    // Já resgatou hoje: o botão passa a anunciar a diária de amanhã (US$ 5,00) e fica bloqueado.
+    expect(screen.getByRole("button", { name: /Resgatar US\$\s5,00/ })).toBeDisabled();
     expect(screen.getByText(/Disponível a partir de/)).toHaveTextContent(/24\/11\/2026/);
   });
 

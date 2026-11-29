@@ -139,27 +139,40 @@ export const SENHA = "Tr0ub4dor&3-horse-battery";
 /**
  * Formato de `GET /api/v1/wallet/` (apps/economy/views.py, WalletView, lido em 2026-11-23;
  * fixado pelo backend em tests/economy/test_wallet_api.py). Valores em centavos de USD.
+ *
+ * Valores da economia vigente (apps/economy/rules.py, lido em 2026-11-29): saldo inicial 2_500
+ * (linha 14), diária = 250 x min(dia da sequência, 14) (linhas 15, 16 e 28). Carteira nova: saldo
+ * 2_500 e diária de 250 no dia 1; resgatar soma 250 (saldo 2_750) e a do dia 2 passa a 500.
  */
 export const WALLET_PODE_RESGATAR = {
-  balance: 10_000,
-  daily: { can_claim: true, available_at: null, next_streak_day: 1, next_amount: 1_000 },
+  balance: 2_500,
+  daily: { can_claim: true, available_at: null, next_streak_day: 1, next_amount: 250 },
 };
 
 export const WALLET_AGUARDANDO = {
-  balance: 11_000,
+  balance: 2_750,
   daily: {
     can_claim: false,
     available_at: "2026-11-24T12:00:00+00:00",
     next_streak_day: 2,
-    next_amount: 2_000,
+    next_amount: 500,
   },
+};
+
+/**
+ * Jogador no dia 20 da sequência: a diária parou de crescer no dia 14 (250 x 14 = 3_500), e o
+ * saldo (12_345) não é redondo. Nenhum valor daqui coincide com os das carteiras acima.
+ */
+export const WALLET_NO_TETO = {
+  balance: 12_345,
+  daily: { can_claim: true, available_at: null, next_streak_day: 20, next_amount: 3_500 },
 };
 
 /** Formato de `POST /api/v1/wallet/daily/` (DailyClaimView): 201 com o resgate feito. */
 export const DAILY_RESGATADA = {
-  amount: 1_000,
+  amount: 250,
   streak_day: 1,
-  balance: 11_000,
+  balance: 2_750,
   next_available_at: "2026-11-24T12:00:00+00:00",
 };
 
