@@ -103,7 +103,6 @@ export default function TransactionsCard() {
 
   return (
     <section
-      aria-labelledby={idTitulo}
       className="flex flex-col gap-3 rounded-lg border border-border bg-card p-6"
     >
       <h2
