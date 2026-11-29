@@ -31,9 +31,8 @@ export default function Header() {
     // próximo que entrar. É a mesma limpeza do login: tudo menos a sessão, sem lista de chaves.
     // Só quando o logout deu certo: se falhou, a pessoa pode continuar logada, o cache é dela e
     // apagá-lo só faria as páginas montadas refazerem o fetch.
-    if (saiu) {
-      limparCacheDeUsuario(queryClient);
-    } else {
+    limparCacheDeUsuario(queryClient);
+    if (!saiu) {
       setFalhouAoSair(true);
     }
   }
