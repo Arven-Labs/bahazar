@@ -1,12 +1,14 @@
 from typing import Any
 
 from rest_framework import status
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from . import services
+from .models import WalletTransaction
 
 
 def _diaria(estado: services.WalletStatus) -> dict[str, Any]:
@@ -27,6 +29,26 @@ class WalletView(APIView):
     def get(self, request: Request) -> Response:
         estado = services.get_wallet_status(request.user)
         return Response({"balance": estado.balance, "daily": _diaria(estado)})
+
+
+class ExtractPagination(PageNumberPagination):
+    page_size = 20
+    page_size_query_param = "page_size"
+    max_page_size = 100
+
+
+class WalletTransactionsView(APIView):
+    """ESQUELETO do extrato (só para o controle do PR): rota viva que devolve a lista vazia."""
+
+    permission_classes = [IsAuthenticated]
+    http_method_names = ["get", "head", "options"]
+
+    def get(self, request: Request) -> Response:
+        paginacao = ExtractPagination()
+        pagina = paginacao.paginate_queryset(WalletTransaction.objects.none(), request)
+        if pagina is None:
+            raise RuntimeError("ExtractPagination precisa de page_size")
+        return paginacao.get_paginated_response([])
 
 
 class DailyClaimView(APIView):
