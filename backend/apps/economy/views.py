@@ -41,16 +41,19 @@ class ExtractPagination(PageNumberPagination):
 
 class WalletTransactionsView(APIView):
     """O extrato do próprio usuário: as linhas do ledger da carteira dele, da mais nova para a
-    mais antiga. Só leitura, sem id na URL.
+    mais antiga, paginadas. Só leitura, sem id na URL."""
 
-    A carteira vem de `request.user` (como na `WalletView`, que também abre a carteira de quem
-    ainda não tem). Quando há taxa, ela vai para a carteira `system` (`marketplace/services.py:
-    381-382`), então o vendedor vê só o líquido dele; com taxa 0 (preço até 19 centavos,
-    `marketplace/rules.py:20-30`) não há linha de taxa e ele vê a linha inteira. O filtro é pela
-    carteira: as linhas da `system` e as de outros jogadores nunca entram. Os testes provam esse
-    filtro sobre grupos montados à mão com `post_entries`, não o fluxo de compra do mercado.
-    """
-
+    # Só o contrato público fica no docstring: o OPTIONS do DRF o serve a qualquer autenticado.
+    # O resto é para quem mantém o código:
+    # - A carteira vem de `request.user` (como na `WalletView`, que também abre a carteira de
+    #   quem ainda não tem). O filtro é pela carteira: as linhas da `system` e as de outros
+    #   jogadores nunca entram.
+    # - Quando há taxa, o mercado a lança na carteira `system` (`marketplace/services.py`,
+    #   `if taxa:` perto da linha 381), então o vendedor vê só o líquido dele. Com taxa 0 (preço
+    #   até 19 centavos, `split_price` em `marketplace/rules.py`) não há linha de taxa e ele vê
+    #   a linha inteira.
+    # - Os testes provam o filtro sobre grupos montados à mão com `post_entries`, não o fluxo
+    #   de compra do mercado.
     permission_classes = [IsAuthenticated]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "wallet_read"

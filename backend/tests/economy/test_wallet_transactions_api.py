@@ -140,9 +140,12 @@ def test_o_extrato_nao_tem_endpoint_de_escrita(ana: Any, metodo: str) -> None:
     assert Wallet.objects.get(user=ana).balance == SALDO_INICIAL
 
 
-def test_head_e_options_respondem_sem_escrever_e_sem_vazar_linhas(ana: Any) -> None:
-    """HEAD é um GET sem corpo; OPTIONS devolve só a descrição da rota. Nenhum dos dois grava,
-    e o corpo do OPTIONS não traz id de linha nem de carteira."""
+def test_head_e_options_continuam_permitidos_e_nao_gravam(ana: Any) -> None:
+    """HEAD e OPTIONS dão 200 e não gravam nada. O corpo do OPTIONS (o DRF serve ali o docstring
+    da view a qualquer autenticado) não traz id de linha nem de carteira, nem a palavra `system`,
+    nem referência de arquivo (`.py:`). O corpo vazio do HEAD NÃO é afirmado: quem o esvazia é o
+    cliente de teste do Django (`django/test/client.py`, `conditional_content_removal`), não a
+    view."""
     cliente = logado(ana)
     antes = WalletTransaction.objects.count()
     ids_da_ana = {
@@ -155,11 +158,12 @@ def test_head_e_options_respondem_sem_escrever_e_sem_vazar_linhas(ana: Any) -> N
     options = cliente.options(URL)
 
     assert head.status_code == 200
-    assert head.content == b""
     assert options.status_code == 200
     corpo = options.content.decode()
     for segredo in (*ids_da_ana, str(_carteira(ana).id)):
         assert segredo not in corpo
+    assert "system" not in corpo.lower()
+    assert ".py:" not in corpo
     assert WalletTransaction.objects.count() == antes
     assert Wallet.objects.get(user=ana).balance == SALDO_INICIAL
 
@@ -201,15 +205,18 @@ def test_grupo_de_3_linhas_montado_a_mao_o_vendedor_ve_so_a_dele_e_nunca_a_da_sy
 ) -> None:
     """Prova o FILTRO da view sobre um grupo montado à mão com `post_entries`, não o fluxo do
     mercado (a compra de verdade não passa por aqui). O desenho copia
-    `apps/marketplace/services.py:377-388`: comprador (-1_000), vendedor (o líquido, 900) e, quando
-    a taxa não é zero, uma linha de taxa (100) na `system` (linha 382). O vendedor (ana) vê só os
-    900 dele, e o comprador (bruno) só os -1_000."""
+    `apps/marketplace/services.py:377-387`: comprador (-1_000), vendedor (o líquido) e, quando a
+    taxa não é zero, uma linha de taxa na `system` (linha 382). O líquido e a taxa vêm de
+    `split_price(1_000)` (950 e 50). O vendedor (ana) vê só os 950 dele, e o comprador (bruno)
+    só os -1_000."""
+    liquido, taxa = split_price(1_000)
+    assert (liquido, taxa) == (950, 50)  # premissa: 5% (`MARKET_FEE_BPS`) de 1_000
     sistema = _sistema()
     grupo = services.post_entries(
         [
             services.Entry(_carteira(bruno).id, -1_000, kind="market_purchase"),
-            services.Entry(_carteira(ana).id, 900, kind="market_sale"),
-            services.Entry(sistema.id, 100, kind="market_fee"),
+            services.Entry(_carteira(ana).id, liquido, kind="market_sale"),
+            services.Entry(sistema.id, taxa, kind="market_fee"),
         ],
         kind="market_purchase",
         ref_id=uuid.uuid4(),
@@ -221,7 +228,7 @@ def test_grupo_de_3_linhas_montado_a_mao_o_vendedor_ve_so_a_dele_e_nunca_a_da_sy
 
     venda = [linha for linha in da_ana if linha["kind"] == "market_sale"]
     assert [(linha["amount"], linha["balance_after"]) for linha in venda] == [
-        (900, SALDO_INICIAL + 900)
+        (liquido, SALDO_INICIAL + liquido)
     ]
     assert {linha["kind"] for linha in da_ana} == {"starting_grant", "market_sale"}
     assert {linha["kind"] for linha in do_bruno} == {"starting_grant", "market_purchase"}
@@ -230,16 +237,18 @@ def test_grupo_de_3_linhas_montado_a_mao_o_vendedor_ve_so_a_dele_e_nunca_a_da_sy
     assert len(ids_da_system) >= 3  # os dois saldos iniciais e a taxa
     vistos = {linha["id"] for linha in da_ana} | {linha["id"] for linha in do_bruno}
     assert vistos.isdisjoint(ids_da_system)
-    assert not any(linha["amount"] == 100 for linha in da_ana + do_bruno)
+    assert not any(linha["amount"] == taxa for linha in da_ana + do_bruno)
 
 
-def test_grupo_de_2_linhas_sem_taxa_o_vendedor_ve_a_linha_inteira(ana: Any, bruno: Any) -> None:
-    """Preço pequeno: `split_price(19)` dá taxa 0 (19 * 500 // 10_000, `marketplace/rules.py:29`)
-    e a compra NÃO lança linha para a `system` (`if taxa:`, `marketplace/services.py:381`). O
-    grupo, montado à mão, tem 2 linhas e o vendedor vê a dele inteira, sem desconto."""
+def test_filtro_em_grupo_de_2_linhas_o_vendedor_ve_a_linha_inteira(ana: Any, bruno: Any) -> None:
+    """Prova o FILTRO da view sobre um grupo de 2 linhas montado à mão, o formato que a compra
+    teria com taxa 0: `split_price(19)` dá taxa 0 (19 * 500 // 10_000, `marketplace/rules.py:29`)
+    e o mercado só lança a linha da `system` `if taxa:` (`marketplace/services.py:381`). A compra
+    REAL de 19 centavos, sem linha de taxa, NÃO é exercitada aqui (não verificado): este teste
+    afirma só que o vendedor vê a linha dele inteira, sem desconto."""
     assert split_price(19) == (19, 0)  # premissa: o limite da taxa 0 está em 19 centavos
     assert split_price(20) == (19, 1)  # e com 20 já há taxa
-    grupo = services.post_entries(
+    services.post_entries(
         [
             services.Entry(_carteira(bruno).id, -19, kind="market_purchase"),
             services.Entry(_carteira(ana).id, 19, kind="market_sale"),
@@ -247,7 +256,6 @@ def test_grupo_de_2_linhas_sem_taxa_o_vendedor_ve_a_linha_inteira(ana: Any, brun
         kind="market_purchase",
         ref_id=uuid.uuid4(),
     )
-    assert WalletTransaction.objects.filter(group_id=grupo).count() == 2  # premissa do cenário
 
     da_ana = logado(ana).get(URL).json()["results"]
     do_bruno = logado(bruno).get(URL).json()["results"]
@@ -303,7 +311,8 @@ def test_valores_sao_inteiros_com_sinal_e_created_at_e_iso_8601(ana: Any) -> Non
     assert por_id[str(saida.id)]["kind"] == "trade"
     assert por_id[str(saida.id)]["balance_after"] == -1_750
     for linha in linhas:
-        # `type(...) is int` e não só `==`: 250.0 == 250 em Python, então um float passaria.
+        # `type(...) is int` e não só `==`: por causa de `float` (250.0 == 250 em Python) e de
+        # `bool` (subclasse de int: True == 1), que passariam numa comparação por valor.
         assert type(linha["amount"]) is int
         assert type(linha["balance_after"]) is int
         assert _ISO_8601.fullmatch(linha["created_at"]), linha["created_at"]
@@ -316,11 +325,23 @@ def test_valores_sao_inteiros_com_sinal_e_created_at_e_iso_8601(ana: Any) -> Non
 
 @pytest.mark.parametrize("insercao", [[1, 2, 3], [3, 2, 1]], ids=["id-crescente", "id-decrescente"])
 def test_com_created_at_igual_o_maior_id_vem_primeiro(ana: Any, insercao: list[int]) -> None:
-    """As duas orientações de inserção: o desempate não pode vir da ordem física das linhas."""
+    """As duas orientações de inserção: o desempate não pode vir da ordem física das linhas.
+
+    `amount` e `kind` ordenam DIFERENTE dos ids (valor desc: ids 1, 3, 2; valor asc: 2, 3, 1;
+    tipo desc: 3, 1, 2; tipo asc: 2, 3, 1), para que um desempate por eles não passe por acaso.
+    """
     carteira = _carteira(ana)
     momento = timezone.now() + timedelta(days=1)  # mais novo que o saldo inicial
+    valor_do_id = {1: 30, 2: 10, 3: 20}
+    tipo_do_id = {1: "trade", 2: "adjustment", 3: "quest_reward"}
     for n in insercao:
-        _linha(carteira, n * 10, created_at=momento, linha_id=uuid.UUID(int=n))
+        _linha(
+            carteira,
+            valor_do_id[n],
+            created_at=momento,
+            linha_id=uuid.UUID(int=n),
+            kind=tipo_do_id[n],
+        )
 
     ids = _ids(logado(ana).get(URL))
 
@@ -367,6 +388,23 @@ def test_pagina_padrao_tem_20_linhas_e_a_21a_vai_para_a_pagina_2(ana: Any) -> No
     assert p2["previous"] is not None
     ids = _ids(primeira) + _ids(segunda)
     assert len(set(ids)) == 21
+    # QUAL linha está em qual página. `_encher` dá `amount` = 1..20 em `created_at` crescente
+    # (T0 + 0 s ... T0 + 19 s); o saldo inicial, criado agora, é o mais novo de todos.
+    # Mais novas primeiro: saldo inicial, 20, 19, ..., 2 na página 1; a mais antiga (1) na 2.
+    assert [linha["amount"] for linha in p1["results"]] == [SALDO_INICIAL, *range(20, 1, -1)]
+    assert [linha["amount"] for linha in p2["results"]] == [1]
+
+
+def test_page_size_5_na_pagina_2_traz_as_linhas_6_a_10_mais_novas(ana: Any) -> None:
+    """Na ordem das mais novas (saldo inicial, 20, 19, 18, 17 | 16, 15, 14, 13, 12 | ...), a
+    página 2 de 5 tem exatamente as linhas 6 a 10: `amount` 16 a 12."""
+    _encher(_carteira(ana), 20)  # 21 linhas; `amount` = 1..20, mais o saldo inicial
+
+    resposta = logado(ana).get(URL, {"page_size": "5", "page": "2"})
+
+    assert resposta.status_code == 200
+    assert [linha["amount"] for linha in resposta.json()["results"]] == [16, 15, 14, 13, 12]
+    assert resposta.json()["count"] == 21
 
 
 @pytest.mark.parametrize("pagina", ["3", "0", "-1", "abc"])
