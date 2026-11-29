@@ -7,7 +7,7 @@ import { getTransactions } from "../../services/wallet";
 // prefixo, então um `invalidateQueries({ queryKey: WALLET_KEY })` apagaria ou relia o extrato se ele
 // morasse sob `["wallet", ...]`. Raiz hierárquica: um `removeQueries(TRANSACTIONS_ROOT_KEY)` no
 // logout apaga as páginas todas.
-export const TRANSACTIONS_ROOT_KEY = ["wallet-transactions"] as const;
+export const TRANSACTIONS_ROOT_KEY = ["wallet", "transactions"] as const;
 
 /** 4xx (página inexistente, sem permissão, 429) não muda ao tentar de novo; o resto repete até 3
  * vezes. Cópia, por convenção do código, da mesma função (idêntica) de
