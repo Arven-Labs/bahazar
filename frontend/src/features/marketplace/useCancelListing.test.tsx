@@ -5,8 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../../services/http";
 import { mockFetch, type MockHandler, type MockReply } from "../../test/fetchMock";
-import { WALLET_PODE_RESGATAR, inventoryRoute, pagina } from "../../test/fixtures";
+import {
+  EXTRATO_PAGINA_1,
+  WALLET_PODE_RESGATAR,
+  extratoRoute,
+  inventoryRoute,
+  pagina,
+} from "../../test/fixtures";
 import { INVENTORY_ROOT_KEY, useInventory } from "../inventory/useInventory";
+import { TRANSACTIONS_ROOT_KEY, useTransactions } from "../wallet/useTransactions";
 import { WALLET_KEY, useWallet } from "../wallet/useWallet";
 import { useCancelListing } from "./useCancelListing";
 import { LISTINGS_ROOT_KEY, useListings } from "./useListings";
@@ -106,16 +113,18 @@ describe("useCancelListing", () => {
 describe("useCancelListing: o cache", () => {
   const LISTA = [...LISTINGS_ROOT_KEY, "list", 1] as const;
   const INVENTARIO = [...INVENTORY_ROOT_KEY, "mine", {}] as const;
+  const EXTRATO = [...TRANSACTIONS_ROOT_KEY, "list", 1] as const;
 
   function semear() {
     const montagem = montar();
     montagem.client.setQueryData(LISTA, pagina([]));
     montagem.client.setQueryData(INVENTARIO, pagina([]));
     montagem.client.setQueryData(WALLET_KEY, { balance: 100 });
+    montagem.client.setQueryData(EXTRATO, pagina([]));
     return montagem;
   }
 
-  it("sucesso invalida as listas de anúncios e não mexe no inventário nem na carteira", async () => {
+  it("sucesso invalida as listas de anúncios e não mexe no inventário, na carteira nem no extrato", async () => {
     mockFetch({ [CANCELAR(L1)]: sequencia(OK) });
     const { client, cancelar } = semear();
 
@@ -124,6 +133,7 @@ describe("useCancelListing: o cache", () => {
     expect(client.getQueryState(LISTA)?.isInvalidated).toBe(true);
     expect(client.getQueryState(INVENTARIO)?.isInvalidated).toBe(false);
     expect(client.getQueryState(WALLET_KEY)?.isInvalidated).toBe(false);
+    expect(client.getQueryState(EXTRATO)?.isInvalidated).toBe(false);
   });
 
   // Em erro o jogador não sabe se o anúncio foi cancelado ou VENDIDO (um 409 `listing_not_active`
@@ -132,7 +142,7 @@ describe("useCancelListing: o cache", () => {
     ["erro de rede (o cancelamento pode ter acontecido)", REDE],
     ["5xx", () => ({ status: 500 })],
     ["409 (já não está ativo: cancelado ou vendido)", ERRO_409],
-  ])("falha por %s invalida os anúncios, a carteira E o inventário", async (_nome, falha) => {
+  ])("falha por %s invalida os anúncios, a carteira, o inventário E o extrato", async (_nome, falha) => {
     mockFetch({ [CANCELAR(L1)]: sequencia(falha) });
     const { client, cancelar } = semear();
 
@@ -141,6 +151,48 @@ describe("useCancelListing: o cache", () => {
     expect(client.getQueryState(LISTA)?.isInvalidated).toBe(true);
     expect(client.getQueryState(INVENTARIO)?.isInvalidated).toBe(true);
     expect(client.getQueryState(WALLET_KEY)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(EXTRATO)?.isInvalidated).toBe(true);
+  });
+});
+
+// Só o ramo de erro relê o extrato: o 409 pode ser anúncio VENDIDO (a venda lançou no ledger do
+// vendedor); um cancelamento que deu certo só devolve o anúncio e não mexe no saldo. Aqui há um
+// OBSERVADOR ativo do extrato e o que se conta é o GET de verdade na rota dele.
+describe("useCancelListing: o extrato é relido de verdade só em erro", () => {
+  const EXTRATO_1 = extratoRoute(1);
+
+  it.each<[string, () => MockReply, number]>([
+    ["sucesso", OK, 1],
+    ["erro de rede (o cancelamento pode ter acontecido)", REDE, 2],
+    ["409 (já não está ativo: cancelado ou vendido)", ERRO_409, 2],
+  ])("depois de %s, o extrato é lido %i vez(es) no total", async (_nome, desfecho, leituras) => {
+    const m = mockFetch({
+      [CANCELAR(L1)]: sequencia(desfecho),
+      [EXTRATO_1]: { status: 200, body: EXTRATO_PAGINA_1 },
+    });
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(
+      () => ({ cancelamento: useCancelListing(), extrato: useTransactions(1) }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.extrato.isSuccess).toBe(true));
+    // A premissa: uma leitura do extrato antes de cancelar.
+    expect(m.callsTo(EXTRATO_1)).toHaveLength(1);
+
+    await act(async () => {
+      await result.current.cancelamento.mutateAsync(L1).catch(() => undefined);
+    });
+    await waitFor(() => expect(result.current.cancelamento.isPending).toBe(false));
+
+    // A premissa: cancelar terminou do jeito que o caso pede. Em erro, a mutação só termina depois
+    // da releitura (o `Promise.all` do `onSettled`); em sucesso, nenhuma releitura foi pedida.
+    expect(result.current.cancelamento.isError).toBe(desfecho !== OK);
+    expect(m.callsTo(EXTRATO_1)).toHaveLength(leituras);
   });
 });
 

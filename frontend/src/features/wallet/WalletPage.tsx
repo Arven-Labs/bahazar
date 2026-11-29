@@ -6,6 +6,7 @@ import { formatUsd } from "../../lib/money";
 import { ApiError } from "../../services/http";
 import { claimDaily } from "../../services/wallet";
 import type { Wallet } from "../../types/api";
+import TransactionsCard from "./TransactionsCard";
 import { WALLET_KEY, useWallet } from "./useWallet";
 
 const DAILY_NOT_READY = "daily_not_ready";
@@ -79,6 +80,7 @@ export default function WalletPage() {
             </p>
           </section>
           <DailyCard daily={wallet.data.daily} />
+          <TransactionsCard />
         </>
       )}
     </main>

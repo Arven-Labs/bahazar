@@ -215,6 +215,68 @@ export const ERRO_DIARIA_NAO_LIBERADA = {
   available_at: "2026-11-24T12:00:00+00:00",
 };
 
+/**
+ * Extrato: `GET /api/v1/wallet/transactions/?page=N` (WalletTransactionsView,
+ * apps/economy/views.py:42-69, e WalletTransactionSerializer, apps/economy/serializers.py:8-19;
+ * lidos em 2026-11-29). Cada linha traz só `id`, `kind`, `amount`, `balance_after` e `created_at`
+ * (ISO 8601); valores em centavos de USD, negativo é saída, da linha mais nova para a mais antiga.
+ *
+ * Os valores abaixo formam uma cadeia (cada `balance_after` é o saldo antes da linha mais nova) e
+ * NENHUM coincide com os das carteiras acima (saldos 2_500, 2_750, 10_000, 10_250 e 12_345;
+ * diárias 250, 500, 1_750 e 3_500). As datas caem ao meio-dia UTC, para o dia não mudar nos
+ * fusos de -11 a +11.
+ */
+export const extratoRoute = (pagina: number) => `GET /api/v1/wallet/transactions/?page=${pagina}`;
+
+export const linhaDoExtrato = (
+  id: string,
+  kind: string,
+  amount: number,
+  balanceAfter: number,
+  createdAt: string,
+) => ({ id, kind, amount, balance_after: balanceAfter, created_at: createdAt });
+
+/** Entrada de US$ 47,50; saldo depois US$ 173,25. */
+export const EXTRATO_VENDA = linhaDoExtrato(
+  "0c9f3a52-6b1e-4d7a-8f20-a1b2c3d4e5f6",
+  "market_sale",
+  4_750,
+  17_325,
+  "2026-11-28T12:00:00Z",
+);
+/** Saída de US$ 19,99; saldo depois US$ 125,75. */
+export const EXTRATO_COMPRA = linhaDoExtrato(
+  "5d8e1b47-2c3f-4a90-9e6d-b7c8d9e0f1a2",
+  "market_purchase",
+  -1_999,
+  12_575,
+  "2026-11-27T12:00:00Z",
+);
+/** Entrada de US$ 12,50; saldo depois US$ 145,74. */
+export const EXTRATO_DIARIA = linhaDoExtrato(
+  "a4f7c2d9-8e5b-4136-b0a8-c9d0e1f2a3b4",
+  "daily_reward",
+  1_250,
+  14_574,
+  "2026-11-26T12:00:00Z",
+);
+/** Saída de US$ 88,00; saldo depois US$ 133,24 (só na página 2). */
+export const EXTRATO_COMPRA_ANTIGA = linhaDoExtrato(
+  "e2b6d0a3-4f19-4c85-a7d1-f3a4b5c6d7e8",
+  "market_purchase",
+  -8_800,
+  13_324,
+  "2026-11-25T12:00:00Z",
+);
+/** Entrada de US$ 6,00; saldo depois US$ 221,24 (só na página 2). */
+export const EXTRATO_AJUSTE = linhaDoExtrato(
+  "7a1c9e4f-3d28-4b60-8c5e-d6e7f8a9b0c1",
+  "adjustment",
+  600,
+  22_124,
+  "2026-11-24T12:00:00Z",
+);
+
 export const SESSION_AUTENTICADA = {
   status: 200,
   data: {
@@ -332,6 +394,20 @@ export const pagina = (
   next: extras.next ?? null,
   previous: extras.previous ?? null,
   results,
+});
+
+/**
+ * As duas páginas do extrato (linhas definidas acima). O `next` da 1ª é ABSOLUTO e de outro host,
+ * como o do DRF (que monta a URL a partir do pedido): o cliente não pode segui-lo. O `previous`
+ * da 2ª não leva `?page=1`. Ficam depois de `pagina` porque a chamam ao carregar o módulo.
+ */
+export const EXTRATO_PAGINA_1 = pagina([EXTRATO_VENDA, EXTRATO_COMPRA, EXTRATO_DIARIA], {
+  count: 5,
+  next: "https://api.outro-host.example/api/v1/wallet/transactions/?page=2",
+});
+export const EXTRATO_PAGINA_2 = pagina([EXTRATO_COMPRA_ANTIGA, EXTRATO_AJUSTE], {
+  count: 5,
+  previous: "https://api.outro-host.example/api/v1/wallet/transactions/",
 });
 
 /** 404 do nosso DRF para quem não pode ver (amigo não aceito, pendente, bloqueado, inexistente). */
