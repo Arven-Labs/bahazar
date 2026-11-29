@@ -175,7 +175,7 @@ export default function TransactionsCard() {
           <Button
             variant="outline"
             size="sm"
-            disabled={!dados.next || extrato.isPlaceholderData}
+            disabled={extrato.isPlaceholderData}
             onClick={() => setPagina((p) => p + 1)}
           >
             Próxima
