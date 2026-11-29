@@ -3,6 +3,7 @@ import { Link } from "react-router";
 
 import { AtribuicaoSkinport } from "../../components/AtribuicaoSkinport";
 import { Button } from "../../components/ui/button";
+import { formatUsd } from "../../lib/money";
 import { ApiError } from "../../services/http";
 import type { InventoryItem } from "../../types/api";
 import { ItemPicker } from "../trades/ItemPicker";
@@ -40,6 +41,23 @@ const CLASSE_CAMPO =
 
 const SEM_ITENS: ReadonlyMap<string, InventoryItem> = new Map();
 
+interface Formulario {
+  selecionado: ReadonlyMap<string, InventoryItem>;
+  /** O texto como foi digitado ("12,5"); só `precoEmCentavos` o interpreta. */
+  preco: string;
+}
+
+const VAZIO: Formulario = { selecionado: SEM_ITENS, preco: "" };
+
+/** O formulário ainda é o do pedido enviado? Mesmo e único item e os mesmos centavos. */
+function ePedido(formulario: Formulario, instanceId: string, centavos: number): boolean {
+  return (
+    formulario.selecionado.size === 1 &&
+    formulario.selecionado.has(instanceId) &&
+    precoEmCentavos(formulario.preco) === centavos
+  );
+}
+
 /**
  * Anunciar UM item do meu inventário por um preço. O seletor é o `ItemPicker` do meu inventário
  * (sem `username`) com `max={1}`; a seleção mora aqui (o seletor é controlado). O preço é um texto
@@ -52,25 +70,34 @@ const SEM_ITENS: ReadonlyMap<string, InventoryItem> = new Map();
  * de referência dos itens.
  *
  * A `Idempotency-Key` vive num `useRef` DENTRO de `useCreateListing` (lido em
- * useCreateListing.ts) e segue as regras do hook: reenviar o mesmo pedido (mesmo item, mesmos
- * centavos) depois de erro reutiliza a chave; ela só renova depois de sucesso ou quando o corpo
- * muda. Por isso a página usa UMA instância do hook e só chama `mutate` em `enviar`.
- * `criar.reset()` mexe no estado da mutação, não nesse `useRef`, e nunca é chamado durante
- * `isPending`, porque soltaria o observador e o `onSuccess` do `mutate` (que limpa o formulário)
- * deixaria de disparar.
+ * useCreateListing.ts e idempotencia.ts) e segue as regras do hook: reenviar o mesmo pedido (mesmo
+ * item, mesmos centavos) depois de erro reutiliza a chave; ela renova depois de sucesso, quando o
+ * corpo muda e quando o servidor recusa a chave (`idempotency_key_reused` ou
+ * `invalid_idempotency_key`). Por isso a página usa UMA instância do hook e só chama `mutate` em
+ * `enviar`. `criar.reset()` mexe no estado da mutação, não nesse `useRef`, e nunca é chamado
+ * durante `isPending`, porque soltaria o observador e o `onSuccess` do `mutate` (que limpa o
+ * formulário) deixaria de disparar.
  *
- * Lacunas aceitas: (1) se o pedido mudar ENQUANTO o POST está na rede e ele falhar, o aviso
- * aparece ao lado de um formulário que já não é o do pedido; é só uma mensagem. (2) Se o pedido
- * mudar enquanto o POST está na rede e ele der certo, o formulário é limpo e o que foi digitado
- * depois do clique se perde.
+ * O aviso de sucesso diz o item e o preço DEVOLVIDOS pelo servidor (`criar.data`, o `Listing` do
+ * 201), não o que foi digitado: é o que ficou anunciado. Num reenvio com a mesma chave o servidor
+ * devolve o 201 gravado da primeira vez (useCreateListing.ts), e o aviso diz o mesmo.
+ *
+ * No sucesso o formulário só é limpo se ainda for o do pedido (mesmo item e os mesmos centavos,
+ * conferido sobre o estado ATUAL no `setFormulario` funcional): se o jogador mexeu durante o POST,
+ * o que ele digitou depois fica, e o aviso continua dizendo o que foi de fato anunciado. Um texto
+ * diferente com os mesmos centavos ("12,50" no lugar de "12,5") ainda é o mesmo pedido.
+ *
+ * Lacuna aceita: se o pedido mudar ENQUANTO o POST está na rede e ele falhar, o aviso de erro
+ * aparece ao lado de um formulário que já não é o do pedido; é só uma mensagem.
  */
 export default function VenderPage() {
   const idPreco = useId();
   const idAviso = useId();
   const criar = useCreateListing();
 
-  const [selecionado, setSelecionado] = useState<ReadonlyMap<string, InventoryItem>>(SEM_ITENS);
-  const [preco, setPreco] = useState("");
+  // Item e preço num só estado: o `onSuccess` decide sobre os DOIS de uma vez, sobre o valor atual.
+  const [formulario, setFormulario] = useState<Formulario>(VAZIO);
+  const { selecionado, preco } = formulario;
 
   const instanceId = [...selecionado.keys()][0];
   const centavos = precoEmCentavos(preco);
@@ -84,7 +111,8 @@ export default function VenderPage() {
 
   function trocarPreco(evento: ChangeEvent<HTMLInputElement>) {
     pedidoMudou();
-    setPreco(evento.target.value);
+    const texto = evento.target.value;
+    setFormulario((atual) => ({ ...atual, preco: texto }));
   }
 
   function enviar() {
@@ -92,10 +120,8 @@ export default function VenderPage() {
     criar.mutate(
       { instance_id: instanceId, price: centavos },
       {
-        onSuccess: () => {
-          setSelecionado(SEM_ITENS);
-          setPreco("");
-        },
+        onSuccess: () =>
+          setFormulario((atual) => (ePedido(atual, instanceId, centavos) ? VAZIO : atual)),
       },
     );
   }
@@ -110,7 +136,7 @@ export default function VenderPage() {
         selecionados={selecionado}
         onChange={(itens) => {
           pedidoMudou();
-          setSelecionado(itens);
+          setFormulario((atual) => ({ ...atual, selecionado: itens }));
         }}
       />
 
@@ -143,7 +169,7 @@ export default function VenderPage() {
       )}
       {criar.isSuccess && (
         <div role="status" className="flex flex-col items-start gap-1 text-sm">
-          <p>Anúncio criado.</p>
+          <p>{`Anúncio criado: ${criar.data.instance.skin.name} por ${formatUsd(criar.data.price)}.`}</p>
           <Link to="/mercado" className="underline">
             Ver no mercado
           </Link>
