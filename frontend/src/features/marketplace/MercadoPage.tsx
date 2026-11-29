@@ -15,7 +15,10 @@ const FALHOU = "Não foi possível concluir a ação. Tente novamente.";
 const MUITAS = "Muitas ações seguidas. Espere um pouco.";
 const CARGA = "Não foi possível carregar os anúncios. Tente novamente.";
 const PAGINA_SUMIU = "Essa página não existe mais.";
-const PERFIL = "Não foi possível carregar seu perfil. Recarregue a página para comprar ou cancelar.";
+// Verdadeiro nos dois casos: o perfil nunca carregou (sem botões) ou uma releitura falhou (os
+// botões seguem com o id da leitura anterior).
+const PERFIL =
+  "Não foi possível carregar seu perfil. Se os botões de comprar e cancelar não aparecem, recarregue a página.";
 
 // Os textos são genéricos de propósito (ADR 0017 e 0021, SEGURANCA.md): o servidor responde
 // `listing_not_found` e `listing_not_active` para anúncio inexistente, de jogador bloqueado,
@@ -132,15 +135,17 @@ export default function MercadoPage() {
 
   // Um clique por vez: enquanto qualquer ação corre, todos os botões de ação ficam travados.
   const ocupado = comprar.isPending || cancelar.isPending;
-  // Só uma leitura que deu certo vale: um refetch do perfil que falha mantém `data` (o id da
-  // leitura anterior), e os botões seguiriam decidindo por ele.
-  const meuId = me.isSuccess ? me.data.id : undefined;
+  // `data`, e não `isSuccess`: o id do jogador não muda numa sessão, então um refetch transitório
+  // do perfil que falha mantém o id da leitura anterior e os botões (e a confirmação aberta) ficam.
+  // Quem protege é o servidor, que recusa comprar o próprio anúncio e cancelar o de outro.
+  const meuId = me.data?.id;
 
   // Só um sucesso mostra anúncios. Um refetch que falha (ex.: comprei o último da página 2 e ela
   // passou a dar 404) MANTÉM `data` no TanStack Query; usar `anuncios.data` aqui deixaria na tela
   // o anúncio já vendido junto com o aviso de erro.
   const dados = anuncios.isSuccess ? anuncios.data : null;
   const status = anuncios.error instanceof ApiError ? anuncios.error.status : null;
+  const paginaSumiu = status === 404 && pagina > 1;
 
   function comprarAnuncio(anuncio: Listing) {
     setAviso(null);
@@ -176,12 +181,20 @@ export default function MercadoPage() {
       {anuncios.isError && (
         <div className="flex flex-col items-start gap-3">
           <p role="alert" className="text-sm text-primary">
-            {status === 404 && pagina > 1 ? PAGINA_SUMIU : CARGA}
+            {paginaSumiu ? PAGINA_SUMIU : CARGA}
           </p>
           <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={() => void anuncios.refetch()}>
-              Tentar novamente
-            </Button>
+            {/* Retentar uma página que sumiu (404 depois da 1) não ajuda: só voltar à primeira. */}
+            {!paginaSumiu && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={anuncios.isFetching}
+                onClick={() => void anuncios.refetch()}
+              >
+                Tentar novamente
+              </Button>
+            )}
             {pagina > 1 && (
               <Button variant="outline" size="sm" onClick={() => setPagina(1)}>
                 Voltar à primeira página
