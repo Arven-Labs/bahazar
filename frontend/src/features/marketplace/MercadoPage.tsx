@@ -1,33 +1,221 @@
+import { useState } from "react";
+
+import { AtribuicaoSkinport } from "../../components/AtribuicaoSkinport";
+import { Button } from "../../components/ui/button";
+import { ConfirmButton } from "../../components/ui/ConfirmButton";
+import { formatUsd } from "../../lib/money";
+import { ApiError } from "../../services/http";
+import type { Listing } from "../../types/api";
+import { useMe } from "../profile/useMe";
+import { useBuyListing } from "./useBuyListing";
+import { useCancelListing } from "./useCancelListing";
 import { useListings } from "./useListings";
 
-// ESQUELETO (commit só-de-teste): monta a estrutura (título, região, um cartão por anúncio e os
-// dois botões sem ação) para que os testes falhem pela asserção, e não por "a tela não existe".
-// A lógica (meu anúncio, confirmação, compra, cancelamento, mensagens, paginação) vem no commit
-// seguinte.
+const FALHOU = "Não foi possível concluir a ação. Tente novamente.";
+const MUITAS = "Muitas ações seguidas. Espere um pouco.";
+const CARGA = "Não foi possível carregar os anúncios. Tente novamente.";
+const PAGINA_SUMIU = "Essa página não existe mais.";
+const PERFIL = "Não foi possível carregar seu perfil. Recarregue a página para comprar ou cancelar.";
+
+// Os textos são genéricos de propósito (ADR 0017 e 0021, SEGURANCA.md): o servidor responde
+// `listing_not_found` e `listing_not_active` para anúncio inexistente, de jogador bloqueado,
+// vendido, cancelado e de vendedor desativado (`buy_listing`, apps/marketplace/services.py, lido
+// em 2026-11-29), e a tela não pode distingui-los: os dois códigos dão a MESMA mensagem. O texto
+// do servidor nunca é mostrado.
+//
+// Ao COMPRAR, o conselho "se a compra foi sua" se apoia em `buy_listing` (anúncio com status
+// diferente de `active`, inclusive `sold`, dá `ListingNotActive`) e no JSDoc de `useBuyListing`:
+// depois de um timeout o 409 pode ser a própria compra do jogador.
+const ANUNCIO_MUDOU =
+  "Esse anúncio não está mais disponível. Se a compra foi sua, confira seu inventário e seu saldo.";
+// Ao CANCELAR, o mesmo 409 vale para "cancelado" OU "vendido" (`_fechar_anuncio`, services.py, lido
+// em 2026-11-29; JSDoc de `useCancelListing`): a tela só afirma que já não está ativo.
+const NAO_ATIVO = "Esse anúncio não está mais ativo.";
+
+// `Map` e não objeto: o `code` vem do servidor, e `{}["constructor"]` não é `undefined`.
+const POR_CODIGO = {
+  comprar: new Map([
+    ["insufficient_funds", "Saldo insuficiente para essa compra."],
+    ["listing_not_active", ANUNCIO_MUDOU],
+    ["listing_not_found", ANUNCIO_MUDOU],
+    ["listing_unavailable", "O item desse anúncio não está mais disponível."],
+    ["player_unavailable", "Esse jogador não está disponível para esta ação."],
+    ["cannot_buy_own_listing", "Você não pode comprar o seu próprio anúncio."],
+  ]),
+  cancelar: new Map([
+    ["listing_not_active", NAO_ATIVO],
+    ["listing_not_found", NAO_ATIVO],
+  ]),
+};
+
+function mensagemDoErro(acao: keyof typeof POR_CODIGO, erro: unknown): string {
+  if (!(erro instanceof ApiError)) return FALHOU;
+  const doCodigo = erro.code ? POR_CODIGO[acao].get(erro.code) : undefined;
+  if (doCodigo) return doCodigo;
+  if (erro.status === 429) return MUITAS;
+  return FALHOU;
+}
+
+interface Aviso {
+  tipo: "ok" | "erro";
+  texto: string;
+}
+
+interface CartaoProps {
+  anuncio: Listing;
+  /** `undefined` enquanto o perfil não carregou: sem ele não dá para saber de quem é o anúncio. */
+  meuId: string | undefined;
+  ocupado: boolean;
+  onComprar: () => void;
+  onCancelar: () => void;
+}
+
+function Cartao({ anuncio, meuId, ocupado, onComprar, onCancelar }: CartaoProps) {
+  const { skin, float_value } = anuncio.instance;
+  const nome = `${skin.weapon} ${skin.name}`;
+  const meu = meuId !== undefined && anuncio.seller.id === meuId;
+  return (
+    <article
+      aria-label={`Anúncio de ${anuncio.seller.username}: ${nome}`}
+      className="flex flex-col gap-3 rounded-lg border border-border bg-card p-6"
+    >
+      <div className="flex flex-col gap-0.5">
+        <span className="font-semibold">{skin.name}</span>
+        <span className="text-sm">{skin.weapon}</span>
+        <span className="text-sm text-muted-foreground">{skin.rarity}</span>
+        <span className="text-sm">{`Float: ${float_value}`}</span>
+        <span className="text-sm">{`Vendedor: ${anuncio.seller.username}`}</span>
+      </div>
+      <span className="text-lg font-semibold">{formatUsd(anuncio.price)}</span>
+      {meuId !== undefined && (
+        <div className="flex gap-2">
+          {meu ? (
+            <ConfirmButton
+              label="Cancelar"
+              name={`anúncio de ${nome}`}
+              disabled={ocupado}
+              onConfirm={onCancelar}
+            />
+          ) : (
+            <ConfirmButton label="Comprar" name={nome} disabled={ocupado} onConfirm={onComprar} />
+          )}
+        </div>
+      )}
+    </article>
+  );
+}
+
 export default function MercadoPage() {
-  const anuncios = useListings(1);
+  const me = useMe();
+  const [pagina, setPagina] = useState(1);
+  const anuncios = useListings(pagina);
+  // Os dois hooks vivem aqui, no componente que fica montado: a chave de idempotência da compra
+  // dura enquanto ele estiver (ver o JSDoc de `useBuyListing`).
+  const comprar = useBuyListing();
+  const cancelar = useCancelListing();
+  const [aviso, setAviso] = useState<Aviso | null>(null);
+
+  // Um clique por vez: enquanto qualquer ação corre, todos os botões de ação ficam travados.
+  const ocupado = comprar.isPending || cancelar.isPending;
+  const meuId = me.data?.id;
+
+  // Só um sucesso mostra anúncios. Um refetch que falha (ex.: comprei o último da página 2 e ela
+  // passou a dar 404) MANTÉM `data` no TanStack Query; usar `anuncios.data` aqui deixaria na tela
+  // o anúncio já vendido junto com o aviso de erro.
+  const dados = anuncios.isSuccess ? anuncios.data : null;
+  const status = anuncios.error instanceof ApiError ? anuncios.error.status : null;
+
+  function comprarAnuncio(anuncio: Listing) {
+    setAviso(null);
+    comprar.mutate(anuncio.id, {
+      // O preço é o que a API devolveu; a taxa (`fee`) não é mostrada.
+      onSuccess: (compra) => {
+        const { skin } = anuncio.instance;
+        setAviso({
+          tipo: "ok",
+          texto: `Compra concluída: ${skin.name} (${skin.weapon}) por ${formatUsd(compra.price)}.`,
+        });
+      },
+      onError: (erro) => setAviso({ tipo: "erro", texto: mensagemDoErro("comprar", erro) }),
+    });
+  }
+
+  function cancelarAnuncio(anuncio: Listing) {
+    setAviso(null);
+    cancelar.mutate(anuncio.id, {
+      onSuccess: () => setAviso({ tipo: "ok", texto: "Anúncio cancelado." }),
+      onError: (erro) => setAviso({ tipo: "erro", texto: mensagemDoErro("cancelar", erro) }),
+    });
+  }
 
   return (
-    <main>
-      <h1>Mercado</h1>
-      <section aria-label="Anúncios">
-        {anuncios.data?.results.map((anuncio) => {
-          const { skin } = anuncio.instance;
-          return (
-            <article
-              key={anuncio.id}
-              aria-label={`Anúncio de ${anuncio.seller.username}: ${skin.weapon} ${skin.name}`}
-            >
-              <button type="button" aria-label={`Comprar ${skin.weapon} ${skin.name}`}>
-                Comprar
-              </button>
-              <button type="button" aria-label={`Cancelar anúncio de ${skin.weapon} ${skin.name}`}>
-                Cancelar
-              </button>
-            </article>
-          );
-        })}
-      </section>
+    <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-12">
+      <h1 className="text-2xl font-bold tracking-tight">Mercado</h1>
+      {me.isError && (
+        <p role="alert" className="text-sm text-primary">
+          {PERFIL}
+        </p>
+      )}
+      {anuncios.isError && (
+        <div className="flex flex-col items-start gap-3">
+          <p role="alert" className="text-sm text-primary">
+            {status === 404 && pagina > 1 ? PAGINA_SUMIU : CARGA}
+          </p>
+          {pagina > 1 && (
+            <Button variant="outline" size="sm" onClick={() => setPagina(1)}>
+              Voltar à primeira página
+            </Button>
+          )}
+        </div>
+      )}
+      {aviso && (
+        <p role={aviso.tipo === "ok" ? "status" : "alert"} className="text-sm text-primary">
+          {aviso.texto}
+        </p>
+      )}
+
+      {anuncios.isPending && <p className="text-sm text-muted-foreground">Carregando anúncios.</p>}
+      {dados?.results.length === 0 && (
+        <p className="text-sm text-muted-foreground">Nenhum anúncio à venda.</p>
+      )}
+      {dados && dados.results.length > 0 && (
+        <>
+          <section aria-label="Anúncios" className="flex flex-col gap-4">
+            {dados.results.map((anuncio) => (
+              <Cartao
+                key={anuncio.id}
+                anuncio={anuncio}
+                meuId={meuId}
+                ocupado={ocupado}
+                onComprar={() => comprarAnuncio(anuncio)}
+                onCancelar={() => cancelarAnuncio(anuncio)}
+              />
+            ))}
+          </section>
+          <AtribuicaoSkinport />
+        </>
+      )}
+
+      {dados && (dados.next || dados.previous) && (
+        <nav aria-label="Páginas" className="flex gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!dados.previous}
+            onClick={() => setPagina((p) => p - 1)}
+          >
+            Anterior
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!dados.next}
+            onClick={() => setPagina((p) => p + 1)}
+          >
+            Próxima
+          </Button>
+        </nav>
+      )}
     </main>
   );
 }
