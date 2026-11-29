@@ -209,9 +209,10 @@ describe("Header: sair quando o logout falha", () => {
     expect(await screen.findByRole("link", { name: "Entrar" })).toBeInTheDocument();
     // Como a releitura disse anônimo, o cache de quem saiu é limpo sem esperar o próximo login. A
     // limpeza e a decisão final do aviso rodam no mesmo trecho síncrono do `sair()`: com o cache
-    // limpo, o aviso já foi decidido, e só então vale afirmar a ausência. (Aqui quem desliga o aviso
-    // é o reset por mudança do id do usuário, de um id para `null`; a decisão pela releitura é
-    // provada no teste seguinte, em que o id já era `null`.)
+    // limpo, o aviso já foi decidido, e só então vale afirmar a ausência. (Aqui desligam o aviso, em
+    // conjunto, o reset por mudança do id do usuário (de um id para `null`) e a decisão pela
+    // releitura; a decisão pela releitura sozinha é provada no teste "se o logout falha só depois
+    // de a sessão já ter ficado anônima", em que o id já era `null`.)
     await waitFor(() => expect(chavesComDadoDeOutroUsuario(client)).toEqual([]));
     // "Sua sessão pode continuar aberta" seria falso aqui: a releitura diz que não há sessão.
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();

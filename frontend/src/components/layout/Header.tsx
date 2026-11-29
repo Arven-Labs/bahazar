@@ -13,11 +13,14 @@ export default function Header() {
   const queryClient = useQueryClient();
   const [falhouAoSair, setFalhouAoSair] = useState(false);
 
-  // O aviso é de uma sessão que continua aberta, a de um usuário: some quando essa sessão deixa de
-  // ser a que está na tela, para não reaparecer no próximo login de quem quer que seja. Isso vale
-  // quando ela deixa de existir (a releitura veio anônima, ou a sessão expirou: o id vira `null`) e
-  // também quando outra pessoa assume o lugar sem passar por anônimo (releitura por foco depois de
-  // um login em outra aba: o id vai de A direto para B, e o `status` fica "authenticated").
+  // O aviso é de um USUÁRIO que continua com a sessão aberta (o reset é por id do usuário, não por
+  // sessão: se A entrar de novo em outra aba, o id segue o mesmo e o aviso fica). Ele some quando
+  // esse usuário deixa de ser o que está na tela, para não reaparecer no próximo login de quem quer
+  // que seja. Isso vale quando a sessão deixa de existir (a releitura veio anônima, ou ela expirou:
+  // o id vira `null`) e também quando outra pessoa assume o lugar sem passar por anônimo (releitura
+  // por foco depois de um login em outra aba: o id vai de A direto para B, e o `status` fica
+  // "authenticated"). Quem religa o aviso depois do reset é só o `sair()` em voo, e só para quem
+  // clicou (ver `idAoSair`).
   // (Ajuste de estado na renderização, o padrão da documentação do React para "zerar quando uma
   // entrada muda": o `useEffect` com `setState` é barrado pelo lint de hooks do projeto.)
   const idDoUsuario = user?.id ?? null;
