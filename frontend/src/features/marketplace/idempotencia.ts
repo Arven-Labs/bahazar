@@ -18,6 +18,6 @@ import { ApiError } from "../../services/http";
 export function chaveRecusada(erro: unknown): boolean {
   return (
     erro instanceof ApiError &&
-    (erro.code === "idempotency_key_reused" || erro.code === "invalid_idempotency_key")
+    (erro.status === 422 || erro.code === "invalid_idempotency_key")
   );
 }
