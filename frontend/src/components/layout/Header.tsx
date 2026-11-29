@@ -45,7 +45,7 @@ export default function Header() {
     // Anônima: limpa, mesmo com o logout "falho" (não espera o próximo login). Ainda autenticada:
     // avisa, e o cache é do mesmo usuário (só se limpa se o `logout()` disse que saiu).
     const aindaLogada = queryClient.getQueryData(SESSION_KEY) != null;
-    if (saiu || !aindaLogada) limparCacheDeUsuario(queryClient);
+    limparCacheDeUsuario(queryClient);
     if (aindaLogada) setFalhouAoSair(true);
   }
 
