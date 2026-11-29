@@ -46,7 +46,6 @@ export default function Header() {
     // mesmo com o `logout()` dizendo que saiu. "Parece" porque, se a releitura falhou, o cache
     // guarda a sessão velha: o aviso diz "pode", e o `logout()` bem-sucedido ainda limpa o cache.
     const aindaPareceLogada = queryClient.getQueryData(SESSION_KEY) != null;
-    setFalhouAoSair(aindaPareceLogada);
     // O cache: limpa se o `logout()` disse que saiu OU se a releitura veio anônima (não espera o
     // próximo login). Só fica quando o logout falhou e a sessão segue aberta: o cache é do mesmo
     // usuário, e apagá-lo só faria as páginas montadas refazerem o fetch.
