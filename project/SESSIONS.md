@@ -2,6 +2,25 @@
 
 Mais recente no topo.
 
+### 2026-11-29 — Sessão 67 (aviso do logout por id do usuário, equipe multiagente, §4)
+
+- **Modo:** **equipe** (`/equipe bahazar`), tarefa única; o dono aceitou o formato "um PR + onda de mutação" e confirmou o §4 (`Header.tsx` trata a sessão). 1 worker de código (2 rodadas de ajuste), 6 workers de mutação, `adversarial-reviewer` e `security-auditor` duas vezes (diff inicial e delta). Origem: os itens (c) e (i) do `PENDING.md` ("`sair()` (Sessão 66), o que ficou de fora").
+- **Feito (PR #529, este PR):** `Header.tsx`: o aviso "Não foi possível sair" zera quando o `user.id` muda (antes: só quando o `status` deixava de ser "authenticated"), então o aviso de A não aparece para B quando a sessão vai de A direto para B (refetch por foco). Os dois revisores acharam, e eu confirmei lendo o código, que o `sair()` em voo religava o aviso para B (o `catch` e o fim ligavam por `getQueryData != null`); o dono decidiu fechar no mesmo PR (AskUserQuestion): `sair()` guarda `idAoSair` e só liga o aviso, no `catch` e no fim, se o id no cache ainda for o dele. A regra de limpeza do cache ficou `saiu || sessaoRelida == null` (equivalente à antiga `saiu || !aindaPareceLogada`, conferida por dois revisores). `Header.test.tsx`: T-A (A→B direto), T-B (item (i): logout 401 e releitura com erro: avisa e limpa o cache) e o teste da corrida; comentários corrigidos.
+- **Provas (CI lido por mim, com `headSha`, passo e nomes):** controle #530 (`82ca4d0`, só os testes do 1º commit): falhou só o T-A, o T-B passou (caracterização). Controle #531 (`a10c8f2` = `df1aa54` + só o teste da corrida): falhou só "se a sessão vira outra pessoa durante o sair(), o aviso não é religado para ela". Código final `c262415`: CI verde (CI `46323546851`). **Mutações sobre `c262415`, base congelada, todas só em Tests quando caíram, PRs rascunho fechados e branches apagadas:**
+
+| Mutação | PR | `headSha` | Resultado |
+|---|---|---|---|
+| M1 apaga o reset por id | #534 | `e006acc` | caem o T-A (linha 344) e "o aviso velho não volta quando a sessão expira e alguém entra de novo" (linha 244), as duas pela asserção |
+| M2 `catch` sem o guard | #532 | `98a4ed8` | cai só o teste da corrida, na asserção do meio (linha 385) |
+| M3 fim sem o guard (`sessaoRelida != null`) | #533 | `983599d` | cai só o teste da corrida, na asserção final (linha 393) |
+| M4 o fim nunca desliga o aviso | #535 | `2c73870` | **sobrevive** (CI verde): o lado "desligar" do `setFalhouAoSair` do fim não tem teste próprio; o reset por id e o guard do `catch` cobrem os mesmos casos por leitura |
+| M6 reset só quando o id vira `null` | #536 | `cf9ddc5` | cai só o T-A (linha 344); o de "sessão expira" passa, então os dois ramos do reset estão separados |
+| M7 limpeza do cache sem `saiu` | #537 | `caf27ec` | caem os dois testes do logout 401 (linhas 275 e 300), pela asserção da limpeza |
+
+- **O que a revisão pegou e o CI verde não via:** o religamento do aviso para B dentro do `sair()` (confirmado por leitura e depois pela M2/M3); comentários falsos num teste que, depois do guard, passou a provar só o guard do `catch` (o worker corrigiu o meu pedido: o teste "já ter ficado anônima" não prova o guard, ele só afirma o resultado dos dois juntos); `T-A` sem reafirmar o alerta antes da troca. **Previsão minha que errou:** pedi que um comentário dissesse que o teste "já ter ficado anônima" prova o guard do `catch`; pela leitura do worker ele não prova.
+- **Não verificado:** **nada visto em navegador** (nem o refetch por foco entre abas); o backend (allauth/Django) não foi lido: a premissa de que o `login()` de B descarta a sessão de A no servidor é por memória; o **guard do `catch` tem uma prova só** (um teste, uma asserção: M2); a M4 sobreviveu (não sei se é equivalente ou se falta um teste em que o fim precise desligar sozinho, sem o reset por id); a robustez de `esperarUmTique` em várias rodadas (1 rodada de CI); o caso "a releitura do próprio `sair()` devolve B sem B ter entrado antes" não tem teste (o worker não o escreveu; a ordem do `setState` e do render depende do TanStack, não lido); os testes sugeridos (persistência do aviso para o mesmo usuário; id × username) não foram escritos; o delta de comentários `c262415` não voltou aos revisores (só texto).
+- **Aberto:** os itens do `PENDING.md` que ficaram de fora do `sair()` ((a), (b), (d), (e), (f), (h)); o **cache de A sob a sessão de B** (item novo, abaixo); a validação visual do dono; o caminho até o deploy (D3, backup, runbook). Estado dos PRs: #529 aguardando merge, CI verde em `c262415` (mais o CI deste commit de registro).
+
 ### 2026-11-29 — Sessão 66 (`sair()` trata a falha do logout, sessão individual, §4)
 
 - **Modo:** sessão individual, plan mode. Sessão e autenticação (§4): **confirmado pelo dono** (AskUserQuestion) junto com a escolha do aviso no cabeçalho. `security-auditor` e `adversarial-reviewer` no PR. Origem: o item "`sair()` sem `try/catch`" do `PENDING.md` (Sessões 61 e 62).
