@@ -95,6 +95,29 @@ describe("Header: sair", () => {
 const AVISO = "Não foi possível sair. Sua sessão pode continuar aberta. Tente de novo.";
 const FALHA = { status: 500, body: { code: "server_error", message: "x" } };
 
+// Outra pessoa (id e nome diferentes dos de `SESSION_AUTENTICADA`, a Ana).
+const SESSION_BIA = {
+  ...SESSION_AUTENTICADA,
+  data: {
+    ...SESSION_AUTENTICADA.data,
+    user: {
+      ...SESSION_AUTENTICADA.data.user,
+      id: "u2",
+      display: "bia_02",
+      username: "bia_02",
+      email: "bia@exemplo.com",
+    },
+  },
+};
+
+// Deixa rodar o que está na fila (continuações de promessa, o render do React) antes de afirmar a
+// AUSÊNCIA de algo na tela: sem isto, um alerta ligado por engano ainda não teria sido desenhado.
+async function esperarUmTique() {
+  await act(async () => {
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  });
+}
+
 function porta() {
   let liberar: () => void = () => undefined;
   const espera = new Promise<void>((resolve) => {
@@ -286,19 +309,6 @@ describe("Header: sair quando o logout falha", () => {
   it("se a sessão passa direto de uma pessoa para outra (sem ficar anônima), o aviso da primeira não aparece para a segunda", async () => {
     // Quem entra é outra pessoa, de outra aba do mesmo navegador: a releitura (aqui, forçada)
     // devolve a sessão dela, sem uma leitura anônima no meio.
-    const bia = {
-      ...SESSION_AUTENTICADA,
-      data: {
-        ...SESSION_AUTENTICADA.data,
-        user: {
-          ...SESSION_AUTENTICADA.data.user,
-          id: "u2",
-          display: "bia_02",
-          username: "bia_02",
-          email: "bia@exemplo.com",
-        },
-      },
-    };
     let sessao: typeof SESSION_AUTENTICADA = SESSION_AUTENTICADA;
     const m = mockFetch({
       [SESSION]: () => ({ status: 200, body: sessao }),
@@ -311,8 +321,10 @@ describe("Header: sair quando o logout falha", () => {
     await waitFor(() => expect(client.isFetching()).toBe(0));
     expect(m.callsTo(SESSION)).toHaveLength(2);
     expect(client.getQueryData(SESSION_KEY)).toMatchObject({ id: "u1", username: "ana_01" });
+    // A premissa: o aviso da Ana está na tela antes da troca.
+    expect(screen.getByRole("alert")).toHaveTextContent(AVISO);
 
-    sessao = bia;
+    sessao = SESSION_BIA;
     await act(async () => {
       await client.invalidateQueries({ queryKey: SESSION_KEY });
     });
@@ -327,6 +339,55 @@ describe("Header: sair quando o logout falha", () => {
     expect(screen.getByRole("button", { name: "Sair" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Entrar" })).not.toBeInTheDocument();
     // O aviso era da falha da Ana: não é da Bia.
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("se a sessão vira outra pessoa durante o sair(), o aviso não é religado para ela", async () => {
+    // A Ana clica em "Sair" e o `DELETE` fica pendurado. Nesse meio tempo a Bia entra (outra aba:
+    // a sessão relida por foco é a dela, sem passar por anônima). Só então o `DELETE` da Ana falha.
+    const logout = porta();
+    const releitura = porta();
+    let leituras = 0;
+    const m = mockFetch({
+      [SESSION]: () => {
+        leituras += 1;
+        if (leituras === 1) return { status: 200, body: SESSION_AUTENTICADA };
+        // 2ª leitura: a releitura por foco, que traz a Bia. 3ª: a do próprio `sair()`, pendurada
+        // para dar tempo de olhar a tela entre o fim do `DELETE` e o fim do `sair()`.
+        if (leituras === 2) return { status: 200, body: SESSION_BIA };
+        return { status: 200, body: SESSION_BIA, wait: releitura.espera };
+      },
+      [LOGOUT]: { ...FALHA, wait: logout.espera },
+    });
+    const { client } = renderComponent(<Header />);
+    fireEvent.click(await screen.findByRole("button", { name: "Sair" }));
+    await waitFor(() => expect(m.callsTo(LOGOUT)).toHaveLength(1));
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: SESSION_KEY });
+    });
+    // A premissa: a Bia é a sessão do cache, sem leitura anônima no meio, o `DELETE` da Ana ainda
+    // não respondeu e nenhum aviso está na tela.
+    await waitFor(() =>
+      expect(client.getQueryData(SESSION_KEY)).toMatchObject({ id: "u2", username: "bia_02" }),
+    );
+    expect(m.callsTo(SESSION)).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Sair" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    // O `DELETE` da Ana falha. A 3ª leitura (a do `sair()`) começa depois do `catch`, então ela
+    // começada quer dizer que o `catch` já rodou: ele não pode ligar o aviso para a Bia.
+    logout.liberar();
+    await waitFor(() => expect(m.callsTo(SESSION)).toHaveLength(3));
+    await esperarUmTique();
+    expect(m.callsTo(LOGOUT)).toHaveLength(1);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    // A releitura do `sair()` termina (devolve a Bia): o fim do `sair()` também não liga o aviso.
+    releitura.liberar();
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    await esperarUmTique();
+    expect(client.getQueryData(SESSION_KEY)).toMatchObject({ id: "u2", username: "bia_02" });
+    expect(screen.getByRole("button", { name: "Sair" })).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
