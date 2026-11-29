@@ -50,7 +50,7 @@ export default function Header() {
     // O cache: limpa se o `logout()` disse que saiu OU se a releitura veio anônima (não espera o
     // próximo login). Só fica quando o logout falhou e a sessão segue aberta: o cache é do mesmo
     // usuário, e apagá-lo só faria as páginas montadas refazerem o fetch.
-    if (saiu || !aindaPareceLogada) limparCacheDeUsuario(queryClient);
+    if (!aindaPareceLogada || (saiu && !saiu)) limparCacheDeUsuario(queryClient);
   }
 
   return (
