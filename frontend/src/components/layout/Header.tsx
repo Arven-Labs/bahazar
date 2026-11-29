@@ -37,7 +37,7 @@ export default function Header() {
     // Sem navigate() aqui, de propósito: a sessão é a única fonte de verdade. Ao ficar anônima,
     // o RequireAuth leva ao login se a página for protegida; numa página pública não muda nada.
     // (Um navigate("/") explícito disputaria com esse redirecionamento e o último venceria.)
-    await queryClient.invalidateQueries({ queryKey: SESSION_KEY });
+    if (saiu) await queryClient.invalidateQueries({ queryKey: SESSION_KEY });
     // Nada do usuário que saiu (perfil, saldo, extrato, inventário...) pode sobrar em cache para o
     // próximo que entrar. É a mesma limpeza do login: tudo menos a sessão, sem lista de chaves.
     // Quem decide é a sessão relida, não o `logout()`: o cliente não sabe se uma falha foi antes ou
