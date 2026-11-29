@@ -25,10 +25,12 @@ import pytest
 from django.core.cache import cache
 from django.utils import timezone
 from pytest import MonkeyPatch
-from rest_framework.test import APIClient
+from rest_framework.response import Response
+from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 
 from apps.economy import services
 from apps.economy.models import Wallet, WalletTransaction
+from apps.economy.views import WalletTransactionsView
 from apps.marketplace.rules import split_price
 
 from .conftest import T0, criar_usuario, logado
@@ -171,16 +173,60 @@ def test_head_e_options_continuam_permitidos_e_nao_gravam(ana: Any) -> None:
 # --- cache -------------------------------------------------------------------------------------
 
 
-def test_o_get_do_extrato_manda_cache_control_no_store(ana: Any) -> None:
+@pytest.mark.parametrize(
+    ("lancamento", "encher", "consulta", "linhas_na_pagina"),
+    [
+        pytest.param(700, 0, {}, 2, id="base-com-uma-linha-de-700"),
+        pytest.param(None, 150, {"page_size": "100"}, 100, id="pagina-de-100"),
+        pytest.param(None, 20, {"page_size": "5", "page": "2"}, 5, id="pagina-2-de-5"),
+    ],
+)
+def test_o_get_do_extrato_manda_cache_control_no_store(
+    ana: Any,
+    lancamento: int | None,
+    encher: int,
+    consulta: dict[str, str],
+    linhas_na_pagina: int,
+) -> None:
     """O extrato é dado financeiro do próprio usuário: nenhum cache (do navegador ou de um proxy
-    futuro) pode guardá-lo. Lê o header da resposta real, pela URL real. O contrato é conter
+    futuro) pode guardá-lo. Lê o header da resposta real, pela URL real, em páginas de formatos
+    diferentes (a lista de uma linha, a de 100 e a página 2 de 5). O contrato é conter
     `no-store`; o que o Django junta (`max-age=0`, `private`...) não é afirmado."""
-    _lancar(ana, 700)
+    if lancamento is not None:
+        _lancar(ana, lancamento)
+    _encher(_carteira(ana), encher)
 
-    resposta = logado(ana).get(URL)
+    resposta = logado(ana).get(URL, consulta)
 
     assert resposta.status_code == 200
-    assert 700 in [linha["amount"] for linha in resposta.json()["results"]]  # premissa: há linhas
+    linhas = resposta.json()["results"]
+    assert len(linhas) == linhas_na_pagina  # premissa: a página tem linhas, do tamanho previsto
+    if lancamento is not None:
+        assert lancamento in [linha["amount"] for linha in linhas]
+    assert "no-store" in resposta["Cache-Control"]
+
+
+def test_o_get_do_extrato_de_quem_nao_tem_carteira_tambem_manda_no_store(
+    ana: Any, monkeypatch: MonkeyPatch
+) -> None:
+    """A consulta cura a carteira que faltava (`ensure_wallet`) no mesmo `get`; o header sai
+    também por esse caminho. A lista não fica vazia: a cura já lança o saldo inicial, e um extrato
+    sem linha nenhuma não é alcançável pela API."""
+
+    def falha(usuario: Any) -> None:
+        raise RuntimeError("falha simulada ao abrir a carteira")
+
+    with monkeypatch.context() as m:
+        m.setattr(services, "open_wallet", falha)
+        with pytest.raises(RuntimeError):
+            criar_usuario("sem_carteira")
+    sem = type(ana).objects.get(username="sem_carteira")
+    assert not Wallet.objects.filter(user=sem).exists()  # premissa: não há carteira
+
+    resposta = logado(sem).get(URL)
+
+    assert resposta.status_code == 200
+    assert resposta.json()["count"] == 1  # só o saldo inicial, lançado pela cura
     assert "no-store" in resposta["Cache-Control"]
 
 
@@ -197,18 +243,22 @@ def test_o_head_do_extrato_tambem_manda_no_store(ana: Any) -> None:
     assert "no-store" in resposta["Cache-Control"]
 
 
-def test_o_no_store_e_so_do_extrato_a_vitrine_do_mercado_nao_o_recebe(ana: Any) -> None:
-    """Caso que NÃO coincide com o extrato: outra rota autenticada de leitura, no mesmo cliente.
-    Prova que o header sai da view do extrato e não de um middleware ou de uma configuração
-    global (que o teste acima não distinguiria)."""
-    cliente = logado(ana)
+def test_o_no_store_sai_da_propria_view_sem_passar_por_middleware(ana: Any) -> None:
+    """Chama a `WalletTransactionsView` DIRETO, com uma request da `APIRequestFactory`: o
+    `MIDDLEWARE` do Django não roda nesse caminho (só o `handler` do cliente de teste o monta),
+    então um `no-store` posto por middleware, ou por decorador por prefixo de URL, não chegaria
+    aqui. A autenticação vem de `force_authenticate`; a permissão `IsAuthenticated` e o throttle
+    (`wallet_read`, no cache) rodam dentro da própria view."""
+    _lancar(ana, 700)
+    pedido = APIRequestFactory().get(URL)
+    force_authenticate(pedido, user=ana)
 
-    extrato = cliente.get(URL)
-    vitrine = cliente.get(LISTINGS_URL)
+    resposta = WalletTransactionsView.as_view()(pedido)
 
-    assert extrato.status_code == vitrine.status_code == 200
-    assert "no-store" in extrato["Cache-Control"]  # premissa: o contraste só vale com o extrato
-    assert "no-store" not in vitrine.headers.get("Cache-Control", "")
+    assert isinstance(resposta, Response)  # e não, por exemplo, uma resposta pronta de middleware
+    assert resposta.status_code == 200  # premissa: a view respondeu de verdade
+    assert resposta.data["count"] == 2  # e com as linhas da ana (700 e o saldo inicial)
+    assert "no-store" in resposta["Cache-Control"]
 
 
 # --- isolamento entre jogadores ----------------------------------------------------------------
@@ -246,8 +296,9 @@ def test_cada_jogador_ve_so_as_proprias_linhas(ana: Any, bruno: Any) -> None:
 def test_grupo_de_3_linhas_montado_a_mao_o_vendedor_ve_so_a_dele_e_nunca_a_da_system(
     ana: Any, bruno: Any
 ) -> None:
-    """Prova o FILTRO da view sobre um grupo montado à mão com `post_entries`, não o fluxo do
-    mercado (a compra de verdade não passa por aqui). O desenho copia
+    """Prova o FILTRO da view sobre um grupo montado à mão com `post_entries`. O fluxo real (a
+    compra pela API e o extrato dos dois lados) está em `test_marketplace_extrato.py`, em
+    `tests/marketplace/`. O desenho copia
     `apps/marketplace/services.py:377-387`: comprador (-1_000), vendedor (o líquido) e, quando a
     taxa não é zero, uma linha de taxa na `system` (linha 382). O líquido e a taxa vêm de
     `split_price(1_000)` (950 e 50). O vendedor (ana) vê só os 950 dele, e o comprador (bruno)
@@ -286,9 +337,10 @@ def test_grupo_de_3_linhas_montado_a_mao_o_vendedor_ve_so_a_dele_e_nunca_a_da_sy
 def test_filtro_em_grupo_de_2_linhas_o_vendedor_ve_a_linha_inteira(ana: Any, bruno: Any) -> None:
     """Prova o FILTRO da view sobre um grupo de 2 linhas montado à mão, o formato que a compra
     teria com taxa 0: `split_price(19)` dá taxa 0 (19 * 500 // 10_000, `marketplace/rules.py:29`)
-    e o mercado só lança a linha da `system` `if taxa:` (`marketplace/services.py:381`). A compra
-    REAL de 19 centavos, sem linha de taxa, NÃO é exercitada aqui (não verificado): este teste
-    afirma só que o vendedor vê a linha dele inteira, sem desconto."""
+    e o mercado só lança a linha da `system` `if taxa:` (`marketplace/services.py:381`). Aqui o
+    filtro é provado sobre um grupo montado à mão: o vendedor vê a linha dele inteira, sem
+    desconto. A compra real de 19 centavos, pela API, com o extrato dos dois lados, está em
+    `test_marketplace_extrato.py`, em `tests/marketplace/`."""
     assert split_price(19) == (19, 0)  # premissa: o limite da taxa 0 está em 19 centavos
     assert split_price(20) == (19, 1)  # e com 20 já há taxa
     services.post_entries(
