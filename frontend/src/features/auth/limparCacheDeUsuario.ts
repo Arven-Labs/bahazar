@@ -7,7 +7,9 @@ import { SESSION_KEY } from "./useSession";
  * anúncios, perfil... Só a sessão fica (o app acabou de invalidá-la e precisa dela para saber quem
  * entrou, ou que ninguém está logado).
  *
- * Quem chama: o login e o cadastro com sucesso (outra pessoa entra) e o logout (`Header.sair()`), quando o `logout()` deu certo ou a sessão relida veio anônima (com o logout falho e a sessão ainda aberta, o cache é do mesmo usuário e fica).
+ * Quem chama: o login e o cadastro com sucesso (outra pessoa entra) e o logout (`Header.sair()`),
+ * quando o `logout()` deu certo ou a sessão relida veio anônima (com o logout falho e a sessão
+ * ainda aberta, o cache é do mesmo usuário e fica).
  *
  * No login e no cadastro, chamar ANTES de reler a sessão e de navegar: a página nova não pode
  * montar com o que o usuário anterior deixou no cache (o `gcTime` padrão guarda query sem uso por

@@ -40,13 +40,17 @@ export default function Header() {
     await queryClient.invalidateQueries({ queryKey: SESSION_KEY });
     // Nada do usuário que saiu (perfil, saldo, extrato, inventário...) pode sobrar em cache para o
     // próximo que entrar. É a mesma limpeza do login: tudo menos a sessão, sem lista de chaves.
-    // Quem decide é a sessão relida, não o `logout()`: o cliente não sabe se uma falha foi antes ou
-    // depois de o servidor encerrar a sessão, nem se um 401 veio do allauth ou de um proxy.
-    // Anônima: limpa, mesmo com o logout "falho" (não espera o próximo login). Ainda autenticada:
-    // avisa, e o cache é do mesmo usuário (só se limpa se o `logout()` disse que saiu).
-    const aindaLogada = queryClient.getQueryData(SESSION_KEY) != null;
-    if (saiu || !aindaLogada) limparCacheDeUsuario(queryClient);
-    if (aindaLogada) setFalhouAoSair(true);
+    // O aviso é decidido pela sessão relida, nos dois sentidos, e não pelo `logout()`: o cliente não
+    // sabe se uma falha foi antes ou depois de o servidor encerrar a sessão, nem se um 401 veio do
+    // allauth ou de um proxy. Anônima: o aviso (ligado no `catch`) é desfeito. Autenticada: liga,
+    // mesmo com o `logout()` dizendo que saiu. "Parece" porque, se a releitura falhou, o cache
+    // guarda a sessão velha: o aviso diz "pode", e o `logout()` bem-sucedido ainda limpa o cache.
+    const aindaPareceLogada = queryClient.getQueryData(SESSION_KEY) != null;
+    setFalhouAoSair(aindaPareceLogada);
+    // O cache: limpa se o `logout()` disse que saiu OU se a releitura veio anônima (não espera o
+    // próximo login). Só fica quando o logout falhou e a sessão segue aberta: o cache é do mesmo
+    // usuário, e apagá-lo só faria as páginas montadas refazerem o fetch.
+    if (saiu || !aindaPareceLogada) limparCacheDeUsuario(queryClient);
   }
 
   return (
