@@ -1,6 +1,12 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
+import {
+  CHAVES_DE_OUTRO_USUARIO,
+  chavesComDadoDeOutroUsuario,
+  semearCacheDeOutroUsuario,
+} from "../../test/cacheDeOutroUsuario";
 import { mockFetch } from "../../test/fetchMock";
 import {
   ERRO_LIMITE_GERAL,
@@ -15,18 +21,22 @@ import {
   SESSION_AUTENTICADA,
 } from "../../test/fixtures";
 import { renderApp } from "../../test/renderApp";
+import { SESSION_KEY } from "./useSession";
 
 beforeEach(() => {
   document.cookie = "csrftoken=tok";
 });
 
-function simular(loginStatus: number, erro: object = ERRO_LOGIN) {
+/** `aoRelerSessao` roda no instante em que o app relê a sessão depois do login (2ª leitura). */
+function simular(loginStatus: number, erro: object = ERRO_LOGIN, aoRelerSessao?: () => void) {
   let logado = false;
   return mockFetch({
-    [SESSION]: () =>
-      logado
+    [SESSION]: () => {
+      if (logado) aoRelerSessao?.();
+      return logado
         ? { status: 200, body: SESSION_AUTENTICADA }
-        : { status: 401, body: SESSION_ANONIMA },
+        : { status: 401, body: SESSION_ANONIMA };
+    },
     [LOGIN]: () => {
       if (loginStatus === 200) logado = true;
       return loginStatus === 200
@@ -105,4 +115,58 @@ describe("LoginPage", () => {
 
     expect(await screen.findByRole("heading", { name: "Seu perfil" })).toBeInTheDocument();
   });
+});
+
+describe("LoginPage: o cache de quem estava antes", () => {
+  it("login com sucesso apaga o dado de todas as features e só então relê a sessão", async () => {
+    let sobrouAoRelerASessao: unknown[] | null = null;
+    let cache: QueryClient | null = null;
+    const m = simular(200, ERRO_LOGIN, () => {
+      // Roda dentro da 2ª leitura da sessão: a limpeza já tem de ter acontecido (e a página nova
+      // ainda nem montou: o `navigate` vem depois desta leitura).
+      sobrouAoRelerASessao = cache ? chavesComDadoDeOutroUsuario(cache) : null;
+    });
+    const { client } = renderApp("/entrar");
+    cache = client;
+    semearCacheDeOutroUsuario(client);
+    expect(chavesComDadoDeOutroUsuario(client)).toHaveLength(CHAVES_DE_OUTRO_USUARIO.length);
+
+    preencherEEnviar("ana_01");
+
+    expect(await screen.findByRole("heading", { name: "Seu perfil" })).toBeInTheDocument();
+    expect(m.callsTo(SESSION).length).toBeGreaterThanOrEqual(2);
+    // Premissa: a 2ª leitura da sessão aconteceu e olhou o cache (senão `null` passaria).
+    expect(sobrouAoRelerASessao).not.toBeNull();
+    // A mensagem de falha lista as chaves que sobraram.
+    expect(sobrouAoRelerASessao).toEqual([]);
+    expect(chavesComDadoDeOutroUsuario(client)).toEqual([]);
+  });
+
+  it("login com sucesso mantém a sessão no cache, já relida (o app sabe quem entrou)", async () => {
+    simular(200);
+    const { client } = renderApp("/entrar");
+
+    preencherEEnviar("ana_01");
+
+    expect(await screen.findByRole("heading", { name: "Seu perfil" })).toBeInTheDocument();
+    expect(client.getQueryData(SESSION_KEY)).toBeDefined();
+  });
+
+  it.each([
+    ["400 usuário ou senha incorretos", 400, ERRO_LOGIN],
+    ["400 too_many_login_attempts", 400, ERRO_LOGIN_MUITAS_TENTATIVAS],
+    ["429 limite geral por IP", 429, ERRO_LIMITE_GERAL],
+  ])(
+    "login recusado (%s) NÃO apaga o cache: ninguém novo entrou",
+    async (_nome, status, erro) => {
+      simular(status, erro);
+      const { client } = renderApp("/entrar");
+      semearCacheDeOutroUsuario(client);
+
+      preencherEEnviar("ana_01");
+
+      expect(await screen.findByRole("alert")).toBeInTheDocument();
+      expect(chavesComDadoDeOutroUsuario(client)).toHaveLength(CHAVES_DE_OUTRO_USUARIO.length);
+    },
+  );
 });

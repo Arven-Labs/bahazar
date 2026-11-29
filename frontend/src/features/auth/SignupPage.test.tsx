@@ -1,6 +1,12 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
+import {
+  CHAVES_DE_OUTRO_USUARIO,
+  chavesComDadoDeOutroUsuario,
+  semearCacheDeOutroUsuario,
+} from "../../test/cacheDeOutroUsuario";
 import { mockFetch } from "../../test/fetchMock";
 import {
   ERRO_USERNAME_EXISTE,
@@ -65,5 +71,59 @@ describe("SignupPage", () => {
       await screen.findByText("Já existe um jogador com esse nome de usuário."),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Nome de usuário")).toHaveAttribute("aria-invalid", "true");
+  });
+});
+
+describe("SignupPage: o cache de quem estava antes", () => {
+  it("cadastro com sucesso apaga o dado de todas as features e só então relê a sessão", async () => {
+    let logado = false;
+    let sobrouAoRelerASessao: unknown[] | null = null;
+    let cache: QueryClient | null = null;
+    const m = mockFetch({
+      [SESSION]: () => {
+        if (logado) {
+          // Roda dentro da 2ª leitura da sessão: a limpeza já tem de ter acontecido.
+          sobrouAoRelerASessao = cache ? chavesComDadoDeOutroUsuario(cache) : null;
+        }
+        return logado
+          ? { status: 200, body: SESSION_AUTENTICADA }
+          : { status: 401, body: SESSION_ANONIMA };
+      },
+      [SIGNUP]: () => {
+        logado = true;
+        return { status: 200, body: SESSION_AUTENTICADA };
+      },
+      [ME]: { status: 200, body: ME_OK },
+    });
+    const { client } = renderApp("/cadastrar");
+    cache = client;
+    semearCacheDeOutroUsuario(client);
+    expect(chavesComDadoDeOutroUsuario(client)).toHaveLength(CHAVES_DE_OUTRO_USUARIO.length);
+
+    preencherEEnviar();
+
+    expect(await screen.findByRole("heading", { name: "Seu perfil" })).toBeInTheDocument();
+    expect(m.callsTo(SESSION).length).toBeGreaterThanOrEqual(2);
+    // Premissa: a 2ª leitura da sessão aconteceu e olhou o cache (senão `null` passaria).
+    expect(sobrouAoRelerASessao).not.toBeNull();
+    // A mensagem de falha lista as chaves que sobraram.
+    expect(sobrouAoRelerASessao).toEqual([]);
+    expect(chavesComDadoDeOutroUsuario(client)).toEqual([]);
+  });
+
+  it("cadastro recusado (400, nome de usuário já existe) NÃO apaga o cache: ninguém novo entrou", async () => {
+    mockFetch({
+      [SESSION]: { status: 401, body: SESSION_ANONIMA },
+      [SIGNUP]: { status: 400, body: ERRO_USERNAME_EXISTE },
+    });
+    const { client } = renderApp("/cadastrar");
+    semearCacheDeOutroUsuario(client);
+
+    preencherEEnviar();
+
+    expect(
+      await screen.findByText("Já existe um jogador com esse nome de usuário."),
+    ).toBeInTheDocument();
+    expect(chavesComDadoDeOutroUsuario(client)).toHaveLength(CHAVES_DE_OUTRO_USUARIO.length);
   });
 });
