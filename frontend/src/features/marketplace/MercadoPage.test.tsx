@@ -142,7 +142,8 @@ const FALHOU = "Não foi possível concluir a ação. Tente novamente.";
 const NAO_ATIVO = "Esse anúncio não está mais ativo.";
 const CARGA = "Não foi possível carregar os anúncios. Tente novamente.";
 const PAGINA_SUMIU = "Essa página não existe mais.";
-const PERFIL = "Não foi possível carregar seu perfil. Recarregue a página para comprar ou cancelar.";
+const PERFIL =
+  "Não foi possível carregar seu perfil. Se os botões de comprar e cancelar não aparecem, recarregue a página.";
 
 /** Servidor simulado com estado: comprar ou cancelar tira o anúncio da próxima leitura da lista. */
 function simular(anuncios: Anuncio[], extras: Record<string, MockHandler> = {}) {
@@ -739,6 +740,37 @@ describe("MercadoPage: paginação enquanto a outra página carrega", () => {
     expect(m.callsTo(LISTAGEM(2))).toHaveLength(1);
   });
 
+  it("um refetch em segundo plano da MESMA página (depois de uma compra) NÃO trava a navegação", async () => {
+    const { espera, liberar } = porta();
+    let leituras = 0;
+    const m = mockFetch({
+      [ME]: { status: 200, body: EU },
+      [LISTAGEM(1)]: () => {
+        leituras += 1;
+        const corpo = pagina([A_GLOCK, A_AK], { count: 41, next: PAGINA_URL(2) });
+        return leituras === 1 ? { status: 200, body: corpo } : { status: 200, body: corpo, wait: espera };
+      },
+      [LISTAGEM(2)]: {
+        status: 200,
+        body: pagina([A_P250], { count: 41, previous: PAGINA_URL(1) }),
+      },
+      [COMPRAR(L_GLOCK)]: { status: 201, body: COMPRA_GLOCK },
+    });
+    renderComponent(<MercadoPage />);
+    const card = await screen.findByRole("article", { name: CARD_GLOCK });
+    await within(card).findByRole("button", { name: `Comprar ${D_GLOCK}` });
+
+    comprar(card, D_GLOCK);
+
+    // Premissa: a compra saiu e a releitura da página 1 está presa (isFetching, mas não placeholder).
+    await waitFor(() => expect(m.callsTo(LISTAGEM(1))).toHaveLength(2));
+    expect(m.callsTo(COMPRAR(L_GLOCK))).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Próxima" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    expect(await screen.findByRole("article", { name: CARD_P250 })).toBeInTheDocument();
+    liberar();
+  });
+
   it("dois cliques em Anterior com a página anterior ainda carregando pedem só ela", async () => {
     const { espera, liberar } = porta();
     let leiturasDa2 = 0;
@@ -830,6 +862,68 @@ describe("MercadoPage: falha ao carregar a lista", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("com a lista já carregada e um refetch que falha, 'Tentar novamente' fica desabilitado enquanto busca e faz UMA chamada", async () => {
+    const { espera, liberar } = porta();
+    let leituras = 0;
+    const m = mockFetch({
+      [ME]: { status: 200, body: EU },
+      [LISTAGEM(1)]: () => {
+        leituras += 1;
+        if (leituras === 1) return { status: 200, body: pagina([A_AK]) };
+        if (leituras === 2) return { status: 500, body: { code: "x", message: SERVIDOR } };
+        return { status: 200, body: pagina([A_GLOCK]), wait: espera };
+      },
+    });
+    const { client } = renderComponent(<MercadoPage />);
+    await screen.findByRole("article", { name: CARD_AK });
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: LISTINGS_ROOT_KEY });
+    });
+    // Premissa: o erro veio do refetch e o TanStack reteve o dado da leitura anterior.
+    expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
+    expect(client.getQueryData([...LISTINGS_ROOT_KEY, "list", 1])).toBeDefined();
+    const tentar = screen.getByRole("button", { name: "Tentar novamente" });
+    expect(tentar).toBeEnabled();
+
+    fireEvent.click(tentar);
+    fireEvent.click(tentar);
+
+    await waitFor(() => expect(tentar).toBeDisabled());
+    expect(m.callsTo(LISTAGEM(1))).toHaveLength(3); // a carga, o refetch que falhou e UMA nova leitura
+    liberar();
+    expect(await screen.findByRole("article", { name: CARD_GLOCK })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).toBeNull();
+    expect(m.callsTo(LISTAGEM(1))).toHaveLength(3);
+  });
+
+  it("página que sumiu (404 com página > 1) oferece só 'Voltar à primeira página', sem 'Tentar novamente'", async () => {
+    mockFetch({
+      [ME]: { status: 200, body: EU },
+      [LISTAGEM(1)]: { status: 200, body: pagina([A_AK], { count: 21, next: PAGINA_URL(2) }) },
+      [LISTAGEM(2)]: { status: 404, body: { code: "not_found", message: SERVIDOR } },
+    });
+    renderComponent(<MercadoPage />);
+    await screen.findByRole("article", { name: CARD_AK });
+
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(PAGINA_SUMIU);
+    expect(screen.getByRole("button", { name: "Voltar à primeira página" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).toBeNull();
+  });
+
+  it("um 404 na página 1 (não é 'página que sumiu') oferece 'Tentar novamente'", async () => {
+    mockFetch({
+      [ME]: { status: 200, body: EU },
+      [LISTAGEM(1)]: { status: 404, body: { code: "not_found", message: SERVIDOR } },
+    });
+    renderComponent(<MercadoPage />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
+    expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Voltar à primeira página" })).toBeNull();
+  });
+
   it("na página 1 o botão 'Voltar à primeira página' não aparece (não há para onde voltar)", async () => {
     mockFetch({
       [ME]: { status: 200, body: EU },
@@ -843,7 +937,7 @@ describe("MercadoPage: falha ao carregar a lista", () => {
 });
 
 describe("MercadoPage: perfil que muda depois de carregado", () => {
-  it("se o perfil falha ao ser relido, os botões somem (o id da leitura anterior não vale)", async () => {
+  it("se o refetch do perfil falha, os botões CONTINUAM (o id é o da sessão), a confirmação aberta fica e o alerta do perfil aparece", async () => {
     let leituras = 0;
     const { m, client } = await abrir(TRES, {
       [ME]: () =>
@@ -853,14 +947,25 @@ describe("MercadoPage: perfil que muda depois de carregado", () => {
     });
     await screen.findByRole("article", { name: CARD_AWP });
     await within(cartao(CARD_AWP)).findByRole("button", { name: `Cancelar anúncio ${D_AWP}` });
+    fireEvent.click(within(cartao(CARD_GLOCK)).getByRole("button", { name: `Comprar ${D_GLOCK}` }));
 
     await act(async () => {
       await client.invalidateQueries({ queryKey: ME_KEY });
     });
 
     expect(m.callsTo(ME)).toHaveLength(2); // premissa: a 2ª leitura do perfil foi a que falhou
-    await waitFor(() => expect(screen.queryAllByRole("button")).toHaveLength(0));
-    expect(await screen.findByRole("alert")).toHaveTextContent(PERFIL);
+    const aviso = await screen.findByRole("alert");
+    expect(aviso).toHaveTextContent(PERFIL);
+    expect(aviso).not.toHaveTextContent(SERVIDOR);
+    expect(
+      within(cartao(CARD_AWP)).getByRole("button", { name: `Cancelar anúncio ${D_AWP}` }),
+    ).toBeEnabled();
+    expect(within(cartao(CARD_AK)).getByRole("button", { name: `Comprar ${D_AK}` })).toBeEnabled();
+    // A confirmação que estava aberta não foi desmontada pelo refetch transitório do perfil.
+    fireEvent.click(
+      within(cartao(CARD_GLOCK)).getByRole("button", { name: `Confirmar Comprar ${D_GLOCK}` }),
+    );
+    await waitFor(() => expect(m.callsTo(COMPRAR(L_GLOCK))).toHaveLength(1));
   });
 
   it("uma confirmação aberta não migra de verbo quando o anúncio muda de dono (Comprar vira Cancelar)", async () => {
