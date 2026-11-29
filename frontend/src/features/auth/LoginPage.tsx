@@ -35,7 +35,7 @@ export default function LoginPage() {
       await login(identificador.trim(), senha);
       // Antes de reler a sessão e de navegar: o cache pode ser de quem estava aqui antes.
       limparCacheDeUsuario(queryClient);
-      await queryClient.invalidateQueries({ queryKey: SESSION_KEY });
+      await queryClient.invalidateQueries({ queryKey: [...SESSION_KEY, "x"] });
       navigate("/perfil");
     } catch (e) {
       setErro(mensagemDeErroDeLogin(e));
