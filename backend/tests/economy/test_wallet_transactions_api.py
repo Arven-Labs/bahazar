@@ -190,8 +190,9 @@ def test_o_get_do_extrato_manda_cache_control_no_store(
 ) -> None:
     """O extrato é dado financeiro do próprio usuário: nenhum cache (do navegador ou de um proxy
     futuro) pode guardá-lo. Lê o header da resposta real, pela URL real, em páginas de formatos
-    diferentes (a lista de uma linha, a de 100 e a página 2 de 5). O contrato é conter
-    `no-store`; o que o Django junta (`max-age=0`, `private`...) não é afirmado."""
+    diferentes (o caso base, de 2 linhas: o saldo inicial e o 700; uma página de 100 linhas; e a
+    página 2 de 5). O contrato é conter `no-store`; o que o Django junta (`max-age=0`,
+    `private`...) não é afirmado."""
     if lancamento is not None:
         _lancar(ana, lancamento)
     _encher(_carteira(ana), encher)
@@ -203,30 +204,6 @@ def test_o_get_do_extrato_manda_cache_control_no_store(
     assert len(linhas) == linhas_na_pagina  # premissa: a página tem linhas, do tamanho previsto
     if lancamento is not None:
         assert lancamento in [linha["amount"] for linha in linhas]
-    assert "no-store" in resposta["Cache-Control"]
-
-
-def test_o_get_do_extrato_de_quem_nao_tem_carteira_tambem_manda_no_store(
-    ana: Any, monkeypatch: MonkeyPatch
-) -> None:
-    """A consulta cura a carteira que faltava (`ensure_wallet`) no mesmo `get`; o header sai
-    também por esse caminho. A lista não fica vazia: a cura já lança o saldo inicial, e um extrato
-    sem linha nenhuma não é alcançável pela API."""
-
-    def falha(usuario: Any) -> None:
-        raise RuntimeError("falha simulada ao abrir a carteira")
-
-    with monkeypatch.context() as m:
-        m.setattr(services, "open_wallet", falha)
-        with pytest.raises(RuntimeError):
-            criar_usuario("sem_carteira")
-    sem = type(ana).objects.get(username="sem_carteira")
-    assert not Wallet.objects.filter(user=sem).exists()  # premissa: não há carteira
-
-    resposta = logado(sem).get(URL)
-
-    assert resposta.status_code == 200
-    assert resposta.json()["count"] == 1  # só o saldo inicial, lançado pela cura
     assert "no-store" in resposta["Cache-Control"]
 
 
@@ -297,8 +274,8 @@ def test_grupo_de_3_linhas_montado_a_mao_o_vendedor_ve_so_a_dele_e_nunca_a_da_sy
     ana: Any, bruno: Any
 ) -> None:
     """Prova o FILTRO da view sobre um grupo montado à mão com `post_entries`. O fluxo real (a
-    compra pela API e o extrato dos dois lados) está em `test_marketplace_extrato.py`, em
-    `tests/marketplace/`. O desenho copia
+    compra pela API e o extrato dos dois lados) está em
+    `tests/marketplace/test_marketplace_extrato.py`. O desenho copia
     `apps/marketplace/services.py:377-387`: comprador (-1_000), vendedor (o líquido) e, quando a
     taxa não é zero, uma linha de taxa na `system` (linha 382). O líquido e a taxa vêm de
     `split_price(1_000)` (950 e 50). O vendedor (ana) vê só os 950 dele, e o comprador (bruno)
@@ -340,7 +317,7 @@ def test_filtro_em_grupo_de_2_linhas_o_vendedor_ve_a_linha_inteira(ana: Any, bru
     e o mercado só lança a linha da `system` `if taxa:` (`marketplace/services.py:381`). Aqui o
     filtro é provado sobre um grupo montado à mão: o vendedor vê a linha dele inteira, sem
     desconto. A compra real de 19 centavos, pela API, com o extrato dos dois lados, está em
-    `test_marketplace_extrato.py`, em `tests/marketplace/`."""
+    `tests/marketplace/test_marketplace_extrato.py`."""
     assert split_price(19) == (19, 0)  # premissa: o limite da taxa 0 está em 19 centavos
     assert split_price(20) == (19, 1)  # e com 20 já há taxa
     services.post_entries(
@@ -547,7 +524,8 @@ def test_usuario_sem_carteira_ganha_uma_ao_consultar_como_na_carteira(
     ana: Any, monkeypatch: MonkeyPatch
 ) -> None:
     """Mesmo comportamento da `WalletView` (`test_wallet_api.py`, auto-cura): a consulta abre a
-    carteira e o extrato já mostra o saldo inicial."""
+    carteira e o extrato já mostra o saldo inicial. Prova também o `no-store` no caminho em que
+    `ensure_wallet` cura a carteira no mesmo `get`."""
 
     def falha(usuario: Any) -> None:
         raise RuntimeError("falha simulada ao abrir a carteira")
@@ -566,6 +544,7 @@ def test_usuario_sem_carteira_ganha_uma_ao_consultar_como_na_carteira(
     assert [(linha["kind"], linha["amount"]) for linha in linhas] == [
         ("starting_grant", SALDO_INICIAL)
     ]
+    assert "no-store" in resposta["Cache-Control"]
 
 
 # --- throttle ----------------------------------------------------------------------------------
