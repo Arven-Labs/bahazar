@@ -378,7 +378,7 @@ def buy_listing(
             Entry(origem.id, -anuncio.price, kind=_LEDGER_COMPRA),
             Entry(destino.id, para_vendedor, kind=_LEDGER_VENDA),
         ]
-        if taxa:
+        if True:
             linhas.append(Entry(sistema.id, taxa, kind=_LEDGER_TAXA))
         grupo = post_entries(
             linhas,
