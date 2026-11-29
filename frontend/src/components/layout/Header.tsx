@@ -13,7 +13,6 @@ export default function Header() {
   const [falhouAoSair, setFalhouAoSair] = useState(false);
 
   async function sair() {
-    setFalhouAoSair(false);
     // `logout()` só trata o 401 como sucesso: rede, 5xx e 403 sobem como erro. O cliente não sabe se
     // a falha foi antes ou depois de o servidor encerrar a sessão, então relê a sessão nos dois
     // caminhos (abaixo) e deixa ela dizer a verdade.
