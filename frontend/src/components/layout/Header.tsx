@@ -1,7 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 
-import { limparCacheDeUsuario } from "../../features/auth/limparCacheDeUsuario";
 import { SESSION_KEY, useSession } from "../../features/auth/useSession";
 import { logout } from "../../services/auth";
 import { Button } from "../ui/button";
@@ -18,7 +17,7 @@ export default function Header() {
     await queryClient.invalidateQueries({ queryKey: SESSION_KEY });
     // Nada do usuário que saiu (perfil, saldo, extrato, inventário...) pode sobrar em cache para o
     // próximo que entrar. É a mesma limpeza do login: tudo menos a sessão, sem lista de chaves.
-    limparCacheDeUsuario(queryClient);
+    queryClient.clear();
   }
 
   return (
