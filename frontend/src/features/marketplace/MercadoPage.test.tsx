@@ -1,10 +1,12 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { mockFetch, type MockHandler } from "../../test/fetchMock";
 import { ME, ME_OK, pagina } from "../../test/fixtures";
 import { renderComponent } from "../../test/renderApp";
+import { ME_KEY } from "../profile/useMe";
 import MercadoPage from "./MercadoPage";
+import { LISTINGS_ROOT_KEY } from "./useListings";
 
 beforeEach(() => {
   document.cookie = "csrftoken=tok";
@@ -18,7 +20,10 @@ beforeEach(() => {
 const ANA_ID = "b1c2d3e4-0001-4000-8000-00000000a001";
 const BRUNO_ID = "b1c2d3e4-0002-4000-8000-00000000b002";
 const CARLA_ID = "b1c2d3e4-0003-4000-8000-00000000c003";
-const EU = { ...ME_OK, id: ANA_ID };
+// O `username` do perfil é DIFERENTE do `seller.username` dos anúncios dela ("ana_01") de
+// propósito: só o `id` pode decidir de quem é o anúncio. (No servidor o username não muda; aqui a
+// diferença só serve para a tela não poder decidir pelo nome.)
+const EU = { ...ME_OK, id: ANA_ID, username: "ana_renomeada" };
 
 const L_AK = "3f2b8c1e-5d4a-4e6b-9a7c-1b2d3e4f5a6b";
 const L_AWP = "a8c4e2d0-7b1f-4c3a-8e5d-9f0a1b2c3d4e";
@@ -78,6 +83,16 @@ const A_P250 = anuncio(
   5,
 );
 
+/** A MESMA skin do anúncio do bruno (Redline), de outra vendedora e com outro float e preço. */
+const L_AK2 = "e1f2a3b4-3c4d-4e5f-8a6b-7c8d9e0f1a2b";
+const A_AK_DA_CARLA = anuncio(
+  L_AK2,
+  CARLA,
+  { id: "k1", name: "Redline", weapon: "AK-47", rarity: "Classified" },
+  "0.070000000",
+  3000,
+);
+
 type Anuncio = typeof A_AK;
 // A ana é a segunda de propósito: nem o primeiro nem o último anúncio da lista é dela.
 const TRES = [A_AK, A_AWP, A_GLOCK];
@@ -85,6 +100,8 @@ const TRES = [A_AK, A_AWP, A_GLOCK];
 const CARD_AK = "Anúncio de bruno_02: AK-47 Redline";
 const CARD_AWP = "Anúncio de ana_01: AWP Asiimov";
 const CARD_GLOCK = "Anúncio de carla_03: Glock-18 Fade";
+const CARD_P250 = "Anúncio de bruno_02: P250 Sand Dune";
+const CARD_AK_DA_CARLA = "Anúncio de carla_03: AK-47 Redline";
 
 const LISTAGEM = (page = 1) => `GET /api/v1/listings/?page=${page}`;
 const COMPRAR = (id: string) => `POST /api/v1/listings/${id}/buy/`;
@@ -443,6 +460,7 @@ describe("MercadoPage: comprar", () => {
     expect(aviso).toHaveTextContent("Compra concluída: Fade (Glock-18) por US$ 405,00.");
     expect(aviso).not.toHaveTextContent("410,00");
     expect(aviso).not.toHaveTextContent("20,25"); // `fee` (2025 centavos) não é mostrado
+    expect(aviso).not.toHaveTextContent(/%|taxa/i); // nem a taxa de 5% (hipótese do servidor)
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
@@ -672,6 +690,302 @@ describe("MercadoPage: comprar", () => {
       expect(m.callsTo(COMPRAR(L_GLOCK))).toHaveLength(1);
       unmount();
     }
+  });
+});
+
+const PAGINA_URL = (n: number) => `http://localhost/api/v1/listings/?page=${n}`;
+
+describe("MercadoPage: paginação enquanto a outra página carrega", () => {
+  // `useListings` usa `keepPreviousData`: enquanto a página pedida não chega, a tela mostra a
+  // anterior (`isPlaceholderData`), com o `next`/`previous` DELA. Dois cliques seguidos não podem
+  // pular uma página.
+  it("dois cliques em Próxima com a página 2 ainda carregando pedem só a página 2", async () => {
+    const { espera, liberar } = porta();
+    const m = mockFetch({
+      [ME]: { status: 200, body: EU },
+      [LISTAGEM(1)]: { status: 200, body: pagina([A_AK], { count: 41, next: PAGINA_URL(2) }) },
+      [LISTAGEM(2)]: {
+        status: 200,
+        body: pagina([A_GLOCK], { count: 41, next: PAGINA_URL(3), previous: PAGINA_URL(1) }),
+        wait: espera,
+      },
+      [LISTAGEM(3)]: {
+        status: 200,
+        body: pagina([A_P250], { count: 41, previous: PAGINA_URL(2) }),
+      },
+    });
+    renderComponent(<MercadoPage />);
+    await screen.findByRole("article", { name: CARD_AK });
+    const proxima = screen.getByRole("button", { name: "Próxima" });
+
+    fireEvent.click(proxima);
+    fireEvent.click(proxima);
+
+    await waitFor(() => expect(m.callsTo(LISTAGEM(2))).toHaveLength(1));
+    expect(proxima).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Anterior" })).toBeDisabled();
+    expect(m.callsTo(LISTAGEM(3))).toHaveLength(0);
+    liberar();
+    expect(await screen.findByRole("article", { name: CARD_GLOCK })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Próxima" })).toBeEnabled();
+    expect(m.callsTo(LISTAGEM(3))).toHaveLength(0);
+    expect(m.callsTo(LISTAGEM(2))).toHaveLength(1);
+  });
+
+  it("dois cliques em Anterior com a página anterior ainda carregando pedem só ela", async () => {
+    const { espera, liberar } = porta();
+    let leiturasDa2 = 0;
+    const PAGINA_2 = pagina([A_GLOCK], {
+      count: 41,
+      next: PAGINA_URL(3),
+      previous: PAGINA_URL(1),
+    });
+    const m = mockFetch({
+      [ME]: { status: 200, body: EU },
+      [LISTAGEM(1)]: { status: 200, body: pagina([A_AK], { count: 41, next: PAGINA_URL(2) }) },
+      // A 1ª leitura da página 2 é imediata; a 2ª (depois de ela sair do cache) fica presa.
+      [LISTAGEM(2)]: () =>
+        ++leiturasDa2 === 1
+          ? { status: 200, body: PAGINA_2 }
+          : { status: 200, body: PAGINA_2, wait: espera },
+      [LISTAGEM(3)]: {
+        status: 200,
+        body: pagina([A_P250], { count: 41, previous: PAGINA_URL(2) }),
+      },
+    });
+    const { client } = renderComponent(<MercadoPage />);
+    await screen.findByRole("article", { name: CARD_AK });
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await screen.findByRole("article", { name: CARD_GLOCK });
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await screen.findByRole("article", { name: CARD_P250 });
+    // A página 2 sai do cache: voltar a ela cai no `placeholderData` (a página 3 fica na tela).
+    client.removeQueries({ queryKey: [...LISTINGS_ROOT_KEY, "list", 2] });
+    const anterior = screen.getByRole("button", { name: "Anterior" });
+
+    fireEvent.click(anterior);
+    fireEvent.click(anterior);
+
+    await waitFor(() => expect(m.callsTo(LISTAGEM(2))).toHaveLength(2));
+    expect(anterior).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Próxima" })).toBeDisabled();
+    // Premissa: a tela segue na página 3 (a que está no placeholder), e a 1ª só foi lida no início.
+    expect(screen.getByRole("article", { name: CARD_P250 })).toBeInTheDocument();
+    expect(screen.queryByRole("article", { name: CARD_AK })).toBeNull();
+    expect(m.callsTo(LISTAGEM(1))).toHaveLength(1);
+    liberar();
+    expect(await screen.findByRole("article", { name: CARD_GLOCK })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Anterior" })).toBeEnabled();
+  });
+});
+
+describe("MercadoPage: falha ao carregar a lista", () => {
+  it("500 na página 1 oferece 'Tentar novamente'; clicar refaz a leitura e mostra a lista", async () => {
+    let leituras = 0;
+    const m = mockFetch({
+      [ME]: { status: 200, body: EU },
+      [LISTAGEM(1)]: () =>
+        ++leituras === 1
+          ? { status: 500, body: { code: "x", message: SERVIDOR } }
+          : { status: 200, body: pagina([A_AK]) },
+    });
+    renderComponent(<MercadoPage />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
+
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+
+    expect(await screen.findByRole("article", { name: CARD_AK })).toBeInTheDocument();
+    expect(m.callsTo(LISTAGEM(1))).toHaveLength(2);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).toBeNull();
+  });
+
+  it("500 na página 2 oferece 'Tentar novamente' e 'Voltar à primeira página'; tentar de novo mostra a página 2", async () => {
+    let leiturasDa2 = 0;
+    const m = mockFetch({
+      [ME]: { status: 200, body: EU },
+      [LISTAGEM(1)]: { status: 200, body: pagina([A_AK], { count: 21, next: PAGINA_URL(2) }) },
+      [LISTAGEM(2)]: () =>
+        ++leiturasDa2 === 1
+          ? { status: 500, body: { code: "x", message: SERVIDOR } }
+          : { status: 200, body: pagina([A_GLOCK], { count: 21, previous: PAGINA_URL(1) }) },
+    });
+    renderComponent(<MercadoPage />);
+    await screen.findByRole("article", { name: CARD_AK });
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
+    expect(screen.getByRole("button", { name: "Voltar à primeira página" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+
+    expect(await screen.findByRole("article", { name: CARD_GLOCK })).toBeInTheDocument();
+    expect(m.callsTo(LISTAGEM(2))).toHaveLength(2);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("na página 1 o botão 'Voltar à primeira página' não aparece (não há para onde voltar)", async () => {
+    mockFetch({
+      [ME]: { status: 200, body: EU },
+      [LISTAGEM(1)]: { status: 500, body: { code: "x", message: SERVIDOR } },
+    });
+    renderComponent(<MercadoPage />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
+    expect(screen.queryByRole("button", { name: "Voltar à primeira página" })).toBeNull();
+  });
+});
+
+describe("MercadoPage: perfil que muda depois de carregado", () => {
+  it("se o perfil falha ao ser relido, os botões somem (o id da leitura anterior não vale)", async () => {
+    let leituras = 0;
+    const { m, client } = await abrir(TRES, {
+      [ME]: () =>
+        ++leituras === 1
+          ? { status: 200, body: EU }
+          : { status: 500, body: { code: "x", message: SERVIDOR } },
+    });
+    await screen.findByRole("article", { name: CARD_AWP });
+    await within(cartao(CARD_AWP)).findByRole("button", { name: "Cancelar anúncio de AWP Asiimov" });
+
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ME_KEY });
+    });
+
+    expect(m.callsTo(ME)).toHaveLength(2); // premissa: a 2ª leitura do perfil foi a que falhou
+    await waitFor(() => expect(screen.queryAllByRole("button")).toHaveLength(0));
+    expect(await screen.findByRole("alert")).toHaveTextContent(PERFIL);
+  });
+
+  it("uma confirmação aberta não migra de verbo quando o anúncio muda de dono (Comprar vira Cancelar)", async () => {
+    let idDoPerfil = ANA_ID;
+    const { client } = await abrir(TRES, {
+      [ME]: () => ({ status: 200, body: { ...EU, id: idDoPerfil } }),
+    });
+    const glock = await screen.findByRole("article", { name: CARD_GLOCK });
+    fireEvent.click(await within(glock).findByRole("button", { name: "Comprar Glock-18 Fade" }));
+    expect(
+      within(glock).getByRole("button", { name: "Confirmar Comprar Glock-18 Fade" }),
+    ).toBeInTheDocument();
+
+    // O perfil passa a ser a carla: o anúncio da Glock vira "meu" e o da ana passa a ser alheio.
+    idDoPerfil = CARLA_ID;
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ME_KEY });
+    });
+
+    expect(
+      await within(glock).findByRole("button", { name: "Cancelar anúncio de Glock-18 Fade" }),
+    ).toBeInTheDocument();
+    expect(screen.queryAllByRole("button", { name: /^Confirmar/ })).toHaveLength(0);
+    expect(
+      within(cartao(CARD_AWP)).getByRole("button", { name: "Comprar AWP Asiimov" }),
+    ).toBeEnabled();
+  });
+});
+
+describe("MercadoPage: nomes dos botões", () => {
+  it("dois anúncios da mesma skin, de vendedores diferentes, têm botões com nomes distintos e cada um compra o seu", async () => {
+    const { m } = await abrir([A_AK, A_AK_DA_CARLA, A_AWP], {
+      [COMPRAR(L_AK2)]: {
+        status: 201,
+        body: { ...COMPRA_GLOCK, listing_id: L_AK2, price: 3000, fee: 150 },
+      },
+    });
+    await screen.findByRole("article", { name: CARD_AK_DA_CARLA });
+    await within(cartao(CARD_AWP)).findByRole("button", {
+      name: "Cancelar anúncio AWP Asiimov, float 0.440000000, de ana_01",
+    });
+    const doBruno = "Comprar AK-47 Redline, float 0.152300000, de bruno_02";
+    const daCarla = "Comprar AK-47 Redline, float 0.070000000, de carla_03";
+
+    const nomes = screen
+      .getAllByRole("button", { name: /^Comprar / })
+      .map((b) => b.getAttribute("aria-label"));
+    expect(nomes).toHaveLength(2);
+    expect(new Set(nomes)).toEqual(new Set([doBruno, daCarla]));
+    // `getByRole` na tela inteira falharia se dois botões tivessem o mesmo nome.
+    fireEvent.click(screen.getByRole("button", { name: daCarla }));
+    fireEvent.click(screen.getByRole("button", { name: `Confirmar ${daCarla}` }));
+
+    await waitFor(() => expect(m.callsTo(COMPRAR(L_AK2))).toHaveLength(1));
+    expect(m.callsTo(COMPRAR(L_AK))).toHaveLength(0);
+  });
+});
+
+describe("MercadoPage: ligações que os testes anteriores não pegavam", () => {
+  it.each([["constructor"], ["__proto__"], ["toString"]])(
+    "code '%s' vindo do servidor cai na mensagem genérica, ao comprar e ao cancelar",
+    async (code) => {
+      const compra = await abrir(TRES, {
+        [COMPRAR(L_GLOCK)]: { status: 409, body: { code, message: SERVIDOR } },
+      });
+      const glock = await screen.findByRole("article", { name: CARD_GLOCK });
+      await within(cartao(CARD_AWP)).findByRole("button", {
+        name: "Cancelar anúncio de AWP Asiimov",
+      });
+      comprar(glock, "Glock-18 Fade");
+      expect((await screen.findByRole("alert")).textContent).toBe(FALHOU);
+      expect(compra.m.callsTo(COMPRAR(L_GLOCK))).toHaveLength(1);
+      compra.unmount();
+
+      const cancelamento = await abrir(TRES, {
+        [CANCELAR(L_AWP)]: { status: 409, body: { code, message: SERVIDOR } },
+      });
+      const ana = await screen.findByRole("article", { name: CARD_AWP });
+      await within(ana).findByRole("button", { name: "Cancelar anúncio de AWP Asiimov" });
+      cancelar(ana, "AWP Asiimov");
+      expect((await screen.findByRole("alert")).textContent).toBe(FALHOU);
+      expect(cancelamento.m.callsTo(CANCELAR(L_AWP))).toHaveLength(1);
+    },
+  );
+
+  it("a confirmação aberta continua no MESMO anúncio quando outro sai da lista (a chave do cartão é o id, não a posição)", async () => {
+    await abrir(TRES);
+    await screen.findByRole("article", { name: CARD_GLOCK });
+    await within(cartao(CARD_AWP)).findByRole("button", { name: "Cancelar anúncio de AWP Asiimov" });
+    fireEvent.click(
+      within(cartao(CARD_GLOCK)).getByRole("button", { name: "Comprar Glock-18 Fade" }),
+    );
+
+    // Compra o 1º anúncio da lista (a AK): a lista recarrega sem ele.
+    comprar(cartao(CARD_AK), "AK-47 Redline");
+    await waitFor(() => expect(screen.queryByRole("article", { name: CARD_AK })).toBeNull());
+    await screen.findByRole("status");
+
+    expect(
+      within(cartao(CARD_GLOCK)).getByRole("button", { name: "Confirmar Comprar Glock-18 Fade" }),
+    ).toBeInTheDocument();
+    expect(
+      within(cartao(CARD_AWP)).getByRole("button", { name: "Cancelar anúncio de AWP Asiimov" }),
+    ).toBeInTheDocument();
+    expect(screen.queryAllByRole("button", { name: /^Confirmar/ })).toHaveLength(1);
+  });
+
+  it("enquanto um cancelamento corre, os Comprar dos outros anúncios ficam desabilitados", async () => {
+    const { espera, liberar } = porta();
+    const { m } = await abrir(TRES, {
+      [CANCELAR(L_AWP)]: {
+        status: 200,
+        body: { ...A_AWP, status: "cancelled", closed_at: "2026-11-29T12:00:00Z" },
+        wait: espera,
+      },
+    });
+    const card = await screen.findByRole("article", { name: CARD_AWP });
+    await within(card).findByRole("button", { name: "Cancelar anúncio de AWP Asiimov" });
+
+    cancelar(card, "AWP Asiimov");
+
+    await waitFor(() => {
+      expect(within(cartao(CARD_AK)).getByRole("button", { name: "Comprar AK-47 Redline" })).toBeDisabled();
+    });
+    expect(
+      within(cartao(CARD_GLOCK)).getByRole("button", { name: "Comprar Glock-18 Fade" }),
+    ).toBeDisabled();
+    expect(m.callsTo(CANCELAR(L_AWP))).toHaveLength(1);
+    liberar();
+    await waitFor(() => {
+      expect(within(cartao(CARD_AK)).getByRole("button", { name: "Comprar AK-47 Redline" })).toBeEnabled();
+    });
   });
 });
 
