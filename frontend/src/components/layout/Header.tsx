@@ -5,25 +5,38 @@ import { Link } from "react-router";
 import { limparCacheDeUsuario } from "../../features/auth/limparCacheDeUsuario";
 import { SESSION_KEY, useSession } from "../../features/auth/useSession";
 import { logout } from "../../services/auth";
+import type { SessionUser } from "../../types/api";
 import { Button } from "../ui/button";
 
 export default function Header() {
-  const { status } = useSession();
+  const { status, user } = useSession();
   const queryClient = useQueryClient();
   const [falhouAoSair, setFalhouAoSair] = useState(false);
 
-  // O aviso é de uma sessão que continua aberta: some quando ela deixa de existir (a releitura veio
-  // anônima, ou a sessão expirou), para não reaparecer no próximo login de quem quer que seja.
+  // O aviso é de um USUÁRIO que continua com a sessão aberta (o reset é por id do usuário, não por
+  // sessão: se A entrar de novo em outra aba, o id segue o mesmo e o aviso fica). Ele some quando
+  // esse usuário deixa de ser o que está na tela, para não reaparecer no próximo login de quem quer
+  // que seja. Isso vale quando a sessão deixa de existir (a releitura veio anônima, ou ela expirou:
+  // o id vira `null`) e também quando outra pessoa assume o lugar sem passar por anônimo (releitura
+  // por foco depois de um login em outra aba: o id vai de A direto para B, e o `status` fica
+  // "authenticated"). Quem religa o aviso depois do reset é só o `sair()` em voo, e só para quem
+  // clicou (ver `idAoSair`).
   // (Ajuste de estado na renderização, o padrão da documentação do React para "zerar quando uma
   // entrada muda": o `useEffect` com `setState` é barrado pelo lint de hooks do projeto.)
-  const [statusAnterior, setStatusAnterior] = useState(status);
-  if (status !== statusAnterior) {
-    setStatusAnterior(status);
-    if (status !== "authenticated") setFalhouAoSair(false);
+  const idDoUsuario = user?.id ?? null;
+  const [idAnterior, setIdAnterior] = useState(idDoUsuario);
+  if (idDoUsuario !== idAnterior) {
+    setIdAnterior(idDoUsuario);
+    setFalhouAoSair(false);
   }
 
   async function sair() {
     setFalhouAoSair(false);
+    // Quem clicou em "Sair": este `sair()` é o do render do clique, então `user` não muda aqui
+    // dentro. O aviso só vale para essa pessoa; se outra assumir a sessão enquanto o `sair()` está
+    // em voo (o reset por id acima já zerou o aviso), nem o `catch` nem o fim o religam para ela.
+    const idAoSair = user?.id ?? null;
+    const sessaoNoCache = () => queryClient.getQueryData<SessionUser | null>(SESSION_KEY);
     // `logout()` só trata o 401 como sucesso: rede, 5xx e 403 sobem como erro. Qualquer erro aqui é
     // "não consegui sair" (um 403 de CSRF persistente fica sem saída: PENDING.md). O aviso liga já,
     // sem esperar a releitura, que com a rede caída pode demorar (retry padrão do TanStack).
@@ -32,7 +45,7 @@ export default function Header() {
       await logout();
     } catch {
       saiu = false;
-      setFalhouAoSair(true);
+      if ((sessaoNoCache()?.id ?? null) === idAoSair) setFalhouAoSair(true);
     }
     // Sem navigate() aqui, de propósito: a sessão é a única fonte de verdade. Ao ficar anônima,
     // o RequireAuth leva ao login se a página for protegida; numa página pública não muda nada.
@@ -42,18 +55,23 @@ export default function Header() {
     // próximo que entrar. É a mesma limpeza do login: tudo menos a sessão, sem lista de chaves.
     // O aviso é decidido pela sessão relida, nos dois sentidos, e não pelo `logout()`: o cliente não
     // sabe se uma falha foi antes ou depois de o servidor encerrar a sessão, nem se um 401 veio do
-    // allauth ou de um proxy. Anônima: o aviso (ligado no `catch`) é desfeito. Autenticada: liga,
-    // mesmo com o `logout()` dizendo que saiu. "Parece" porque, se a releitura falhou, o cache
-    // guarda a sessão velha: o aviso diz "pode", e o `logout()` bem-sucedido ainda limpa o cache.
-    const aindaPareceLogada = queryClient.getQueryData(SESSION_KEY) != null;
+    // allauth ou de um proxy. Anônima: o aviso (ligado no `catch`) é desfeito. Autenticada como a
+    // MESMA pessoa: liga, mesmo com o `logout()` dizendo que saiu. Autenticada como OUTRA pessoa: o
+    // aviso não é dela ("sua sessão continua aberta" falaria da sessão de quem clicou, que já não
+    // está lá), então desliga. "Parece" porque, se a releitura falhou, o cache guarda a sessão
+    // velha: o aviso diz "pode", e o `logout()` bem-sucedido ainda limpa o cache.
+    const sessaoRelida = sessaoNoCache();
+    const aindaPareceLogada = (sessaoRelida?.id ?? null) === idAoSair;
     setFalhouAoSair(aindaPareceLogada);
     // O cache: limpa se o `logout()` disse que saiu OU se a releitura veio anônima (não espera o
     // próximo login). Só fica quando o logout falhou e a sessão ainda parece aberta: se ela está
-    // mesmo aberta, o cache é do mesmo usuário e apagá-lo só faria as páginas montadas refazerem o
-    // fetch; se o servidor já a encerrou e a releitura falhou, o cache fica até o próximo login ou
+    // mesmo aberta, o cache é do mesmo usuário (salvo se outra pessoa assumiu: ver abaixo) e
+    // apagá-lo só faria as páginas montadas refazerem o fetch; se o servidor já a encerrou e a releitura falhou, o cache fica até o próximo login ou
     // cadastro, que limpa tudo antes de reler. Usar `saiu` aqui, sinal que um 401 de proxy engana,
-    // custa pouco: limpar a mais só força um refetch.
-    if (saiu || !aindaPareceLogada) limparCacheDeUsuario(queryClient);
+    // custa pouco: limpar a mais só força um refetch. Esta regra olha só "há sessão relida?" (não
+    // "é a mesma pessoa?"): se outra pessoa assumiu e o logout falhou, o cache fica como sempre
+    // ficou (limpar o cache na troca de A para B é uma decisão à parte, não tomada aqui).
+    if (saiu || sessaoRelida == null) limparCacheDeUsuario(queryClient);
   }
 
   return (
