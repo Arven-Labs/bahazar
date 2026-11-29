@@ -41,7 +41,8 @@ class ExtractPagination(PageNumberPagination):
 
 class WalletTransactionsView(APIView):
     """O extrato do próprio usuário: as linhas do ledger da carteira dele, da mais nova para a
-    mais antiga, paginadas. Só leitura, sem id na URL."""
+    mais antiga, paginadas. Só leitura, sem id na URL. A taxa do mercado vai para a carteira
+    system (marketplace/services.py:381)."""
 
     # Só o contrato público fica no docstring: o OPTIONS do DRF o serve a qualquer autenticado.
     # O resto é para quem mantém o código:
