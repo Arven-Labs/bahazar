@@ -71,6 +71,9 @@ describe("Header: sair", () => {
     // lista de chaves conhece) estão em cache, e a sessão é a do usuário logado.
     expect(chavesComDadoDeOutroUsuario(client)).toHaveLength(CHAVES_DE_OUTRO_USUARIO.length);
     expect(client.getQueryData(SESSION_KEY)).toMatchObject({ username: "ana_01" });
+    // O objeto da query da sessão: `clear()` o descartaria e uma releitura criaria outro.
+    const sessaoAntes = client.getQueryCache().find({ queryKey: SESSION_KEY });
+    expect(sessaoAntes).toBeDefined();
 
     fireEvent.click(sair);
 
@@ -80,8 +83,11 @@ describe("Header: sair", () => {
     await waitFor(() => {
       expect(chavesComDadoDeOutroUsuario(client)).toEqual([]);
     });
-    // A sessão não é apagada: `getSession()` devolve `null` para anônimo, e a query continua lá.
-    expect(client.getQueryCache().find({ queryKey: SESSION_KEY })).toBeDefined();
+    // A sessão não é apagada: `getSession()` devolve `null` para anônimo, e é a MESMA query de
+    // antes (`clear()` também deixaria `null` ali, mas com um objeto novo).
+    expect(client.getQueryCache().find({ queryKey: SESSION_KEY })).toBe(sessaoAntes);
     expect(client.getQueryData(SESSION_KEY)).toBeNull();
+    // E não sobra mais nada no cache além dela (pega chave que o apoio não semeou).
+    expect(client.getQueryCache().findAll().map((query) => query.queryKey)).toEqual([SESSION_KEY]);
   });
 });
