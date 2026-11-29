@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link } from "react-router";
 
 import { limparCacheDeUsuario } from "../../features/auth/limparCacheDeUsuario";
@@ -9,16 +10,32 @@ import { Button } from "../ui/button";
 export default function Header() {
   const { status } = useSession();
   const queryClient = useQueryClient();
+  const [falhouAoSair, setFalhouAoSair] = useState(false);
 
   async function sair() {
-    await logout();
+    setFalhouAoSair(false);
+    // `logout()` só trata o 401 como sucesso: rede, 5xx e 403 sobem como erro. O cliente não sabe se
+    // a falha foi antes ou depois de o servidor encerrar a sessão, então relê a sessão nos dois
+    // caminhos (abaixo) e deixa ela dizer a verdade.
+    let saiu = true;
+    try {
+      await logout();
+    } catch {
+      saiu = false;
+    }
     // Sem navigate() aqui, de propósito: a sessão é a única fonte de verdade. Ao ficar anônima,
     // o RequireAuth leva ao login se a página for protegida; numa página pública não muda nada.
     // (Um navigate("/") explícito disputaria com esse redirecionamento e o último venceria.)
     await queryClient.invalidateQueries({ queryKey: SESSION_KEY });
     // Nada do usuário que saiu (perfil, saldo, extrato, inventário...) pode sobrar em cache para o
     // próximo que entrar. É a mesma limpeza do login: tudo menos a sessão, sem lista de chaves.
-    limparCacheDeUsuario(queryClient);
+    // Só quando o logout deu certo: se falhou, a pessoa pode continuar logada, o cache é dela e
+    // apagá-lo só faria as páginas montadas refazerem o fetch.
+    if (saiu) {
+      limparCacheDeUsuario(queryClient);
+    } else {
+      setFalhouAoSair(true);
+    }
   }
 
   return (
@@ -71,6 +88,13 @@ export default function Header() {
           )}
         </nav>
       </div>
+      {/* Só enquanto a releitura ainda diz "autenticado": se o servidor já encerrou a sessão (a
+          resposta se perdeu), "sua sessão continua aberta" seria falso. */}
+      {falhouAoSair && status === "authenticated" && (
+        <p role="alert" className="mx-auto max-w-3xl px-4 pb-2 text-sm text-primary">
+          Não foi possível sair. Sua sessão continua aberta. Tente de novo.
+        </p>
+      )}
     </header>
   );
 }
