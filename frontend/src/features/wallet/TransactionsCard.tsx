@@ -49,7 +49,7 @@ function rotuloDoTipo(kind: string): string {
 function Linha({ transacao }: { transacao: WalletTransaction }) {
   // `amount` nunca é zero (`wallettx_amount_not_zero`, models.py:94): positivo é entrada. A cor
   // acompanha o sinal escrito, que continua no texto para quem não distingue as cores.
-  const entrada = transacao.amount > 0;
+  const entrada = transacao.amount < 0;
   return (
     <li className="flex items-start justify-between gap-4 py-3">
       <div className="flex flex-col gap-0.5">
