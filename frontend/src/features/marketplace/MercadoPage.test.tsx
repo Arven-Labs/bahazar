@@ -984,6 +984,11 @@ describe("MercadoPage: perfil que muda depois de carregado", () => {
       await client.invalidateQueries({ queryKey: ME_KEY });
     });
 
+    // O TanStack agrupa as notificações (timer): sem esta espera a tela ainda não releu o estado
+    // de erro e a ausência do alerta passaria por não ter renderizado, não por estar certa.
+    await act(async () => {
+      await new Promise((resolver) => setTimeout(resolver, 20));
+    });
     // Premissa: a 2ª leitura do perfil falhou e o TanStack reteve o dado da 1ª (erro COM dado).
     expect(m.callsTo(ME)).toHaveLength(2);
     expect(client.getQueryState(ME_KEY)?.status).toBe("error");
