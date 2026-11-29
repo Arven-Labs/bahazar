@@ -42,7 +42,7 @@ Regra do fluxo: tarefa grande vira PRs pequenos; **testes primeiro** (AGENTS.md 
 | 4.3 | `market_listings` global: criar/cancelar/listar; índice único parcial | uma skin, um anúncio ativo |
 | 4.4a (**implementada**, ADR 0018) | Compra atômica + taxa de 5% (hipótese) + `market_transactions` | N compradores simultâneos: 1 sucesso; reconciliação OK |
 | 4.4b (**implementada**, ADR 0018) | `Idempotency-Key` em criar e cancelar anúncio (decisão do dono, 2026-11-26) | retry de um `201` perdido não devolve `409`; reenvio antigo não recria o anúncio **dentro da janela de 7 dias** (depois dela recria; aceito) |
-| 4.5 (**fatia 1 das trocas implementada em 2026-11-28**: tela `/trocas` para listar, aceitar, recusar e cancelar; faltam criar oferta, extrato, patrimônio e as telas do mercado) | Extrato, patrimônio, telas do mercado e das trocas | revisão visual |
+| 4.5 (**fatia 1 das trocas implementada em 2026-11-28**: tela `/trocas` para listar, aceitar, recusar e cancelar; **criar oferta e as telas do mercado implementadas em 2026-11-28 e 2026-11-29; extrato da carteira (`GET /wallet/transactions/`, #429, e a seção em `/carteira`, #440) implementado em 2026-11-29**; falta o patrimônio, que depende de decidir como somar o inventário) | Extrato, patrimônio, telas do mercado e das trocas | revisão visual |
 | 4.6 | Teste de propriedade (Hypothesis) das invariantes + mutação deliberada | mutações derrubam testes |
 
 ## Etapa 5 · Progressão e caixas
