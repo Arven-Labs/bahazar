@@ -62,9 +62,8 @@ const VAZIO: Formulario = { selecionado: SEM_ITENS, preco: "" };
 function aposAnunciar(atual: Formulario, instanceId: string, centavos: number): Formulario {
   if (!atual.selecionado.has(instanceId)) return atual;
   if (precoEmCentavos(atual.preco) === centavos) return VAZIO;
-  const sobrou = new Map(atual.selecionado);
-  sobrou.delete(instanceId);
-  return { ...atual, selecionado: sobrou };
+  // `max={1}`: o único item da seleção é o anunciado, então tirá-lo deixa a seleção vazia.
+  return { ...atual, selecionado: SEM_ITENS };
 }
 
 /**
@@ -94,7 +93,9 @@ function aposAnunciar(atual: Formulario, instanceId: string, centavos: number): 
  *
  * No sucesso, o que sai do formulário depende do estado ATUAL (`aposAnunciar`, no `setFormulario`
  * funcional): o item anunciado sempre sai da seleção, e o preço só é limpo se o formulário ainda
- * era o do pedido. Se o jogador trocou de item durante o POST, a escolha nova fica intacta.
+ * era o do pedido. Se o jogador trocou de item durante o POST, a escolha nova fica intacta: o novo
+ * item B herda o preço que estava digitado (o do pedido A, se ele não o mudou) e o aviso "Anúncio
+ * criado: A" continua na tela (comportamento aceito pelo dono).
  *
  * Lacuna aceita: se o pedido mudar ENQUANTO o POST está na rede e ele falhar, o aviso de erro
  * aparece ao lado de um formulário que já não é o do pedido; é só uma mensagem.
