@@ -150,8 +150,14 @@ def test_cada_jogador_ve_so_as_proprias_linhas(ana: Any, bruno: Any) -> None:
         1_300,
         SALDO_INICIAL,
     ]
-    esperado_ana = {str(pk) for pk in WalletTransaction.objects.filter(wallet__user=ana)}
-    esperado_bruno = {str(pk) for pk in WalletTransaction.objects.filter(wallet__user=bruno)}
+    esperado_ana = {
+        str(pk)
+        for pk in WalletTransaction.objects.filter(wallet__user=ana).values_list("pk", flat=True)
+    }
+    esperado_bruno = {
+        str(pk)
+        for pk in WalletTransaction.objects.filter(wallet__user=bruno).values_list("pk", flat=True)
+    }
     assert set(_ids(da_ana)) == esperado_ana
     assert set(_ids(do_bruno)) == esperado_bruno
     assert esperado_ana.isdisjoint(esperado_bruno)
