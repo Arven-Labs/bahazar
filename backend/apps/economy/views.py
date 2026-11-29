@@ -1,6 +1,5 @@
 from typing import Any
 
-from django.utils.cache import add_never_cache_headers
 from rest_framework import status
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
@@ -68,12 +67,7 @@ class WalletTransactionsView(APIView):
         pagina = paginacao.paginate_queryset(linhas, request)
         if pagina is None:
             raise RuntimeError("ExtractPagination precisa de page_size")
-        resposta = paginacao.get_paginated_response(
-            WalletTransactionSerializer(pagina, many=True).data
-        )
-        # Dado financeiro do próprio usuário: nenhum cache pode guardá-lo (inclui `no-store`).
-        add_never_cache_headers(resposta)
-        return resposta
+        return paginacao.get_paginated_response(WalletTransactionSerializer(pagina, many=True).data)
 
 
 class DailyClaimView(APIView):

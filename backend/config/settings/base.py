@@ -34,6 +34,9 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "allauth.account.middleware.AccountMiddleware",
+    # Por último: roda logo depois da view (ADR 0022). Os redirecionamentos do Common e do Security
+    # saem sem o header (sem corpo nem dado de usuário).
+    "apps.core.middleware.ApiNoStoreMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"

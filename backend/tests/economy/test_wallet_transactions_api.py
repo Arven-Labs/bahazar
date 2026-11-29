@@ -25,12 +25,10 @@ import pytest
 from django.core.cache import cache
 from django.utils import timezone
 from pytest import MonkeyPatch
-from rest_framework.response import Response
-from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
+from rest_framework.test import APIClient
 
 from apps.economy import services
 from apps.economy.models import Wallet, WalletTransaction
-from apps.economy.views import WalletTransactionsView
 from apps.marketplace.rules import split_price
 
 from .conftest import T0, criar_usuario, logado
@@ -189,10 +187,11 @@ def test_o_get_do_extrato_manda_cache_control_no_store(
     linhas_na_pagina: int,
 ) -> None:
     """O extrato é dado financeiro do próprio usuário: nenhum cache (do navegador ou de um proxy
-    futuro) pode guardá-lo. Lê o header da resposta real, pela URL real, em páginas de formatos
-    diferentes (o caso base, de 2 linhas: o saldo inicial e o 700; uma página de 100 linhas; e a
-    página 2 de 5). O contrato é conter `no-store`; o que o Django junta (`max-age=0`,
-    `private`...) não é afirmado."""
+    futuro) pode guardá-lo. O header vem do `ApiNoStoreMiddleware` (ADR 0022), que vale para a
+    API inteira e tem os testes próprios em `tests/core/test_no_store.py`; aqui se lê o header da
+    resposta real, pela URL real, em páginas de formatos diferentes (o caso base, de 2 linhas: o
+    saldo inicial e o 700; uma página de 100 linhas; e a página 2 de 5). O contrato é conter
+    `no-store`; o que o Django junta (`max-age=0`, `private`...) não é afirmado."""
     if lancamento is not None:
         _lancar(ana, lancamento)
     _encher(_carteira(ana), encher)
@@ -217,24 +216,6 @@ def test_o_head_do_extrato_tambem_manda_no_store(ana: Any) -> None:
     resposta = cliente.head(URL)
 
     assert resposta.status_code == 200
-    assert "no-store" in resposta["Cache-Control"]
-
-
-def test_o_no_store_sai_da_propria_view_sem_passar_por_middleware(ana: Any) -> None:
-    """Chama a `WalletTransactionsView` DIRETO, com uma request da `APIRequestFactory`: o
-    `MIDDLEWARE` do Django não roda nesse caminho (só o `handler` do cliente de teste o monta),
-    então um `no-store` posto por middleware, ou por decorador por prefixo de URL, não chegaria
-    aqui. A autenticação vem de `force_authenticate`; a permissão `IsAuthenticated` e o throttle
-    (`wallet_read`, no cache) rodam dentro da própria view."""
-    _lancar(ana, 700)
-    pedido = APIRequestFactory().get(URL)
-    force_authenticate(pedido, user=ana)
-
-    resposta = WalletTransactionsView.as_view()(pedido)
-
-    assert isinstance(resposta, Response)  # e não, por exemplo, uma resposta pronta de middleware
-    assert resposta.status_code == 200  # premissa: a view respondeu de verdade
-    assert resposta.data["count"] == 2  # e com as linhas da ana (700 e o saldo inicial)
     assert "no-store" in resposta["Cache-Control"]
 
 
