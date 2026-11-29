@@ -90,7 +90,7 @@ export default function Header() {
       </div>
       {/* Só enquanto a releitura ainda diz "autenticado": se o servidor já encerrou a sessão (a
           resposta se perdeu), "sua sessão continua aberta" seria falso. */}
-      {falhouAoSair && status === "authenticated" && (
+      {falhouAoSair && (
         <p role="alert" className="mx-auto max-w-3xl px-4 pb-2 text-sm text-primary">
           Não foi possível sair. Sua sessão continua aberta. Tente de novo.
         </p>
