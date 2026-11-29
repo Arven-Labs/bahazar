@@ -19,7 +19,6 @@ export default function Header() {
   const [statusAnterior, setStatusAnterior] = useState(status);
   if (status !== statusAnterior) {
     setStatusAnterior(status);
-    if (status !== "authenticated") setFalhouAoSair(false);
   }
 
   async function sair() {
