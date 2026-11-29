@@ -27,7 +27,7 @@ function DailyCard({ daily }: { daily: Wallet["daily"] }) {
     // e o "só vira sucesso depois do `onSettled`" está em `mutation.ts:395-403` da mesma versão.
     // Os dois trechos foram lidos pelo revisor, não por mim (não li o `node_modules`).
     onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: TRANSACTIONS_ROOT_KEY });
+      void queryClient.invalidateQueries({ queryKey: [...TRANSACTIONS_ROOT_KEY, "x"] });
       return queryClient.invalidateQueries({ queryKey: WALLET_KEY });
     },
   });
