@@ -8,18 +8,22 @@ import { logout } from "../../services/auth";
 import { Button } from "../ui/button";
 
 export default function Header() {
-  const { status } = useSession();
+  const { status, user } = useSession();
   const queryClient = useQueryClient();
   const [falhouAoSair, setFalhouAoSair] = useState(false);
 
-  // O aviso é de uma sessão que continua aberta: some quando ela deixa de existir (a releitura veio
-  // anônima, ou a sessão expirou), para não reaparecer no próximo login de quem quer que seja.
+  // O aviso é de uma sessão que continua aberta, a de um usuário: some quando essa sessão deixa de
+  // ser a que está na tela, para não reaparecer no próximo login de quem quer que seja. Isso vale
+  // quando ela deixa de existir (a releitura veio anônima, ou a sessão expirou: o id vira `null`) e
+  // também quando outra pessoa assume o lugar sem passar por anônimo (releitura por foco depois de
+  // um login em outra aba: o id vai de A direto para B, e o `status` fica "authenticated").
   // (Ajuste de estado na renderização, o padrão da documentação do React para "zerar quando uma
   // entrada muda": o `useEffect` com `setState` é barrado pelo lint de hooks do projeto.)
-  const [statusAnterior, setStatusAnterior] = useState(status);
-  if (status !== statusAnterior) {
-    setStatusAnterior(status);
-    if (status !== "authenticated") setFalhouAoSair(false);
+  const idDoUsuario = user?.id ?? null;
+  const [idAnterior, setIdAnterior] = useState(idDoUsuario);
+  if (idDoUsuario !== idAnterior) {
+    setIdAnterior(idDoUsuario);
+    setFalhouAoSair(false);
   }
 
   async function sair() {
