@@ -114,24 +114,25 @@ describe("rotas do mercado", () => {
     expect(m.callsTo(LISTAGEM)).toHaveLength(0);
   });
 
-  it("visitante em /mercado vai para /entrar, sem pedir a vitrine", async () => {
+  it("visitante em /mercado vai para /entrar, sem pedir nada além da sessão", async () => {
     const m = visitante();
 
     renderApp("/mercado");
 
     expect(await titulo("Entrar")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Mercado" })).toBeNull();
-    expect(m.callsTo(LISTAGEM)).toHaveLength(0);
+    // TUDO o que saiu pela rede: qualquer outra leitura (vitrine, perfil, inventário) apareceria aqui.
+    expect(m.calls.map((c) => `${c.method} ${c.url}`)).toEqual([SESSION]);
   });
 
-  it("visitante em /mercado/vender vai para /entrar, sem pedir o inventário", async () => {
+  it("visitante em /mercado/vender vai para /entrar, sem pedir nada além da sessão", async () => {
     const m = visitante();
 
     renderApp("/mercado/vender");
 
     expect(await titulo("Entrar")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Vender" })).toBeNull();
-    expect(m.callsTo(inventoryRoute())).toHaveLength(0);
+    expect(m.calls.map((c) => `${c.method} ${c.url}`)).toEqual([SESSION]);
   });
 });
 
@@ -215,9 +216,13 @@ describe("o link 'Vender um item' da vitrine", () => {
 });
 
 describe("do anúncio criado de volta à vitrine", () => {
-  it("'Ver no mercado' abre a vitrine, que mostra o anúncio recém-criado", async () => {
+  it("da vitrine: Vender um item, anunciar e Ver no mercado mostra o anúncio novo", async () => {
     const m = logada([DA_CARLA]);
-    renderApp("/mercado/vender");
+    renderApp("/mercado");
+    await screen.findByRole("article", { name: CARTAO_DA_CARLA });
+    expect(screen.queryByRole("article", { name: CARTAO_CRIADO })).toBeNull();
+
+    fireEvent.click(link("Vender um item"));
     await titulo("Vender");
     const seletor = within(await screen.findByRole("region", { name: "Item a vender" }));
     fireEvent.click(
@@ -226,6 +231,9 @@ describe("do anúncio criado de volta à vitrine", () => {
     fireEvent.change(screen.getByLabelText("Preço (US$)"), { target: { value: "12,5" } });
     fireEvent.click(screen.getByRole("button", { name: "Anunciar" }));
     await waitFor(() => expect(m.callsTo(CRIAR)).toHaveLength(1));
+    // O corpo é o que o jogador escolheu e digitou (12,5 dólares = 1250 centavos), e não a
+    // resposta simulada (Dragon Lore por 4321).
+    expect(m.callsTo(CRIAR)[0].body).toEqual({ instance_id: ITEM_AWP.id, price: 1250 });
 
     fireEvent.click(await screen.findByRole("link", { name: "Ver no mercado" }));
 
@@ -233,5 +241,7 @@ describe("do anúncio criado de volta à vitrine", () => {
     expect(await screen.findByRole("article", { name: CARTAO_CRIADO })).toBeInTheDocument();
     expect(screen.getByRole("article", { name: CARTAO_DA_CARLA })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Vender" })).toBeNull();
+    // Uma leitura ao abrir a vitrine e outra ao voltar a ela.
+    expect(m.callsTo(LISTAGEM)).toHaveLength(2);
   });
 });
