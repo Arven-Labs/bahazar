@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 
 import { ApiError } from "../../services/http";
 import { getTransactions } from "../../services/wallet";
@@ -24,6 +24,5 @@ export function useTransactions(pagina: number) {
     queryKey: [...TRANSACTIONS_ROOT_KEY, "list", pagina] as const,
     queryFn: () => getTransactions(pagina),
     retry: tentarDeNovo,
-    placeholderData: keepPreviousData,
   });
 }
