@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { mockFetch } from "../../test/fetchMock";
 import {
+  EXTRATO_AJUSTE,
+  EXTRATO_COMPRA_ANTIGA,
   EXTRATO_PAGINA_1,
   EXTRATO_PAGINA_2,
   EXTRATO_VENDA,
@@ -44,6 +46,32 @@ const PAGINA_SUMIU = "Essa página do extrato não existe mais.";
 
 const PAGINA_1 = { status: 200, body: EXTRATO_PAGINA_1 };
 const PAGINA_2 = { status: 200, body: EXTRATO_PAGINA_2 };
+
+const PAGINA_3_URL = "/api/v1/wallet/transactions/?page=3";
+// Extrato de 3 páginas. A 2 daqui, ao contrário de `EXTRATO_PAGINA_2`, tem `next` E `previous`:
+// é a única que separa as duas travas do "Anterior" (`!dados.previous` e `isPlaceholderData`).
+const PAGINA_2_DE_3 = {
+  status: 200,
+  body: pagina([EXTRATO_COMPRA_ANTIGA, EXTRATO_AJUSTE], {
+    count: 6,
+    next: "https://api.outro-host.example/api/v1/wallet/transactions/?page=3",
+    previous: "https://api.outro-host.example/api/v1/wallet/transactions/",
+  }),
+};
+const EXTRATO_TAXA = linhaDoExtrato(
+  "3c5e7a91-2b4d-4f68-9a0c-e1f2a3b4c5d6",
+  "market_fee",
+  -250,
+  21_874,
+  "2026-11-23T12:00:00Z",
+);
+const PAGINA_3 = {
+  status: 200,
+  body: pagina([EXTRATO_TAXA], {
+    count: 6,
+    previous: "https://api.outro-host.example/api/v1/wallet/transactions/?page=2",
+  }),
+};
 
 const lista = () => screen.getByRole("list", { name: "Lançamentos" });
 const linhas = () => within(lista()).getAllByRole("listitem");
@@ -329,6 +357,42 @@ describe("TransactionsCard: paginação", () => {
     liberar();
     await esperarLinhas(2);
     expect(m.calls.map((c) => c.url)).toEqual([PAGINA_1_URL, PAGINA_2_URL]);
+  });
+
+  it("enquanto a página 3 carrega, Anterior fica travado mesmo com `previous` na página que a tela segura", async () => {
+    const { espera, liberar } = porta();
+    const m = mockFetch({
+      [extratoRoute(1)]: PAGINA_1,
+      [extratoRoute(2)]: PAGINA_2_DE_3,
+      [extratoRoute(3)]: { ...PAGINA_3, wait: espera },
+    });
+    renderizar();
+    await esperarLinhas(3);
+    fireEvent.click(botao("Próxima"));
+    await esperarLinhas(2);
+    // Página 2 assentada: tem `previous` e `next`, então os dois botões estão livres. Sem isto, a
+    // asserção abaixo passaria também com a página 2 sem `previous`.
+    expect(botao("Anterior")).toBeEnabled();
+    expect(botao("Próxima")).toBeEnabled();
+
+    fireEvent.click(botao("Próxima"));
+    await waitFor(() => expect(m.callsTo(extratoRoute(3))).toHaveLength(1));
+
+    // A tela segura a página 2 (`keepPreviousData`), cujo `previous` NÃO é nulo: aqui só
+    // `isPlaceholderData` trava o "Anterior" (na transição 1→2 o `previous` nulo da página 1
+    // já travava sozinho, e é por isso que a trava nunca tinha sido provada).
+    expect(linhas()).toHaveLength(2);
+    expect(botao("Anterior")).toBeDisabled();
+    expect(botao("Próxima")).toBeDisabled();
+    fireEvent.click(botao("Anterior"));
+    expect(m.calls.map((c) => c.url)).toEqual([PAGINA_1_URL, PAGINA_2_URL, PAGINA_3_URL]);
+
+    liberar();
+    await esperarLinhas(1);
+    // Chegou a página 3 pedida, e o clique no "Anterior" travado não a trocou pela 2.
+    expect(within(linha(0)).getByText("Taxa do mercado")).toBeInTheDocument();
+    expect(screen.queryByText("Ajuste")).not.toBeInTheDocument();
+    expect(m.calls.map((c) => c.url)).toEqual([PAGINA_1_URL, PAGINA_2_URL, PAGINA_3_URL]);
   });
 
   it("a página 2 que responde 404 mostra 'Essa página do extrato não existe mais.', não repete a chamada e oferece voltar à primeira", async () => {

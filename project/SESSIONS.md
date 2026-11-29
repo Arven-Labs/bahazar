@@ -2,6 +2,14 @@
 
 Mais recente no topo.
 
+### 2026-11-29 — Sessão 65 (teste da trava do "Anterior", sessão individual)
+
+- **Modo:** sessão individual, plan mode. Origem: a M9b da Sessão 64 sobreviveu (a trava `isPlaceholderData` do "Anterior" sem teste). Só teste: nenhum código de produção mudou. Tipo caracterização (passa na `main`); a prova é a mutação.
+- **Feito (PR #499, este PR):** em `TransactionsCard.test.tsx`, o teste "enquanto a página 3 carrega, Anterior fica travado mesmo com `previous` na página que a tela segura" e fixtures locais de um extrato de 3 páginas (a 2 com `next` e `previous`; a 3 com a linha `market_fee`, gate `porta()`). Causa da lacuna (lida): só o 1→2 era seguro em carregamento, e a página 1 tem `previous: null`, então `!dados.previous` já travava sozinho; `EXTRATO_PAGINA_2` não tem `next`.
+- **Provas (CI lido por mim, com `headSha`, passo e nomes):** `f8a49bb`: 828 de 828 (era 827). Mutações, todas só no passo Tests e pelo nome previsto, PRs rascunho fechados e branches remotas apagadas: **A** #500 (`8bbf781`, M9b: `disabled={!dados.previous}`): cai **só** o teste novo, na linha 385 (`Anterior` `toBeDisabled`, "Received element is not disabled"). **B** #501 (`67c3248`, Próxima sem `isPlaceholderData`): caem "Próxima fica travada" (existente) e o novo (linha 386; eu previa "talvez o novo"). **C** #502 (`8710c5e`, M16a, Anterior sem `!dados.previous`): cai só o de paginação existente (linha 353); o novo não cai, então não mascara.
+- **Não verificado:** estabilidade em várias rodadas (1 rodada de CI; o teste usa `wait` e `waitFor`, sem tempo fixo); nada visto em navegador; a asserção final do teste (página 3 na tela, sem voltar à 2) nunca foi vista caindo, porque a mutação A cai antes dela; o clique em botão `disabled` no jsdom não foi medido.
+- **Aberto:** a validação visual do dono em `/carteira`, no mercado e no Voltar; M3 só caiu por montagem; o `aria-label` fixo na M19 (linhas 77 e 78 nunca vistas caindo); as asserções atrás da 1ª falha em cada teste; o docstring de `apps/catalog/views.py`; os resíduos baixos do cache no front; as sobras (a, c, f, g) do extrato; o patrimônio; o caminho até o deploy (D3, backup, runbook).
+
 ### 2026-11-29 — Sessão 64 (mutações não executadas do extrato, equipe multiagente)
 
 - **Modo:** **equipe** (`/equipe bahazar`), plan mode. Objetivo: rodar as mutações do item (h) do extrato que o #440 previu e não rodou. Nenhum código de produção mudou: só PRs de mutação rascunho (#485 a #497), todos fechados, branches apagadas (remotas e locais) e worktrees removidos. Um worker por mutação, ondas de 3, base congelada em `44601e8`. Sem revisores (não há código novo). Sem DCO (nenhum `Signed-off-by`).
