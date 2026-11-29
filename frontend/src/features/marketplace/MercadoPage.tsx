@@ -24,8 +24,11 @@ const PERFIL = "Não foi possível carregar seu perfil. Recarregue a página par
 // do servidor nunca é mostrado.
 //
 // Ao COMPRAR, o conselho "se a compra foi sua" se apoia em `buy_listing` (anúncio com status
-// diferente de `active`, inclusive `sold`, dá `ListingNotActive`) e no JSDoc de `useBuyListing`:
-// depois de um timeout o 409 pode ser a própria compra do jogador.
+// diferente de `active`, inclusive `sold`, dá `ListingNotActive`) e no JSDoc de `useBuyListing`
+// (useBuyListing.ts). Nesta tela, reenviar a compra do mesmo anúncio com a mesma chave devolve a
+// venda original com 201, e não o 409. O 409 pode ser a própria compra do jogador se o componente
+// remontou (a chave morre com ele e a nova tentativa sai com chave nova), se outra aba ou outro
+// dispositivo comprou, ou se o registro da chave expirou (`buy_listing`: a venda gravou `sold`).
 const ANUNCIO_MUDOU =
   "Esse anúncio não está mais disponível. Se a compra foi sua, confira seu inventário e seu saldo.";
 // Ao CANCELAR, o mesmo 409 vale para "cancelado" OU "vendido" (`_fechar_anuncio`, services.py, lido
@@ -73,6 +76,9 @@ interface CartaoProps {
 function Cartao({ anuncio, meuId, ocupado, onComprar, onCancelar }: CartaoProps) {
   const { skin, float_value } = anuncio.instance;
   const nome = `${skin.weapon} ${skin.name}`;
+  // Vendedor e float entram no nome acessível dos botões: dois anúncios da mesma skin não podem
+  // ter botões com o mesmo nome.
+  const descricao = `${nome}, float ${float_value}, de ${anuncio.seller.username}`;
   const meu = meuId !== undefined && anuncio.seller.id === meuId;
   return (
     <article
@@ -89,15 +95,24 @@ function Cartao({ anuncio, meuId, ocupado, onComprar, onCancelar }: CartaoProps)
       <span className="text-lg font-semibold">{formatUsd(anuncio.price)}</span>
       {meuId !== undefined && (
         <div className="flex gap-2">
+          {/* `key` distinta: se o anúncio mudar de dono (o perfil foi relido), a confirmação aberta
+              de um verbo não pode virar a do outro. */}
           {meu ? (
             <ConfirmButton
-              label="Cancelar"
-              name={`anúncio de ${nome}`}
+              key="cancelar"
+              label="Cancelar anúncio"
+              name={descricao}
               disabled={ocupado}
               onConfirm={onCancelar}
             />
           ) : (
-            <ConfirmButton label="Comprar" name={nome} disabled={ocupado} onConfirm={onComprar} />
+            <ConfirmButton
+              key="comprar"
+              label="Comprar"
+              name={descricao}
+              disabled={ocupado}
+              onConfirm={onComprar}
+            />
           )}
         </div>
       )}
@@ -117,7 +132,9 @@ export default function MercadoPage() {
 
   // Um clique por vez: enquanto qualquer ação corre, todos os botões de ação ficam travados.
   const ocupado = comprar.isPending || cancelar.isPending;
-  const meuId = me.data?.id;
+  // Só uma leitura que deu certo vale: um refetch do perfil que falha mantém `data` (o id da
+  // leitura anterior), e os botões seguiriam decidindo por ele.
+  const meuId = me.isSuccess ? me.data.id : undefined;
 
   // Só um sucesso mostra anúncios. Um refetch que falha (ex.: comprei o último da página 2 e ela
   // passou a dar 404) MANTÉM `data` no TanStack Query; usar `anuncios.data` aqui deixaria na tela
@@ -161,11 +178,16 @@ export default function MercadoPage() {
           <p role="alert" className="text-sm text-primary">
             {status === 404 && pagina > 1 ? PAGINA_SUMIU : CARGA}
           </p>
-          {pagina > 1 && (
-            <Button variant="outline" size="sm" onClick={() => setPagina(1)}>
-              Voltar à primeira página
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={() => void anuncios.refetch()}>
+              Tentar novamente
             </Button>
-          )}
+            {pagina > 1 && (
+              <Button variant="outline" size="sm" onClick={() => setPagina(1)}>
+                Voltar à primeira página
+              </Button>
+            )}
+          </div>
         </div>
       )}
       {aviso && (
@@ -196,12 +218,14 @@ export default function MercadoPage() {
         </>
       )}
 
+      {/* Enquanto a página pedida carrega, `keepPreviousData` deixa a anterior na tela com o
+          `next` e o `previous` DELA: sem travar, dois cliques pulariam uma página. */}
       {dados && (dados.next || dados.previous) && (
         <nav aria-label="Páginas" className="flex gap-2">
           <Button
             variant="outline"
             size="sm"
-            disabled={!dados.previous}
+            disabled={!dados.previous || anuncios.isPlaceholderData}
             onClick={() => setPagina((p) => p - 1)}
           >
             Anterior
@@ -209,7 +233,7 @@ export default function MercadoPage() {
           <Button
             variant="outline"
             size="sm"
-            disabled={!dados.next}
+            disabled={!dados.next || anuncios.isPlaceholderData}
             onClick={() => setPagina((p) => p + 1)}
           >
             Próxima
