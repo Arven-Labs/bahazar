@@ -172,7 +172,7 @@ export default function MercadoPage() {
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-12">
       <h1 className="text-2xl font-bold tracking-tight">Mercado</h1>
-      {me.isError && me.data === undefined && (
+      {me.isError && (
         <p role="alert" className="text-sm text-primary">
           {PERFIL}
         </p>
