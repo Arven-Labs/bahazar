@@ -5,10 +5,12 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from . import services
 from .models import WalletTransaction
+from .serializers import WalletTransactionSerializer
 
 
 def _diaria(estado: services.WalletStatus) -> dict[str, Any]:
@@ -38,17 +40,27 @@ class ExtractPagination(PageNumberPagination):
 
 
 class WalletTransactionsView(APIView):
-    """ESQUELETO do extrato (só para o controle do PR): rota viva que devolve a lista vazia."""
+    """O extrato do próprio usuário: as linhas do ledger da carteira dele, da mais nova para a
+    mais antiga. Só leitura, sem id na URL.
+
+    A carteira vem de `request.user` (como na `WalletView`, que também abre a carteira de quem
+    ainda não tem). A taxa do mercado vai para a carteira `system`, então o vendedor vê só o
+    líquido dele; as linhas da `system` e as de outros jogadores nunca entram no filtro.
+    """
 
     permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "wallet_read"
     http_method_names = ["get", "head", "options"]
 
     def get(self, request: Request) -> Response:
+        carteira = services.ensure_wallet(request.user)
+        linhas = WalletTransaction.objects.filter(wallet=carteira).order_by("-created_at", "-id")
         paginacao = ExtractPagination()
-        pagina = paginacao.paginate_queryset(WalletTransaction.objects.none(), request)
+        pagina = paginacao.paginate_queryset(linhas, request)
         if pagina is None:
             raise RuntimeError("ExtractPagination precisa de page_size")
-        return paginacao.get_paginated_response([])
+        return paginacao.get_paginated_response(WalletTransactionSerializer(pagina, many=True).data)
 
 
 class DailyClaimView(APIView):
