@@ -3,7 +3,7 @@ from collections.abc import Callable
 from django.http import HttpRequest, HttpResponse
 from django.utils.cache import add_never_cache_headers
 
-API_PREFIX = "/api/v1/"
+API_PREFIX = "/api/v2/"
 
 
 class ApiNoStoreMiddleware:
