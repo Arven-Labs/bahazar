@@ -15,10 +15,9 @@ const FALHOU = "Não foi possível concluir a ação. Tente novamente.";
 const MUITAS = "Muitas ações seguidas. Espere um pouco.";
 const CARGA = "Não foi possível carregar os anúncios. Tente novamente.";
 const PAGINA_SUMIU = "Essa página não existe mais.";
-// Verdadeiro nos dois casos: o perfil nunca carregou (sem botões) ou uma releitura falhou (os
-// botões seguem com o id da leitura anterior).
-const PERFIL =
-  "Não foi possível carregar seu perfil. Se os botões de comprar e cancelar não aparecem, recarregue a página.";
+// Só aparece quando o perfil NUNCA carregou (sem o id não há botões). Uma releitura que falha com
+// o dado retido não avisa: os botões seguem valendo com o id da leitura anterior.
+const PERFIL = "Não foi possível carregar seu perfil. Recarregue a página para comprar ou cancelar.";
 
 // Os textos são genéricos de propósito (ADR 0017 e 0021, SEGURANCA.md): o servidor responde
 // `listing_not_found` e `listing_not_active` para anúncio inexistente, de jogador bloqueado,
@@ -173,7 +172,7 @@ export default function MercadoPage() {
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-12">
       <h1 className="text-2xl font-bold tracking-tight">Mercado</h1>
-      {me.isError && (
+      {me.isError && me.data === undefined && (
         <p role="alert" className="text-sm text-primary">
           {PERFIL}
         </p>
