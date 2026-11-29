@@ -62,7 +62,7 @@ function Linha({ transacao }: { transacao: WalletTransaction }) {
         <span
           data-testid="valor"
           className={
-            entrada ? "text-sm font-semibold text-emerald-400" : "text-sm font-semibold text-primary"
+            entrada ? "text-sm font-semibold text-primary" : "text-sm font-semibold text-emerald-400"
           }
         >
           {`${entrada ? "+" : ""}${formatUsd(transacao.amount)}`}
