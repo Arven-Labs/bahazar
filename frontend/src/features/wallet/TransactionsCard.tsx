@@ -43,7 +43,7 @@ const OUTRO = "Outro lançamento";
 /** `Object.hasOwn` e não `ROTULOS[kind] ?? OUTRO`: o `kind` vem do servidor, e
  * `ROTULOS["constructor"]` não é `undefined` (é `Object`). */
 function rotuloDoTipo(kind: string): string {
-  return Object.hasOwn(ROTULOS, kind) ? ROTULOS[kind as TransactionKind] : OUTRO;
+  return ROTULOS[kind as TransactionKind] ?? OUTRO;
 }
 
 function Linha({ transacao }: { transacao: WalletTransaction }) {
