@@ -69,7 +69,7 @@ export function useBuyListing() {
         queryClient.invalidateQueries({ queryKey: LISTINGS_ROOT_KEY }),
         queryClient.invalidateQueries({ queryKey: WALLET_KEY }),
         // A compra lança linhas no extrato do comprador (`market_purchase`).
-        queryClient.invalidateQueries({ queryKey: TRANSACTIONS_ROOT_KEY }),
+        queryClient.invalidateQueries({ queryKey: [...TRANSACTIONS_ROOT_KEY, "x"] }),
         queryClient.invalidateQueries({ queryKey: INVENTORY_ROOT_KEY }),
       ]),
   });
