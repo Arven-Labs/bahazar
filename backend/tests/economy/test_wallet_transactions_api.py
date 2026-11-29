@@ -168,6 +168,49 @@ def test_head_e_options_continuam_permitidos_e_nao_gravam(ana: Any) -> None:
     assert Wallet.objects.get(user=ana).balance == SALDO_INICIAL
 
 
+# --- cache -------------------------------------------------------------------------------------
+
+
+def test_o_get_do_extrato_manda_cache_control_no_store(ana: Any) -> None:
+    """O extrato é dado financeiro do próprio usuário: nenhum cache (do navegador ou de um proxy
+    futuro) pode guardá-lo. Lê o header da resposta real, pela URL real. O contrato é conter
+    `no-store`; o que o Django junta (`max-age=0`, `private`...) não é afirmado."""
+    _lancar(ana, 700)
+
+    resposta = logado(ana).get(URL)
+
+    assert resposta.status_code == 200
+    assert 700 in [linha["amount"] for linha in resposta.json()["results"]]  # premissa: há linhas
+    assert "no-store" in resposta["Cache-Control"]
+
+
+def test_o_head_do_extrato_tambem_manda_no_store(ana: Any) -> None:
+    """O DRF roteia o HEAD para o `get` (`View.setup` faz `self.head = self.get`), então o header
+    tem de sair também aqui, onde um cache costuma perguntar antes de guardar."""
+    _lancar(ana, 700)
+    cliente = logado(ana)
+    assert cliente.get(URL).status_code == 200  # premissa: o GET do mesmo extrato é 200
+
+    resposta = cliente.head(URL)
+
+    assert resposta.status_code == 200
+    assert "no-store" in resposta["Cache-Control"]
+
+
+def test_o_no_store_e_so_do_extrato_a_vitrine_do_mercado_nao_o_recebe(ana: Any) -> None:
+    """Caso que NÃO coincide com o extrato: outra rota autenticada de leitura, no mesmo cliente.
+    Prova que o header sai da view do extrato e não de um middleware ou de uma configuração
+    global (que o teste acima não distinguiria)."""
+    cliente = logado(ana)
+
+    extrato = cliente.get(URL)
+    vitrine = cliente.get(LISTINGS_URL)
+
+    assert extrato.status_code == vitrine.status_code == 200
+    assert "no-store" in extrato["Cache-Control"]  # premissa: o contraste só vale com o extrato
+    assert "no-store" not in vitrine.headers.get("Cache-Control", "")
+
+
 # --- isolamento entre jogadores ----------------------------------------------------------------
 
 
