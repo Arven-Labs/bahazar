@@ -188,7 +188,6 @@ export default function MercadoPage() {
               <Button
                 variant="outline"
                 size="sm"
-                disabled={anuncios.isFetching}
                 onClick={() => void anuncios.refetch()}
               >
                 Tentar novamente
