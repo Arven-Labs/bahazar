@@ -26,10 +26,10 @@ function DailyCard({ daily }: { daily: Wallet["daily"] }) {
     // `.catch(noop)` quando não há `throwOnError` (@tanstack/query-core 5.107.0, `queryClient.ts:540-563`);
     // e o "só vira sucesso depois do `onSettled`" está em `mutation.ts:395-403` da mesma versão.
     // Os dois trechos foram lidos pelo revisor, não por mim (não li o `node_modules`).
-    onSettled: () => {
+    onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: TRANSACTIONS_ROOT_KEY });
-      return queryClient.invalidateQueries({ queryKey: WALLET_KEY });
     },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: WALLET_KEY }),
   });
 
   const naoLiberada = resgatar.error instanceof ApiError && resgatar.error.code === DAILY_NOT_READY;
