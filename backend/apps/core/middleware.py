@@ -1,7 +1,7 @@
 from collections.abc import Callable
 
 from django.http import HttpRequest, HttpResponse
-from django.utils.cache import add_never_cache_headers
+from django.utils.cache import patch_cache_control
 
 API_PREFIX = "/api/v1/"
 
@@ -26,5 +26,5 @@ class ApiNoStoreMiddleware:
     def __call__(self, request: HttpRequest) -> HttpResponse:
         resposta = self.get_response(request)
         if request.path.startswith(API_PREFIX):
-            add_never_cache_headers(resposta)
+            patch_cache_control(resposta, no_cache=True)
         return resposta
