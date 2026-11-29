@@ -211,8 +211,9 @@ describe("Header: sair quando o logout falha", () => {
     // limpeza e a decisão final do aviso rodam no mesmo trecho síncrono do `sair()`: com o cache
     // limpo, o aviso já foi decidido, e só então vale afirmar a ausência. (Aqui desligam o aviso, em
     // conjunto, o reset por mudança do id do usuário (de um id para `null`) e a decisão pela
-    // releitura; a decisão pela releitura sozinha é provada no teste "se o logout falha só depois
-    // de a sessão já ter ficado anônima", em que o id já era `null`.)
+    // releitura. O lado "desligar" da decisão pela releitura não tem teste próprio (a medir): o
+    // teste "se o logout falha só depois de a sessão já ter ficado anônima" não o isola, porque
+    // lá o `catch` nem liga o aviso.)
     await waitFor(() => expect(chavesComDadoDeOutroUsuario(client)).toEqual([]));
     // "Sua sessão pode continuar aberta" seria falso aqui: a releitura diz que não há sessão.
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
@@ -266,7 +267,7 @@ describe("Header: sair quando o logout falha", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent(AVISO);
     expect(screen.queryByRole("link", { name: "Entrar" })).not.toBeInTheDocument();
-    // Um dos quatro ramos da regra do cache (`saiu || !aindaPareceLogada`), os outros estão nos
+    // Um dos quatro ramos da regra do cache (`saiu || sessaoRelida == null`), os outros estão nos
     // testes de falha acima: aqui o `logout()` não falhou, e isso já basta para limpar, mesmo com a
     // sessão relida ainda aberta. Limpar o cache de quem segue logado só faz as páginas montadas
     // refazerem o fetch. (A releitura aqui devolve 200, não falha: o caso "releitura com erro" é o
@@ -414,9 +415,12 @@ describe("Header: sair quando o logout falha", () => {
     });
     expect(await screen.findByRole("link", { name: "Entrar" })).toBeInTheDocument();
 
-    // Agora o `DELETE` falha: o aviso liga no `catch` com a tela já anônima, e a releitura o desfaz.
-    // Aqui o id do usuário não muda (já era `null`), então quem desliga o aviso é a decisão pela
-    // releitura (`setFalhouAoSair(aindaPareceLogada)`), e não o reset por mudança de id. A
+    // Agora o `DELETE` falha com a tela já anônima: o cache da sessão é `null` e o `idAoSair` do
+    // `sair()` é o da Ana, então o guard do `catch` não liga o aviso. O id do usuário também não
+    // muda aqui (já era `null`), então o reset por id não age. O lado "desligar" do
+    // `setFalhouAoSair(aindaPareceLogada)` do fim do `sair()` não tem teste próprio (a medir): este
+    // teste só afirma o resultado, aviso ausente, que o guard do `catch` e essa decisão do fim
+    // dão juntos, e o guard do `catch` sozinho é afirmado no teste da corrida com a Bia. A
     // limpeza do cache roda logo depois dessa decisão, no mesmo trecho síncrono do `sair()`: cache
     // limpo quer dizer que o `sair()` chegou ao fim (`isFetching` não serve, o `DELETE` não é query).
     liberar();
