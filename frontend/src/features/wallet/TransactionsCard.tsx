@@ -96,7 +96,7 @@ export default function TransactionsCard() {
   // Só um sucesso mostra linhas. Um refetch que falha (ex.: a página 2 passou a dar 404) MANTÉM
   // `data` no TanStack Query; usar `extrato.data` aqui deixaria na tela as linhas velhas junto com
   // o aviso de erro (mesmo cuidado de `MercadoPage.tsx:143-146`).
-  const dados = extrato.isSuccess ? extrato.data : null;
+  const dados = extrato.data ?? null;
   const status = extrato.error instanceof ApiError ? extrato.error.status : null;
   const paginaSumiu = status === 404 && pagina > 1;
   const mensagem = paginaSumiu ? PAGINA_SUMIU : status === 429 ? MUITAS : CARGA;
