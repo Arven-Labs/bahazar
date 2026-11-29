@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../../services/http";
 import { mockFetch, type MockHandler, type MockReply } from "../../test/fetchMock";
@@ -23,6 +23,10 @@ const COMPRA = { id: "t9", listing_id: L1, price: 1999, fee: 99, ledger_group_id
 
 beforeEach(() => {
   document.cookie = "csrftoken=abc";
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 /** Respostas em sequência: a 1ª chamada usa o 1º passo, a 2ª o 2º... Chamada a mais falha o teste. */
@@ -110,7 +114,7 @@ describe("useBuyListing: a chave por anúncio", () => {
     ["503 do servidor", ERRO_503],
     ["409 do servidor", ERRO_409],
     ["422 insufficient_funds (saldo; NÃO é recusa da chave)", ERRO_SALDO],
-    ["400 de outro code que não o da chave (invalid_body)", ERRO_400_OUTRO_CODE],
+    ["400 invalid_body (code que o servidor não emite na compra; só prova a regra por code)", ERRO_400_OUTRO_CODE],
   ])("comprar o MESMO anúncio de novo depois de %s reutiliza a chave", async (_nome, falha) => {
     const m = mockFetch({ [COMPRAR(L1)]: sequencia(falha, OK) });
     const { comprar } = montar();
@@ -415,28 +419,39 @@ describe("useBuyListing: o refetch de verdade", () => {
   const CARTEIRA = "GET /api/v1/wallet/";
   const INVENTARIO = inventoryRoute();
 
-  it.each<[string, () => MockReply]>([
+  type Leitura = "anúncios" | "carteira" | "inventário";
+  const DESFECHOS: Array<[string, () => MockReply]> = [
     ["sucesso", OK],
     ["erro de rede (a compra pode ter acontecido)", REDE],
     ["409 (o anúncio já fechou)", ERRO_409],
     ["422 insufficient_funds", ERRO_SALDO],
-  ])(
-    "depois de %s, anúncios, carteira e inventário observados são lidos de novo e a mutação só termina depois",
-    async (_nome, desfecho) => {
+  ];
+  const LEITURAS: Leitura[] = ["anúncios", "carteira", "inventário"];
+  // Um caso por (desfecho, leitura presa): a mutação tem de esperar CADA uma das três. Sem isso, um
+  // `onSettled` que só espera os anúncios (e deixa carteira e inventário soltos) passaria.
+  const CASOS = DESFECHOS.flatMap(([nome, desfecho]) =>
+    LEITURAS.map((presa) => ({ nome, desfecho, presa })),
+  );
+
+  it.each(CASOS)(
+    "depois de $nome, as três leituras observadas saem de novo e a mutação só termina depois da leitura presa de $presa",
+    async ({ desfecho, presa }) => {
       let liberar: () => void = () => {};
       const segurada = new Promise<void>((resolve) => {
         liberar = resolve;
       });
-      let leiturasDosAnuncios = 0;
+      // A 1ª leitura de cada rota (a de montar) é imediata; da 2ª em diante, só a da rota `presa`
+      // fica parada até `liberar()`.
+      const contagem: Record<Leitura, number> = { anúncios: 0, carteira: 0, inventário: 0 };
+      const leitura = (quem: Leitura, corpo: unknown) => () =>
+        ++contagem[quem] > 1 && quem === presa
+          ? { status: 200, body: corpo, wait: segurada }
+          : { status: 200, body: corpo };
       const m = mockFetch({
         [COMPRAR(L1)]: sequencia(desfecho),
-        // A 1ª leitura (a de montar) é imediata; as seguintes ficam presas até `liberar()`.
-        [LISTAR]: () =>
-          ++leiturasDosAnuncios === 1
-            ? { status: 200, body: pagina([]) }
-            : { status: 200, body: pagina([]), wait: segurada },
-        [CARTEIRA]: { status: 200, body: WALLET_PODE_RESGATAR },
-        [INVENTARIO]: { status: 200, body: pagina([]) },
+        [LISTAR]: leitura("anúncios", pagina([])),
+        [CARTEIRA]: leitura("carteira", WALLET_PODE_RESGATAR),
+        [INVENTARIO]: leitura("inventário", pagina([])),
       });
       const client = new QueryClient({
         defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -471,7 +486,7 @@ describe("useBuyListing: o refetch de verdade", () => {
       await waitFor(() => expect(m.callsTo(LISTAR)).toHaveLength(2));
       await waitFor(() => expect(m.callsTo(CARTEIRA)).toHaveLength(2));
       await waitFor(() => expect(m.callsTo(INVENTARIO)).toHaveLength(2));
-      // A leitura dos anúncios está presa: a mutação espera por ela (o `Promise.all` do onSettled).
+      // A leitura `presa` está parada: a mutação espera por ela (o `Promise.all` do onSettled).
       expect(result.current.compra.isPending).toBe(true);
 
       await act(async () => {
@@ -486,4 +501,57 @@ describe("useBuyListing: o refetch de verdade", () => {
       expect(m.callsTo(INVENTARIO)).toHaveLength(2);
     },
   );
+});
+
+// O id é validado ANTES de gravar a chave no `Map`: um id que não é UUID não deixa entrada e nem
+// gera chave. A entrada no `Map` não é visível; o que se vê é `crypto.randomUUID`, que o hook só
+// chama depois de validar. O `onSettled` ainda roda (nenhuma requisição de compra sai, mas as
+// leituras observadas são refeitas): documentado no JSDoc do hook.
+describe("useBuyListing: id que não é UUID", () => {
+  it.each<[string, string]>([
+    ["ponto-ponto", ".."],
+    ["vazio", ""],
+    ["com barra", "a/b"],
+    ["UUID com texto depois", `${L1}x`],
+  ])("o id %s dá erro que não é do servidor, sem requisição e sem gerar chave", async (_nome, id) => {
+    const m = mockFetch({});
+    const gerar = vi.spyOn(crypto, "randomUUID");
+    const { comprar, result } = montar();
+
+    await comprar(id);
+    await comprar(id);
+
+    await waitFor(() => expect(result.current.error).toBeInstanceOf(Error));
+    expect(result.current.error).not.toBeInstanceOf(ApiError);
+    expect((result.current.error as Error).message).toBe("id de anúncio inválido");
+    expect(m.calls).toHaveLength(0);
+    expect(gerar).not.toHaveBeenCalled();
+  });
+
+  it("depois de um id inválido, a compra de um id válido sai com uma chave só sua", async () => {
+    const m = mockFetch({ [COMPRAR(L1)]: sequencia(OK) });
+    const gerar = vi.spyOn(crypto, "randomUUID");
+    const { comprar } = montar();
+
+    await comprar("..");
+    await comprar(L1);
+
+    expect(m.callsTo(COMPRAR(L1))).toHaveLength(1);
+    expect(chavesDe(m, L1)[0]).toMatch(UUID);
+    // Uma única chave gerada em toda a sequência: a do anúncio válido.
+    expect(gerar).toHaveBeenCalledTimes(1);
+  });
+
+  it("o mesmo anúncio em maiúsculas e em minúsculas é um só: a chave é reutilizada", async () => {
+    const m = mockFetch({ [COMPRAR(L1)]: sequencia(ERRO_5XX, OK) });
+    const { comprar } = montar();
+
+    await comprar(L1.toUpperCase());
+    await comprar(L1);
+
+    const chaves = chavesDe(m, L1);
+    expect(chaves).toHaveLength(2);
+    expect(chaves[0]).toMatch(UUID);
+    expect(chaves[1]).toBe(chaves[0]);
+  });
 });

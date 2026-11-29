@@ -126,7 +126,7 @@ describe("useCreateListing: o corpo e a chave", () => {
     ["503 do servidor", ERRO_503],
     ["409 do servidor", ERRO_409],
     ["404 do servidor", ERRO_404],
-    ["422 de outro code que não o da chave", ERRO_422_OUTRO_CODE],
+    ["422 insufficient_funds (code que o servidor não emite ao anunciar; só prova a regra por code)", ERRO_422_OUTRO_CODE],
     ["400 invalid_price (o preço foi recusado, não a chave)", ERRO_400_INVALID_PRICE],
     ["400 invalid_body (o corpo foi recusado, não a chave)", ERRO_400_INVALID_BODY],
   ])("reenviar o MESMO pedido depois de %s reutiliza a chave", async (_nome, falha) => {
@@ -333,7 +333,12 @@ describe("useCreateListing: o que a tela lê do erro", () => {
     ["409 item_already_listed", ERRO_409, 409, "item_already_listed"],
     ["404 instance_not_found", ERRO_404, 404, "instance_not_found"],
     ["400 invalid_price", ERRO_400_INVALID_PRICE, 400, "invalid_price"],
-    ["422 insufficient_funds (outro code)", ERRO_422_OUTRO_CODE, 422, "insufficient_funds"],
+    [
+      "422 insufficient_funds (code que o servidor não emite ao anunciar; só prova a leitura por code)",
+      ERRO_422_OUTRO_CODE,
+      422,
+      "insufficient_funds",
+    ],
   ])("%s chega em `error` como ApiError com status e `code`", async (_nome, falha, status, code) => {
     mockFetch({ [CRIAR]: sequencia(falha) });
     const { enviar, result } = montar();
