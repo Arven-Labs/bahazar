@@ -20,7 +20,7 @@ export function claimDaily(): Promise<DailyClaimResult> {
  * apps/core/exceptions.py mapeia `NotFound` para `not_found`; lidos em 2026-11-29).
  */
 export async function getTransactions(pagina: number): Promise<Paginated<WalletTransaction>> {
-  if (!Number.isInteger(pagina) || pagina < 1) {
+  if (pagina < 1) {
     throw new RangeError(`Página do extrato é inteiro >= 1, recebido: ${pagina}`);
   }
   return request<Paginated<WalletTransaction>>(`/api/v1/wallet/transactions/?page=${pagina}`);
