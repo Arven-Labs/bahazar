@@ -2,6 +2,33 @@
 
 Mais recente no topo.
 
+### 2026-11-29 — Sessão 64 (mutações não executadas do extrato, equipe multiagente)
+
+- **Modo:** **equipe** (`/equipe bahazar`), plan mode. Objetivo: rodar as mutações do item (h) do extrato que o #440 previu e não rodou. Nenhum código de produção mudou: só PRs de mutação rascunho (#485 a #497), todos fechados, branches apagadas (remotas e locais) e worktrees removidos. Um worker por mutação, ondas de 3, base congelada em `44601e8`. Sem revisores (não há código novo). Sem DCO (nenhum `Signed-off-by`).
+- **Provas (CI lido por mim, com `headSha`, o passo e os nomes dos testes):** 12 das 13 mutações caíram **só no passo Tests** (Lint e Types verdes); 1 sobreviveu (M9b).
+
+| Mutação | PR | `headSha` | Caíram (nomes) |
+|---|---|---|---|
+| M3 URL absoluta no serviço | #487 | `a2c0473` | 39 testes em 5 arquivos, quase todos por montagem (o mock de `fetch` não casa a URL): **prova fraca**, nenhum teste isola "não seguir o `next`" |
+| M5a cores trocadas | #485 | `c50131d` | 1: "entrada e saída se distinguem pelo sinal e pela cor…" (linha 105) |
+| M5b `amount < 0` | #486 | `30fbb2f` | 5: "mostra o rótulo, o valor com sinal…", "entrada e saída…", "tipo desconhecido ('refund')", "('constructor')", "Próxima pede ?page=2…" (a previsão do plano dizia 2) |
+| M6 rótulos de `market_sale`/`market_purchase` trocados | #489 | `98a736f` | 7 (2 arquivos), o dos 13 tipos mostrou os 2 casos trocados |
+| M7a `rotuloDoTipo` sem `hasOwn` | #488 | `415c479` | 2: tipo desconhecido `refund` e `constructor` |
+| M8 sem `keepPreviousData` | #490 | `5dcc010` | 2: "Próxima fica travada…" e "mantém a anterior na tela…" |
+| M13 guarda só `pagina < 1` | #491 | `a555089` | 3: `1.5`, `NaN`, `Infinity` (a previsão dizia 2; `0` e `-1` não caem) |
+| M14 `paginaSumiu` sem `pagina > 1` | #492 | `be5c08c` | 1: "404 na página 1 não é 'página que sumiu'…" |
+| M16a Anterior sem `!dados.previous` | #493 | `aa09222` | 1: "Próxima pede ?page=2… e Anterior volta" (linha 284) |
+| M16b Próxima sem `!dados.next` | #494 | `11328a9` | 1: o mesmo teste (linha 297) |
+| M9b Anterior sem `isPlaceholderData` | #495 | `2a12ac7` | **nenhum: 827 de 827 verdes. SOBREVIVE** |
+| M19 sem `aria-labelledby` | #496 | `a1e04ff` | 1: "mostra o rótulo, o valor com sinal…" (linha 74) |
+| M20 sem `role="status"` | #497 | `6b98a5d` | 1: "enquanto a 1ª página carrega mostra 'Carregando extrato.'…" (linha 185) |
+
+- **Achado:** a trava `isPlaceholderData` do botão "Anterior" **não tem teste** (M9b). O único carregamento que os testes seguram é o 1→2, em que `!dados.previous` já trava sozinho; o teste que falta precisa de uma 3ª página no mock, a partir da 2 já assentada pedir a 3 pendurada e clicar em Anterior durante o carregamento, afirmando `disabled` e nenhum pedido novo. **Não escrito**, fica como tarefa.
+- **Previsões que erraram (hipóteses do plano):** M5b (2 testes previstos, caíram 5), M13 (faltou `Infinity`), M19 (previ que o `WalletPage.test` podia cair; passou), M3 ("quase todos" sem nomes).
+- **Não verificado:** **nada foi visto em navegador**; em cada teste só a 1ª asserção que falha aparece no log, então as seguintes não foram vistas caindo (M5a/M5b: asserções de sinal depois da 105; M16a: 285 a 308; M16b: 298 a 308; M14: "Tentar novamente"; M19: as linhas 77 e 78, e um `aria-label="Extrato"` fixo passaria na 74); a hipótese de que um rótulo com espaço no fim (`"Troca "`) sobrevive, pelo normalizador do Testing Library, **não foi medida**; `?? OUTRO` no lugar de `hasOwn` (previsto: pega `refund`, não `constructor`) **não foi rodada**; o run "CI Private Files" não foi lido pelos workers nem por mim; o laço dos 13 tipos foi visto falhando só nos 2 casos da M6; a M5b com `>= 0` é mutante equivalente e não foi rodada.
+- **Equipe:** 13 workers de mutação (5 ondas, pico de 3), 0 de código, 0 revisores. Despacho 20:20 UTC, último retorno ~20:34 UTC; **nenhum 429**; o worker da M3 voltou "waiting on its own background work" e entregou o relatório depois, sem retrabalho. RAM não medida (`scripts/equipe-medir.sh` não rodado); sem controle com sessão individual.
+- **Aberto:** o teste da trava do "Anterior" (M9b); a validação visual do dono em `/carteira`, no mercado e no Voltar; o docstring de `apps/catalog/views.py`; os resíduos baixos do cache no front; as sobras (a, c, f, g) do extrato; o patrimônio; o caminho até o deploy (D3, backup, runbook).
+
 ### 2026-11-29 — Sessão 63 (no-store em toda a API, sessão individual)
 
 - **Modo:** sessão individual, plan mode. Origem: a decisão do `no-store` do saldo, que ficou aberta na Sessão 62. Decisão do dono: **opção central** (middleware por prefixo, e não só o saldo), **ADR 0022 no mesmo PR**; sessão individual porque as etapas eram em série. Toca a resposta de todas as rotas (§4): confirmado pelo dono; `security-auditor` e revisor adversarial no PR.
