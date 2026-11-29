@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router";
 
 import { limparCacheDeUsuario } from "../../features/auth/limparCacheDeUsuario";
@@ -14,9 +14,13 @@ export default function Header() {
 
   // O aviso é de uma sessão que continua aberta: some quando ela deixa de existir (a releitura veio
   // anônima, ou a sessão expirou), para não reaparecer no próximo login de quem quer que seja.
-  useEffect(() => {
+  // (Ajuste de estado na renderização, o padrão da documentação do React para "zerar quando uma
+  // entrada muda": o `useEffect` com `setState` é barrado pelo lint de hooks do projeto.)
+  const [statusAnterior, setStatusAnterior] = useState(status);
+  if (status !== statusAnterior) {
+    setStatusAnterior(status);
     if (status !== "authenticated") setFalhouAoSair(false);
-  }, [status]);
+  }
 
   async function sair() {
     setFalhouAoSair(false);
