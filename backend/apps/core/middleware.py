@@ -25,6 +25,6 @@ class ApiNoStoreMiddleware:
 
     def __call__(self, request: HttpRequest) -> HttpResponse:
         resposta = self.get_response(request)
-        if request.path.startswith(API_PREFIX):
+        if request.path == API_PREFIX:
             add_never_cache_headers(resposta)
         return resposta
