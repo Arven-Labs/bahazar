@@ -27,7 +27,7 @@ export default function Header() {
   const [idAnterior, setIdAnterior] = useState(idDoUsuario);
   if (idDoUsuario !== idAnterior) {
     setIdAnterior(idDoUsuario);
-    setFalhouAoSair(false);
+    if (idDoUsuario === null) setFalhouAoSair(false);
   }
 
   async function sair() {
