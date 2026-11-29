@@ -1,5 +1,6 @@
 from typing import Any
 
+from django.utils.cache import add_never_cache_headers
 from rest_framework import status
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
@@ -52,8 +53,9 @@ class WalletTransactionsView(APIView):
     #   `if taxa:` perto da linha 381), então o vendedor vê só o líquido dele. Com taxa 0 (preço
     #   até 19 centavos, `split_price` em `marketplace/rules.py`) não há linha de taxa e ele vê
     #   a linha inteira.
-    # - Os testes provam o filtro sobre grupos montados à mão com `post_entries`, não o fluxo
-    #   de compra do mercado.
+    # - `test_wallet_transactions_api.py` prova o filtro sobre grupos montados à mão com
+    #   `post_entries`. O fluxo real (a compra pela API e o extrato dos dois lados) está em
+    #   `tests/marketplace/test_marketplace_extrato.py`.
     permission_classes = [IsAuthenticated]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "wallet_read"
@@ -66,7 +68,12 @@ class WalletTransactionsView(APIView):
         pagina = paginacao.paginate_queryset(linhas, request)
         if pagina is None:
             raise RuntimeError("ExtractPagination precisa de page_size")
-        return paginacao.get_paginated_response(WalletTransactionSerializer(pagina, many=True).data)
+        resposta = paginacao.get_paginated_response(
+            WalletTransactionSerializer(pagina, many=True).data
+        )
+        # Dado financeiro do próprio usuário: nenhum cache pode guardá-lo (inclui `no-store`).
+        add_never_cache_headers(resposta)
+        return resposta
 
 
 class DailyClaimView(APIView):
