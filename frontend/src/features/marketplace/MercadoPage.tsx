@@ -38,24 +38,24 @@ const ANUNCIO_MUDOU =
 const NAO_ATIVO = "Esse anúncio não está mais ativo.";
 
 // `Map` e não objeto: o `code` vem do servidor, e `{}["constructor"]` não é `undefined`.
-const POR_CODIGO = {
-  comprar: new Map([
-    ["insufficient_funds", "Saldo insuficiente para essa compra."],
-    ["listing_not_active", ANUNCIO_MUDOU],
-    ["listing_not_found", ANUNCIO_MUDOU],
-    ["listing_unavailable", "O item desse anúncio não está mais disponível."],
-    ["player_unavailable", "Esse jogador não está disponível para esta ação."],
-    ["cannot_buy_own_listing", "Você não pode comprar o seu próprio anúncio."],
-  ]),
-  cancelar: new Map([
-    ["listing_not_active", NAO_ATIVO],
-    ["listing_not_found", NAO_ATIVO],
-  ]),
+const POR_CODIGO: Record<"comprar" | "cancelar", Record<string, string>> = {
+  comprar: {
+    insufficient_funds: "Saldo insuficiente para essa compra.",
+    listing_not_active: ANUNCIO_MUDOU,
+    listing_not_found: ANUNCIO_MUDOU,
+    listing_unavailable: "O item desse anúncio não está mais disponível.",
+    player_unavailable: "Esse jogador não está disponível para esta ação.",
+    cannot_buy_own_listing: "Você não pode comprar o seu próprio anúncio.",
+  },
+  cancelar: {
+    listing_not_active: NAO_ATIVO,
+    listing_not_found: NAO_ATIVO,
+  },
 };
 
 function mensagemDoErro(acao: keyof typeof POR_CODIGO, erro: unknown): string {
   if (!(erro instanceof ApiError)) return FALHOU;
-  const doCodigo = erro.code ? POR_CODIGO[acao].get(erro.code) : undefined;
+  const doCodigo = erro.code ? POR_CODIGO[acao][erro.code] : undefined;
   if (doCodigo) return doCodigo;
   if (erro.status === 429) return MUITAS;
   return FALHOU;
