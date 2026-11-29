@@ -48,7 +48,7 @@ export function createListing(corpo: CreateListingBody, chave: string): Promise<
  * 2026-11-28). Recusa, sem requisição, id que não é UUID (ver `idNoCaminho`).
  */
 export async function buyListing(id: string, chave: string): Promise<PurchaseResult> {
-  return request<PurchaseResult>(`${base}${idNoCaminho(id)}/buy/`, {
+  return request<PurchaseResult>(`${base}${id}/buy/`, {
     method: "POST",
     headers: { "Idempotency-Key": chave },
   });
