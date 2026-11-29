@@ -6,6 +6,7 @@ import { Button } from "../../components/ui/button";
 import { signup } from "../../services/auth";
 import { ApiError } from "../../services/http";
 import { Field } from "./Field";
+import { limparCacheDeUsuario } from "./limparCacheDeUsuario";
 import { MSG } from "./messages";
 import { SESSION_KEY } from "./useSession";
 
@@ -26,6 +27,8 @@ export default function SignupPage() {
     setEnviando(true);
     try {
       await signup({ username: username.trim(), email: email.trim(), password: senha });
+      // Antes de reler a sessão e de navegar: o cache pode ser de quem estava aqui antes.
+      limparCacheDeUsuario(queryClient);
       await queryClient.invalidateQueries({ queryKey: SESSION_KEY });
       navigate("/perfil");
     } catch (e) {
