@@ -149,7 +149,8 @@ describe("LoginPage: o cache de quem estava antes", () => {
     preencherEEnviar("ana_01");
 
     expect(await screen.findByRole("heading", { name: "Seu perfil" })).toBeInTheDocument();
-    expect(client.getQueryData(SESSION_KEY)).toBeDefined();
+    // `getSession()` devolve `null` para anônimo: `toBeDefined()` passaria sem a releitura.
+    expect(client.getQueryData(SESSION_KEY)).toMatchObject({ username: "ana_01" });
   });
 
   it.each([

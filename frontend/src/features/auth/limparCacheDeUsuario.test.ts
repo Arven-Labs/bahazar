@@ -22,7 +22,7 @@ describe("limparCacheDeUsuario", () => {
     expect(client.getQueryCache().findAll()).toHaveLength(0);
   });
 
-  it("não apaga a sessão nem o dado dela (o app precisa saber quem entrou)", () => {
+  it("só a sessão sobra no cache, com o dado dela (o app precisa saber quem entrou)", () => {
     const client = new QueryClient();
     const sessao = { id: "u-1", username: "ana_01" };
     client.setQueryData(SESSION_KEY, sessao);
