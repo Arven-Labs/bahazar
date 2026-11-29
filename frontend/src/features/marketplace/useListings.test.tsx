@@ -30,9 +30,11 @@ beforeEach(() => {
   document.cookie = "csrftoken=abc";
 });
 
-function montar(inicial = 1) {
+/** `queries` padrão: sem retry (o teste não espera). Os testes de retry passam `{ retryDelay: 0 }`:
+ * sem `retry` aqui, vale o do hook, e o intervalo zero só evita esperar o backoff real (1 s, 2 s...). */
+function montar(inicial = 1, queries: { retry?: false; retryDelay?: number } = { retry: false }) {
   const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    defaultOptions: { queries, mutations: { retry: false } },
   });
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
@@ -80,6 +82,48 @@ describe("useListings", () => {
     liberar();
     await waitFor(() => expect(result.current.data).toEqual(PAGINA_2));
     expect(result.current.isPlaceholderData).toBe(false);
+  });
+
+  // --- retry -----------------------------------------------------------------------------------
+  // O cliente destes testes NÃO desliga o retry (só zera o intervalo): vale o `retry` do hook.
+  // Sem ele o padrão do TanStack repete até 3 vezes, também em 4xx, e a tela fica segurando a
+  // página velha (`keepPreviousData`) por vários segundos até o erro aparecer.
+
+  it.each([[400], [404]])(
+    "%i não é repetido: uma requisição e o erro aparece logo",
+    async (status) => {
+      const m = mockFetch({ [PAG(2)]: { status, body: { code: "not_found", message: "x" } } });
+      const { result } = montar(2, { retryDelay: 0 });
+
+      await waitFor(() => expect(result.current.isError).toBe(true));
+
+      expect(m.callsTo(PAG(2))).toHaveLength(1);
+    },
+  );
+
+  it("500 é repetido: a 2ª tentativa dá certo e a lista chega", async () => {
+    let n = 0;
+    const m = mockFetch({
+      [PAG(1)]: () =>
+        ++n === 1
+          ? { status: 500, body: { code: "x", message: "x" } }
+          : { status: 200, body: PAGINA_1 },
+    });
+    const { result } = montar(1, { retryDelay: 0 });
+
+    await waitFor(() => expect(result.current.data).toEqual(PAGINA_1));
+
+    expect(m.callsTo(PAG(1))).toHaveLength(2);
+    expect(result.current.isError).toBe(false);
+  });
+
+  it("500 que não passa é repetido até 3 vezes (4 requisições) e só então vira erro", async () => {
+    const m = mockFetch({ [PAG(1)]: { status: 500, body: { code: "x", message: "x" } } });
+    const { result } = montar(1, { retryDelay: 0 });
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+
+    expect(m.callsTo(PAG(1))).toHaveLength(4);
   });
 
   it("removeQueries(LISTINGS_ROOT_KEY) (o que o logout fará) apaga todas as páginas guardadas", async () => {
