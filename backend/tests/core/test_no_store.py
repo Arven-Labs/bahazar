@@ -15,8 +15,8 @@ uma rota nova já nasce coberta. Dois níveis de prova:
   prefixo derruba o teste e obriga a decidir.
 
 O contrato é conter `no-store` (o que o Django junta, como `private` e `max-age=0`, não é
-afirmado). `/_allauth/` não passa pelo middleware: o próprio allauth manda `no-store` (confere o
-teste do fim).
+afirmado). `/_allauth/` não é alterado pelo middleware: o próprio allauth manda `no-store` nas
+respostas JSON normais dele (o teste do fim confere só `/config`).
 """
 
 from typing import Any
@@ -28,7 +28,7 @@ from django.test import RequestFactory
 from django.urls import get_resolver
 from rest_framework.test import APIClient
 
-from apps.core.middleware import ApiNoStoreMiddleware
+from apps.core.middleware import API_PREFIX, ApiNoStoreMiddleware
 
 from .conftest import (
     CATALOG_URL,
@@ -107,6 +107,7 @@ def test_um_cache_control_que_a_view_ja_tenha_nao_impede_o_no_store() -> None:
     )
 
     assert _tem_no_store(resposta)
+    assert "public" not in resposta.headers["Cache-Control"]  # `private` troca o `public`
 
 
 @pytest.mark.parametrize("metodo", ["get", "head", "post", "put", "patch", "delete", "options"])
@@ -186,7 +187,8 @@ def test_toda_rota_esta_sob_a_api_ou_na_lista_conhecida() -> None:
 
     prefixos = [str(padrao.pattern) for padrao in get_resolver().url_patterns]
 
-    fora = [p for p in prefixos if not p.startswith("api/v1/") and p not in conhecidos_fora_da_api]
+    sob_a_api = API_PREFIX.lstrip("/")  # o mesmo prefixo do middleware: os dois mudam juntos
+    fora = [p for p in prefixos if not p.startswith(sob_a_api) and p not in conhecidos_fora_da_api]
     assert fora == []
     assert conhecidos_fora_da_api <= set(prefixos)  # premissa: a lista ainda é a do roteador
 

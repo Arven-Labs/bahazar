@@ -15,7 +15,8 @@ class ApiNoStoreMiddleware:
     view: vê a resposta que a view e o handler de exceção montaram, inclusive os 403, 404 e 405.
     Está por último na lista, então os middlewares acima podem trocar a resposta depois dele: o
     redirecionamento do `CommonMiddleware` (`APPEND_SLASH`) e o do `SecurityMiddleware` (HTTPS)
-    saem sem o header. Eles só levam o `Location`, sem corpo nem dado de usuário.
+    saem sem o header. Eles só levam o `Location` (a mesma URL, com `/` ou em HTTPS), sem corpo nem
+    dado de usuário; o 301 é cacheável pelo navegador, e isso é aceito.
 
     Usa `path_info` (o que o roteador usa), e não `path`: `path` inclui o `SCRIPT_NAME`, e sob um
     subcaminho de proxy o prefixo deixaria de casar, em silêncio. Um `Cache-Control` que a view já
@@ -24,9 +25,11 @@ class ApiNoStoreMiddleware:
     Exceção (uma rota que um CDN precise cachear, como o catálogo) entra aqui como lista quando
     existir; hoje nenhuma rota precisa.
 
-    Fora do prefixo: `/_allauth/` (o allauth headless já manda `no-store` nas respostas dele, lido
-    no código do allauth 65.22.1 e conferido em `tests/core/test_no_store.py`) e `accounts/`
-    (vazio com `HEADLESS_ONLY`). Uma rota nova fora de `api/v1/` derruba o teste do roteador.
+    Fora do prefixo: `/_allauth/` (as respostas JSON normais do allauth headless, as `APIResponse`,
+    já mandam `no-store`: lido no código do allauth 65.22.1 e conferido só para `/config` em
+    `tests/core/test_no_store.py`; o 400 de JSON malformado e o 403 do CSRF não passam por elas e
+    não levam dado de usuário) e `accounts/` (vazio com `HEADLESS_ONLY`). Uma rota nova fora de
+    `api/v1/` derruba o teste do roteador.
     """
 
     def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
