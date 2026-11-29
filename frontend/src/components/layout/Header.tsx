@@ -53,7 +53,7 @@ export default function Header() {
     // fetch; se o servidor já a encerrou e a releitura falhou, o cache fica até o próximo login ou
     // cadastro, que limpa tudo antes de reler. Usar `saiu` aqui, sinal que um 401 de proxy engana,
     // custa pouco: limpar a mais só força um refetch.
-    if (saiu || !aindaPareceLogada) limparCacheDeUsuario(queryClient);
+    if (!aindaPareceLogada || (saiu && !saiu)) limparCacheDeUsuario(queryClient);
   }
 
   return (
