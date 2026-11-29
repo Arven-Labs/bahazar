@@ -16,7 +16,8 @@ const INDISPONIVEL = "Este item não está disponível para ser anunciado.";
 // centavo e o preço inteiro vêm de `price_is_valid` (apps/marketplace/rules.py, lido em 2026-11-29).
 const PRECO_INVALIDO = "Preço inválido. Use um valor positivo, com até 2 casas decimais, como 12,50.";
 
-// Genéricos de propósito (ADR 0017 e 0021): o texto do servidor nunca é mostrado. Os `code` são os
+// Genéricos de propósito (ADR 0017 e 0021): o texto de um ERRO do servidor nunca é mostrado (o aviso
+// de sucesso, ao contrário, mostra o nome da skin do catálogo, lido do 201). Os `code` são os
 // de `MarketError` (apps/marketplace/services.py) e de `InvalidInput` (serializers.py), e os
 // status de `_STATUS_DO_ERRO` (views.py), lidos em 2026-11-29. `player_unavailable` não está aqui
 // de propósito: em services.py só `buy_listing` o levanta, criar não, então cai em `FALHOU`.
@@ -49,13 +50,21 @@ interface Formulario {
 
 const VAZIO: Formulario = { selecionado: SEM_ITENS, preco: "" };
 
-/** O formulário ainda é o do pedido enviado? Mesmo e único item e os mesmos centavos. */
-function ePedido(formulario: Formulario, instanceId: string, centavos: number): boolean {
-  return (
-    formulario.selecionado.size === 1 &&
-    formulario.selecionado.has(instanceId) &&
-    precoEmCentavos(formulario.preco) === centavos
-  );
+/**
+ * O formulário depois de o servidor aceitar o anúncio de `instanceId` por `centavos`, calculado
+ * sobre o estado ATUAL (o jogador pode ter mexido durante o POST):
+ * - trocou de item: a escolha nova e o preço ficam como estão;
+ * - ainda é o mesmo item e os mesmos centavos (o texto pode ser outro, "12,50" no lugar de "12,5"):
+ *   volta ao vazio;
+ * - mesmo item, preço mudado: o item sai da seleção, porque já está à venda (um novo clique daria
+ *   409 `item_already_listed`), e o preço digitado fica.
+ */
+function aposAnunciar(atual: Formulario, instanceId: string, centavos: number): Formulario {
+  if (!atual.selecionado.has(instanceId)) return atual;
+  if (precoEmCentavos(atual.preco) === centavos) return VAZIO;
+  const sobrou = new Map(atual.selecionado);
+  sobrou.delete(instanceId);
+  return { ...atual, selecionado: sobrou };
 }
 
 /**
@@ -79,13 +88,13 @@ function ePedido(formulario: Formulario, instanceId: string, centavos: number): 
  * formulário) deixaria de disparar.
  *
  * O aviso de sucesso diz o item e o preço DEVOLVIDOS pelo servidor (`criar.data`, o `Listing` do
- * 201), não o que foi digitado: é o que ficou anunciado. Num reenvio com a mesma chave o servidor
- * devolve o 201 gravado da primeira vez (useCreateListing.ts), e o aviso diz o mesmo.
+ * 201), não o que foi digitado: é o que o servidor registrou. Ressalva (risco residual do hook,
+ * useCreateListing.ts): num reenvio com a mesma chave o servidor devolve o 201 GRAVADO da primeira
+ * vez, e esse anúncio pode já ter sido cancelado; o aviso diria "criado" sobre um retrato antigo.
  *
- * No sucesso o formulário só é limpo se ainda for o do pedido (mesmo item e os mesmos centavos,
- * conferido sobre o estado ATUAL no `setFormulario` funcional): se o jogador mexeu durante o POST,
- * o que ele digitou depois fica, e o aviso continua dizendo o que foi de fato anunciado. Um texto
- * diferente com os mesmos centavos ("12,50" no lugar de "12,5") ainda é o mesmo pedido.
+ * No sucesso, o que sai do formulário depende do estado ATUAL (`aposAnunciar`, no `setFormulario`
+ * funcional): o item anunciado sempre sai da seleção, e o preço só é limpo se o formulário ainda
+ * era o do pedido. Se o jogador trocou de item durante o POST, a escolha nova fica intacta.
  *
  * Lacuna aceita: se o pedido mudar ENQUANTO o POST está na rede e ele falhar, o aviso de erro
  * aparece ao lado de um formulário que já não é o do pedido; é só uma mensagem.
@@ -120,8 +129,7 @@ export default function VenderPage() {
     criar.mutate(
       { instance_id: instanceId, price: centavos },
       {
-        onSuccess: () =>
-          setFormulario((atual) => (ePedido(atual, instanceId, centavos) ? VAZIO : atual)),
+        onSuccess: () => setFormulario((atual) => aposAnunciar(atual, instanceId, centavos)),
       },
     );
   }
