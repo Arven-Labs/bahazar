@@ -48,8 +48,11 @@ export default function Header() {
     const aindaPareceLogada = queryClient.getQueryData(SESSION_KEY) != null;
     setFalhouAoSair(aindaPareceLogada);
     // O cache: limpa se o `logout()` disse que saiu OU se a releitura veio anônima (não espera o
-    // próximo login). Só fica quando o logout falhou e a sessão segue aberta: o cache é do mesmo
-    // usuário, e apagá-lo só faria as páginas montadas refazerem o fetch.
+    // próximo login). Só fica quando o logout falhou e a sessão ainda parece aberta: se ela está
+    // mesmo aberta, o cache é do mesmo usuário e apagá-lo só faria as páginas montadas refazerem o
+    // fetch; se o servidor já a encerrou e a releitura falhou, o cache fica até o próximo login ou
+    // cadastro, que limpa tudo antes de reler. Usar `saiu` aqui, sinal que um 401 de proxy engana,
+    // custa pouco: limpar a mais só força um refetch.
     if (saiu || !aindaPareceLogada) limparCacheDeUsuario(queryClient);
   }
 

@@ -186,7 +186,9 @@ describe("Header: sair quando o logout falha", () => {
     expect(await screen.findByRole("link", { name: "Entrar" })).toBeInTheDocument();
     // Como a releitura disse anônimo, o cache de quem saiu é limpo sem esperar o próximo login. A
     // limpeza e a decisão final do aviso rodam no mesmo trecho síncrono do `sair()`: com o cache
-    // limpo, o aviso já foi decidido, e só então vale afirmar a ausência.
+    // limpo, o aviso já foi decidido, e só então vale afirmar a ausência. (Aqui quem desliga o aviso
+    // é o reset por mudança de `status`, de autenticado para anônimo; a decisão pela releitura é
+    // provada no teste seguinte, em que o `status` já era anônimo.)
     await waitFor(() => expect(chavesComDadoDeOutroUsuario(client)).toEqual([]));
     // "Sua sessão pode continuar aberta" seria falso aqui: a releitura diz que não há sessão.
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
@@ -234,14 +236,17 @@ describe("Header: sair quando o logout falha", () => {
     const { client } = renderComponent(<Header />);
     const sair = await screen.findByRole("button", { name: "Sair" });
     semearCacheDeOutroUsuario(client);
+    expect(chavesComDadoDeOutroUsuario(client)).toHaveLength(CHAVES_DE_OUTRO_USUARIO.length);
 
     fireEvent.click(sair);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(AVISO);
     expect(screen.queryByRole("link", { name: "Entrar" })).not.toBeInTheDocument();
-    // Regra fixada: `saiu` (o `logout()` não falhou) já basta para limpar o cache, mesmo com a
-    // sessão relida ainda aberta. Limpar o cache de quem segue logado só faz as páginas
-    // montadas refazerem o fetch; não limpar deixaria dado para trás se a releitura tivesse falhado.
+    // Um dos quatro ramos da regra do cache (`saiu || !aindaPareceLogada`), os outros estão nos
+    // testes de falha acima: aqui o `logout()` não falhou, e isso já basta para limpar, mesmo com a
+    // sessão relida ainda aberta. Limpar o cache de quem segue logado só faz as páginas montadas
+    // refazerem o fetch. (A releitura aqui devolve 200, não falha: o caso "releitura com erro" não
+    // tem teste, PENDING.md.)
     await waitFor(() => expect(chavesComDadoDeOutroUsuario(client)).toEqual([]));
   });
 
@@ -256,7 +261,10 @@ describe("Header: sair quando o logout falha", () => {
       [LOGOUT]: { ...FALHA, wait: espera },
     });
     const { client } = renderComponent(<Header />);
-    fireEvent.click(await screen.findByRole("button", { name: "Sair" }));
+    const sair = await screen.findByRole("button", { name: "Sair" });
+    semearCacheDeOutroUsuario(client);
+    expect(chavesComDadoDeOutroUsuario(client)).toHaveLength(CHAVES_DE_OUTRO_USUARIO.length);
+    fireEvent.click(sair);
     // O `DELETE` está pendurado; nesse meio tempo a sessão expira e a tela vira anônima.
     logado = false;
     await act(async () => {
@@ -265,11 +273,12 @@ describe("Header: sair quando o logout falha", () => {
     expect(await screen.findByRole("link", { name: "Entrar" })).toBeInTheDocument();
 
     // Agora o `DELETE` falha: o aviso liga no `catch` com a tela já anônima, e a releitura o desfaz.
+    // Aqui o `status` não muda (já era anônimo), então quem desliga o aviso é a decisão pela
+    // releitura (`setFalhouAoSair(aindaPareceLogada)`), e não o reset por mudança de status. A
+    // limpeza do cache roda logo depois dessa decisão, no mesmo trecho síncrono do `sair()`: cache
+    // limpo quer dizer que o `sair()` chegou ao fim (`isFetching` não serve, o `DELETE` não é query).
     liberar();
-    await waitFor(() => expect(client.isFetching()).toBe(0));
-    await act(async () => {
-      await Promise.resolve();
-    });
+    await waitFor(() => expect(chavesComDadoDeOutroUsuario(client)).toEqual([]));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
     // Alguém entra: o aviso da falha antiga não pode reaparecer.
