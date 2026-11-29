@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { mockFetch, type MockHandler, type MockReply, type RecordedCall } from "../../test/fetchMock";
+import { formatUsd } from "../../lib/money";
 import { ITEM_AK, ITEM_AWP, ITEM_BARATO, inventoryRoute, pagina } from "../../test/fixtures";
 import { renderComponent } from "../../test/renderApp";
 import VenderPage from "./VenderPage";
@@ -18,10 +19,15 @@ beforeEach(() => {
 const CRIAR = "POST /api/v1/listings/";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Resposta 201 de `POST /listings/`: o anúncio como `ListingSerializer` o devolve. */
+/**
+ * Resposta 201 de `POST /listings/`: o anúncio como `ListingSerializer` o devolve. O item e o preço
+ * são de PROPÓSITO diferentes dos que os testes escolhem e digitam (Asiimov por 12,5; Redline,
+ * Sand Dune...): o aviso de sucesso tem de mostrar o que o servidor devolveu, e só um valor que
+ * ninguém digitou prova de onde o texto veio.
+ */
 const ANUNCIO_CRIADO = {
   id: "l9",
-  price: 1250,
+  price: 4321,
   status: "active",
   created_at: "2026-11-29T12:00:00Z",
   closed_at: null,
@@ -29,7 +35,7 @@ const ANUNCIO_CRIADO = {
   instance: {
     id: "i2",
     float_value: "0.440000000",
-    skin: { id: "k2", name: "Asiimov", weapon: "AWP", rarity: "Covert" },
+    skin: { id: "k9", name: "Dragon Lore", weapon: "AWP", rarity: "Contraband" },
   },
 };
 const OK = (): MockReply => ({ status: 201, body: ANUNCIO_CRIADO });
@@ -46,7 +52,10 @@ const INDISPONIVEL = "Este item não está disponível para ser anunciado.";
 const PRECO_INVALIDO = "Preço inválido. Use um valor positivo, com até 2 casas decimais, como 12,50.";
 const FALHOU = "Não foi possível concluir a ação. Tente novamente.";
 const MUITAS = "Muitas ações seguidas. Espere um pouco.";
-const CRIADO = "Anúncio criado.";
+/** Qualquer aviso de sucesso (o texto completo é conferido nos testes que dependem dele). */
+const CRIADO = /^Anúncio criado/;
+/** O aviso completo, do item e do preço que o SERVIDOR devolveu em `ANUNCIO_CRIADO`. */
+const CRIADO_DO_SERVIDOR = `Anúncio criado: Dragon Lore por ${formatUsd(4321)}.`;
 
 /** Respostas em sequência: a 1ª chamada usa o 1º passo, a 2ª o 2º... Chamada a mais falha o teste. */
 function sequencia(...passos: Array<(call: RecordedCall) => MockReply>): MockHandler {
@@ -218,6 +227,20 @@ describe("VenderPage: o botão 'Anunciar'", () => {
     expect(screen.queryByText(PRECO_INVALIDO)).toBeNull();
   });
 
+  it("preço só com espaços conta como vazio: botão desabilitado, nada é enviado e não há aviso nem marca de erro", async () => {
+    const { m } = await abrir({ [CRIAR]: OK() });
+    await escolher("Asiimov");
+
+    digitar("   ");
+
+    expect(campoPreco()).toHaveValue("   "); // o texto está lá, só não vale como preço
+    expect(anunciar()).toBeDisabled();
+    fireEvent.click(anunciar());
+    expect(posts(m)).toHaveLength(0);
+    expect(screen.queryByText(PRECO_INVALIDO)).toBeNull();
+    expect(campoPreco()).not.toHaveAttribute("aria-invalid", "true");
+  });
+
   it("Enter na busca do seletor busca, mas NÃO anuncia", async () => {
     const { m } = await abrir({
       [inventoryRoute({ q: "awp" })]: { status: 200, body: pagina([ITEM_AWP]) },
@@ -298,6 +321,26 @@ describe("VenderPage: o envio", () => {
     });
   });
 
+  it.each<[string, number]>([
+    ["90071992547409,90", 9007199254740990],
+    ["90071992547409,82", 9007199254740982],
+    ["90071992547409,37", 9007199254740937],
+  ])(
+    "perto do teto o texto não perde um centavo para o float: US$ %s sai como %i centavos",
+    async (texto, centavos) => {
+      // `Math.round(parseFloat(...) * 100)` devolve 9007199254740991, ...981 e ...938 (um centavo a
+      // mais ou a menos). Os três pares foram achados por varredura aritmética offline, em 2026-11-29.
+      const { m } = await abrir({ [CRIAR]: OK() });
+      await escolher("Redline");
+      digitar(texto);
+
+      fireEvent.click(anunciar());
+
+      await waitFor(() => expect(m.callsTo(CRIAR)).toHaveLength(1));
+      expect(m.callsTo(CRIAR)[0]!.body).toStrictEqual({ instance_id: "i1", price: centavos });
+    },
+  );
+
   it("enquanto o envio está na rede o botão fica desabilitado: vários cliques, um só envio", async () => {
     const { promessa, liberar } = segurar();
     const { m } = await abrir({ [CRIAR]: { status: 201, body: ANUNCIO_CRIADO, wait: promessa } });
@@ -317,6 +360,31 @@ describe("VenderPage: o envio", () => {
     expect(await screen.findByText(CRIADO)).toBeInTheDocument();
     expect(m.callsTo(CRIAR)).toHaveLength(1);
   });
+
+  it("dois cliques SEGUIDOS, sem esperar o botão travar: um só envio ou, se saírem dois, a MESMA chave", async () => {
+    const { promessa, liberar } = segurar();
+    const { m } = await abrir({ [CRIAR]: { status: 201, body: ANUNCIO_CRIADO, wait: promessa } });
+    await prepararAsiimov("12,5");
+
+    // Sem `await` entre os cliques: o segundo chega antes de a tela, talvez, refletir o `isPending`.
+    fireEvent.click(anunciar());
+    fireEvent.click(anunciar());
+    await act(async () => {
+      liberar();
+    });
+
+    expect(await screen.findByText(CRIADO)).toBeInTheDocument();
+    const envios = m.callsTo(CRIAR);
+    // Registro do que o CI observou: quantos POSTs saíram (1 = o botão travou a tempo; 2 = a defesa
+    // foi a chave).
+    console.info(`duplo clique: ${envios.length} POST(s)`);
+    expect([1, 2]).toContain(envios.length);
+    for (const envio of envios) {
+      expect(envio.body).toStrictEqual(CORPO_ASIIMOV);
+      expect(envio.headers["Idempotency-Key"]).toMatch(UUID);
+      expect(envio.headers["Idempotency-Key"]).toBe(envios[0]!.headers["Idempotency-Key"]);
+    }
+  });
 });
 
 // --- O sucesso ---------------------------------------------------------------------------------
@@ -328,7 +396,7 @@ describe("VenderPage: depois do sucesso", () => {
 
     fireEvent.click(anunciar());
 
-    expect(await screen.findByText(CRIADO)).toBeInTheDocument();
+    expect((await screen.findByText(CRIADO)).textContent).toBe(CRIADO_DO_SERVIDOR);
     expect(screen.getByRole("link", { name: "Ver no mercado" })).toHaveAttribute("href", "/mercado");
     // Formulário limpo: preço vazio, nada marcado, envio bloqueado.
     expect(campoPreco()).toHaveValue("");
@@ -381,21 +449,85 @@ describe("VenderPage: depois do sucesso", () => {
     expect(segunda!.headers["Idempotency-Key"]).not.toBe(primeira!.headers["Idempotency-Key"]);
   });
 
-  it("mexer no preço ENQUANTO o envio está na rede não impede o sucesso", async () => {
+  it("o aviso diz o item e o preço que o SERVIDOR devolveu, não os que foram digitados", async () => {
+    await abrir({ [CRIAR]: OK() });
+    await prepararAsiimov("12,5"); // Asiimov por 1250; o servidor responde Dragon Lore por 4321
+
+    fireEvent.click(anunciar());
+
+    const aviso = await screen.findByText(CRIADO);
+    expect(aviso.textContent).toBe(CRIADO_DO_SERVIDOR);
+    expect(aviso.textContent).not.toContain("Asiimov");
+    expect(aviso.textContent).not.toContain(formatUsd(1250));
+  });
+
+  /** Envia Asiimov por 12,5 e segura a resposta: devolve o que o teste precisa para soltá-la. */
+  async function enviarEsperandoARede() {
     const { promessa, liberar } = segurar();
     const { m } = await abrir({ [CRIAR]: { status: 201, body: ANUNCIO_CRIADO, wait: promessa } });
-    await prepararAsiimov();
+    await prepararAsiimov("12,5");
     fireEvent.click(anunciar());
+    // Premissa: o envio está na rede e o botão já travou.
     await waitFor(() => expect(m.callsTo(CRIAR)).toHaveLength(1));
     await waitFor(() => expect(anunciar()).toBeDisabled());
+    const soltar = () =>
+      act(async () => {
+        liberar();
+      });
+    return { m, soltar };
+  }
 
-    digitar("99"); // o anúncio já saiu; esta mudança não o cancela
-    await act(async () => {
-      liberar();
-    });
+  it("mexer no PREÇO enquanto o envio está na rede: o sucesso NÃO limpa o que foi digitado e o aviso diz o que foi anunciado", async () => {
+    const { m, soltar } = await enviarEsperandoARede();
+
+    digitar("99"); // outro pedido, já em preparo
+    await soltar();
+
+    expect((await screen.findByText(CRIADO)).textContent).toBe(CRIADO_DO_SERVIDOR);
+    expect(campoPreco()).toHaveValue("99");
+    expect(await caixa("Asiimov")).toBeChecked();
+    expect(resumo()).toHaveTextContent(/^1 selecionado,/);
+    expect(anunciar()).toBeEnabled();
+    expect(m.callsTo(CRIAR)).toHaveLength(1);
+  });
+
+  it("mexer no ITEM enquanto o envio está na rede: o sucesso NÃO limpa a nova escolha nem o preço", async () => {
+    const { m, soltar } = await enviarEsperandoARede();
+
+    await alternar("Asiimov", false);
+    await escolher("Redline"); // trocou de item durante o POST do Asiimov
+    await soltar();
+
+    expect((await screen.findByText(CRIADO)).textContent).toBe(CRIADO_DO_SERVIDOR);
+    expect(await caixa("Redline")).toBeChecked();
+    expect(resumo()).toHaveTextContent(/^1 selecionado,/);
+    expect(campoPreco()).toHaveValue("12,5");
+    expect(anunciar()).toBeEnabled();
+    expect(m.callsTo(CRIAR)).toHaveLength(1);
+  });
+
+  it("outro TEXTO com os mesmos centavos durante o envio ('12,50' no lugar de '12,5') ainda é o pedido: o sucesso limpa", async () => {
+    const { soltar } = await enviarEsperandoARede();
+
+    digitar("12,50"); // 1250 centavos, como o pedido que está na rede
+    await soltar();
 
     expect(await screen.findByText(CRIADO)).toBeInTheDocument();
-    expect(m.callsTo(CRIAR)).toHaveLength(1);
+    expect(campoPreco()).toHaveValue("");
+    expect(resumo()).toHaveTextContent(/^0 selecionados,/);
+    expect(anunciar()).toBeDisabled();
+  });
+
+  it("apagar o preço durante o envio: o sucesso NÃO limpa o item que continua marcado", async () => {
+    const { soltar } = await enviarEsperandoARede();
+
+    digitar("");
+    await soltar();
+
+    expect(await screen.findByText(CRIADO)).toBeInTheDocument();
+    expect(campoPreco()).toHaveValue("");
+    expect(await caixa("Asiimov")).toBeChecked();
+    expect(resumo()).toHaveTextContent(/^1 selecionado,/);
   });
 });
 

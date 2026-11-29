@@ -32,6 +32,25 @@ describe("precoEmCentavos: aceita dólares com 0 a 2 casas (vírgula ou ponto) e
   });
 });
 
+describe("precoEmCentavos: perto do teto o texto não perde um centavo para o float", () => {
+  // Com o preço perto de 2**53 centavos, `Math.round(parseFloat(x.replace(",", ".")) * 100)` erra por
+  // 1 centavo: o produto não é representável e arredonda para o inteiro vizinho. Achados por
+  // varredura aritmética offline em 2026-11-29 (não é teste nem build): em 200 mil valores seguidos
+  // a partir de cada base de 1e8 a ~4,6e15 centavos (inclusive 2**52) o float NÃO errou nenhum; os
+  // erros apareceram perto de 2**53 (a varredura não foi exaustiva abaixo disso).
+  // O inteiro por texto (esperado, escrito por extenso) acerta sempre. O terceiro número de cada
+  // linha é o que o float devolveria, só para o leitor.
+  it.each<[string, number, number]>([
+    ["90071992547409,90", 9007199254740990, 9007199254740991], // float: +1 centavo
+    ["90071992547409,82", 9007199254740982, 9007199254740981], // float: -1 centavo
+    ["90071992547409,37", 9007199254740937, 9007199254740938], // float: +1 centavo
+    ["90071992546409,93", 9007199254640993, 9007199254640994], // float: +1 centavo, mil dólares abaixo
+  ])("%j vale %i centavos (o float daria %i)", (texto, esperado) => {
+    expect(precoEmCentavos(texto)).toBe(esperado);
+    expect(precoEmCentavos(texto.replace(",", "."))).toBe(esperado);
+  });
+});
+
 describe("precoEmCentavos: recusa o que não é preço", () => {
   it.each<[string, string]>([
     ["", "vazio"],
