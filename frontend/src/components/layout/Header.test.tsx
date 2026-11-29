@@ -125,8 +125,9 @@ describe("Header: sair quando o logout falha", () => {
     // Continua logada: o botão fica e não aparece "Entrar".
     expect(screen.getByRole("button", { name: "Sair" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Entrar" })).not.toBeInTheDocument();
-    // A sessão foi relida (o cliente não sabe se a falha foi antes ou depois do servidor).
-    expect(m.callsTo(SESSION)).toHaveLength(2);
+    // A sessão foi relida (o cliente não sabe se a falha foi antes ou depois do servidor). O aviso
+    // liga ao falhar, antes da releitura, então ela é esperada, não presumida.
+    await waitFor(() => expect(m.callsTo(SESSION)).toHaveLength(2));
     await waitFor(() => expect(client.isFetching()).toBe(0));
     expect(chavesComDadoDeOutroUsuario(client)).toHaveLength(CHAVES_DE_OUTRO_USUARIO.length);
   });
