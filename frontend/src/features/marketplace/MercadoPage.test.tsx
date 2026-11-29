@@ -103,6 +103,13 @@ const CARD_GLOCK = "Anúncio de carla_03: Glock-18 Fade";
 const CARD_P250 = "Anúncio de bruno_02: P250 Sand Dune";
 const CARD_AK_DA_CARLA = "Anúncio de carla_03: AK-47 Redline";
 
+// Nome acessível dos botões de um cartão, depois do verbo: skin, float e vendedor (para dois
+// anúncios da mesma skin não terem o mesmo nome). "Comprar <D>", "Confirmar Comprar <D>",
+// "Cancelar anúncio <D>", "Confirmar Cancelar anúncio <D>" (o `ConfirmButton` monta o resto).
+const D_AK = "AK-47 Redline, float 0.152300000, de bruno_02";
+const D_AWP = "AWP Asiimov, float 0.440000000, de ana_01";
+const D_GLOCK = "Glock-18 Fade, float 0.030000000, de carla_03";
+
 const LISTAGEM = (page = 1) => `GET /api/v1/listings/?page=${page}`;
 const COMPRAR = (id: string) => `POST /api/v1/listings/${id}/buy/`;
 const CANCELAR = (id: string) => `POST /api/v1/listings/${id}/cancel/`;
@@ -178,9 +185,9 @@ function comprar(card: HTMLElement, nome: string) {
 }
 
 function cancelar(card: HTMLElement, nome: string) {
-  fireEvent.click(within(card).getByRole("button", { name: `Cancelar anúncio de ${nome}` }));
+  fireEvent.click(within(card).getByRole("button", { name: `Cancelar anúncio ${nome}` }));
   fireEvent.click(
-    within(card).getByRole("button", { name: `Confirmar Cancelar anúncio de ${nome}` }),
+    within(card).getByRole("button", { name: `Confirmar Cancelar anúncio ${nome}` }),
   );
 }
 
@@ -351,9 +358,9 @@ describe("MercadoPage: leitura", () => {
     await screen.findByRole("article", { name: CARD_AK });
     fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
     const card = await screen.findByRole("article", { name: CARD_GLOCK });
-    await within(card).findByRole("button", { name: "Comprar Glock-18 Fade" });
+    await within(card).findByRole("button", { name: `Comprar ${D_GLOCK}` });
 
-    comprar(card, "Glock-18 Fade");
+    comprar(card, D_GLOCK);
 
     // O refetch da página 2 deu 404: o cartão comprado (dado velho do cache) não pode ficar.
     expect(await screen.findByRole("alert")).toHaveTextContent(PAGINA_SUMIU);
@@ -369,13 +376,13 @@ describe("MercadoPage: quem pode fazer o quê", () => {
     await abrir(TRES);
     await screen.findByRole("article", { name: CARD_AWP });
     // O perfil chega depois da lista: espera os botões do anúncio dela.
-    await within(cartao(CARD_AWP)).findByRole("button", { name: "Cancelar anúncio de AWP Asiimov" });
+    await within(cartao(CARD_AWP)).findByRole("button", { name: `Cancelar anúncio ${D_AWP}` });
 
     const meu = cartao(CARD_AWP);
     expect(within(meu).queryByRole("button", { name: /Comprar/ })).toBeNull();
     for (const [nome, rotulo] of [
-      [CARD_AK, "AK-47 Redline"],
-      [CARD_GLOCK, "Glock-18 Fade"],
+      [CARD_AK, D_AK],
+      [CARD_GLOCK, D_GLOCK],
     ] as const) {
       const alheio = cartao(nome);
       expect(within(alheio).getByRole("button", { name: `Comprar ${rotulo}` })).toBeEnabled();
@@ -391,7 +398,7 @@ describe("MercadoPage: quem pode fazer o quê", () => {
     expect(screen.queryAllByRole("button")).toHaveLength(0);
     liberar();
     expect(
-      await within(cartao(CARD_AWP)).findByRole("button", { name: "Cancelar anúncio de AWP Asiimov" }),
+      await within(cartao(CARD_AWP)).findByRole("button", { name: `Cancelar anúncio ${D_AWP}` }),
     ).toBeInTheDocument();
     expect(within(cartao(CARD_AWP)).queryByRole("button", { name: /Comprar/ })).toBeNull();
   });
@@ -411,12 +418,12 @@ describe("MercadoPage: comprar", () => {
   it("o 1º clique em Comprar só pede confirmação: nada é enviado", async () => {
     const { m } = await abrir(TRES);
     const card = await screen.findByRole("article", { name: CARD_GLOCK });
-    await within(cartao(CARD_AWP)).findByRole("button", { name: "Cancelar anúncio de AWP Asiimov" });
+    await within(cartao(CARD_AWP)).findByRole("button", { name: `Cancelar anúncio ${D_AWP}` });
 
-    fireEvent.click(within(card).getByRole("button", { name: "Comprar Glock-18 Fade" }));
+    fireEvent.click(within(card).getByRole("button", { name: `Comprar ${D_GLOCK}` }));
 
     expect(
-      within(card).getByRole("button", { name: "Confirmar Comprar Glock-18 Fade" }),
+      within(card).getByRole("button", { name: `Confirmar Comprar ${D_GLOCK}` }),
     ).toBeInTheDocument();
     expect(m.calls.filter((c) => c.method === "POST")).toHaveLength(0);
   });
@@ -424,21 +431,21 @@ describe("MercadoPage: comprar", () => {
   it("desistir da confirmação volta ao botão Comprar sem enviar nada", async () => {
     const { m } = await abrir(TRES);
     const card = await screen.findByRole("article", { name: CARD_GLOCK });
-    await within(cartao(CARD_AWP)).findByRole("button", { name: "Cancelar anúncio de AWP Asiimov" });
+    await within(cartao(CARD_AWP)).findByRole("button", { name: `Cancelar anúncio ${D_AWP}` });
 
-    fireEvent.click(within(card).getByRole("button", { name: "Comprar Glock-18 Fade" }));
-    fireEvent.click(within(card).getByRole("button", { name: "Cancelar Comprar Glock-18 Fade" }));
+    fireEvent.click(within(card).getByRole("button", { name: `Comprar ${D_GLOCK}` }));
+    fireEvent.click(within(card).getByRole("button", { name: `Cancelar Comprar ${D_GLOCK}` }));
 
-    expect(within(card).getByRole("button", { name: "Comprar Glock-18 Fade" })).toBeEnabled();
+    expect(within(card).getByRole("button", { name: `Comprar ${D_GLOCK}` })).toBeEnabled();
     expect(m.calls.filter((c) => c.method === "POST")).toHaveLength(0);
   });
 
   it("confirmar envia UM POST /buy/ do anúncio certo com CSRF e Idempotency-Key (UUID)", async () => {
     const { m } = await abrir(TRES);
     const card = await screen.findByRole("article", { name: CARD_GLOCK });
-    await within(cartao(CARD_AWP)).findByRole("button", { name: "Cancelar anúncio de AWP Asiimov" });
+    await within(cartao(CARD_AWP)).findByRole("button", { name: `Cancelar anúncio ${D_AWP}` });
 
-    comprar(card, "Glock-18 Fade");
+    comprar(card, D_GLOCK);
 
     await waitFor(() => expect(screen.queryByRole("article", { name: CARD_GLOCK })).toBeNull());
     const chamadas = m.callsTo(COMPRAR(L_GLOCK));
@@ -452,9 +459,9 @@ describe("MercadoPage: comprar", () => {
   it("depois de comprar avisa com o preço que a API devolveu (e não o do cartão) e sem a taxa", async () => {
     await abrir(TRES);
     const card = await screen.findByRole("article", { name: CARD_GLOCK });
-    await within(cartao(CARD_AWP)).findByRole("button", { name: "Cancelar anúncio de AWP Asiimov" });
+    await within(cartao(CARD_AWP)).findByRole("button", { name: `Cancelar anúncio ${D_AWP}` });
 
-    comprar(card, "Glock-18 Fade");
+    comprar(card, D_GLOCK);
 
     const aviso = await screen.findByRole("status");
     expect(aviso).toHaveTextContent("Compra concluída: Fade (Glock-18) por US$ 405,00.");
@@ -472,9 +479,9 @@ describe("MercadoPage: comprar", () => {
       },
     });
     const card = await screen.findByRole("article", { name: CARD_GLOCK });
-    await within(cartao(CARD_AWP)).findByRole("button", { name: "Cancelar anúncio de AWP Asiimov" });
+    await within(cartao(CARD_AWP)).findByRole("button", { name: `Cancelar anúncio ${D_AWP}` });
 
-    comprar(card, "Glock-18 Fade");
+    comprar(card, D_GLOCK);
 
     const aviso = await screen.findByRole("alert");
     expect(aviso).toHaveTextContent(SALDO);
@@ -482,7 +489,7 @@ describe("MercadoPage: comprar", () => {
     expect(m.callsTo(COMPRAR(L_GLOCK))).toHaveLength(1); // premissa: a recusa veio do POST
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
     // O anúncio continua na tela (nada foi comprado) e pode ser tentado de novo.
-    expect(within(cartao(CARD_GLOCK)).getByRole("button", { name: "Comprar Glock-18 Fade" })).toBeEnabled();
+    expect(within(cartao(CARD_GLOCK)).getByRole("button", { name: `Comprar ${D_GLOCK}` })).toBeEnabled();
   });
 
   it("depois de 'saldo insuficiente', comprar de novo reaproveita a Idempotency-Key e o 2º POST dá certo", async () => {
@@ -494,11 +501,11 @@ describe("MercadoPage: comprar", () => {
           : { status: 201, body: COMPRA_GLOCK },
     });
     const card = await screen.findByRole("article", { name: CARD_GLOCK });
-    await within(cartao(CARD_AWP)).findByRole("button", { name: "Cancelar anúncio de AWP Asiimov" });
-    comprar(card, "Glock-18 Fade");
+    await within(cartao(CARD_AWP)).findByRole("button", { name: `Cancelar anúncio ${D_AWP}` });
+    comprar(card, D_GLOCK);
     await screen.findByRole("alert");
 
-    comprar(cartao(CARD_GLOCK), "Glock-18 Fade");
+    comprar(cartao(CARD_GLOCK), D_GLOCK);
 
     expect(await screen.findByRole("status")).toHaveTextContent("Compra concluída");
     const chamadas = m.callsTo(COMPRAR(L_GLOCK));
@@ -513,11 +520,11 @@ describe("MercadoPage: comprar", () => {
     const recusa: MockHandler = { status: 500, body: { code: "x", message: SERVIDOR } };
     const { m } = await abrir(TRES, { [COMPRAR(L_GLOCK)]: recusa, [COMPRAR(L_AK)]: recusa });
     await screen.findByRole("article", { name: CARD_GLOCK });
-    await within(cartao(CARD_AWP)).findByRole("button", { name: "Cancelar anúncio de AWP Asiimov" });
+    await within(cartao(CARD_AWP)).findByRole("button", { name: `Cancelar anúncio ${D_AWP}` });
 
-    comprar(cartao(CARD_GLOCK), "Glock-18 Fade");
+    comprar(cartao(CARD_GLOCK), D_GLOCK);
     await screen.findByRole("alert");
-    comprar(cartao(CARD_AK), "AK-47 Redline");
+    comprar(cartao(CARD_AK), D_AK);
     await waitFor(() => expect(m.callsTo(COMPRAR(L_AK))).toHaveLength(1));
 
     const chaveGlock = m.callsTo(COMPRAR(L_GLOCK))[0]!.headers["Idempotency-Key"];
@@ -546,8 +553,8 @@ describe("MercadoPage: comprar", () => {
     });
     renderComponent(<MercadoPage />);
     const card = await screen.findByRole("article", { name: CARD_GLOCK });
-    await within(card).findByRole("button", { name: "Comprar Glock-18 Fade" });
-    comprar(card, "Glock-18 Fade");
+    await within(card).findByRole("button", { name: `Comprar ${D_GLOCK}` });
+    comprar(card, D_GLOCK);
     await screen.findByRole("alert");
     fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
     await screen.findByRole("article", { name: CARD_AK });
@@ -555,7 +562,7 @@ describe("MercadoPage: comprar", () => {
     expect(screen.queryByRole("article", { name: CARD_GLOCK })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Anterior" }));
 
-    comprar(await screen.findByRole("article", { name: CARD_GLOCK }), "Glock-18 Fade");
+    comprar(await screen.findByRole("article", { name: CARD_GLOCK }), D_GLOCK);
 
     expect(await screen.findByRole("status")).toHaveTextContent("Compra concluída");
     const chamadas = m.callsTo(COMPRAR(L_GLOCK));
@@ -570,11 +577,11 @@ describe("MercadoPage: comprar", () => {
       [COMPRAR(L_AK)]: { status: 500, body: { code: "x", message: SERVIDOR } },
     });
     await screen.findByRole("article", { name: CARD_GLOCK });
-    await within(cartao(CARD_AWP)).findByRole("button", { name: "Cancelar anúncio de AWP Asiimov" });
-    comprar(cartao(CARD_AK), "AK-47 Redline");
+    await within(cartao(CARD_AWP)).findByRole("button", { name: `Cancelar anúncio ${D_AWP}` });
+    comprar(cartao(CARD_AK), D_AK);
     expect(await screen.findByRole("alert")).toHaveTextContent(FALHOU);
 
-    comprar(cartao(CARD_GLOCK), "Glock-18 Fade");
+    comprar(cartao(CARD_GLOCK), D_GLOCK);
 
     expect(await screen.findByRole("status")).toHaveTextContent("Compra concluída");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
@@ -586,21 +593,21 @@ describe("MercadoPage: comprar", () => {
       [COMPRAR(L_GLOCK)]: { status: 201, body: COMPRA_GLOCK, wait: espera },
     });
     const card = await screen.findByRole("article", { name: CARD_GLOCK });
-    await within(cartao(CARD_AWP)).findByRole("button", { name: "Cancelar anúncio de AWP Asiimov" });
+    await within(cartao(CARD_AWP)).findByRole("button", { name: `Cancelar anúncio ${D_AWP}` });
 
-    comprar(card, "Glock-18 Fade");
+    comprar(card, D_GLOCK);
 
     await waitFor(() => {
-      expect(within(cartao(CARD_AK)).getByRole("button", { name: "Comprar AK-47 Redline" })).toBeDisabled();
+      expect(within(cartao(CARD_AK)).getByRole("button", { name: `Comprar ${D_AK}` })).toBeDisabled();
     });
     expect(
-      within(cartao(CARD_AWP)).getByRole("button", { name: "Cancelar anúncio de AWP Asiimov" }),
+      within(cartao(CARD_AWP)).getByRole("button", { name: `Cancelar anúncio ${D_AWP}` }),
     ).toBeDisabled();
-    expect(within(card).getByRole("button", { name: "Comprar Glock-18 Fade" })).toBeDisabled();
+    expect(within(card).getByRole("button", { name: `Comprar ${D_GLOCK}` })).toBeDisabled();
     expect(m.callsTo(COMPRAR(L_GLOCK))).toHaveLength(1);
     liberar();
     await waitFor(() => {
-      expect(within(cartao(CARD_AK)).getByRole("button", { name: "Comprar AK-47 Redline" })).toBeEnabled();
+      expect(within(cartao(CARD_AK)).getByRole("button", { name: `Comprar ${D_AK}` })).toBeEnabled();
     });
   });
 
@@ -620,9 +627,9 @@ describe("MercadoPage: comprar", () => {
       [COMPRAR(L_GLOCK)]: { status, body: { message: SERVIDOR, ...corpo } },
     });
     const card = await screen.findByRole("article", { name: CARD_GLOCK });
-    await within(cartao(CARD_AWP)).findByRole("button", { name: "Cancelar anúncio de AWP Asiimov" });
+    await within(cartao(CARD_AWP)).findByRole("button", { name: `Cancelar anúncio ${D_AWP}` });
 
-    comprar(card, "Glock-18 Fade");
+    comprar(card, D_GLOCK);
 
     const aviso = await screen.findByRole("alert");
     expect(aviso).toHaveTextContent(texto);
@@ -641,9 +648,9 @@ describe("MercadoPage: comprar", () => {
         [COMPRAR(L_GLOCK)]: { status, body: { code, message: `${SERVIDOR} ${code}` } },
       });
       const card = await screen.findByRole("article", { name: CARD_GLOCK });
-      await within(cartao(CARD_AWP)).findByRole("button", { name: "Cancelar anúncio de AWP Asiimov" });
+      await within(cartao(CARD_AWP)).findByRole("button", { name: `Cancelar anúncio ${D_AWP}` });
 
-      comprar(card, "Glock-18 Fade");
+      comprar(card, D_GLOCK);
 
       textos.push((await screen.findByRole("alert")).textContent);
       unmount();
@@ -660,9 +667,9 @@ describe("MercadoPage: comprar", () => {
       },
     });
     const card = await screen.findByRole("article", { name: CARD_GLOCK });
-    await within(cartao(CARD_AWP)).findByRole("button", { name: "Cancelar anúncio de AWP Asiimov" });
+    await within(cartao(CARD_AWP)).findByRole("button", { name: `Cancelar anúncio ${D_AWP}` });
 
-    comprar(card, "Glock-18 Fade");
+    comprar(card, D_GLOCK);
 
     const aviso = await screen.findByRole("alert");
     expect(aviso).toHaveTextContent(FALHOU);
@@ -682,9 +689,9 @@ describe("MercadoPage: comprar", () => {
         [COMPRAR(L_GLOCK)]: { status: 409, body: { code, message: "x" } },
       });
       const card = await screen.findByRole("article", { name: CARD_GLOCK });
-      await within(cartao(CARD_AWP)).findByRole("button", { name: "Cancelar anúncio de AWP Asiimov" });
+      await within(cartao(CARD_AWP)).findByRole("button", { name: `Cancelar anúncio ${D_AWP}` });
 
-      comprar(card, "Glock-18 Fade");
+      comprar(card, D_GLOCK);
 
       expect(await screen.findByRole("alert")).not.toHaveTextContent(proibidas);
       expect(m.callsTo(COMPRAR(L_GLOCK))).toHaveLength(1);
@@ -845,7 +852,7 @@ describe("MercadoPage: perfil que muda depois de carregado", () => {
           : { status: 500, body: { code: "x", message: SERVIDOR } },
     });
     await screen.findByRole("article", { name: CARD_AWP });
-    await within(cartao(CARD_AWP)).findByRole("button", { name: "Cancelar anúncio de AWP Asiimov" });
+    await within(cartao(CARD_AWP)).findByRole("button", { name: `Cancelar anúncio ${D_AWP}` });
 
     await act(async () => {
       await client.invalidateQueries({ queryKey: ME_KEY });
@@ -862,9 +869,9 @@ describe("MercadoPage: perfil que muda depois de carregado", () => {
       [ME]: () => ({ status: 200, body: { ...EU, id: idDoPerfil } }),
     });
     const glock = await screen.findByRole("article", { name: CARD_GLOCK });
-    fireEvent.click(await within(glock).findByRole("button", { name: "Comprar Glock-18 Fade" }));
+    fireEvent.click(await within(glock).findByRole("button", { name: `Comprar ${D_GLOCK}` }));
     expect(
-      within(glock).getByRole("button", { name: "Confirmar Comprar Glock-18 Fade" }),
+      within(glock).getByRole("button", { name: `Confirmar Comprar ${D_GLOCK}` }),
     ).toBeInTheDocument();
 
     // O perfil passa a ser a carla: o anúncio da Glock vira "meu" e o da ana passa a ser alheio.
@@ -874,11 +881,11 @@ describe("MercadoPage: perfil que muda depois de carregado", () => {
     });
 
     expect(
-      await within(glock).findByRole("button", { name: "Cancelar anúncio de Glock-18 Fade" }),
+      await within(glock).findByRole("button", { name: `Cancelar anúncio ${D_GLOCK}` }),
     ).toBeInTheDocument();
     expect(screen.queryAllByRole("button", { name: /^Confirmar/ })).toHaveLength(0);
     expect(
-      within(cartao(CARD_AWP)).getByRole("button", { name: "Comprar AWP Asiimov" }),
+      within(cartao(CARD_AWP)).getByRole("button", { name: `Comprar ${D_AWP}` }),
     ).toBeEnabled();
   });
 });
@@ -893,9 +900,9 @@ describe("MercadoPage: nomes dos botões", () => {
     });
     await screen.findByRole("article", { name: CARD_AK_DA_CARLA });
     await within(cartao(CARD_AWP)).findByRole("button", {
-      name: "Cancelar anúncio AWP Asiimov, float 0.440000000, de ana_01",
+      name: `Cancelar anúncio ${D_AWP}`,
     });
-    const doBruno = "Comprar AK-47 Redline, float 0.152300000, de bruno_02";
+    const doBruno = `Comprar ${D_AK}`;
     const daCarla = "Comprar AK-47 Redline, float 0.070000000, de carla_03";
 
     const nomes = screen
@@ -921,9 +928,9 @@ describe("MercadoPage: ligações que os testes anteriores não pegavam", () => 
       });
       const glock = await screen.findByRole("article", { name: CARD_GLOCK });
       await within(cartao(CARD_AWP)).findByRole("button", {
-        name: "Cancelar anúncio de AWP Asiimov",
+        name: `Cancelar anúncio ${D_AWP}`,
       });
-      comprar(glock, "Glock-18 Fade");
+      comprar(glock, D_GLOCK);
       expect((await screen.findByRole("alert")).textContent).toBe(FALHOU);
       expect(compra.m.callsTo(COMPRAR(L_GLOCK))).toHaveLength(1);
       compra.unmount();
@@ -932,8 +939,8 @@ describe("MercadoPage: ligações que os testes anteriores não pegavam", () => 
         [CANCELAR(L_AWP)]: { status: 409, body: { code, message: SERVIDOR } },
       });
       const ana = await screen.findByRole("article", { name: CARD_AWP });
-      await within(ana).findByRole("button", { name: "Cancelar anúncio de AWP Asiimov" });
-      cancelar(ana, "AWP Asiimov");
+      await within(ana).findByRole("button", { name: `Cancelar anúncio ${D_AWP}` });
+      cancelar(ana, D_AWP);
       expect((await screen.findByRole("alert")).textContent).toBe(FALHOU);
       expect(cancelamento.m.callsTo(CANCELAR(L_AWP))).toHaveLength(1);
     },
@@ -942,21 +949,21 @@ describe("MercadoPage: ligações que os testes anteriores não pegavam", () => 
   it("a confirmação aberta continua no MESMO anúncio quando outro sai da lista (a chave do cartão é o id, não a posição)", async () => {
     await abrir(TRES);
     await screen.findByRole("article", { name: CARD_GLOCK });
-    await within(cartao(CARD_AWP)).findByRole("button", { name: "Cancelar anúncio de AWP Asiimov" });
+    await within(cartao(CARD_AWP)).findByRole("button", { name: `Cancelar anúncio ${D_AWP}` });
     fireEvent.click(
-      within(cartao(CARD_GLOCK)).getByRole("button", { name: "Comprar Glock-18 Fade" }),
+      within(cartao(CARD_GLOCK)).getByRole("button", { name: `Comprar ${D_GLOCK}` }),
     );
 
     // Compra o 1º anúncio da lista (a AK): a lista recarrega sem ele.
-    comprar(cartao(CARD_AK), "AK-47 Redline");
+    comprar(cartao(CARD_AK), D_AK);
     await waitFor(() => expect(screen.queryByRole("article", { name: CARD_AK })).toBeNull());
     await screen.findByRole("status");
 
     expect(
-      within(cartao(CARD_GLOCK)).getByRole("button", { name: "Confirmar Comprar Glock-18 Fade" }),
+      within(cartao(CARD_GLOCK)).getByRole("button", { name: `Confirmar Comprar ${D_GLOCK}` }),
     ).toBeInTheDocument();
     expect(
-      within(cartao(CARD_AWP)).getByRole("button", { name: "Cancelar anúncio de AWP Asiimov" }),
+      within(cartao(CARD_AWP)).getByRole("button", { name: `Cancelar anúncio ${D_AWP}` }),
     ).toBeInTheDocument();
     expect(screen.queryAllByRole("button", { name: /^Confirmar/ })).toHaveLength(1);
   });
@@ -971,20 +978,20 @@ describe("MercadoPage: ligações que os testes anteriores não pegavam", () => 
       },
     });
     const card = await screen.findByRole("article", { name: CARD_AWP });
-    await within(card).findByRole("button", { name: "Cancelar anúncio de AWP Asiimov" });
+    await within(card).findByRole("button", { name: `Cancelar anúncio ${D_AWP}` });
 
-    cancelar(card, "AWP Asiimov");
+    cancelar(card, D_AWP);
 
     await waitFor(() => {
-      expect(within(cartao(CARD_AK)).getByRole("button", { name: "Comprar AK-47 Redline" })).toBeDisabled();
+      expect(within(cartao(CARD_AK)).getByRole("button", { name: `Comprar ${D_AK}` })).toBeDisabled();
     });
     expect(
-      within(cartao(CARD_GLOCK)).getByRole("button", { name: "Comprar Glock-18 Fade" }),
+      within(cartao(CARD_GLOCK)).getByRole("button", { name: `Comprar ${D_GLOCK}` }),
     ).toBeDisabled();
     expect(m.callsTo(CANCELAR(L_AWP))).toHaveLength(1);
     liberar();
     await waitFor(() => {
-      expect(within(cartao(CARD_AK)).getByRole("button", { name: "Comprar AK-47 Redline" })).toBeEnabled();
+      expect(within(cartao(CARD_AK)).getByRole("button", { name: `Comprar ${D_AK}` })).toBeEnabled();
     });
   });
 });
@@ -995,11 +1002,11 @@ describe("MercadoPage: cancelar", () => {
     const card = await screen.findByRole("article", { name: CARD_AWP });
 
     fireEvent.click(
-      await within(card).findByRole("button", { name: "Cancelar anúncio de AWP Asiimov" }),
+      await within(card).findByRole("button", { name: `Cancelar anúncio ${D_AWP}` }),
     );
 
     expect(
-      within(card).getByRole("button", { name: "Confirmar Cancelar anúncio de AWP Asiimov" }),
+      within(card).getByRole("button", { name: `Confirmar Cancelar anúncio ${D_AWP}` }),
     ).toBeInTheDocument();
     expect(m.calls.filter((c) => c.method === "POST")).toHaveLength(0);
   });
@@ -1007,9 +1014,9 @@ describe("MercadoPage: cancelar", () => {
   it("confirmar envia UM POST /cancel/ com CSRF e Idempotency-Key (UUID), tira o cartão e avisa", async () => {
     const { m } = await abrir(TRES);
     const card = await screen.findByRole("article", { name: CARD_AWP });
-    await within(card).findByRole("button", { name: "Cancelar anúncio de AWP Asiimov" });
+    await within(card).findByRole("button", { name: `Cancelar anúncio ${D_AWP}` });
 
-    cancelar(card, "AWP Asiimov");
+    cancelar(card, D_AWP);
 
     await waitFor(() => expect(screen.queryByRole("article", { name: CARD_AWP })).toBeNull());
     const chamadas = m.callsTo(CANCELAR(L_AWP));
@@ -1032,9 +1039,9 @@ describe("MercadoPage: cancelar", () => {
       [CANCELAR(L_AWP)]: { status, body: { message: SERVIDOR, ...corpo } },
     });
     const card = await screen.findByRole("article", { name: CARD_AWP });
-    await within(card).findByRole("button", { name: "Cancelar anúncio de AWP Asiimov" });
+    await within(card).findByRole("button", { name: `Cancelar anúncio ${D_AWP}` });
 
-    cancelar(card, "AWP Asiimov");
+    cancelar(card, D_AWP);
 
     const aviso = await screen.findByRole("alert");
     expect(aviso).toHaveTextContent(texto);
@@ -1059,9 +1066,9 @@ describe("MercadoPage: cancelar", () => {
       },
     });
     const card = await screen.findByRole("article", { name: CARD_AWP });
-    await within(card).findByRole("button", { name: "Cancelar anúncio de AWP Asiimov" });
+    await within(card).findByRole("button", { name: `Cancelar anúncio ${D_AWP}` });
 
-    cancelar(card, "AWP Asiimov");
+    cancelar(card, D_AWP);
 
     const aviso = await screen.findByRole("alert");
     expect(aviso.textContent).toBe(NAO_ATIVO);
@@ -1079,9 +1086,9 @@ describe("MercadoPage: cancelar", () => {
       },
     });
     const card = await screen.findByRole("article", { name: CARD_AWP });
-    await within(card).findByRole("button", { name: "Cancelar anúncio de AWP Asiimov" });
+    await within(card).findByRole("button", { name: `Cancelar anúncio ${D_AWP}` });
 
-    cancelar(card, "AWP Asiimov");
+    cancelar(card, D_AWP);
 
     const aviso = await screen.findByRole("alert");
     expect(aviso).toHaveTextContent(FALHOU);
