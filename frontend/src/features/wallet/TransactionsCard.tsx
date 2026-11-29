@@ -139,6 +139,10 @@ export default function TransactionsCard() {
         </div>
       )}
 
+      {/* `role="status"` por consistência com Inventário e Skins (`InventoryPage.tsx:214`,
+          `SkinsPage.tsx:41`) e para dar um seletor estável aos
+          testes; não promete anúncio por leitor de tela (uma live region que já nasce com conteúdo
+          costuma não ser anunciada). */}
       {extrato.isPending && (
         <p role="status" className="text-sm text-muted-foreground">
           Carregando extrato.

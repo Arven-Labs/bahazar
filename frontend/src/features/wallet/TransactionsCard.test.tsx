@@ -69,8 +69,13 @@ describe("TransactionsCard: o que cada linha mostra", () => {
 
     await esperarLinhas(3);
     expect(screen.getByRole("heading", { name: "Extrato" })).toBeInTheDocument();
-    // A seção é nomeada pelo título (`aria-labelledby`): sem o nome, não é uma região.
-    expect(screen.getByRole("region", { name: "Extrato" })).toBeInTheDocument();
+    // A seção é nomeada pelo título (`aria-labelledby`): sem o nome, não é uma região. O `id` do
+    // `<h2>` tem de ser o apontado, e não pode haver um `aria-label` fixo no lugar.
+    const regiao = screen.getByRole("region", { name: "Extrato" });
+    const titulo = screen.getByRole("heading", { name: "Extrato" });
+    expect(titulo.id).not.toBe("");
+    expect(regiao).toHaveAttribute("aria-labelledby", titulo.id);
+    expect(regiao).not.toHaveAttribute("aria-label");
 
     // Entrada: venda de US$ 47,50 no dia 28; saldo depois US$ 173,25.
     expect(within(linha(0)).getByText("Venda no mercado")).toBeInTheDocument();
