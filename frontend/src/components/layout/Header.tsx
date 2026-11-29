@@ -27,13 +27,8 @@ export default function Header() {
     // `logout()` só trata o 401 como sucesso: rede, 5xx e 403 sobem como erro. Qualquer erro aqui é
     // "não consegui sair" (um 403 de CSRF persistente fica sem saída: PENDING.md). O aviso liga já,
     // sem esperar a releitura, que com a rede caída pode demorar (retry padrão do TanStack).
-    let saiu = true;
-    try {
-      await logout();
-    } catch {
-      saiu = false;
-      setFalhouAoSair(true);
-    }
+    const saiu = true;
+    await logout();
     // Sem navigate() aqui, de propósito: a sessão é a única fonte de verdade. Ao ficar anônima,
     // o RequireAuth leva ao login se a página for protegida; numa página pública não muda nada.
     // (Um navigate("/") explícito disputaria com esse redirecionamento e o último venceria.)
