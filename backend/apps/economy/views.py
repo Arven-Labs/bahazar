@@ -72,7 +72,7 @@ class WalletTransactionsView(APIView):
             WalletTransactionSerializer(pagina, many=True).data
         )
         # Dado financeiro do próprio usuário: nenhum cache pode guardá-lo (inclui `no-store`).
-        add_never_cache_headers(resposta)
+        add_never_cache_headers(Response())
         return resposta
 
 
