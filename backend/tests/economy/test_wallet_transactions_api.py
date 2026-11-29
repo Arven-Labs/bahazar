@@ -149,7 +149,7 @@ def test_head_e_options_respondem_sem_escrever_e_sem_vazar_linhas(ana: Any) -> N
         str(pk)
         for pk in WalletTransaction.objects.filter(wallet__user=ana).values_list("pk", flat=True)
     }
-    assert antes == 1  # premissa: o saldo inicial é a única linha
+    assert len(ids_da_ana) == 1  # premissa: o saldo inicial é a única linha da ana
 
     head = cliente.head(URL)
     options = cliente.options(URL)
