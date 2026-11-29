@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { mockFetch } from "../../test/fetchMock";
@@ -12,6 +12,7 @@ import {
   pagina,
 } from "../../test/fixtures";
 import TransactionsCard from "./TransactionsCard";
+import { TRANSACTIONS_ROOT_KEY } from "./useTransactions";
 
 beforeEach(() => {
   document.cookie = "csrftoken=tok";
@@ -214,6 +215,39 @@ describe("TransactionsCard: carregando, vazio e erro", () => {
     expect(aviso).not.toHaveTextContent(CARGA);
     expect(aviso).not.toHaveTextContent(SERVIDOR);
     expect(m.callsTo(extratoRoute(1))).toHaveLength(1);
+  });
+
+  it("404 na página 1 não é 'página que sumiu': mostra o aviso genérico e oferece 'Tentar novamente'", async () => {
+    mockFetch({ [extratoRoute(1)]: { status: 404, body: { code: "not_found", message: SERVIDOR } } });
+    renderizar();
+
+    const aviso = await screen.findByRole("alert");
+    expect(aviso).toHaveTextContent(CARGA);
+    expect(aviso).not.toHaveTextContent(PAGINA_SUMIU);
+    expect(aviso).not.toHaveTextContent(SERVIDOR);
+    expect(botao("Tentar novamente")).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Voltar à primeira página" })).not.toBeInTheDocument();
+  });
+
+  it("um refetch que falha esconde as linhas velhas e mostra o aviso (o TanStack mantém `data`)", async () => {
+    let falha = false;
+    mockFetch({
+      [extratoRoute(1)]: () =>
+        falha ? { status: 500, body: { code: "x", message: SERVIDOR } } : PAGINA_1,
+    });
+    const { client } = renderizar();
+    await esperarLinhas(3);
+
+    falha = true;
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: TRANSACTIONS_ROOT_KEY });
+    });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
+    // Premissa: os dados velhos continuam no cache; é a tela que não os mostra.
+    expect(client.getQueryData([...TRANSACTIONS_ROOT_KEY, "list", 1])).toEqual(EXTRATO_PAGINA_1);
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
+    expect(screen.queryByText("Venda no mercado")).not.toBeInTheDocument();
   });
 
   it("'Tentar novamente' lê o extrato de novo e, dando certo, o aviso some", async () => {
