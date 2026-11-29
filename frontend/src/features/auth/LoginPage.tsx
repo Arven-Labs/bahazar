@@ -38,6 +38,7 @@ export default function LoginPage() {
       await queryClient.invalidateQueries({ queryKey: SESSION_KEY });
       navigate("/perfil");
     } catch (e) {
+      limparCacheDeUsuario(queryClient);
       setErro(mensagemDeErroDeLogin(e));
       setEnviando(false);
     }
