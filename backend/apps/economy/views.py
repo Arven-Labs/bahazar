@@ -44,8 +44,9 @@ class WalletTransactionsView(APIView):
     mais antiga. Só leitura, sem id na URL.
 
     A carteira vem de `request.user` (como na `WalletView`, que também abre a carteira de quem
-    ainda não tem). A taxa do mercado vai para a carteira `system`, então o vendedor vê só o
-    líquido dele; as linhas da `system` e as de outros jogadores nunca entram no filtro.
+    ainda não tem). A taxa do mercado vai para a carteira `system` (`marketplace/services.py:382`),
+    então o vendedor vê só o líquido dele; as linhas da `system` e as de outros jogadores nunca
+    entram no filtro.
     """
 
     permission_classes = [IsAuthenticated]
