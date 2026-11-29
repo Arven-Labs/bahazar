@@ -215,9 +215,9 @@ export default function MercadoPage() {
       {dados && dados.results.length > 0 && (
         <>
           <section aria-label="Anúncios" className="flex flex-col gap-4">
-            {dados.results.map((anuncio) => (
+            {dados.results.map((anuncio, indice) => (
               <Cartao
-                key={anuncio.id}
+                key={indice}
                 anuncio={anuncio}
                 meuId={meuId}
                 ocupado={ocupado}
