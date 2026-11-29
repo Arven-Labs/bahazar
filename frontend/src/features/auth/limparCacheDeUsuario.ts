@@ -21,5 +21,7 @@ import { SESSION_KEY } from "./useSession";
  * `setQueryData` feito por mutação em voo do usuário anterior (ex.: `ProfilePage`).
  */
 export function limparCacheDeUsuario(queryClient: QueryClient): void {
-  queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== SESSION_KEY[0] });
+  queryClient.removeQueries({
+    predicate: (query) => query.queryKey.length > 1 && query.queryKey[0] !== SESSION_KEY[0],
+  });
 }
