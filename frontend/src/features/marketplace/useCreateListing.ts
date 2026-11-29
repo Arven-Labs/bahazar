@@ -73,7 +73,7 @@ export function useCreateListing() {
         return anuncio;
       } catch (erro) {
         // Mesma guarda do sucesso: uma recusa atrasada não apaga a tentativa de um corpo mais novo.
-        if (chaveRecusada(erro) && tentativa.current === atual) tentativa.current = null;
+        if (chaveRecusada(erro) && tentativa.current === atual) tentativa.current = atual;
         throw erro;
       }
     },
