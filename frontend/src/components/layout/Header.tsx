@@ -8,6 +8,7 @@ import { LISTINGS_ROOT_KEY } from "../../features/marketplace/useListings";
 import { ME_KEY } from "../../features/profile/useMe";
 import { ROOMS_ROOT_KEY } from "../../features/rooms/useRooms";
 import { TRADES_ROOT_KEY } from "../../features/trades/useTrades";
+import { TRANSACTIONS_ROOT_KEY } from "../../features/wallet/useTransactions";
 import { WALLET_KEY } from "../../features/wallet/useWallet";
 import { logout } from "../../services/auth";
 import { Button } from "../ui/button";
@@ -26,6 +27,8 @@ export default function Header() {
     queryClient.removeQueries({ queryKey: ME_KEY });
     // Idem para o saldo: dado de dinheiro de um usuário nunca pode aparecer para o próximo.
     queryClient.removeQueries({ queryKey: WALLET_KEY });
+    // E o extrato (as linhas de dinheiro de quem saiu; chave raiz própria, fora de WALLET_KEY).
+    queryClient.removeQueries({ queryKey: TRANSACTIONS_ROOT_KEY });
     // E as listas de amigos, pedidos e bloqueados (chaves hierárquicas: um comando apaga todas).
     queryClient.removeQueries({ queryKey: FRIENDS_ROOT_KEY });
     // E os grupos, os detalhes e os membros (mesma chave raiz).

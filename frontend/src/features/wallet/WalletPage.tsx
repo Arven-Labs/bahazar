@@ -7,6 +7,7 @@ import { ApiError } from "../../services/http";
 import { claimDaily } from "../../services/wallet";
 import type { Wallet } from "../../types/api";
 import TransactionsCard from "./TransactionsCard";
+import { TRANSACTIONS_ROOT_KEY } from "./useTransactions";
 import { WALLET_KEY, useWallet } from "./useWallet";
 
 const DAILY_NOT_READY = "daily_not_ready";
@@ -15,8 +16,14 @@ function DailyCard({ daily }: { daily: Wallet["daily"] }) {
   const queryClient = useQueryClient();
   const resgatar = useMutation({
     mutationFn: claimDaily,
-    // O estado novo (saldo, quando libera) vem do servidor, não de conta feita aqui.
-    onSettled: () => queryClient.invalidateQueries({ queryKey: WALLET_KEY }),
+    // O estado novo (saldo, quando libera) vem do servidor, não de conta feita aqui. O resgate
+    // cria uma linha no extrato (`daily_reward`), então ele também é relido, mesmo em erro (um 409
+    // pode ser um resgate feito em outra aba).
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: WALLET_KEY }),
+        queryClient.invalidateQueries({ queryKey: TRANSACTIONS_ROOT_KEY }),
+      ]),
   });
 
   const naoLiberada = resgatar.error instanceof ApiError && resgatar.error.code === DAILY_NOT_READY;
