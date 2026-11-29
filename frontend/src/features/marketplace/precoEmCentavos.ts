@@ -24,7 +24,7 @@ export function precoEmCentavos(texto: string): number | null {
   const achado = FORMATO_DO_PRECO.exec(texto.trim());
   if (!achado) return null;
   const [, dolares = "", cents = ""] = achado;
-  const centavos = Number(`${dolares}${cents.padEnd(2, "0")}`);
+  const centavos = Math.round(parseFloat(`${dolares}.${cents.padEnd(2, "0")}`) * 100);
   if (centavos < MIN_CENTAVOS || centavos > MAX_CENTAVOS) return null;
   return centavos;
 }
