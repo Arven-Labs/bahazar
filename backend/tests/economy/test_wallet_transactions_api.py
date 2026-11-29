@@ -9,11 +9,13 @@ Decisões do dono (2026-11-29): campos por linha SÓ `id, kind, amount, balance_
 ordem `-created_at, -id`; `PageNumberPagination` de 20 (máx. 100, `?page_size=`); escopo de
 throttle `wallet_read` de 120/min (HIPÓTESE, sem fonte, como `market_listing_read`).
 
-Valores copiados da fonte: saldo inicial 2_500 (`apps/economy/rules.py:12`, `STARTING_BALANCE`).
+Valores copiados da fonte: saldo inicial 2_500 (`STARTING_BALANCE` em `apps/economy/rules.py`) e
+o limite da taxa zero do mercado (19 centavos, `split_price` em `apps/marketplace/rules.py`).
 Os demais valores de lançamento (700, 1_300, 1_000, 900, 100, 400, 250, 1_750) são números
 redondos inventados aqui, sem ligação com regra do jogo.
 """
 
+import re
 import uuid
 from collections.abc import Iterator
 from datetime import datetime, timedelta
@@ -27,15 +29,19 @@ from rest_framework.test import APIClient
 
 from apps.economy import services
 from apps.economy.models import Wallet, WalletTransaction
+from apps.marketplace.rules import split_price
 
 from .conftest import T0, criar_usuario, logado
 
 URL = "/api/v1/wallet/transactions/"
 LISTINGS_URL = "/api/v1/listings/"
 CAMPOS_DA_LINHA = {"id", "kind", "amount", "balance_after", "created_at"}
-SALDO_INICIAL = 2_500  # apps/economy/rules.py:12
+SALDO_INICIAL = 2_500  # valor de `STARTING_BALANCE` em apps/economy/rules.py
 LIMITE_LEITURA = 120  # hipótese sem fonte, como `market_listing_read`
 NOT_FOUND = "Não encontrado."  # igual a tests/core/test_api_errors.py:33
+# ISO 8601 com `T` entre data e hora e fuso (`Z` ou `+HH:MM`), o que o DRF emite. O
+# `datetime.fromisoformat` aceita também um espaço no lugar do `T`, então não basta para provar.
+_ISO_8601 = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})")
 
 pytestmark = pytest.mark.django_db
 
@@ -72,13 +78,13 @@ def _linha(
     amount: int,
     *,
     created_at: datetime,
-    id: uuid.UUID | None = None,
+    linha_id: uuid.UUID | None = None,
     kind: str = "adjustment",
 ) -> WalletTransaction:
     """Insere uma linha com `id` e `created_at` fixos. Não mexe no saldo da carteira: serve só
     para controlar a ordem e a quantidade de linhas (o trigger do banco barra UPDATE)."""
     return WalletTransaction.objects.create(
-        id=id or uuid.uuid4(),
+        id=linha_id or uuid.uuid4(),
         wallet=carteira,
         group_id=uuid.uuid4(),
         amount=amount,
@@ -89,7 +95,8 @@ def _linha(
 
 
 def _encher(carteira: Wallet, quantas: int) -> None:
-    """`quantas` linhas a mais, todas com `created_at` distinto (mais antigas que `agora`)."""
+    """`quantas` linhas a mais, de `T0` (2026-11-20 12:00 UTC) em passos de 1 s, cada uma com
+    `created_at` distinto. Direto no banco: não passam por `post_entries` nem mexem no saldo."""
     WalletTransaction.objects.bulk_create(
         [
             WalletTransaction(
@@ -113,7 +120,8 @@ def _ids(resposta: Any) -> list[str]:
 # --- quem pode ler -----------------------------------------------------------------------------
 
 
-def test_anonimo_da_403_not_authenticated_e_nao_ve_linha_nenhuma(ana: Any) -> None:
+def test_anonimo_da_403_not_authenticated(ana: Any) -> None:
+    """Corpo EXATO: igualdade de dicionário, então nem `results` nem `count` vazam."""
     resposta = APIClient().get(URL)
 
     assert resposta.status_code == 403
@@ -128,6 +136,30 @@ def test_o_extrato_nao_tem_endpoint_de_escrita(ana: Any, metodo: str) -> None:
 
     assert resposta.status_code == 405
     assert resposta.json()["code"] == "method_not_allowed"
+    assert WalletTransaction.objects.count() == antes
+    assert Wallet.objects.get(user=ana).balance == SALDO_INICIAL
+
+
+def test_head_e_options_respondem_sem_escrever_e_sem_vazar_linhas(ana: Any) -> None:
+    """HEAD é um GET sem corpo; OPTIONS devolve só a descrição da rota. Nenhum dos dois grava,
+    e o corpo do OPTIONS não traz id de linha nem de carteira."""
+    cliente = logado(ana)
+    antes = WalletTransaction.objects.count()
+    ids_da_ana = {
+        str(pk)
+        for pk in WalletTransaction.objects.filter(wallet__user=ana).values_list("pk", flat=True)
+    }
+    assert antes == 1  # premissa: o saldo inicial é a única linha
+
+    head = cliente.head(URL)
+    options = cliente.options(URL)
+
+    assert head.status_code == 200
+    assert head.content == b""
+    assert options.status_code == 200
+    corpo = options.content.decode()
+    for segredo in (*ids_da_ana, str(_carteira(ana).id)):
+        assert segredo not in corpo
     assert WalletTransaction.objects.count() == antes
     assert Wallet.objects.get(user=ana).balance == SALDO_INICIAL
 
@@ -164,12 +196,14 @@ def test_cada_jogador_ve_so_as_proprias_linhas(ana: Any, bruno: Any) -> None:
     assert da_ana.json()["count"] == do_bruno.json()["count"] == 2
 
 
-def test_venda_no_mercado_mostra_ao_vendedor_so_a_linha_liquida_e_nunca_a_da_system(
+def test_grupo_de_3_linhas_montado_a_mao_o_vendedor_ve_so_a_dele_e_nunca_a_da_system(
     ana: Any, bruno: Any
 ) -> None:
-    """Compra de 1_000 com taxa de 100: o grupo tem 3 linhas (comprador, vendedor, `system`), no
-    desenho de `apps/marketplace/services.py:377-388` (a taxa vai para a `system`, linha 382). O
-    vendedor (ana) vê só os 900 dele."""
+    """Prova o FILTRO da view sobre um grupo montado à mão com `post_entries`, não o fluxo do
+    mercado (a compra de verdade não passa por aqui). O desenho copia
+    `apps/marketplace/services.py:377-388`: comprador (-1_000), vendedor (o líquido, 900) e, quando
+    a taxa não é zero, uma linha de taxa (100) na `system` (linha 382). O vendedor (ana) vê só os
+    900 dele, e o comprador (bruno) só os -1_000."""
     sistema = _sistema()
     grupo = services.post_entries(
         [
@@ -197,6 +231,35 @@ def test_venda_no_mercado_mostra_ao_vendedor_so_a_linha_liquida_e_nunca_a_da_sys
     vistos = {linha["id"] for linha in da_ana} | {linha["id"] for linha in do_bruno}
     assert vistos.isdisjoint(ids_da_system)
     assert not any(linha["amount"] == 100 for linha in da_ana + do_bruno)
+
+
+def test_grupo_de_2_linhas_sem_taxa_o_vendedor_ve_a_linha_inteira(ana: Any, bruno: Any) -> None:
+    """Preço pequeno: `split_price(19)` dá taxa 0 (19 * 500 // 10_000, `marketplace/rules.py:29`)
+    e a compra NÃO lança linha para a `system` (`if taxa:`, `marketplace/services.py:381`). O
+    grupo, montado à mão, tem 2 linhas e o vendedor vê a dele inteira, sem desconto."""
+    assert split_price(19) == (19, 0)  # premissa: o limite da taxa 0 está em 19 centavos
+    assert split_price(20) == (19, 1)  # e com 20 já há taxa
+    grupo = services.post_entries(
+        [
+            services.Entry(_carteira(bruno).id, -19, kind="market_purchase"),
+            services.Entry(_carteira(ana).id, 19, kind="market_sale"),
+        ],
+        kind="market_purchase",
+        ref_id=uuid.uuid4(),
+    )
+    assert WalletTransaction.objects.filter(group_id=grupo).count() == 2  # premissa do cenário
+
+    da_ana = logado(ana).get(URL).json()["results"]
+    do_bruno = logado(bruno).get(URL).json()["results"]
+
+    assert [(linha["kind"], linha["amount"], linha["balance_after"]) for linha in da_ana] == [
+        ("market_sale", 19, SALDO_INICIAL + 19),
+        ("starting_grant", SALDO_INICIAL, SALDO_INICIAL),
+    ]
+    assert [(linha["kind"], linha["amount"], linha["balance_after"]) for linha in do_bruno] == [
+        ("market_purchase", -19, SALDO_INICIAL - 19),
+        ("starting_grant", SALDO_INICIAL, SALDO_INICIAL),
+    ]
 
 
 # --- o que cada linha mostra -------------------------------------------------------------------
@@ -240,9 +303,12 @@ def test_valores_sao_inteiros_com_sinal_e_created_at_e_iso_8601(ana: Any) -> Non
     assert por_id[str(saida.id)]["kind"] == "trade"
     assert por_id[str(saida.id)]["balance_after"] == -1_750
     for linha in linhas:
+        # `type(...) is int` e não só `==`: 250.0 == 250 em Python, então um float passaria.
         assert type(linha["amount"]) is int
         assert type(linha["balance_after"]) is int
-    assert datetime.fromisoformat(por_id[str(entrada.id)]["created_at"]) == futuro
+        assert _ISO_8601.fullmatch(linha["created_at"]), linha["created_at"]
+    criado = por_id[str(entrada.id)]["created_at"]
+    assert datetime.fromisoformat(criado) == futuro  # e é o instante gravado, não outro
 
 
 # --- ordem -------------------------------------------------------------------------------------
@@ -254,7 +320,7 @@ def test_com_created_at_igual_o_maior_id_vem_primeiro(ana: Any, insercao: list[i
     carteira = _carteira(ana)
     momento = timezone.now() + timedelta(days=1)  # mais novo que o saldo inicial
     for n in insercao:
-        _linha(carteira, n * 10, created_at=momento, id=uuid.UUID(int=n))
+        _linha(carteira, n * 10, created_at=momento, linha_id=uuid.UUID(int=n))
 
     ids = _ids(logado(ana).get(URL))
 
@@ -270,8 +336,10 @@ def test_a_linha_mais_nova_vem_primeiro_mesmo_quando_o_id_manda_o_contrario(
 ) -> None:
     carteira = _carteira(ana)
     agora = timezone.now() + timedelta(days=1)
-    _linha(carteira, 20, created_at=agora - timedelta(hours=1), id=uuid.UUID(int=id_do_antigo))
-    _linha(carteira, 10, created_at=agora, id=uuid.UUID(int=id_do_novo))
+    _linha(
+        carteira, 20, created_at=agora - timedelta(hours=1), linha_id=uuid.UUID(int=id_do_antigo)
+    )
+    _linha(carteira, 10, created_at=agora, linha_id=uuid.UUID(int=id_do_novo))
 
     ids = _ids(logado(ana).get(URL))
 
@@ -301,13 +369,29 @@ def test_pagina_padrao_tem_20_linhas_e_a_21a_vai_para_a_pagina_2(ana: Any) -> No
     assert len(set(ids)) == 21
 
 
-def test_pagina_fora_do_intervalo_da_404_not_found_no_formato_padrao(ana: Any) -> None:
+@pytest.mark.parametrize("pagina", ["3", "0", "-1", "abc"])
+def test_pagina_invalida_da_404_not_found_no_formato_padrao(ana: Any, pagina: str) -> None:
+    """Fora do intervalo (3), antes da primeira (0, -1) e não numérica (abc): todas viram o
+    `NotFound` do DRF (`Paginator.page` levanta `InvalidPage`), e o handler dá `{code, message}`."""
     _encher(_carteira(ana), 20)  # 21 linhas: só existem as páginas 1 e 2
 
-    resposta = logado(ana).get(URL, {"page": "3"})
+    resposta = logado(ana).get(URL, {"page": pagina})
 
     assert resposta.status_code == 404
     assert resposta.json() == {"code": "not_found", "message": NOT_FOUND}
+
+
+@pytest.mark.parametrize("pedido", ["0", "-1", "abc", ""])
+def test_page_size_invalido_cai_no_padrao_de_20(ana: Any, pedido: str) -> None:
+    """DRF 3.18.3 (`pagination.py`, `get_page_size`): `page_size` não positivo ou não numérico
+    levanta `ValueError` e a view usa o `page_size` da classe, 20. Não é 400 nem 404."""
+    _encher(_carteira(ana), 20)  # 21 linhas: o padrão deixa 1 para a página 2
+
+    resposta = logado(ana).get(URL, {"page_size": pedido})
+
+    assert len(_ids(resposta)) == 20
+    assert resposta.json()["count"] == 21
+    assert resposta.json()["next"] is not None
 
 
 @pytest.mark.parametrize(

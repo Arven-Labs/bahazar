@@ -44,9 +44,11 @@ class WalletTransactionsView(APIView):
     mais antiga. Só leitura, sem id na URL.
 
     A carteira vem de `request.user` (como na `WalletView`, que também abre a carteira de quem
-    ainda não tem). A taxa do mercado vai para a carteira `system` (`marketplace/services.py:382`),
-    então o vendedor vê só o líquido dele; as linhas da `system` e as de outros jogadores nunca
-    entram no filtro.
+    ainda não tem). Quando há taxa, ela vai para a carteira `system` (`marketplace/services.py:
+    381-382`), então o vendedor vê só o líquido dele; com taxa 0 (preço até 19 centavos,
+    `marketplace/rules.py:20-30`) não há linha de taxa e ele vê a linha inteira. O filtro é pela
+    carteira: as linhas da `system` e as de outros jogadores nunca entram. Os testes provam esse
+    filtro sobre grupos montados à mão com `post_entries`, não o fluxo de compra do mercado.
     """
 
     permission_classes = [IsAuthenticated]
