@@ -107,11 +107,7 @@ export default function App() {
         />
         <Route
           path="/mercado/vender"
-          element={
-            <RequireAuth>
-              <VenderPage />
-            </RequireAuth>
-          }
+          element={<VenderPage />}
         />
         <Route
           path="/carteira"
