@@ -32,20 +32,29 @@ describe("precoEmCentavos: aceita dólares com 0 a 2 casas (vírgula ou ponto) e
   });
 });
 
-describe("precoEmCentavos: perto do teto o texto não perde um centavo para o float", () => {
-  // `Math.round(parseFloat(x.replace(",", ".")) * 100)` erra por 1 centavo em preços grandes. A
-  // causa é o `parseFloat` do texto decimal: acima de 2**45 dólares o double já não guarda os
-  // centavos com folga (o passo entre doubles vizinhos é 2**-7 dólar, e passa de 0,01 dólar a
-  // partir de 2**46 dólares); o `* 100` e o `Math.round` só expõem o erro. O inteiro por texto
-  // (esperado, escrito por extenso) acerta sempre. O terceiro número de cada linha é o que o float
-  // devolveria, só para o leitor.
+describe("precoEmCentavos: em preços grandes o texto não perde um centavo para o float", () => {
+  // `Math.round(parseFloat(x.replace(",", ".")) * 100)` erra por 1 centavo em preços grandes. A causa
+  // é a COMBINAÇÃO de dois efeitos, não só o `parseFloat`: o erro de parse do texto decimal (no
+  // máximo meia distância entre doubles vizinhos) somado ao arredondamento do produto `* 100` para a
+  // grade de doubles; o `Math.round` só acerta se a soma ficar abaixo de 0,5 centavo. O inteiro por
+  // texto (esperado, escrito por extenso) acerta sempre. O terceiro número de cada linha é o que o
+  // float devolveria, só para o leitor.
   //
   // Medido por aritmética pura offline em 2026-11-29 (`node -e`; não é teste nem build), por
-  // amostra aleatória de 200 mil valores por faixa, NÃO exaustiva: 0 erros abaixo de 2**45 dólares
-  // (3,5e15 centavos); cerca de 11% da faixa 3,5e15 a 5e15 (erros só abaixo de 2**52 centavos,
-  // 4,5e15); 0 erros entre 2**52 centavos e 2**46 dólares (7,04e15 centavos); cerca de 36% de
-  // 7,04e15 até o teto. A faixa sem erro é medida, não explicada. Por isso os pares abaixo não
-  // ficam todos perto de 2**53: o fenômeno começa antes.
+  // amostra aleatória de 200 mil valores por faixa, AMOSTRAL, NÃO exaustiva: 0 erros abaixo de
+  // 2**45 dólares (3,5e15 centavos); cerca de 11% da faixa 3,5e15 a 5e15 (erros só abaixo de 2**52
+  // centavos, 4,5e15); 0 erros entre 2**52 centavos e 2**46 dólares (7,04e15 centavos); cerca de 36%
+  // de 7,04e15 até o teto. Por isso os pares abaixo não ficam todos perto de 2**53.
+  //
+  // DERIVAÇÃO (confere com a medição; não foi testada à parte): o produto cai numa grade de 0,5
+  // centavo entre 2**51 e 2**52 centavos e de 1 centavo acima de 2**52.
+  // - Abaixo de 2**45 dólares: parse (meia distância <= 2**-9 dólar, ~0,2 centavo) + grade de 0,5
+  //   (erro de produto até 0,25): máximo ~0,445, menor que 0,5, então o `round` acerta.
+  // - De 2**45 dólares até 2**52 centavos: o parse erra até ~0,39 centavo e, somado à grade de 0,5,
+  //   passa de 0,5: o `round` pode errar.
+  // - De 2**52 centavos até 2**46 dólares: o produto já é inteiro e o erro de parse (~0,39) fica
+  //   abaixo de 0,5: acerta.
+  // - Acima de 2**46 dólares: o parse erra até ~0,78 centavo: erra.
   it.each<[string, number, number]>([
     ["39000000000000,02", 3900000000000002, 3900000000000003], // float: +1 centavo, abaixo de 2**52
     ["90071992547409,90", 9007199254740990, 9007199254740991], // float: +1 centavo

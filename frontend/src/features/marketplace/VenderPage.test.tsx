@@ -375,8 +375,8 @@ describe("VenderPage: o envio", () => {
 
     expect(await screen.findByText(CRIADO)).toBeInTheDocument();
     const envios = m.callsTo(CRIAR);
-    // Observado no CI: saem 2 POSTs com a mesma chave (o botão ainda não tinha travado no 2º clique),
-    // então a defesa real contra o duplo clique é a MESMA chave nos dois (o
+    // Observado no CI do PR #405 em 2026-11-29: 2 POSTs com a mesma chave (o botão ainda não tinha
+    // travado no 2º clique), então a defesa real contra o duplo clique é a MESMA chave nos dois (o
     // servidor devolve o anúncio já criado, não cria outro; useCreateListing.ts). Aceita-se 1 para
     // não depender de a tela travar a tempo.
     expect([1, 2]).toContain(envios.length);
@@ -531,6 +531,35 @@ describe("VenderPage: depois do sucesso", () => {
     expect(campoPreco()).toHaveValue("");
     expect(await caixa("Asiimov")).not.toBeChecked();
     expect(resumo()).toHaveTextContent(/^0 selecionados,/);
+    expect(anunciar()).toBeDisabled();
+  });
+
+  // Este e o próximo NÃO têm vermelho contra a implementação anterior (e218238): o comportamento
+  // visível já era o mesmo. Existem para matar mutações de `aposAnunciar` (ver a tabela do PR).
+  it("preço INVÁLIDO digitado durante o envio ('12,'): o sucesso tira o item anunciado, o texto continua e o aviso de preço inválido aparece", async () => {
+    const { soltar } = await enviarEsperandoARede();
+
+    digitar("12,"); // não é um preço: `precoEmCentavos` recusa, e não é igual a 1250 nem a "vazio"
+    await soltar();
+
+    expect((await screen.findByText(CRIADO)).textContent).toBe(CRIADO_DO_SERVIDOR);
+    expect(campoPreco()).toHaveValue("12,");
+    expect(screen.getByText(PRECO_INVALIDO)).toBeInTheDocument();
+    expect(await caixa("Asiimov")).not.toBeChecked();
+    expect(resumo()).toHaveTextContent(/^0 selecionados,/);
+    expect(anunciar()).toBeDisabled();
+  });
+
+  it("desmarcar o item durante o envio, sem escolher outro: o preço digitado fica, 0 selecionados e o botão desabilitado", async () => {
+    const { soltar } = await enviarEsperandoARede();
+
+    await alternar("Asiimov", false); // tirou o item do pedido que está na rede
+    await soltar();
+
+    expect((await screen.findByText(CRIADO)).textContent).toBe(CRIADO_DO_SERVIDOR);
+    expect(campoPreco()).toHaveValue("12,5"); // o texto do pedido, igual ao que estava digitado
+    expect(resumo()).toHaveTextContent(/^0 selecionados,/);
+    expect(await caixa("Asiimov")).not.toBeChecked();
     expect(anunciar()).toBeDisabled();
   });
 });
