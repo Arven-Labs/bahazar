@@ -15,5 +15,5 @@ class WalletTransactionSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = WalletTransaction
-        fields = ("id", "kind", "amount", "balance_after", "created_at")
+        fields = ("id", "kind", "amount", "balance_after", "created_at", "ref_id")
         read_only_fields = fields
