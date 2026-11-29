@@ -375,9 +375,10 @@ describe("VenderPage: o envio", () => {
 
     expect(await screen.findByText(CRIADO)).toBeInTheDocument();
     const envios = m.callsTo(CRIAR);
-    // Registro do que o CI observou: quantos POSTs saíram (1 = o botão travou a tempo; 2 = a defesa
-    // foi a chave).
-    console.info(`duplo clique: ${envios.length} POST(s)`);
+    // Observado no CI (run 46209541269, log de 2026-11-29): saem 2 POSTs (o botão ainda não tinha
+    // travado no 2º clique), então a defesa real contra o duplo clique é a MESMA chave nos dois (o
+    // servidor devolve o anúncio já criado, não cria outro; useCreateListing.ts). Aceita-se 1 para
+    // não depender de a tela travar a tempo.
     expect([1, 2]).toContain(envios.length);
     for (const envio of envios) {
       expect(envio.body).toStrictEqual(CORPO_ASIIMOV);
