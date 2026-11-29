@@ -69,19 +69,19 @@ interface Aviso {
 interface CartaoProps {
   anuncio: Listing;
   /** `undefined` enquanto o perfil não carregou: sem ele não dá para saber de quem é o anúncio. */
-  meuId: string | undefined;
+  meuUsername: string | undefined;
   ocupado: boolean;
   onComprar: () => void;
   onCancelar: () => void;
 }
 
-function Cartao({ anuncio, meuId, ocupado, onComprar, onCancelar }: CartaoProps) {
+function Cartao({ anuncio, meuUsername, ocupado, onComprar, onCancelar }: CartaoProps) {
   const { skin, float_value } = anuncio.instance;
   const nome = `${skin.weapon} ${skin.name}`;
   // Vendedor e float entram no nome acessível dos botões: dois anúncios da mesma skin não podem
   // ter botões com o mesmo nome.
   const descricao = `${nome}, float ${float_value}, de ${anuncio.seller.username}`;
-  const meu = meuId !== undefined && anuncio.seller.id === meuId;
+  const meu = meuUsername !== undefined && anuncio.seller.username === meuUsername;
   return (
     <article
       aria-label={`Anúncio de ${anuncio.seller.username}: ${nome}`}
@@ -95,7 +95,7 @@ function Cartao({ anuncio, meuId, ocupado, onComprar, onCancelar }: CartaoProps)
         <span className="text-sm">{`Vendedor: ${anuncio.seller.username}`}</span>
       </div>
       <span className="text-lg font-semibold">{formatUsd(anuncio.price)}</span>
-      {meuId !== undefined && (
+      {meuUsername !== undefined && (
         <div className="flex gap-2">
           {/* `key` distinta: se o anúncio mudar de dono (o perfil foi relido), a confirmação aberta
               de um verbo não pode virar a do outro. */}
@@ -137,7 +137,7 @@ export default function MercadoPage() {
   // `data`, e não `isSuccess`: o id do jogador não muda numa sessão, então um refetch transitório
   // do perfil que falha mantém o id da leitura anterior e os botões (e a confirmação aberta) ficam.
   // Quem protege é o servidor, que recusa comprar o próprio anúncio e cancelar o de outro.
-  const meuId = me.data?.id;
+  const meuUsername = me.data?.username;
 
   // Só um sucesso mostra anúncios. Um refetch que falha (ex.: comprei o último da página 2 e ela
   // passou a dar 404) MANTÉM `data` no TanStack Query; usar `anuncios.data` aqui deixaria na tela
@@ -219,7 +219,7 @@ export default function MercadoPage() {
               <Cartao
                 key={anuncio.id}
                 anuncio={anuncio}
-                meuId={meuId}
+                meuUsername={meuUsername}
                 ocupado={ocupado}
                 onComprar={() => comprarAnuncio(anuncio)}
                 onCancelar={() => cancelarAnuncio(anuncio)}
