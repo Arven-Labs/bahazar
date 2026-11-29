@@ -36,6 +36,30 @@ const ANUNCIO_CANCELADO = { ...ANUNCIO_ATIVO, status: "cancelled", closed_at: "2
  * um dígito por ".", "?" ou "#" pegam uma regex em que a classe `[0-9a-f]` virou `.`; o que tem um
  * dígito a mais num grupo pega a que perdeu a contagem `{n}`.
  */
+// Posições em `ANUNCIO` (8-4-4-4-12): o 1º caractere de cada grupo e os 4 hífens. Escritas à mão
+// para o teste não depender de uma regex que ele mesmo confere.
+const GRUPOS = [0, 9, 14, 19, 24];
+const HIFENS = [8, 13, 18, 23];
+/** [número do grupo, posição do ÚLTIMO caractere do grupo]. */
+const GRUPOS_E_TAMANHOS: Array<[number, number]> = [
+  [1, 7],
+  [2, 12],
+  [3, 17],
+  [4, 22],
+  [5, 35],
+];
+
+/** `ANUNCIO` com o caractere da posição trocado por `novo`, um caso por posição. */
+function trocas(
+  rotulo: string,
+  posicoes: ReadonlyArray<readonly [number, string]>,
+): Array<[string, string]> {
+  return posicoes.map(([i, novo]): [string, string] => [
+    `${rotulo} na posição ${i}`,
+    `${ANUNCIO.slice(0, i)}${novo}${ANUNCIO.slice(i + 1)}`,
+  ]);
+}
+
 const IDS_INVALIDOS: Array<[string, string]> = [
   ["ponto-ponto", ".."],
   ["ponto", "."],
@@ -60,6 +84,19 @@ const IDS_INVALIDOS: Array<[string, string]> = [
   ["com um dígito a mais no 2º grupo", `${ANUNCIO.slice(0, 13)}a${ANUNCIO.slice(13)}`],
   ["com um dígito a mais no 3º grupo", `${ANUNCIO.slice(0, 18)}a${ANUNCIO.slice(18)}`],
   ["com um dígito a mais no 4º grupo", `${ANUNCIO.slice(0, 23)}a${ANUNCIO.slice(23)}`],
+  ...trocas("letra fora de a-f", GRUPOS.map((g, i) => [g, i % 2 === 0 ? "g" : "z"] as const)),
+  ...trocas("hífen trocado por '/'", HIFENS.map((h) => [h, "/"] as const)),
+  ...trocas("hífen trocado por '?'", HIFENS.map((h) => [h, "?"] as const)),
+  ...GRUPOS_E_TAMANHOS.map(([n, ultimo]): [string, string] => [
+    `com um dígito a menos no ${n}º grupo`,
+    `${ANUNCIO.slice(0, ultimo)}${ANUNCIO.slice(ultimo + 1)}`,
+  ]),
+  // `ａ` é a letra "a" de largura total (U+FF41): parece a e não é `[0-9a-f]` nem `\w` ASCII.
+  ...trocas("caractere não ASCII (ａ de largura total)", [
+    [GRUPOS[0]!, "ａ"],
+    [GRUPOS[2]!, "ａ"],
+    [GRUPOS[4]!, "ａ"],
+  ]),
 ];
 
 /** Resposta 201 de `BuyListingView` (apps/marketplace/views.py, lido em 2026-11-28). */

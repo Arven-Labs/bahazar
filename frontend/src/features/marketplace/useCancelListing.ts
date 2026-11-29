@@ -17,7 +17,8 @@ import { LISTINGS_ROOT_KEY } from "./useListings";
  * A mutação só termina depois dessas leituras. Só dados: sem navegação.
  *
  * Um id que não é UUID dá erro do próprio cliente (não é `ApiError`), sem requisição; o
- * `onSettled` ainda roda e relê as listas observadas.
+ * `onSettled` ainda roda e relê as leituras que estiverem observadas (anúncios e, em erro,
+ * carteira e inventário); sem observador não há GET.
  *
  * ATENÇÃO para a tela: um 409 `listing_not_active` ao cancelar significa "já não está ativo":
  * cancelado (talvez por ESTE mesmo pedido, cuja resposta se perdeu) OU VENDIDO. A tela não pode

@@ -33,9 +33,9 @@ import { LISTINGS_ROOT_KEY } from "./useListings";
  *
  * Um id que não é UUID (`idNoCaminho`) dá erro do próprio cliente (não é `ApiError`), sem
  * requisição, e é validado ANTES de gravar a chave: não deixa entrada no `Map` nem gera chave. O
- * `onSettled` ainda roda e relê as listas observadas (três GET sem POST), o que é inofensivo. O id
- * vai para o `Map` e para a requisição em minúsculas, então o mesmo anúncio em duas grafias divide
- * a chave.
+ * `onSettled` ainda roda e relê as três leituras (anúncios, carteira, inventário) que estiverem
+ * observadas, sem POST; sem observador não há GET. É inofensivo. O id vai para o `Map` e para a
+ * requisição em minúsculas, então o mesmo anúncio em duas grafias compartilha a mesma chave.
  */
 export function useBuyListing() {
   const queryClient = useQueryClient();

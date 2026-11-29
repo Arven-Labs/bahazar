@@ -486,7 +486,18 @@ describe("useBuyListing: o refetch de verdade", () => {
       await waitFor(() => expect(m.callsTo(LISTAR)).toHaveLength(2));
       await waitFor(() => expect(m.callsTo(CARTEIRA)).toHaveLength(2));
       await waitFor(() => expect(m.callsTo(INVENTARIO)).toHaveLength(2));
+      // As leituras que NÃO estão presas terminam primeiro: sem isso, `isPending` ainda ser true
+      // poderia ser só a mutação esperando as outras, e não a presa.
+      const observadores = {
+        anúncios: () => result.current.anuncios,
+        carteira: () => result.current.carteira,
+        inventário: () => result.current.inventario,
+      };
+      for (const quem of LEITURAS.filter((l) => l !== presa)) {
+        await waitFor(() => expect(observadores[quem]().isFetching).toBe(false));
+      }
       // A leitura `presa` está parada: a mutação espera por ela (o `Promise.all` do onSettled).
+      expect(observadores[presa]().isFetching).toBe(true);
       expect(result.current.compra.isPending).toBe(true);
 
       await act(async () => {
@@ -505,8 +516,9 @@ describe("useBuyListing: o refetch de verdade", () => {
 
 // O id é validado ANTES de gravar a chave no `Map`: um id que não é UUID não deixa entrada e nem
 // gera chave. A entrada no `Map` não é visível; o que se vê é `crypto.randomUUID`, que o hook só
-// chama depois de validar. O `onSettled` ainda roda (nenhuma requisição de compra sai, mas as
-// leituras observadas são refeitas): documentado no JSDoc do hook.
+// chama depois de validar. Aqui NÃO há observadores montados, então o teste só prova que nenhuma
+// requisição sai; o que o `onSettled` faz com observadores (relê as leituras) está no JSDoc do hook
+// e nos testes de "o refetch de verdade", não aqui.
 describe("useBuyListing: id que não é UUID", () => {
   it.each<[string, string]>([
     ["ponto-ponto", ".."],

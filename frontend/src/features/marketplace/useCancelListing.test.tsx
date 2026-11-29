@@ -238,7 +238,20 @@ describe("useCancelListing: o refetch de verdade", () => {
         await waitFor(() => expect(m.callsTo(CARTEIRA)).toHaveLength(2));
         await waitFor(() => expect(m.callsTo(INVENTARIO)).toHaveLength(2));
       }
+      // As leituras que NÃO estão presas terminam primeiro: sem isso, `isPending` ainda ser true
+      // poderia ser só a mutação esperando as outras, e não a presa.
+      const observadores = {
+        anúncios: () => result.current.anuncios,
+        carteira: () => result.current.carteira,
+        inventário: () => result.current.inventario,
+      };
+      for (const quem of (["anúncios", "carteira", "inventário"] as Leitura[]).filter(
+        (l) => l !== presa,
+      )) {
+        await waitFor(() => expect(observadores[quem]().isFetching).toBe(false));
+      }
       // A leitura `presa` está parada: a mutação espera por ela (o retorno do onSettled).
+      expect(observadores[presa]().isFetching).toBe(true);
       expect(result.current.cancelamento.isPending).toBe(true);
 
       await act(async () => {
@@ -256,8 +269,9 @@ describe("useCancelListing: o refetch de verdade", () => {
 });
 
 // O cancelamento não guarda chave, então não há entrada a vazar; o que se prova é que um id que não
-// é UUID dá erro do próprio cliente, sem requisição e sem gerar chave. O `onSettled` ainda roda
-// (documentado no JSDoc do hook).
+// é UUID dá erro do próprio cliente, sem requisição e sem gerar chave. Aqui NÃO há observadores
+// montados: o que o `onSettled` faz com observadores está no JSDoc do hook e em "o refetch de
+// verdade".
 describe("useCancelListing: id que não é UUID", () => {
   it.each<[string, string]>([
     ["ponto-ponto", ".."],
