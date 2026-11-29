@@ -16,14 +16,16 @@ function DailyCard({ daily }: { daily: Wallet["daily"] }) {
   const queryClient = useQueryClient();
   const resgatar = useMutation({
     mutationFn: claimDaily,
-    // O estado novo (saldo, quando libera) vem do servidor, não de conta feita aqui. O resgate
-    // cria uma linha no extrato (`daily_reward`), então ele também é relido, mesmo em erro (um 409
-    // pode ser um resgate feito em outra aba).
-    onSettled: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: WALLET_KEY }),
-        queryClient.invalidateQueries({ queryKey: TRANSACTIONS_ROOT_KEY }),
-      ]),
+    // O estado novo (saldo, quando libera) vem do servidor, não de conta feita aqui. A mutação só
+    // vira sucesso depois que o `onSettled` resolve: por isso só a carteira é aguardada. O resgate
+    // cria uma linha no extrato (`daily_reward`), então o extrato também é relido, mesmo em erro
+    // (um 409 pode ser um resgate feito em outra aba), mas SEM aguardar: um extrato lento ou com
+    // 5xx (o `retry` repete até 3 vezes, ~7 s) não pode segurar o "Você recebeu…" com o dinheiro
+    // já creditado. Promessa solta com `void`, como `RoomDetailPage.tsx:40`.
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: TRANSACTIONS_ROOT_KEY });
+      return queryClient.invalidateQueries({ queryKey: WALLET_KEY });
+    },
   });
 
   const naoLiberada = resgatar.error instanceof ApiError && resgatar.error.code === DAILY_NOT_READY;

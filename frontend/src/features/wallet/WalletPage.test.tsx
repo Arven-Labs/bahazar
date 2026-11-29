@@ -54,8 +54,10 @@ function simularLogado(
     depois?: unknown;
     extrato?: unknown;
     extratoDepois?: unknown;
+    esperaDoExtrato?: Promise<unknown>;
   } = {},
 ) {
+  let leiturasDoExtrato = 0;
   let carteira: unknown = opcoes.antes ?? WALLET_PODE_RESGATAR;
   let extrato: unknown = opcoes.extrato ?? EXTRATO_PAGINA_1;
   let logado = true;
@@ -69,7 +71,12 @@ function simularLogado(
       return { status: 401, body: SESSION_ANONIMA };
     },
     [WALLET]: () => ({ status: 200, body: carteira }),
-    [EXTRATO]: () => ({ status: 200, body: extrato }),
+    // `esperaDoExtrato` prende da 2ª leitura do extrato em diante (a 1ª, a de montar, é imediata).
+    [EXTRATO]: () => ({
+      status: 200,
+      body: extrato,
+      wait: ++leiturasDoExtrato > 1 ? opcoes.esperaDoExtrato : undefined,
+    }),
     [DAILY]: () => {
       carteira = opcoes.depois ?? WALLET_AGUARDANDO;
       extrato = opcoes.extratoDepois ?? extrato;
@@ -135,6 +142,8 @@ describe("WalletPage", () => {
     });
     renderApp("/carteira");
     expect(await screen.findByText(/Dia 7 da sequência/)).toBeInTheDocument();
+    // Com o extrato já carregado: o "Carregando extrato." também é `role="status"`.
+    await screen.findByRole("list", { name: "Lançamentos" });
     fireEvent.click(await screen.findByRole("button", { name: /Resgatar US\$\s17,50/ }));
 
     expect(await screen.findByRole("status")).toHaveTextContent(
@@ -160,6 +169,8 @@ describe("WalletPage", () => {
     const m = simularLogado({ esperaDoResgate: espera });
     renderApp("/carteira");
     const botao = await screen.findByRole("button", { name: RESGATAR });
+    // Com o extrato já carregado: o "Carregando extrato." também é `role="status"`.
+    await screen.findByRole("list", { name: "Lançamentos" });
 
     fireEvent.click(botao);
     await waitFor(() => expect(screen.getByRole("button", { name: /Resgatando/ })).toBeDisabled());
@@ -202,26 +213,35 @@ describe("WalletPage", () => {
       },
     });
     renderApp("/carteira");
+    await screen.findByRole("list", { name: "Lançamentos" });
+    expect(m.callsTo(EXTRATO)).toHaveLength(1); // premissa: a leitura da montagem
     fireEvent.click(await screen.findByRole("button", { name: RESGATAR }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/Ainda não está disponível/);
     await waitFor(() => expect(m.callsTo(WALLET).length).toBeGreaterThanOrEqual(2));
     expect(await screen.findByText(/Disponível a partir de/)).toBeInTheDocument();
+    // Também em erro o extrato é relido (um 409 pode ser um resgate feito em outra aba): a
+    // invalidação mora no `onSettled`, não no `onSuccess`.
+    await waitFor(() => expect(m.callsTo(EXTRATO)).toHaveLength(2));
   });
 
   it("erro inesperado no resgate mostra mensagem própria, nunca o texto do servidor", async () => {
-    mockFetch({
+    const m = mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
       [WALLET]: { status: 200, body: WALLET_PODE_RESGATAR },
       [EXTRATO]: EXTRATO_OK,
       [DAILY]: { status: 500, body: { code: "boom", message: "Traceback (most recent call last)" } },
     });
     renderApp("/carteira");
+    await screen.findByRole("list", { name: "Lançamentos" });
+    expect(m.callsTo(EXTRATO)).toHaveLength(1); // premissa: a leitura da montagem
     fireEvent.click(await screen.findByRole("button", { name: RESGATAR }));
 
     const alerta = await screen.findByRole("alert");
     expect(alerta).toHaveTextContent("Não foi possível resgatar a diária. Tente novamente.");
     expect(alerta).not.toHaveTextContent("Traceback");
+    // Também em erro o extrato é relido (o `onSettled` roda nos dois desfechos).
+    await waitFor(() => expect(m.callsTo(EXTRATO)).toHaveLength(2));
   });
 
   it("falha ao carregar a carteira mostra erro e nenhum saldo", async () => {
@@ -271,22 +291,59 @@ describe("WalletPage: o extrato", () => {
     expect(m.callsTo(EXTRATO)).toHaveLength(1);
   });
 
-  it("resgatar a diária relê o extrato (2 chamadas à rota) e a linha do resgate aparece no topo", async () => {
-    // O resgate cria uma linha no ledger (daily_reward, +250, saldo depois 10_250, na economia de
-    // apps/economy/rules.py:15-16): o extrato da página só a mostra se for relido.
-    const resgate = linhaDoExtrato(
-      "9b3d5f7a-1c2e-4a68-b0d4-e6f8a0b2c4d6",
-      "daily_reward",
-      250,
-      10_250,
-      "2026-11-29T12:00:00Z",
-    );
+  // O resgate cria uma linha no ledger (daily_reward, +250, saldo depois 10_250, na economia de
+  // apps/economy/rules.py:15-16): o extrato da página só a mostra se for relido. Atenção: 250 e
+  // 10_250 COINCIDEM com `DAILY_RESGATADA_APOS_QUEBRA` e `WALLET_APOS_QUEBRA` (é o mesmo
+  // resgate); os testes que usam esta linha só afirmam o rótulo e a contagem de linhas, nunca o
+  // valor.
+  const RESGATE_NO_EXTRATO = linhaDoExtrato(
+    "9b3d5f7a-1c2e-4a68-b0d4-e6f8a0b2c4d6",
+    "daily_reward",
+    250,
+    10_250,
+    "2026-11-29T12:00:00Z",
+  );
+
+  it("a confirmação do resgate não espera o extrato: 'Você recebeu…' aparece com a releitura dele ainda presa", async () => {
+    let liberar: () => void = () => {};
+    const espera = new Promise<void>((resolve) => {
+      liberar = resolve;
+    });
     const m = simularLogado({
       antes: WALLET_SEQUENCIA_VIVA,
       resgate: DAILY_RESGATADA_APOS_QUEBRA,
       depois: WALLET_APOS_QUEBRA,
       extrato: pagina([EXTRATO_VENDA, EXTRATO_COMPRA]),
-      extratoDepois: pagina([resgate, EXTRATO_VENDA, EXTRATO_COMPRA]),
+      extratoDepois: pagina([RESGATE_NO_EXTRATO, EXTRATO_VENDA, EXTRATO_COMPRA]),
+      esperaDoExtrato: espera,
+    });
+    renderApp("/carteira");
+    await waitFor(() => expect(linhasDoExtrato()).toHaveLength(2));
+    expect(m.callsTo(EXTRATO)).toHaveLength(1); // premissa: só a leitura da montagem
+
+    fireEvent.click(await screen.findByRole("button", { name: /Resgatar US\$\s17,50/ }));
+
+    // O 201 e a carteira já voltaram; a releitura do extrato está presa (ainda não respondeu).
+    // Se o `onSettled` aguardasse o extrato, a mutação continuaria pendente e esta linha nunca
+    // apareceria antes do `liberar()`.
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      /Você recebeu US\$\s2,50 \(dia 1\)/,
+    );
+    expect(m.callsTo(EXTRATO)).toHaveLength(2);
+    expect(linhasDoExtrato()).toHaveLength(2); // ainda a lista antiga
+
+    liberar();
+    await waitFor(() => expect(linhasDoExtrato()).toHaveLength(3));
+    expect(m.callsTo(EXTRATO)).toHaveLength(2);
+  });
+
+  it("resgatar a diária relê o extrato (2 chamadas à rota) e a linha do resgate aparece no topo", async () => {
+    const m = simularLogado({
+      antes: WALLET_SEQUENCIA_VIVA,
+      resgate: DAILY_RESGATADA_APOS_QUEBRA,
+      depois: WALLET_APOS_QUEBRA,
+      extrato: pagina([EXTRATO_VENDA, EXTRATO_COMPRA]),
+      extratoDepois: pagina([RESGATE_NO_EXTRATO, EXTRATO_VENDA, EXTRATO_COMPRA]),
     });
     renderApp("/carteira");
     await waitFor(() => expect(linhasDoExtrato()).toHaveLength(2));

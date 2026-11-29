@@ -69,6 +69,8 @@ describe("TransactionsCard: o que cada linha mostra", () => {
 
     await esperarLinhas(3);
     expect(screen.getByRole("heading", { name: "Extrato" })).toBeInTheDocument();
+    // A seção é nomeada pelo título (`aria-labelledby`): sem o nome, não é uma região.
+    expect(screen.getByRole("region", { name: "Extrato" })).toBeInTheDocument();
 
     // Entrada: venda de US$ 47,50 no dia 28; saldo depois US$ 173,25.
     expect(within(linha(0)).getByText("Venda no mercado")).toBeInTheDocument();
@@ -175,12 +177,13 @@ describe("TransactionsCard: carregando, vazio e erro", () => {
     mockFetch({ [extratoRoute(1)]: { ...PAGINA_1, wait: espera } });
     renderizar();
 
-    expect(await screen.findByText("Carregando extrato.")).toBeInTheDocument();
+    expect(await screen.findByRole("status")).toHaveTextContent("Carregando extrato.");
     expect(screen.queryByRole("list")).not.toBeInTheDocument();
     expect(screen.queryByText("Nenhum lançamento ainda.")).not.toBeInTheDocument();
     liberar();
     await esperarLinhas(3);
     expect(screen.queryByText("Carregando extrato.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
   it("sem lançamentos mostra 'Nenhum lançamento ainda.', sem lista e sem paginação", async () => {

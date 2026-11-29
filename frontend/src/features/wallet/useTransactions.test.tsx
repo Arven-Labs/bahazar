@@ -141,7 +141,11 @@ describe("useTransactions", () => {
     expect(m.callsTo(PAG(1))).toHaveLength(4);
   });
 
-  it("removeQueries(TRANSACTIONS_ROOT_KEY) (o que o logout faz) apaga todas as páginas guardadas", async () => {
+  // Atenção: este teste chama `client.removeQueries` DIRETO, então prova só que a raiz hierárquica
+  // casa as páginas todas (comportamento do TanStack). A ligação com o logout (o `Header` chamar
+  // `removeQueries` com esta raiz) é provada em `WalletPage.test.tsx` ("ao sair, o extrato de quem
+  // saiu é removido do cache").
+  it("a raiz hierárquica: removeQueries(TRANSACTIONS_ROOT_KEY) apaga todas as páginas guardadas (não testa o Header)", async () => {
     mockFetch({
       [PAG(1)]: { status: 200, body: EXTRATO_PAGINA_1 },
       [PAG(2)]: { status: 200, body: EXTRATO_PAGINA_2 },

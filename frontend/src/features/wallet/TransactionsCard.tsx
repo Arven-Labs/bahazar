@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { Button } from "../../components/ui/button";
 import { formatDateTime } from "../../lib/datetime";
@@ -8,9 +8,13 @@ import type { TransactionKind, WalletTransaction } from "../../types/api";
 import { useTransactions } from "./useTransactions";
 
 // Os textos de erro são genéricos de propósito: o texto do servidor nunca é mostrado (mesma regra
-// de `MercadoPage.tsx:23-27`). A estrutura (um texto por situação, escolhida pelo status do
-// `ApiError`, 429 incluído) é a de `MercadoPage.tsx:15-18,57-63` e `TradesPage.tsx:35-39`; as
-// frases são desta tela, não herdadas.
+// de `MercadoPage.tsx:23-27`). Inspirado nos vizinhos, com origens diferentes por parte:
+// - a leitura da lista (estados carregando/vazio/erro, `paginaSumiu`, "Tentar novamente", "Voltar
+//   à primeira página") vem de `MercadoPage.tsx:143-148,186-210`, que só distingue `paginaSumiu` e
+//   `CARGA` e NÃO trata 429;
+// - o 429 por `erro.status === 429` vem do `mensagemDoErro` de AÇÕES (`MercadoPage.tsx:57-63`,
+//   linha 61, e `TradesPage.tsx:35-39`, linha 38), aplicado aqui a uma leitura.
+// As frases são desta tela, não herdadas.
 const CARGA = "Não foi possível carregar o extrato. Tente novamente.";
 const MUITAS = "Muitas consultas seguidas. Espere um pouco e tente de novo.";
 const PAGINA_SUMIU = "Essa página do extrato não existe mais.";
@@ -75,11 +79,19 @@ function Linha({ transacao }: { transacao: WalletTransaction }) {
  * O extrato da carteira, página a página (Anterior/Próxima). Não acumula nem rola sem fim, então
  * não há o que deduplicar por `id`. Limite conhecido: uma linha nova (ex.: o resgate da diária)
  * entre a leitura da página 1 e a da 2 desloca as linhas, porque o servidor pagina por OFFSET
- * (`PageNumberPagination`): a que era a última da página 1 pode reaparecer no topo da 2.
+ * (`PageNumberPagination`): a que era a última da página 1 pode reaparecer no topo da 2. Idem
+ * para quem está na página 3 quando o resgate cria uma linha: a página 3 é relida com o offset
+ * deslocado (o topo repete a última linha vista no pé da 2) e a linha nova mora na página 1, sem
+ * ser anunciada. Conhecido, não tratado.
+ *
+ * Também conhecido: `formatUsd` lança `RangeError` se `amount` ou `balance_after` não for inteiro
+ * (o contrato do backend é `BigIntegerField`, `models.py:83-84`), e o projeto não tem
+ * `ErrorBoundary`; um valor assim derrubaria a tela.
  */
 export default function TransactionsCard() {
   const [pagina, setPagina] = useState(1);
   const extrato = useTransactions(pagina);
+  const idTitulo = useId();
 
   // Só um sucesso mostra linhas. Um refetch que falha (ex.: a página 2 passou a dar 404) MANTÉM
   // `data` no TanStack Query; usar `extrato.data` aqui deixaria na tela as linhas velhas junto com
@@ -91,10 +103,13 @@ export default function TransactionsCard() {
 
   return (
     <section
-      aria-label="Extrato"
+      aria-labelledby={idTitulo}
       className="flex flex-col gap-3 rounded-lg border border-border bg-card p-6"
     >
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+      <h2
+        id={idTitulo}
+        className="text-sm font-semibold uppercase tracking-wide text-muted-foreground"
+      >
         Extrato
       </h2>
 
@@ -124,7 +139,11 @@ export default function TransactionsCard() {
         </div>
       )}
 
-      {extrato.isPending && <p className="text-sm text-muted-foreground">Carregando extrato.</p>}
+      {extrato.isPending && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Carregando extrato.
+        </p>
+      )}
       {dados?.results.length === 0 && (
         <p className="text-sm text-muted-foreground">Nenhum lançamento ainda.</p>
       )}
