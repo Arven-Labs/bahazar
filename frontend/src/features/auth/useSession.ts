@@ -1,7 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { getSession } from "../../services/auth";
 import type { SessionUser } from "../../types/api";
+import { limparCacheDeUsuario } from "./limparCacheDeUsuario";
 
 export const SESSION_KEY = ["session"] as const;
 
@@ -12,9 +13,21 @@ export type SessionState =
 
 /** Estado da sessão como dado de servidor (cache do TanStack Query), não estado local. */
 export function useSession(): SessionState {
+  const queryClient = useQueryClient();
   const { data, isPending } = useQuery({
     queryKey: SESSION_KEY,
-    queryFn: getSession,
+    queryFn: async () => {
+      const anterior = queryClient.getQueryData<SessionUser | null>(SESSION_KEY);
+      const atual = await getSession();
+      // A sessão passou de uma pessoa direto para outra, sem login, cadastro nem logout nesta aba
+      // (refetch por foco depois de um login em outra aba): o cache é de A e ninguém mais o
+      // limpa. Apaga ANTES de devolver o dado, para as telas nunca renderizarem B com o de A (um
+      // `useEffect` rodaria depois desse render). Só id → outro id: `null → B` não tem cache de
+      // A, e `A → null` fica com o `Header`, que limpa depois da releitura (antes, as páginas
+      // protegidas ainda montadas refariam o fetch e tomariam 401).
+      if (anterior && atual && anterior.id !== atual.id) limparCacheDeUsuario(queryClient);
+      return atual;
+    },
     staleTime: 60_000,
   });
 
