@@ -20,10 +20,14 @@ proponente nunca passa de 9 pendentes), id que não é `uuid.UUID`, jogador desa
 consumido, bloqueio e fim de amizade (as amizades são fixas), expiração por tempo (`trades.expiry`;
 a máquina chama `services.expire_offer`, que é o que `expiry` chama) e concorrência.
 
-Um item em oferta pendente não muda de dono por nenhum serviço (`offer_guard` e o índice único
-`tradeitem_one_active_per_instance`): "o item mudou de dono depois de a oferta ser criada" só
-acontece por fora dos serviços (admin, shell, bug). A máquina o simula com `UPDATE` direto no ORM
-(`mover_por_fora`), como o teste `test_aceite_depois_de_uma_instancia_mudar_de_dono_e_recusado`.
+Um item em oferta pendente não muda de dono por nenhum serviço: `inventory.services.change_owner`
+o recusa com `ItemLocked` (a guarda I-6, `trades.guards.offer_guard`), e `create_offer` o recusa
+com `ItemAlreadyOffered` (índice único `tradeitem_one_active_per_instance`). A regra
+`mover_pelo_servico` prova as duas pontas: item em oferta pendente => `ItemLocked` e nenhum dono
+muda; item livre => o serviço move. "O item mudou de dono depois de a oferta ser criada" só
+acontece por fora dos serviços (admin, shell, bug): a regra `mover_por_fora` o simula com `UPDATE`
+direto no ORM, só em item de oferta pendente, como o teste
+`test_aceite_depois_de_uma_instancia_mudar_de_dono_e_recusado`.
 """
 
 import uuid
@@ -44,6 +48,7 @@ from hypothesis.stateful import (
     run_state_machine_as_test,
 )
 
+from apps.inventory import services as inventory_services
 from apps.inventory.models import SkinInstance
 from apps.trades import services
 from apps.trades.models import TradeOffer, TradeOfferItem
@@ -97,6 +102,8 @@ SITUACOES_EXIGIDAS = [
     "aceitar:NotAllowed",
     "aceitar:OfferNotFound",
     "aceitar_apos_mover_por_fora:ItemNotOwned",
+    "mover_pelo_servico:ItemLocked",
+    "mover_pelo_servico:ok",
     "aceitar_duas_vezes:OfferNotPending",
     "aceitar_depois_de_cancelar:OfferNotPending",
     "recusar:ok",
@@ -127,7 +134,7 @@ def _foto() -> Foto:
     return _donos(), ofertas, itens
 
 
-def _deve_recusar(esperado: type[services.TradeError], operacao: Callable[[], Any]) -> None:
+def _deve_recusar(esperado: type[Exception], operacao: Callable[[], Any]) -> None:
     """Roda `operacao` e exige `esperado`; qualquer outro resultado ou erro derruba o teste."""
     try:
         operacao()
@@ -675,7 +682,41 @@ class TrocasMachine(MaquinaIsolada):
         oferta = resolvidas[escolha % len(resolvidas)]
         self._expirar(oferta, oferta.id, "expirar_em_resolvida")
 
-    # --- o item muda de dono por fora dos serviços ----------------------------------------------
+    # --- o item muda de dono pelo serviço (I-6) e por fora dele ---------------------------------
+
+    @rule(
+        em_oferta=st.booleans(),
+        escolha=st.integers(0, 10**6),
+        deslocamento=st.integers(1, JOGADORES - 1),
+    )
+    def mover_pelo_servico(self, em_oferta: bool, escolha: int, deslocamento: int) -> None:
+        """`change_owner` direto: item em oferta pendente => `ItemLocked`; livre => move.
+
+        `em_oferta` escolhe de que lista sai o item (a outra só entra se esta estiver vazia). O
+        dono de origem é o do modelo, que é o do banco: o erro só pode ser a guarda, não `NotOwner`.
+        """
+        ocupados = self._ocupados()
+        presos = [i for i in self.itens if i in ocupados]
+        livres = [i for i in self.itens if i not in ocupados]
+        candidatos = (presos if em_oferta else livres) or presos or livres
+        item = candidatos[escolha % len(candidatos)]
+        de = self.dono[item]
+        para = (de + deslocamento) % JOGADORES
+        preso = item in ocupados
+        COBERTURA[f"mover_pelo_servico:{'ItemLocked' if preso else 'ok'}"] += 1
+        antes = _foto()
+
+        def chamar() -> Any:
+            return inventory_services.change_owner(
+                item, from_owner=self.jogadores[de], to_owner=self.jogadores[para]
+            )
+
+        if preso:
+            _deve_recusar(inventory_services.ItemLocked, chamar)
+            assert _foto() == antes, "um item em oferta pendente mudou de dono pelo serviço"
+        else:
+            chamar()
+            self.dono[item] = para
 
     def _mover_por_fora(self, item: uuid.UUID, deslocamento: int) -> None:
         """`UPDATE` direto no ORM (admin, shell, bug): nenhum serviço nem guarda é chamado."""
@@ -683,9 +724,13 @@ class TrocasMachine(MaquinaIsolada):
         SkinInstance.objects.filter(pk=item).update(owner=self.jogadores[novo])
         self.dono[item] = novo
 
-    @rule(item=st.integers(0, TODOS_OS_ITENS - 1), deslocamento=st.integers(1, JOGADORES - 1))
-    def mover_por_fora(self, item: int, deslocamento: int) -> None:
-        self._mover_por_fora(self.itens[item], deslocamento)
+    @precondition(lambda self: bool(self._ocupados()))
+    @rule(escolha=st.integers(0, 10**6), deslocamento=st.integers(1, JOGADORES - 1))
+    def mover_por_fora(self, escolha: int, deslocamento: int) -> None:
+        """Um item de oferta pendente muda de dono SEM o serviço (a guarda não é chamada)."""
+        ocupados = self._ocupados()
+        presos = [i for i in self.itens if i in ocupados]
+        self._mover_por_fora(presos[escolha % len(presos)], deslocamento)
 
     @precondition(
         lambda self: any(self.dono[i] == d for o in self._pendentes() for i, d in o.declarados())
