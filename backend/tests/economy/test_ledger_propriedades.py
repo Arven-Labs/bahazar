@@ -93,18 +93,15 @@ class _MaquinaIngenua(RuleBasedStateMachine):
     que muda entre a execução e o replay).
     """
 
-    def __init__(self) -> None:
-        super().__init__()
-        self.criados = 0
-
     @initialize()
     def registrar_inicio(self) -> None:
         _usuarios_no_inicio_da_ingenua.append(User.objects.count())
 
     @rule()
     def criar(self) -> None:
-        self.criados += 1
-        criar_usuario(f"maquina_ingenua_{self.criados}")
+        # O nome usa a contagem do banco: os usuários das execuções anteriores continuam lá
+        # (um contador por execução repetiria o nome e bateria no UNIQUE, como no 1º CI).
+        criar_usuario(f"maquina_ingenua_{User.objects.count()}")
 
 
 def test_maquina_sem_isolamento_acumula_de_uma_execucao_para_outra() -> None:
