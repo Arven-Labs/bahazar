@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 
-import { SESSION_KEY } from "./useSession";
+import { SESSION_KEY } from "./sessionKey";
 
 /**
  * Apaga do cache tudo que é dado de usuário: carteira, extrato, inventário, trocas, amigos, grupos,

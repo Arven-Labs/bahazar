@@ -3,8 +3,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getSession } from "../../services/auth";
 import type { SessionUser } from "../../types/api";
 import { limparCacheDeUsuario } from "./limparCacheDeUsuario";
+import { SESSION_KEY } from "./sessionKey";
 
-export const SESSION_KEY = ["session"] as const;
+export { SESSION_KEY };
 
 export type SessionState =
   | { status: "loading"; user: null }
