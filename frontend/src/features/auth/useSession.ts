@@ -44,9 +44,7 @@ export function useSession(): SessionState {
   useEffect(() => {
     let dono = queryClient.getQueryData<SessionUser | null>(SESSION_KEY)?.id ?? null;
     // b1a1: o servidor recusa a ação se o cookie for de outra pessoa; o gancho pede a releitura.
-    definirAoMudarDeSessao(() => {
-      void queryClient.invalidateQueries({ queryKey: SESSION_KEY });
-    });
+    definirAoMudarDeSessao(() => undefined);
     return queryClient.getQueryCache().subscribe((evento) => {
       if (evento.type !== "updated" || evento.query.queryKey[0] !== SESSION_KEY[0]) return;
       const atual = (evento.query.state.data as SessionUser | null | undefined) ?? null;
