@@ -331,11 +331,17 @@ class CarteiraMachine(MaquinaIsolada):
     @rule(
         escolha=st.sampled_from(ESCOLHAS_DE_RELOGIO),
         jogador=st.integers(0, JOGADORES - 1),
-        minutos=st.integers(0, 3_000),
+        minutos=st.one_of(st.integers(0, 3_000), st.sampled_from([1_439, 1_440, 2_879, 2_880])),
     )
     def avancar_o_relogio(self, escolha: str, jogador: int, minutos: int) -> None:
-        """O relógio só anda para frente; as escolhas "liberar" e "quebrar" caem NA borda."""
-        ultimo = self.ultimo_resgate.get(self.jogadores[jogador].pk)
+        """O relógio só anda para frente; as escolhas "liberar" e "quebrar" caem NA borda.
+
+        A borda é a do jogador sorteado; se ele ainda não resgatou, a do resgate mais recente de
+        qualquer um (sem isso, as bordas quase nunca coincidiam com quem resgata depois).
+        """
+        ultimo = self.ultimo_resgate.get(self.jogadores[jogador].pk) or max(
+            self.ultimo_resgate.values(), default=None
+        )
         um_segundo = timedelta(seconds=1)
         alvos = {
             "minutos": self.agora + timedelta(minutes=minutos),
