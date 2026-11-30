@@ -317,6 +317,14 @@ export const ME_OK = {
   avatar: "default",
 };
 
+/** O perfil da Bia (`SESSION_BIA`): mesmo id, nome e e-mail da sessão dela. */
+export const ME_BIA = {
+  id: "u2",
+  username: "bia_02",
+  email: "bia@exemplo.com",
+  avatar: "default",
+};
+
 export const ERRO_LOGIN = {
   status: 400,
   errors: [

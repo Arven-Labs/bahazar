@@ -1,17 +1,21 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { mockFetch } from "../../test/fetchMock";
 import {
   LOGOUT,
   ME,
+  ME_BIA,
   ME_OK,
   ME_PATCH,
   SESSION,
   SESSION_ANONIMA,
   SESSION_AUTENTICADA,
+  SESSION_BIA,
 } from "../../test/fixtures";
 import { renderApp } from "../../test/renderApp";
+import { SESSION_KEY } from "../auth/useSession";
+import { ME_KEY } from "./useMe";
 
 beforeEach(() => {
   document.cookie = "csrftoken=tok";
@@ -102,5 +106,82 @@ describe("ProfilePage", () => {
 
     await screen.findByRole("heading", { name: "Entrar" });
     expect(screen.queryByText("ana@exemplo.com")).not.toBeInTheDocument();
+  });
+
+  // A Ana troca o avatar e a resposta do PATCH demora. Antes de ela chegar, a sessão passa para a
+  // Bia sem login, cadastro nem logout nesta aba (refetch por foco). A limpeza e o `key` do
+  // `RequireAuth` já rodaram; a resposta tardia da Ana NÃO pode ser gravada em `["me"]`.
+  describe("PATCH do avatar em voo quando a sessão muda", () => {
+    it("a sessão vira a Bia: a resposta da Ana não sobrescreve o perfil da Bia", async () => {
+      let quem: "ana" | "bia" = "ana";
+      let liberarOPatch = () => {};
+      const esperaDoPatch = new Promise<void>((resolve) => {
+        liberarOPatch = resolve;
+      });
+      const m = mockFetch({
+        [SESSION]: () => ({ status: 200, body: quem === "ana" ? SESSION_AUTENTICADA : SESSION_BIA }),
+        [ME]: () => ({ status: 200, body: quem === "ana" ? ME_OK : ME_BIA }),
+        // O servidor atendeu a Ana: a resposta é o perfil dela, mesmo que a aba já seja da Bia.
+        [ME_PATCH]: { status: 200, body: { ...ME_OK, avatar: "ember" }, wait: esperaDoPatch },
+      });
+      const { client } = renderApp("/perfil");
+      fireEvent.click(await screen.findByRole("radio", { name: "Avatar ember" }));
+      await waitFor(() => expect(m.callsTo(ME_PATCH)).toHaveLength(1));
+
+      quem = "bia";
+      await act(async () => {
+        await client.invalidateQueries({ queryKey: SESSION_KEY });
+      });
+      // Premissas: a sessão é a da Bia, a tela foi remontada e mostra o perfil dela, e o PATCH
+      // da Ana ainda está pendente (sem isso o teste passaria por a resposta nem ter chegado).
+      expect(client.getQueryData(SESSION_KEY)).toMatchObject({ username: "bia_02" });
+      expect(await screen.findByText("bia@exemplo.com")).toBeInTheDocument();
+      expect(client.getQueryData(ME_KEY)).toMatchObject({ username: "bia_02" });
+
+      await act(async () => {
+        liberarOPatch();
+        await esperaDoPatch;
+      });
+
+      // Pela causa: o cache continua com a Bia (id e avatar dela), não com a resposta da Ana.
+      expect(client.getQueryData(ME_KEY)).toEqual(ME_BIA);
+      expect(screen.getByText("bia@exemplo.com")).toBeInTheDocument();
+      expect(screen.queryByText("ana@exemplo.com")).not.toBeInTheDocument();
+    });
+
+    it("a sessão fica anônima: a resposta da Ana não é gravada em `[\"me\"]`", async () => {
+      let logada = true;
+      let liberarOPatch = () => {};
+      const esperaDoPatch = new Promise<void>((resolve) => {
+        liberarOPatch = resolve;
+      });
+      const m = mockFetch({
+        [SESSION]: () =>
+          logada
+            ? { status: 200, body: SESSION_AUTENTICADA }
+            : { status: 401, body: SESSION_ANONIMA },
+        [ME]: { status: 200, body: ME_OK },
+        [ME_PATCH]: { status: 200, body: { ...ME_OK, avatar: "ember" }, wait: esperaDoPatch },
+      });
+      const { client } = renderApp("/perfil");
+      fireEvent.click(await screen.findByRole("radio", { name: "Avatar ember" }));
+      await waitFor(() => expect(m.callsTo(ME_PATCH)).toHaveLength(1));
+
+      logada = false;
+      await act(async () => {
+        await client.invalidateQueries({ queryKey: SESSION_KEY });
+      });
+      // Premissa: a sessão foi relida e está anônima (a tela já foi para o login).
+      expect(await screen.findByRole("heading", { name: "Entrar" })).toBeInTheDocument();
+      expect(client.getQueryData(SESSION_KEY)).toBeNull();
+
+      await act(async () => {
+        liberarOPatch();
+        await esperaDoPatch;
+      });
+
+      // O `["me"]` da Ana que sobrou em cache (avatar "default") não é trocado pela resposta tardia.
+      expect(client.getQueryData(ME_KEY)).toMatchObject({ avatar: "default" });
+    });
   });
 });
