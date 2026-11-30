@@ -18,9 +18,20 @@ from typing import Any
 
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
 from django.http import Http404
-from rest_framework import exceptions
+from rest_framework import exceptions, status
 from rest_framework.response import Response
 from rest_framework.views import exception_handler
+
+_SESSAO_MUDOU = "A sessão mudou. Recarregue a página."
+
+
+class SessionChanged(exceptions.APIException):
+    """O cookie de sessão não é da pessoa que a tela mostra (b1a1, `core/authentication.py`)."""
+
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = _SESSAO_MUDOU
+    default_code = "session_changed"
+
 
 # (classes, code, message). A ordem não importa: nenhuma classe daqui herda de outra daqui.
 _MAPA: tuple[tuple[tuple[type[Exception], ...], str, str], ...] = (
@@ -44,6 +55,7 @@ _MAPA: tuple[tuple[tuple[type[Exception], ...], str, str], ...] = (
         "not_authenticated",
         "Autenticação necessária.",
     ),
+    ((SessionChanged,), "session_changed", _SESSAO_MUDOU),
     ((exceptions.NotAcceptable,), "not_acceptable", "Formato de resposta não suportado."),
     (
         (exceptions.UnsupportedMediaType,),
