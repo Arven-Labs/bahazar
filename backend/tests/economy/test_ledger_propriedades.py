@@ -4,20 +4,33 @@ Primeira parte: o ISOLAMENTO. O `pytest.mark.django_db` envolve o teste inteiro 
 Hypothesis roda dezenas de exemplos dentro dele. Estes testes afirmam, em vez de supor, que sem
 cuidado o banco acumula de um exemplo para o outro e que `exemplo_isolado` / `MaquinaIsolada`
 (`tests/conftest.py`) fazem cada exemplo começar do zero.
+
+Segunda parte: a máquina de estados da CARTEIRA (transferência, diária e consulta de saldo, com 4
+jogadores e a `system`), contra um modelo simples em Python.
 """
 
+import uuid
+from collections import Counter
+from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
 from django.contrib.auth import get_user_model
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
-from hypothesis.stateful import RuleBasedStateMachine, initialize, rule, run_state_machine_as_test
+from hypothesis.stateful import (
+    RuleBasedStateMachine,
+    initialize,
+    invariant,
+    rule,
+    run_state_machine_as_test,
+)
 
-from apps.economy.models import Wallet, WalletTransaction
+from apps.economy import audit, services
+from apps.economy.models import DailyClaim, IdempotencyRecord, Wallet, WalletTransaction
 
 from ..conftest import MaquinaIsolada, exemplo_isolado
-from .conftest import criar_usuario
+from .conftest import T0, criar_usuario
 
 pytestmark = pytest.mark.django_db
 
@@ -159,3 +172,243 @@ def test_maquina_isolada_comeca_cada_execucao_com_o_banco_vazio() -> None:
         for usuarios, carteiras, linhas in _fins_da_maquina
     )
     assert _contagens() == (0, 0, 0), "a última execução deixou rastro depois do teardown"
+
+
+# --- máquina de estados da carteira --------------------------------------------------------------
+
+JOGADORES = 4
+
+# Valores do modelo, lidos de `apps/economy/rules.py`: STARTING_BALANCE = 2_500, DAILY_STEP = 250,
+# DAILY_CAP_DAY = 14, DAILY_WINDOW = 24h, STREAK_BREAK = 48h, BIGINT_MAX = 2**63 - 1.
+# Ficam como literais de propósito: o modelo é uma 2ª implementação, e uma constante mudada no
+# código tem de derrubar o teste (como nos testes vizinhos, `test_daily.py` e `test_transfer.py`).
+SALDO_INICIAL = 2_500
+DIARIA_POR_DIA = 250
+DIA_DO_TETO = 14
+JANELA = timedelta(hours=24)
+QUEBRA = timedelta(hours=48)
+BIGINT_MAX = 2**63 - 1
+
+ESCOLHAS_DE_VALOR = [
+    "saldo_inteiro",
+    "saldo_mais_1",
+    "zero",
+    "negativo",
+    "um",
+    "aleatorio",
+    "bigint_max",
+    "bigint_estoura",
+]
+ESCOLHAS_DE_RELOGIO = [
+    "minutos",
+    "liberar",
+    "um_segundo_antes_de_liberar",
+    "quebrar",
+    "um_segundo_antes_de_quebrar",
+]
+
+# Quantas vezes cada situação aconteceu na busca. O teste exige que as situações de borda tenham
+# acontecido ao menos uma vez: sem isso um gerador que nunca gasta "exatamente o saldo" passaria.
+COBERTURA: Counter[str] = Counter()
+
+# Situações que o gerador TEM de alcançar (chave "escolha:resultado" ou "diaria:situação").
+SITUACOES_EXIGIDAS = [
+    "saldo_inteiro:ok",
+    "saldo_mais_1:InsufficientFunds",
+    "zero:InvalidTransfer",
+    "negativo:InvalidTransfer",
+    "mesmo_jogador:InvalidTransfer",
+    "diaria:ok",
+    "diaria:recusada",
+    "diaria:sequencia_continua",
+    "diaria:sequencia_quebrada",
+    "consulta:ok",
+]
+
+
+def _foto() -> tuple[dict[uuid.UUID, int], int, int, int]:
+    """Tudo que uma operação recusada NÃO pode mexer: saldos (inclusive da system) e linhas."""
+    return (
+        {w.id: w.balance for w in Wallet.objects.all()},
+        WalletTransaction.objects.count(),
+        IdempotencyRecord.objects.count(),
+        DailyClaim.objects.count(),
+    )
+
+
+def _deve_recusar(esperado: type[services.EconomyError], operacao: Any) -> services.EconomyError:
+    """Roda `operacao` e exige `esperado`; qualquer outro resultado ou erro derruba o teste."""
+    try:
+        operacao()
+    except esperado as erro:
+        return erro
+    raise AssertionError(f"esperava {esperado.__name__}, mas a operação foi aceita")
+
+
+class CarteiraMachine(MaquinaIsolada):
+    """Sequências aleatórias de transferência, diária, relógio e consulta, contra um modelo.
+
+    O MODELO é um dicionário `pk do jogador -> saldo` mais o último resgate e a sequência de cada
+    um. Ele só é atualizado quando as REGRAS do modelo (e não a resposta do serviço) preveem
+    sucesso: se o serviço aceitar o que o modelo recusa, ou recusar o que o modelo aceita, o passo
+    falha na hora; se os dois concordarem mas o banco divergir, falha o invariante dos saldos.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.jogadores = [criar_usuario(f"jogador_{i}") for i in range(JOGADORES)]
+        self.saldo = {u.pk: SALDO_INICIAL for u in self.jogadores}
+        self.ultimo_resgate: dict[Any, datetime] = {}
+        self.sequencia: dict[Any, int] = {}
+        self.agora = T0
+        self.chaves = 0
+
+    # --- invariantes, conferidos depois de CADA passo ------------------------------------------
+
+    @invariant()
+    def ledger_sem_problemas(self) -> None:
+        assert audit.check_ledger() == []
+
+    @invariant()
+    def saldos_batem_com_o_modelo(self) -> None:
+        reais = {w.user_id: w.balance for w in Wallet.objects.filter(kind="player")}
+        assert reais == self.saldo, f"saldos do banco {reais} != modelo {self.saldo}"
+        sistema = Wallet.objects.get(kind="system").balance
+        assert sistema == -sum(self.saldo.values()), "a moeda não se conserva (system)"
+
+    @invariant()
+    def saldo_de_jogador_nunca_negativo(self) -> None:
+        assert all(saldo >= 0 for saldo in self.saldo.values()), f"modelo negativo: {self.saldo}"
+        assert not Wallet.objects.filter(kind="player", balance__lt=0).exists()
+
+    # --- regras ---------------------------------------------------------------------------------
+
+    @rule(
+        origem=st.integers(0, JOGADORES - 1),
+        destino=st.integers(0, JOGADORES - 1),
+        escolha=st.sampled_from(ESCOLHAS_DE_VALOR),
+        aleatorio=st.integers(2, 6_000),
+    )
+    def transferir(self, origem: int, destino: int, escolha: str, aleatorio: int) -> None:
+        de, para = self.jogadores[origem], self.jogadores[destino]
+        saldo = self.saldo[de.pk]
+        valor = {
+            "saldo_inteiro": saldo,
+            "saldo_mais_1": saldo + 1,
+            "zero": 0,
+            "negativo": -aleatorio,
+            "um": 1,
+            "aleatorio": aleatorio,
+            "bigint_max": BIGINT_MAX,
+            "bigint_estoura": BIGINT_MAX + 1,
+        }[escolha]
+        self.chaves += 1
+        chave = str(uuid.UUID(int=self.chaves))  # uma chave nova por operação
+        antes = _foto()
+
+        esperado: type[services.EconomyError] | None
+        if origem == destino or not 1 <= valor <= BIGINT_MAX:
+            esperado = services.InvalidTransfer
+        elif valor > saldo:
+            esperado = services.InsufficientFunds
+        else:
+            esperado = None
+        situacao = "mesmo_jogador" if origem == destino else escolha
+        COBERTURA[f"{situacao}:{'ok' if esperado is None else esperado.__name__}"] += 1
+
+        if esperado is None:
+            resultado = services.transfer(de, para, valor, idempotency_key=chave)
+            assert (resultado.amount, resultado.replayed) == (valor, False)
+            assert WalletTransaction.objects.count() == antes[1] + 2
+            self.saldo[de.pk] -= valor
+            self.saldo[para.pk] += valor
+        else:
+            _deve_recusar(
+                esperado, lambda: services.transfer(de, para, valor, idempotency_key=chave)
+            )
+            assert _foto() == antes, "uma transferência recusada mexeu em saldo ou gravou linha"
+
+    @rule(
+        escolha=st.sampled_from(ESCOLHAS_DE_RELOGIO),
+        jogador=st.integers(0, JOGADORES - 1),
+        minutos=st.integers(0, 3_000),
+    )
+    def avancar_o_relogio(self, escolha: str, jogador: int, minutos: int) -> None:
+        """O relógio só anda para frente; as escolhas "liberar" e "quebrar" caem NA borda."""
+        ultimo = self.ultimo_resgate.get(self.jogadores[jogador].pk)
+        um_segundo = timedelta(seconds=1)
+        alvos = {
+            "minutos": self.agora + timedelta(minutes=minutos),
+            "liberar": None if ultimo is None else ultimo + JANELA,
+            "um_segundo_antes_de_liberar": None if ultimo is None else ultimo + JANELA - um_segundo,
+            "quebrar": None if ultimo is None else ultimo + QUEBRA,
+            "um_segundo_antes_de_quebrar": None if ultimo is None else ultimo + QUEBRA - um_segundo,
+        }
+        alvo = alvos[escolha]
+        if alvo is not None:
+            self.agora = max(self.agora, alvo)
+
+    @rule(jogador=st.integers(0, JOGADORES - 1))
+    def resgatar_a_diaria(self, jogador: int) -> None:
+        usuario = self.jogadores[jogador]
+        ultimo = self.ultimo_resgate.get(usuario.pk)
+        decorrido = None if ultimo is None else self.agora - ultimo
+        antes = _foto()
+
+        if decorrido is None or decorrido >= JANELA:
+            continua = decorrido is not None and decorrido < QUEBRA
+            dia = self.sequencia[usuario.pk] + 1 if continua else 1
+            valor = DIARIA_POR_DIA * min(dia, DIA_DO_TETO)
+            claim = services.claim_daily(usuario, now=self.agora)
+            assert (claim.streak_day, claim.amount) == (dia, valor)
+            assert WalletTransaction.objects.count() == antes[1] + 2
+            self.saldo[usuario.pk] += valor
+            self.ultimo_resgate[usuario.pk] = self.agora
+            self.sequencia[usuario.pk] = dia
+            COBERTURA["diaria:ok"] += 1
+            if continua:
+                COBERTURA["diaria:sequencia_continua"] += 1
+            elif ultimo is not None:
+                COBERTURA["diaria:sequencia_quebrada"] += 1
+        else:
+            assert ultimo is not None  # sem resgate anterior a diária está sempre liberada
+            erro = _deve_recusar(
+                services.DailyNotReady, lambda: services.claim_daily(usuario, now=self.agora)
+            )
+            assert isinstance(erro, services.DailyNotReady)
+            assert erro.available_at == ultimo + JANELA
+            assert _foto() == antes, "uma diária recusada mexeu em saldo ou gravou linha"
+            COBERTURA["diaria:recusada"] += 1
+
+    @rule(jogador=st.integers(0, JOGADORES - 1))
+    def consultar_o_saldo(self, jogador: int) -> None:
+        usuario = self.jogadores[jogador]
+        ultimo = self.ultimo_resgate.get(usuario.pk)
+        decorrido = None if ultimo is None else self.agora - ultimo
+        liberado = decorrido is None or decorrido >= JANELA
+        # Liberada, a sequência continua só se o resgate de agora cair antes das 48h; ainda não
+        # liberada, o próximo resgate acontecerá em 24h, dentro da janela da sequência.
+        quebrou = ultimo is None or (liberado and decorrido is not None and decorrido >= QUEBRA)
+        proximo_dia = 1 if quebrou else self.sequencia[usuario.pk] + 1
+        antes = _foto()
+
+        situacao = services.get_wallet_status(usuario, now=self.agora)
+
+        assert situacao.balance == self.saldo[usuario.pk]
+        assert situacao.can_claim == liberado
+        assert situacao.available_at == (None if ultimo is None or liberado else ultimo + JANELA)
+        assert (situacao.next_streak_day, situacao.next_amount) == (
+            proximo_dia,
+            DIARIA_POR_DIA * min(proximo_dia, DIA_DO_TETO),
+        )
+        assert _foto() == antes, "consultar o saldo mexeu no banco"
+        COBERTURA["consulta:ok"] += 1
+
+
+def test_carteira_mantem_as_invariantes_em_sequencias_aleatorias_de_operacoes() -> None:
+    COBERTURA.clear()
+
+    run_state_machine_as_test(CarteiraMachine, settings=CONFIG_MAQUINA)
+
+    faltando = [s for s in SITUACOES_EXIGIDAS if COBERTURA[s] == 0]
+    assert not faltando, f"o gerador nunca alcançou {faltando}; cobertura: {dict(COBERTURA)}"
