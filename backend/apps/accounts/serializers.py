@@ -10,6 +10,8 @@ class MeSerializer(serializers.ModelSerializer):
     campo da API por acidente (mass assignment).
     """
 
+    id = serializers.UUIDField(format="hex", read_only=True)
+
     class Meta:
         model = User
         fields = ("id", "username", "email", "avatar")
