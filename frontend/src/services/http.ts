@@ -101,6 +101,9 @@ export async function request<T = unknown>(
     headers["X-Expected-User"] = esperado;
   }
   if (method !== "GET") headers["X-CSRFToken"] = await obterTokenCsrf();
+  if (headers["X-Expected-User"]) {
+    headers["X-Expected-User"] = lerUsuarioEsperado() ?? headers["X-Expected-User"];
+  }
 
   const resposta = await fetch(caminho, {
     method,
