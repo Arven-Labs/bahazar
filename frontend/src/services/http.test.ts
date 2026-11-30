@@ -222,7 +222,10 @@ describe("request: X-Expected-User", () => {
     expect(m.calls[0]!.headers["X-Expected-User"]).toBe("u1");
   });
 
-  it("lê o usuário NA HORA do envio, não na hora de montar a chamada", async () => {
+  // O cabeçalho diz quem a TELA mostrava no CLIQUE, não quem ela passa a mostrar durante a espera do
+  // CSRF: se a sessão virar B nesse meio tempo, mandar B com o cookie de B deixaria a ação de A sair
+  // como B (o buraco que este PR existe para fechar). Por isso o valor é lido na ENTRADA.
+  it("lê o usuário NA ENTRADA da chamada, não depois de esperar o CSRF", async () => {
     document.cookie = "csrftoken=abc";
     definirUsuarioEsperado("u1");
     const m = mockFetch({ "POST /api/v1/x/": { status: 200, body: {} } });
@@ -231,7 +234,33 @@ describe("request: X-Expected-User", () => {
     definirUsuarioEsperado("u2");
     await envio;
 
-    expect(m.calls[0]!.headers["X-Expected-User"]).toBe("u2");
+    expect(m.calls[0]!.headers["X-Expected-User"]).toBe("u1");
+  });
+
+  it("o chamador não escapa pela grafia: x-expected-user em minúsculas também é descartado", async () => {
+    document.cookie = "csrftoken=abc";
+    definirUsuarioEsperado("u1");
+    const m = mockFetch({ "POST /api/v1/x/": { status: 200, body: {} } });
+
+    await request("/api/v1/x/", { method: "POST", headers: { "x-expected-user": "falso" } });
+
+    const doEsperado = Object.entries(m.calls[0]!.headers).filter(
+      ([chave]) => chave.toLowerCase() === "x-expected-user",
+    );
+    expect(doEsperado).toEqual([["X-Expected-User", "u1"]]);
+  });
+
+  it("sem usuário na tela, o cabeçalho do chamador também some, qualquer que seja a grafia", async () => {
+    document.cookie = "csrftoken=abc";
+    definirUsuarioEsperado(null);
+    const m = mockFetch({ "POST /api/v1/x/": { status: 200, body: {} } });
+
+    await request("/api/v1/x/", { method: "POST", headers: { "x-expected-user": "falso" } });
+
+    const doEsperado = Object.keys(m.calls[0]!.headers).filter(
+      (chave) => chave.toLowerCase() === "x-expected-user",
+    );
+    expect(doEsperado).toEqual([]);
   });
 });
 

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { mockFetch } from "../test/fetchMock";
 import { ApiError } from "./http";
 import { createTrade } from "./trades";
+import { definirUsuarioEsperado } from "./usuarioEsperado";
 
 const CRIAR = "POST /api/v1/trades/";
 
@@ -44,6 +45,16 @@ describe("createTrade", () => {
     // quando reutilizá-la.
     expect(call.headers["Idempotency-Key"]).toBe(CHAVE);
     expect(call.headers["X-CSRFToken"]).toBe("abc");
+  });
+
+  // Fiação do b1a1: a oferta de troca sai com quem a tela mostra.
+  it("sai com X-Expected-User de quem a tela mostra", async () => {
+    definirUsuarioEsperado("u1");
+    const m = mockFetch({ [CRIAR]: { status: 201, body: OFERTA_CRIADA } });
+
+    await createTrade(CORPO, CHAVE);
+
+    expect(m.calls[0]!.headers["X-Expected-User"]).toBe("u1");
   });
 
   it("não ordena nem altera o corpo: a ordem dos ids segue a do chamador", async () => {
