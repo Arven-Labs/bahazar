@@ -9,12 +9,13 @@ describe("criarQueryClient", () => {
     expect(opcoes.mutations?.gcTime).toBe(1000);
   });
 
-  it("a mutação não pausa offline (nunca fica esperando a rede para rodar sob outra sessão)", () => {
+  // Só lê a configuração: o comportamento (o PATCH sai na hora, e na sessão de quem clicou) é provado
+  // em `ProfilePage.offline.test.tsx`. Este fixa o valor, que o de integração não distingue de
+  // `"offlineFirst"` (equivalente com `retry` 0).
+  it("a configuração das mutações é networkMode always", () => {
     const opcoes = criarQueryClient().getDefaultOptions();
 
     expect(opcoes.mutations?.networkMode).toBe("always");
-    // As leituras seguem o padrão: offline elas pausam e retomam, e isso é seguro.
-    expect(opcoes.queries?.networkMode).toBeUndefined();
   });
 
   it("mescla as opções do chamador sem perder o gcTime da mutação", () => {

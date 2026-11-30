@@ -29,8 +29,12 @@ export const GC_TIME_DAS_MUTACOES_MS = 1000;
  * tivesse logado nesse meio tempo (outra aba compartilha o cookie), a compra, a oferta ou o PATCH de
  * avatar de A saía NA SESSÃO DE B (reproduzido em `ProfilePage.offline.test.tsx`). Com `"always"`
  * offline vira erro na hora ("Tente novamente"), e a chave de idempotência cobre o reenvio manual.
- * `"offlineFirst"` só pausa as RETENTATIVAS (hoje `retry` é 0, seria equivalente); `"always"` diz a
- * regra e resiste a um `retry` futuro. As queries seguem o padrão (pausar leitura é seguro).
+ * `"always"` só fecha a pausa por REDE na 1ª tentativa. O que protege o resto é `retry: 0`, o padrão
+ * das mutações (`mutation.ts`): uma retentativa relê o cookie e o CSRF depois do backoff, e ainda
+ * pausa com a aba oculta até o foco (`canContinue` exige `focusManager.isFocused()` mesmo com
+ * `"always"`). Quem ligar `retry` numa mutação reabre a janela A → B: não faça em compra, oferta
+ * nem diária. `"offlineFirst"` seria equivalente hoje (a 1ª tentativa também roda offline).
+ * As queries seguem o padrão (pausar leitura é seguro).
  */
 export function criarQueryClient(extra: DefaultOptions = {}): QueryClient {
   return new QueryClient({
