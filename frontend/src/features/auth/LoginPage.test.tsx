@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   CHAVES_DE_OUTRO_USUARIO,
   chavesComDadoDeOutroUsuario,
-  semearCacheDeOutroUsuario,
+  semearDepoisDaSessaoLida,
 } from "../../test/cacheDeOutroUsuario";
 import { mockFetch } from "../../test/fetchMock";
 import {
@@ -128,7 +128,7 @@ describe("LoginPage: o cache de quem estava antes", () => {
     });
     const { client } = renderApp("/entrar");
     cache = client;
-    semearCacheDeOutroUsuario(client);
+    await semearDepoisDaSessaoLida(client);
     expect(chavesComDadoDeOutroUsuario(client)).toHaveLength(CHAVES_DE_OUTRO_USUARIO.length);
 
     preencherEEnviar("ana_01");
@@ -162,7 +162,7 @@ describe("LoginPage: o cache de quem estava antes", () => {
     async (_nome, status, erro) => {
       simular(status, erro);
       const { client } = renderApp("/entrar");
-      semearCacheDeOutroUsuario(client);
+      await semearDepoisDaSessaoLida(client);
 
       preencherEEnviar("ana_01");
 

@@ -5,6 +5,7 @@ import { mockFetch } from "../../test/fetchMock";
 import {
   EXTRATO_PAGINA_1,
   SESSION,
+  SESSION_ANONIMA,
   SESSION_AUTENTICADA,
   SESSION_BIA,
   WALLET,
@@ -88,6 +89,42 @@ describe("troca de pessoa com a carteira aberta", () => {
 
     liberarABia();
     await waitFor(() => expect(screen.getByTestId("saldo")).toHaveTextContent(/US\$\s123,45/));
+  });
+
+  // A sessão expira (ou A sai em outra aba) com a carteira aberta: a releitura vem anônima. O cache
+  // de A tem de sair, e a limpeza não pode fazer a página (ainda montada, se a ordem estiver errada)
+  // refazer o fetch e tomar 401: a carteira é lida uma vez só.
+  it("a sessão vira anônima com a carteira aberta: vai para o login, o cache de A sai e a carteira não é relida", async () => {
+    let logada = true;
+    const m = mockFetch({
+      [SESSION]: () =>
+        logada
+          ? { status: 200, body: SESSION_AUTENTICADA }
+          : { status: 401, body: SESSION_ANONIMA },
+      [WALLET]: { status: 200, body: WALLET_PODE_RESGATAR },
+      [extratoRoute(1)]: { status: 200, body: EXTRATO_PAGINA_1 },
+    });
+    const { client } = renderApp("/carteira");
+    expect(await screen.findByTestId("saldo")).toHaveTextContent(/US\$\s25,00/);
+    expect(m.callsTo(WALLET)).toHaveLength(1);
+
+    logada = false;
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: SESSION_KEY });
+    });
+
+    // Premissa: a sessão foi relida como anônima e a tela foi para o login.
+    expect(client.getQueryData(SESSION_KEY)).toBeNull();
+    expect(await screen.findByRole("heading", { name: "Entrar" })).toBeInTheDocument();
+    await esperarUmTique();
+    // Pela causa: nenhuma query além da sessão (a carteira e o extrato reais de A saíram).
+    expect(
+      client
+        .getQueryCache()
+        .findAll()
+        .filter((q) => q.queryKey[0] !== SESSION_KEY[0]),
+    ).toEqual([]);
+    expect(m.callsTo(WALLET)).toHaveLength(1);
   });
 
   // O `key` do `RequireAuth` é o id: a mesma pessoa com outro e-mail e nome não remonta a página

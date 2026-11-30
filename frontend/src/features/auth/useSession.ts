@@ -31,11 +31,12 @@ export function useSession(): SessionState {
   // login passa a reaproveitar a leitura inicial em voo. O "dono" do cache é o último usuário NÃO
   // nulo que a sessão mostrou: ficar anônima (a sessão expirou, ou A saiu em outra aba) não o
   // zera, senão `A → anônimo → B` passaria sem limpar (as páginas de A são desmontadas e o cache
-  // dela fica `gcTime`, 5 min, para B). Ficar anônima, sozinho, também não limpa: o `Header` limpa
-  // no `sair()` do clique, depois da releitura (antes, as páginas protegidas ainda montadas
-  // refariam o fetch e tomariam 401); se a sessão expira ou A sai em outra aba, o dado de A fica
-  // em memória até o `gcTime` ou até B aparecer. Cada consumidor de `useSession` assina, e o do
-  // `Header` está sempre montado (é ele que enxerga A → anônimo → B: um consumidor que monta
+  // dela ficaria `gcTime`, 5 min, para B). Ficar anônima limpa por outro caminho, o efeito mais
+  // abaixo (não aqui: esta assinatura roda antes de as páginas desmontarem). O `dono` ficou
+  // por defesa em profundidade: com o efeito, o caso A → anônimo → B já sai limpo por ele, e
+  // nenhum teste isola mais a retenção do `dono` (mutação que a tira sobrevive; ver PENDING.md).
+  // Cada consumidor de `useSession` assina, e
+  // o do `Header` está sempre montado (é ele que enxerga A → anônimo → B: um consumidor que monta
   // durante o anônimo começa sem dono); limpar de novo é inofensivo (o cache já está vazio). Esta
   // limpeza NÃO avisa o `useQuery` de uma página já montada: quem a remonta é o `RequireAuth`
   // (`key` = id do usuário).
@@ -49,6 +50,21 @@ export function useSession(): SessionState {
       dono = atual.id;
     });
   }, [queryClient]);
+
+  // Sessão relida como ENCERRADA (401/410 viram `null` em `getSession`: expirou, ou A saiu em outra
+  // aba): nada de A fica em memória até o `gcTime`. Efeito, não a assinatura acima: roda depois do
+  // commit em que o `RequireAuth` já desmontou as páginas protegidas; limpar no instante em que o
+  // `null` chega (antes de desmontar) as faria refazer o fetch e tomar 401. `=== null`, não
+  // `!data`: `undefined` é "carregando" ou erro de rede (5xx e rede lançam; o TanStack mantém o dado
+  // velho), e isso não é sessão encerrada. Idempotente: cada consumidor de `useSession` roda o
+  // efeito, e limpar um cache vazio não faz nada. O `Header` ainda limpa no `sair()` do clique.
+  // CUIDADO: apaga TODA query que não é a sessão, toda vez que um consumidor monta com sessão
+  // anônima. Hoje nenhuma rota pública usa `useQuery` (`/`, `/entrar`, `/cadastrar`); no dia em
+  // que uma usar, esta limpeza a apagaria: ela precisará de outra chave e de uma exceção em
+  // `limparCacheDeUsuario`.
+  useEffect(() => {
+    if (data === null) limparCacheDeUsuario(queryClient);
+  }, [data, queryClient]);
 
   if (isPending) return { status: "loading", user: null };
   if (data) return { status: "authenticated", user: data };
