@@ -207,6 +207,7 @@ ESCOLHAS_DE_RELOGIO = [
     "quebrar",
     "um_segundo_antes_de_quebrar",
 ]
+ESCOLHAS_DE_BORDA = [e for e in ESCOLHAS_DE_RELOGIO if e != "minutos"]
 
 # Quantas vezes cada situação aconteceu na busca. O teste exige que as situações de borda tenham
 # acontecido ao menos uma vez: sem isso um gerador que nunca gasta "exatamente o saldo" passaria.
@@ -223,6 +224,12 @@ SITUACOES_EXIGIDAS = [
     "diaria:recusada",
     "diaria:sequencia_continua",
     "diaria:sequencia_quebrada",
+    "diaria:ok_em_24h_exatas",
+    "diaria:recusada_1s_antes_de_24h",
+    "diaria:quebrada_em_48h_exatas",
+    "diaria:continua_1s_antes_de_48h",
+    "diaria:dia_14",
+    "diaria:no_teto",
     "consulta:ok",
 ]
 
@@ -362,17 +369,20 @@ class CarteiraMachine(MaquinaIsolada):
         if alvo is not None:
             self.agora = max(self.agora, alvo)
 
-    @rule(jogador=st.integers(0, JOGADORES - 1))
-    def resgatar_a_diaria(self, jogador: int) -> None:
-        usuario = self.jogadores[jogador]
+    def _resgatar(self, usuario: Any) -> None:
+        """Resgata a diária AGORA: o modelo prevê o resultado e o serviço tem de concordar."""
         ultimo = self.ultimo_resgate.get(usuario.pk)
         decorrido = None if ultimo is None else self.agora - ultimo
+        um_segundo = timedelta(seconds=1)
         antes = _foto()
 
         if decorrido is None or decorrido >= JANELA:
             continua = decorrido is not None and decorrido < QUEBRA
             dia = self.sequencia[usuario.pk] + 1 if continua else 1
             valor = DIARIA_POR_DIA * min(dia, DIA_DO_TETO)
+            if dia >= DIA_DO_TETO:
+                # `rules.py`: "a diária para de crescer no dia 14 (US$ 35,00)" = 3_500 centavos.
+                assert valor == 3_500
             claim = services.claim_daily(usuario, now=self.agora)
             assert (claim.streak_day, claim.amount) == (dia, valor)
             assert WalletTransaction.objects.count() == antes[1] + 2
@@ -384,6 +394,16 @@ class CarteiraMachine(MaquinaIsolada):
                 COBERTURA["diaria:sequencia_continua"] += 1
             elif ultimo is not None:
                 COBERTURA["diaria:sequencia_quebrada"] += 1
+            if decorrido == JANELA:
+                COBERTURA["diaria:ok_em_24h_exatas"] += 1
+            if decorrido == QUEBRA:
+                COBERTURA["diaria:quebrada_em_48h_exatas"] += 1
+            if decorrido == QUEBRA - um_segundo:
+                COBERTURA["diaria:continua_1s_antes_de_48h"] += 1
+            if dia == DIA_DO_TETO:
+                COBERTURA["diaria:dia_14"] += 1
+            if dia > DIA_DO_TETO:
+                COBERTURA["diaria:no_teto"] += 1  # dia 15 em diante continua pagando o do dia 14
         else:
             assert ultimo is not None  # sem resgate anterior a diária está sempre liberada
             erro = _deve_recusar(
@@ -393,6 +413,48 @@ class CarteiraMachine(MaquinaIsolada):
             assert erro.available_at == ultimo + JANELA
             assert _foto() == antes, "uma diária recusada mexeu em saldo ou gravou linha"
             COBERTURA["diaria:recusada"] += 1
+            if decorrido == JANELA - um_segundo:
+                COBERTURA["diaria:recusada_1s_antes_de_24h"] += 1
+
+    @rule(jogador=st.integers(0, JOGADORES - 1))
+    def resgatar_a_diaria(self, jogador: int) -> None:
+        self._resgatar(self.jogadores[jogador])
+
+    @rule(jogador=st.integers(0, JOGADORES - 1), borda=st.sampled_from(ESCOLHAS_DE_BORDA))
+    def resgatar_na_borda(self, jogador: int, borda: str) -> None:
+        """Leva o relógio à borda do PRÓPRIO jogador e resgata no mesmo passo (por construção).
+
+        Com as regras `avancar_o_relogio` e `resgatar_a_diaria` separadas, a borda só valia se o
+        mesmo jogador fosse sorteado logo depois; aqui as duas coisas acontecem juntas. O relógio
+        não anda para trás: se já passou da borda, o resgate acontece onde o relógio está.
+        """
+        usuario = self.jogadores[jogador]
+        ultimo = self.ultimo_resgate.get(usuario.pk)
+        if ultimo is not None:
+            um_segundo = timedelta(seconds=1)
+            alvo = {
+                "liberar": ultimo + JANELA,
+                "um_segundo_antes_de_liberar": ultimo + JANELA - um_segundo,
+                "quebrar": ultimo + QUEBRA,
+                "um_segundo_antes_de_quebrar": ultimo + QUEBRA - um_segundo,
+            }[borda]
+            self.agora = max(self.agora, alvo)
+        self._resgatar(usuario)
+
+    @rule(jogador=st.integers(0, JOGADORES - 1), quantos=st.integers(14, 16))
+    def resgatar_varios_dias(self, jogador: int, quantos: int) -> None:
+        """14 a 16 resgates seguidos, exatamente 24h um do outro: alcança o teto por construção.
+
+        Cada resgate é válido e continua a sequência (24h exatas é a borda de baixo). A 1ª
+        diária do passo pode ser o dia 1 ou a continuação de uma sequência já em curso; em ambos,
+        o último resgate cai no dia 14 ou depois.
+        """
+        usuario = self.jogadores[jogador]
+        for _ in range(quantos):
+            ultimo = self.ultimo_resgate.get(usuario.pk)
+            if ultimo is not None:
+                self.agora = max(self.agora, ultimo + JANELA)
+            self._resgatar(usuario)
 
     @rule(jogador=st.integers(0, JOGADORES - 1))
     def consultar_o_saldo(self, jogador: int) -> None:
