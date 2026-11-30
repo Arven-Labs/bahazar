@@ -75,6 +75,7 @@ AMIGOS = {frozenset(par) for par in combinations(range(JOGADORES), 2)} - {frozen
 TETO_POR_PAR = 3
 
 PENDENTE = "pending"
+ESTADOS_TERMINAIS = ["accepted", "declined", "cancelled", "expired"]
 
 # Ação -> (serviço, estado final). Estados lidos de `rules._STATUS_AFTER`.
 ACOES: dict[str, tuple[Callable[[Any, uuid.UUID], Any], str]] = {
@@ -113,6 +114,11 @@ SITUACOES_EXIGIDAS = [
     "expirar_pendente:True",
     "expirar:False",
     "expirar_em_resolvida:False",
+    # Cada ação (do ator certo) em cada estado terminal: `OfferNotPending` (12 situações).
+    *[f"{a}_em_{e}:OfferNotPending" for a in sorted(ACOES) for e in ESTADOS_TERMINAIS],
+    # O ator errado numa oferta já resolvida: `NotAllowed` vem antes de `OfferNotPending`.
+    "ator_errado_em_resolvida:NotAllowed",
+    *[f"{a}_ator_errado_em_resolvida:NotAllowed" for a in sorted(ACOES)],
 ]
 
 Foto = tuple[
@@ -613,15 +619,76 @@ class TrocasMachine(MaquinaIsolada):
     def cancelar_com_ator_errado(self, escolha: int, quem: str, qual_terceiro: int) -> None:
         self._com_ator_errado("cancelar", escolha, quem, qual_terceiro)
 
-    @precondition(lambda self: bool(self._resolvidas()))
-    @rule(escolha=st.integers(0, 10**6), acao=st.sampled_from(sorted(ACOES)))
-    def agir_numa_oferta_ja_resolvida(self, escolha: int, acao: str) -> None:
-        """O ator certo numa oferta aceita, recusada, cancelada ou expirada: `OfferNotPending`."""
-        resolvidas = self._resolvidas()
-        o = resolvidas[escolha % len(resolvidas)]
-        ator = o.proponente if acao == "cancelar" else o.destinatario
-        resultado = self._agir(acao, ator, o.id, f"{acao}_em_{o.estado}")
-        assert resultado == "OfferNotPending"
+    def _criar_simples(self) -> OfertaModelo | None:
+        """Cria uma pendente válida (1 item livre por lado) entre amigos com vaga no par."""
+        ocupados = self._ocupados()
+        for p in range(JOGADORES):
+            for d in range(JOGADORES):
+                if p == d or not self._amigos(p, d) or self._pendentes_do_par(p, d) >= TETO_POR_PAR:
+                    continue
+                livres_de_p = [i for i in self._itens_de(p) if i not in ocupados]
+                livres_de_d = [i for i in self._itens_de(d) if i not in ocupados]
+                if livres_de_p and livres_de_d:
+                    assert self._criar(p, d, [livres_de_p[0]], [livres_de_d[0]]) == "ok"
+                    return self.ofertas[-1]
+        return None
+
+    def _oferta_no_estado(self, estado: str, escolha: int) -> OfertaModelo | None:
+        """Uma oferta no estado terminal pedido: uma que já exista ou, senão, uma que se monta.
+
+        Monta levando uma pendente (ou uma criada na hora) ao estado pelo caminho de verdade:
+        aceitar, recusar, cancelar ou expirar. `None` só se não há item livre nem pendente.
+        """
+        existentes = [o for o in self.ofertas if o.estado == estado]
+        if existentes:
+            return existentes[escolha % len(existentes)]
+        base = self._aceitaveis() if estado == "accepted" else self._pendentes()
+        if not base:
+            nova = self._criar_simples()
+            base = [nova] if nova is not None else []
+        if not base:
+            return None
+        o = base[escolha % len(base)]
+        if estado == "accepted":
+            assert self._agir("aceitar", o.destinatario, o.id, "montagem") == "ok"
+        elif estado == "declined":
+            assert self._agir("recusar", o.destinatario, o.id, "montagem") == "ok"
+        elif estado == "cancelled":
+            assert self._agir("cancelar", o.proponente, o.id, "montagem") == "ok"
+        else:
+            self._expirar(o, o.id, "montagem_expirar")
+        assert o.estado == estado
+        return o
+
+    @rule(estado=st.sampled_from(ESTADOS_TERMINAIS), escolha=st.integers(0, 10**6))
+    def agir_numa_oferta_ja_resolvida(self, estado: str, escolha: int) -> None:
+        """Aceitar, recusar e cancelar (o ator certo) em oferta já `estado`: `OfferNotPending`.
+
+        A regra monta o estado terminal quando ele ainda não existe, então cada um dos 4 estados
+        é alcançado com as 3 ações (12 situações) sem depender de a busca chegar lá sozinha.
+        """
+        o = self._oferta_no_estado(estado, escolha)
+        if o is None:
+            return
+        for acao in sorted(ACOES):
+            ator = o.proponente if acao == "cancelar" else o.destinatario
+            resultado = self._agir(acao, ator, o.id, f"{acao}_em_{estado}")
+            assert resultado == "OfferNotPending"
+
+    @rule(estado=st.sampled_from(ESTADOS_TERMINAIS), escolha=st.integers(0, 10**6))
+    def ator_errado_numa_oferta_ja_resolvida(self, estado: str, escolha: int) -> None:
+        """A outra parte, numa oferta já resolvida: `NotAllowed`, e não `OfferNotPending`.
+
+        Em `_travar_oferta`, `rules.may_act` vem ANTES de `rules.can_resolve`.
+        """
+        o = self._oferta_no_estado(estado, escolha)
+        if o is None:
+            return
+        for acao in sorted(ACOES):
+            ator = o.destinatario if acao == "cancelar" else o.proponente
+            resultado = self._agir(acao, ator, o.id, "ator_errado_em_resolvida")
+            assert resultado == "NotAllowed"
+            COBERTURA[f"{acao}_ator_errado_em_resolvida:NotAllowed"] += 1
 
     @precondition(lambda self: bool(self._aceitaveis()))
     @rule(escolha=st.integers(0, 10**6))
