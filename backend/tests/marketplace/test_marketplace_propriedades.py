@@ -16,6 +16,8 @@ Fonte do modelo (lido em 2026-11-30, nunca de cabeça):
   (próprio anúncio, depois "não está ativo", depois saldo);
 - `apps/economy/rules.py`: `STARTING_BALANCE = 2_500`.
 O modelo NÃO importa `rules.py`: reescreve a regra, como `test_ledger_propriedades.py`.
+`SALDO_INICIAL`, `TAXA_BPS` e `BPS` duplicam `rules.py` de propósito, e a taxa de 5% é HIPÓTESE do
+dono (comentário de `marketplace/rules.py`): mudá-la exige mudar também estas constantes.
 """
 
 import uuid
@@ -55,6 +57,7 @@ TAXA_BPS = 500  # marketplace/rules.py: MARKET_FEE_BPS (5%)
 BPS = 10_000
 
 ATIVO, VENDIDO, CANCELADO = "active", "sold", "cancelled"  # marketplace/rules.py
+_NOME_DO_ESTADO = {VENDIDO: "vendido", CANCELADO: "cancelado"}
 
 # Tipos de linha do ledger gravados pela compra (marketplace/services.py: _LEDGER_*).
 LINHA_COMPRA, LINHA_VENDA, LINHA_TAXA = "market_purchase", "market_sale", "market_fee"
@@ -96,13 +99,30 @@ SITUACOES_EXIGIDAS = [
     "comprar:taxa_zero:ok",
     "comprar:taxa_positiva:ok",
     "comprar:taxa_arredondada:ok",
+    # A fronteira da taxa COMPRADA (preço, taxa e o que o vendedor recebe vêm do modelo).
+    "comprar:preco_19:taxa_zero",
+    "comprar:preco_20:taxa_1",
+    "comprar:preco_39:taxa_1_arredondada",
     "comprar:InsufficientFunds",
     "comprar:saldo_mais_1:InsufficientFunds",
     "comprar:preco_maximo:InsufficientFunds",
     "comprar:CannotBuyOwnListing",
     "comprar:ListingNotActive:vendido",
     "comprar:ListingNotActive:cancelado",
+    # Chaves específicas do anúncio FECHADO e do item alheio já anunciado (a ordem das recusas).
+    "comprar:CannotBuyOwnListing:vendido",
+    "comprar:CannotBuyOwnListing:cancelado",
+    "cancelar:ListingNotActive:vendido",
+    "cancelar:ListingNotActive:cancelado",
+    "cancelar:ListingNotFound:fechado",
+    "anunciar:InstanceNotFound:alheio_ja_anunciado",
+    # As regras de construção que montam o anúncio fechado rodaram até o fim.
+    "regra:agir_sobre_anuncio_fechado:vendido",
+    "regra:agir_sobre_anuncio_fechado:cancelado",
 ]
+
+# Preços na fronteira da taxa: 19 é o último sem taxa, 20 paga 1 e 39 arredonda 1,95 para 1.
+PRECOS_DA_FRONTEIRA = [19, 20, 39]
 
 
 def _dividir(preco: int) -> tuple[int, int]:
@@ -448,22 +468,30 @@ class MercadoMachine(MaquinaIsolada):
                 esperado,
                 lambda: services.create_listing(usuario, item, preco, idempotency_key=chave),
             )
-            assert _foto() == antes, "um anúncio recusado mexeu em saldo, dono, anúncio ou linha"
+            assert _foto() == antes, "anunciar recusado mexeu em saldo, dono, anúncio ou linha"
             COBERTURA[f"anunciar:{esperado.__name__}"] += 1
+            if esperado is services.InstanceNotFound and self._ativo_do_item(item) is not None:
+                COBERTURA["anunciar:InstanceNotFound:alheio_ja_anunciado"] += 1
             return None
 
         relista = any(a.item == item and a.status == CANCELADO for a in self.anuncios.values())
         resposta = services.create_listing(usuario, item, preco, idempotency_key=chave)
-        assert (resposta.status, resposta.replayed) == (201, False)
-        assert (resposta.body["price"], resposta.body["status"]) == (preco, ATIVO)
+        assert (resposta.status, resposta.replayed) == (201, False), (
+            f"anunciar: status ou replayed errado ({resposta.status}, {resposta.replayed})"
+        )
+        assert (resposta.body["price"], resposta.body["status"]) == (preco, ATIVO), (
+            f"anunciar: corpo da resposta diverge do pedido ({resposta.body})"
+        )
         lid = uuid.UUID(resposta.body["id"])
         depois = _foto()
-        assert depois.registros == antes.registros + 1
+        assert depois.registros == antes.registros + 1, (
+            "anunciar: registro de idempotência não foi criado"
+        )
         assert (depois.saldos, depois.linhas, depois.donos) == (
             antes.saldos,
             antes.linhas,
             antes.donos,
-        ), "anunciar mexeu no dinheiro ou na posse"
+        ), "anunciar: mexeu no dinheiro ou na posse"
         self.anuncios[lid] = Anuncio(jogador, item, preco)
         self.sucessos += 1
         COBERTURA["anunciar:ok"] += 1
@@ -500,21 +528,31 @@ class MercadoMachine(MaquinaIsolada):
             _deve_recusar(
                 esperado, lambda: services.cancel_listing(usuario, lid, idempotency_key=chave)
             )
-            assert _foto() == antes, "um cancelamento recusado mexeu em saldo, dono ou anúncio"
+            assert _foto() == antes, "cancelar recusado mexeu em saldo, dono, anúncio ou linha"
             COBERTURA[f"cancelar:{esperado.__name__}"] += 1
+            if esperado is services.ListingNotFound and anuncio.status != ATIVO:
+                COBERTURA["cancelar:ListingNotFound:fechado"] += 1
+            if esperado is services.ListingNotActive:
+                COBERTURA[f"cancelar:ListingNotActive:{_NOME_DO_ESTADO[anuncio.status]}"] += 1
             return False
 
         resposta = services.cancel_listing(usuario, lid, idempotency_key=chave)
-        assert (resposta.status, resposta.replayed) == (200, False)
-        assert (resposta.body["id"], resposta.body["status"]) == (str(lid), CANCELADO)
+        assert (resposta.status, resposta.replayed) == (200, False), (
+            f"cancelar: status ou replayed errado ({resposta.status}, {resposta.replayed})"
+        )
+        assert (resposta.body["id"], resposta.body["status"]) == (str(lid), CANCELADO), (
+            f"cancelar: o anúncio não ficou cancelado na resposta ({resposta.body})"
+        )
         depois = _foto()
-        assert depois.registros == antes.registros + 1
+        assert depois.registros == antes.registros + 1, (
+            "cancelar: registro de idempotência não foi criado"
+        )
         assert (depois.saldos, depois.linhas, depois.donos, depois.vendas) == (
             antes.saldos,
             antes.linhas,
             antes.donos,
             antes.vendas,
-        ), "cancelar mexeu no dinheiro, na posse ou gravou venda"
+        ), "cancelar: mexeu no dinheiro, na posse ou gravou venda"
         anuncio.status = CANCELADO
         self.sucessos += 1
         COBERTURA["cancelar:ok"] += 1
@@ -548,11 +586,13 @@ class MercadoMachine(MaquinaIsolada):
             _deve_recusar(
                 esperado, lambda: services.buy_listing(usuario, lid, idempotency_key=chave)
             )
-            assert _foto() == antes, "uma compra recusada mexeu em saldo, dono, anúncio ou linha"
+            assert _foto() == antes, "comprar recusado mexeu em saldo, dono, anúncio ou linha"
             nome = esperado.__name__
-            if esperado is services.ListingNotActive:
-                nome += ":vendido" if anuncio.status == VENDIDO else ":cancelado"
             COBERTURA[f"comprar:{nome}"] += 1
+            if esperado is services.ListingNotActive:
+                COBERTURA[f"comprar:{nome}:{_NOME_DO_ESTADO[anuncio.status]}"] += 1
+            if esperado is services.CannotBuyOwnListing and anuncio.status != ATIVO:
+                COBERTURA[f"comprar:{nome}:{_NOME_DO_ESTADO[anuncio.status]}"] += 1
             if esperado is services.InsufficientFunds and preco == saldo + 1:
                 COBERTURA["comprar:saldo_mais_1:InsufficientFunds"] += 1
             if preco == PRECO_MAXIMO:
@@ -561,16 +601,21 @@ class MercadoMachine(MaquinaIsolada):
 
         para_vendedor, taxa = _dividir(preco)
         resultado = services.buy_listing(usuario, lid, idempotency_key=chave)
-        assert (resultado.listing_id, resultado.price, resultado.fee, resultado.replayed) == (
-            lid,
-            preco,
-            taxa,
-            False,
+        assert resultado.replayed is False, "comprar: a 1ª compra voltou como repetição"
+        assert (resultado.listing_id, resultado.price) == (lid, preco), (
+            f"comprar: a venda devolvida não é a do anúncio e do preço pedidos ({resultado})"
+        )
+        assert resultado.fee == taxa, (
+            f"comprar: taxa da venda errada (preço {preco}: veio {resultado.fee}, modelo {taxa})"
         )
         depois = _foto()
-        assert depois.registros == antes.registros + 1
-        assert depois.linhas == antes.linhas + (3 if taxa else 2)
-        assert depois.vendas == antes.vendas + 1
+        assert depois.registros == antes.registros + 1, (
+            "comprar: registro de idempotência não foi criado"
+        )
+        assert depois.linhas == antes.linhas + (3 if taxa else 2), (
+            "comprar: lançamento da venda com número de linhas errado"
+        )
+        assert depois.vendas == antes.vendas + 1, "comprar: MarketTransaction não foi gravada"
         self.saldo[comprador] -= preco
         self.saldo[anuncio.vendedor] += para_vendedor
         self.saldo_system += taxa
@@ -590,6 +635,15 @@ class MercadoMachine(MaquinaIsolada):
             COBERTURA["comprar:taxa_positiva:ok"] += 1  # a linha da taxa existe no lançamento
             if preco * TAXA_BPS % BPS != 0:
                 COBERTURA["comprar:taxa_arredondada:ok"] += 1  # ex.: 39 -> taxa 1, e não 2
+        # Fronteira da taxa: `taxa` e `para_vendedor` saíram do modelo e o serviço já foi
+        # comparado a eles acima (taxa) e nos invariantes (lançamento), então estas chaves
+        # só valem se serviço e modelo concordam no valor da fronteira.
+        if (preco, taxa) == (19, 0):
+            COBERTURA["comprar:preco_19:taxa_zero"] += 1
+        if (preco, taxa) == (20, 1):
+            COBERTURA["comprar:preco_20:taxa_1"] += 1
+        if (preco, taxa, para_vendedor) == (39, 1, 38):
+            COBERTURA["comprar:preco_39:taxa_1_arredondada"] += 1
         return True
 
     # --- regras: sorteio livre ------------------------------------------------------------------
@@ -638,6 +692,31 @@ class MercadoMachine(MaquinaIsolada):
         lid = self._tentar_anunciar(dono, item, max(PRECO_MINIMO, self.saldo[comprador] + delta))
         assert lid is not None
         self._tentar_comprar(comprador, lid)
+
+    @rule(
+        comprador=st.integers(0, JOGADORES - 1),
+        vendedor=st.integers(1, JOGADORES - 1),
+        preco=st.sampled_from(PRECOS_DA_FRONTEIRA),
+    )
+    def comprar_na_fronteira_da_taxa(self, comprador: int, vendedor: int, preco: int) -> None:
+        """Anuncia um item alheio por 19, 20 ou 39 e COMPRA (a taxa de cada um vem do modelo).
+
+        O comprador é o 1º jogador, a partir do sorteado, com saldo para o preço; se ninguém
+        tem, a regra não faz nada.
+        """
+        for k in range(JOGADORES):
+            quem = (comprador + k) % JOGADORES
+            if self.saldo[quem] >= preco:
+                break
+        else:
+            return
+        achado = self._liberar_item((quem + vendedor) % JOGADORES, fora=quem)
+        if achado is None:
+            return
+        dono, item = achado
+        lid = self._tentar_anunciar(dono, item, preco)
+        assert lid is not None
+        assert self._tentar_comprar(quem, lid), "a compra de fronteira foi recusada"
 
     @rule(
         jogador=st.integers(0, JOGADORES - 1),
@@ -693,10 +772,16 @@ class MercadoMachine(MaquinaIsolada):
             return
         vendedor = self.anuncios[lid].vendedor
         estranho = (vendedor + outro) % JOGADORES
-        assert not self._tentar_comprar(vendedor, lid)  # o próprio: CannotBuyOwnListing
-        assert not self._tentar_comprar(estranho, lid)  # ListingNotActive (vendido ou cancelado)
-        assert not self._tentar_cancelar(vendedor, lid)  # ListingNotActive
-        assert not self._tentar_cancelar(estranho, lid)  # ListingNotFound
+        # O próprio: CannotBuyOwnListing, mesmo fechado (vem antes do estado).
+        assert not self._tentar_comprar(vendedor, lid), "comprar o próprio anúncio fechado passou"
+        # Um estranho: ListingNotActive (vendido ou cancelado).
+        assert not self._tentar_comprar(estranho, lid), "comprar anúncio fechado passou"
+        # O vendedor cancela o fechado: ListingNotActive.
+        assert not self._tentar_cancelar(vendedor, lid), "cancelar anúncio fechado passou"
+        # Um estranho cancela o fechado: ListingNotFound (o não-vendedor vem antes do estado).
+        assert not self._tentar_cancelar(estranho, lid), "estranho cancelou anúncio fechado"
+        estado_final = _NOME_DO_ESTADO[self.anuncios[lid].status]
+        COBERTURA[f"regra:agir_sobre_anuncio_fechado:{estado_final}"] += 1
 
     @rule(jogador=st.integers(0, JOGADORES - 1))
     def comprar_o_proprio_anuncio(self, jogador: int) -> None:
