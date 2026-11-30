@@ -20,14 +20,27 @@ export const GC_TIME_DAS_MUTACOES_MS = 1000;
  * sair, e `limparCacheDeUsuario` só remove queries. Com a tela montada nada muda (o observador
  * segura a mutação, `addObserver` limpa o timer), e uma mutação em voo sem tela segue por conta
  * própria (`execute` não depende de ela estar no cache) e roda o `onSuccess` das opções do
- * `useMutation`. NÃO cobre uma mutação pausada offline: ela continua `pending` com as `variables` de
- * quem a fez (PENDING.md).
+ * `useMutation`.
+ *
+ * `mutations.networkMode: "always"`: a mutação NUNCA pausa esperando a rede. No padrão (`"online"`),
+ * com o `onlineManager` offline ela ficava `pending` guardando as `variables` de quem clicou e só
+ * rodava quando a rede voltava (`resumePausedMutations`, no `mount` do `QueryClient`); o `mutationFn`
+ * lê o cookie e o token CSRF no momento do `fetch` (`services/http.ts`), então, se outra pessoa
+ * tivesse logado nesse meio tempo (outra aba compartilha o cookie), a compra, a oferta ou o PATCH de
+ * avatar de A saía NA SESSÃO DE B (reproduzido em `ProfilePage.offline.test.tsx`). Com `"always"`
+ * offline vira erro na hora ("Tente novamente"), e a chave de idempotência cobre o reenvio manual.
+ * `"always"` só fecha a pausa por REDE na 1ª tentativa. O que protege o resto é `retry: 0`, o padrão
+ * das mutações (`mutation.ts`): uma retentativa relê o cookie e o CSRF depois do backoff, e ainda
+ * pausa com a aba oculta até o foco (`canContinue` exige `focusManager.isFocused()` mesmo com
+ * `"always"`). Quem ligar `retry` numa mutação reabre a janela A → B: não faça em compra, oferta
+ * nem diária. `"offlineFirst"` seria equivalente hoje (a 1ª tentativa também roda offline).
+ * As queries seguem o padrão (pausar leitura é seguro).
  */
 export function criarQueryClient(extra: DefaultOptions = {}): QueryClient {
   return new QueryClient({
     defaultOptions: {
       ...extra,
-      mutations: { gcTime: GC_TIME_DAS_MUTACOES_MS, ...extra.mutations },
+      mutations: { networkMode: "always", gcTime: GC_TIME_DAS_MUTACOES_MS, ...extra.mutations },
     },
   });
 }

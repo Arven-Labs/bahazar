@@ -2,6 +2,26 @@
 
 Mais recente no topo.
 
+### 2026-11-30 — Sessão 72 (mutação não pausa offline: a ação de A não roda sob a sessão de B, sessão individual, §4)
+
+- **Modo:** sessão individual, plan mode (plano aprovado pelo `ExitPlanMode`, com a confirmação do §4, dinheiro e sessão, pedida lá). `adversarial-reviewer` e `security-auditor`, 1 passe cada, antes das mutações. Origem: sobra (b1a) do item "Cache de A sob a sessão de B" (achado do auditor na Sessão 71, **baixa confiança, não reproduzido**). Estado de abertura: #565 já mesclado (14:16 UTC), o que corrige a linha "#565 aguardando merge" da Sessão 71.
+- **Premissas lidas no fonte, não de memória** (`@tanstack/query-core` 5.107.0, tag baixada no scratchpad; lição da Sessão 71): `mutation.ts:334` `isPaused = !retryer.canStart()`; `retryer.ts:96-100` `canFetch` é `onlineManager.isOnline()` no modo `online` e `true` em `always`; `queryClient.ts:100-118` o `mount` retoma as pausadas no evento `online` e no foco (`resumePausedMutations`, só se `isOnline()`); `services/http.ts:84-91` lê o CSRF e o cookie na hora do `fetch`.
+- **Feito (PR #572):** `lib/queryClient.ts`: `mutations: { networkMode: "always", ... }` na fábrica; comentário que diz o que cobre e o que não cobre. Testes: `ProfilePage.offline.test.tsx` (novo, 2) e `queryClient.test.ts` (1, só lê a configuração).
+- **Provas (CI lido por mim, com `headSha`, passo e nomes):** **o achado era real e ficou reproduzido.** Só testes, `ad044a8`, CI `46438552215`: caíram os 3, só em Tests, por asserção: o de configuração (`expected undefined to be 'always'`), o 1º de integração (`expected [] to have a length of 1`: o PATCH ficou pausado, nada saiu) e o **2º, a reprodução: `expected ['bia'] to deeply equal ['ana']`: o PATCH que a Ana disparou offline saiu depois, na sessão da Bia**. A correção (`3094008`) deixou o 2º vermelho por **defeito do teste, não do código**: o `request()` espera o CSRF (um `await`) antes do `fetch` e eu trocava a pessoa logada na mesma volta do clique, então o teste media o próprio relógio; corrigido com um tique de 50 ms (`ea75fc8`, verde), e as mutações R1 e R2 provaram de novo que ele cai sem a correção. Comentário e teste de configuração ajustados depois da revisão: CI verde em `8d6fb4c`.
+- **Mutações sobre `8d6fb4c` (base congelada, PRs rascunho fechados, branches remotas apagadas), todas só em Tests:**
+
+| Mutação | PR | `headSha` | Caíram |
+|---|---|---|---|
+| R1 sem `networkMode` | #573 | `5e9409e` | os 3 |
+| R2 `networkMode: "online"` explícito | #574 | `dc1ea7c` | os 3 |
+| R3 `networkMode: "offlineFirst"` | #575 | `60d0f12` | **só o de configuração**; os 2 de integração sobrevivem, como previsto (a 1ª tentativa roda offline e `retry` é 0: equivalente em comportamento, fixada pela configuração) |
+| R4 `networkMode` posto nas queries (campo errado) | #576 | `42c4fb0` | os 3 |
+
+- **O que a revisão pegou:** o comentário dizia que `"always"` "resiste a um `retry` futuro", e é falso (`retryer.ts:183-186`: a retentativa pausa por foco mesmo com `"always"`, e relê o cookie depois do backoff); o teste de configuração travava uma não-exigência (`queries.networkMode` indefinido). **O auditor achou um risco anterior ao PR que ele não piora (b1a1 no `PENDING.md`)**: a aba que mostra A enquanto o cookie já é de B.
+- **Não verificado:** nada visto em navegador (o `offline` real, `navigator.onLine` falso-negativo, `fetch` rejeitando com `TypeError`: o `mockFetch` nunca rejeita); a corrida real entre abas (o teste usa uma variável de "quem está logado", não o cookie); o `onSuccess` de compra e oferta depois de uma troca de sessão (só o PATCH de avatar tem guarda); se o servidor torna idempotentes cancelar anúncio, aceitar e recusar oferta e a diária (sem `Idempotency-Key`); o fonte do `retryer`/`mutationCache` foi lido, mas `query.ts` não.
+- **Deslizes meus:** o teste 2 nasceu com uma condição de corrida entre o clique e a troca de pessoa (custou uma rodada de CI); as branches locais `mut/*` ficam para o seu `-D`.
+- **Aberto:** ver o `PENDING.md` (item "Cache de A sob a sessão de B": b1a1 a b1a3, b1b a b1d, b2 a b4, c a g). Estado: #572 aguardando merge.
+
 ### 2026-11-30 — Sessão 71 (resposta de mutação não fica no cache depois de a tela sair, sessão individual, §4)
 
 - **Modo:** sessão individual, plan mode (plano aprovado pelo `ExitPlanMode`, com a confirmação do §4 pedida lá). `adversarial-reviewer` e `security-auditor`, 1 passe cada, antes das mutações. Uma pergunta ao dono (`AskUserQuestion`) no meio: o valor do `gcTime`. Origem: sobra (b1) do item "Cache de A sob a sessão de B" (achado médio do auditor na Sessão 70). Estado de abertura: #556 já mesclado (13:42 UTC), o que corrige a linha "#556 aguardando merge" da Sessão 70.

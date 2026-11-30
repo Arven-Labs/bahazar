@@ -9,6 +9,15 @@ describe("criarQueryClient", () => {
     expect(opcoes.mutations?.gcTime).toBe(1000);
   });
 
+  // Só lê a configuração: o comportamento (o PATCH sai na hora, e na sessão de quem clicou) é provado
+  // em `ProfilePage.offline.test.tsx`. Este fixa o valor, que o de integração não distingue de
+  // `"offlineFirst"` (equivalente com `retry` 0).
+  it("a configuração das mutações é networkMode always", () => {
+    const opcoes = criarQueryClient().getDefaultOptions();
+
+    expect(opcoes.mutations?.networkMode).toBe("always");
+  });
+
   it("mescla as opções do chamador sem perder o gcTime da mutação", () => {
     const opcoes = criarQueryClient({ queries: { retry: false } }).getDefaultOptions();
 
