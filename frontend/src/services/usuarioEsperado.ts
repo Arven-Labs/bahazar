@@ -7,7 +7,11 @@
  *
  * Estado de módulo de propósito: o `request()` é um serviço, sem acesso ao React nem ao cache.
  * Quem o grava é o `useSession`, a partir do cache da sessão (a mesma fonte que a tela lê). O
- * valor é lido NA HORA do envio, nunca guardado numa cópia junto da chamada.
+ * valor é lido pelo `request()` na ENTRADA da chamada, nunca depois de um `await`.
+ *
+ * CUIDADO: a distância entre o clique e o `request()` hoje é de microtasks (nenhum `mutationFn` nem
+ * `onMutate` tem `await` antes do serviço). Quem pôr um `await` ali (ex.: `cancelQueries` no
+ * `onMutate`) reabre a janela em que a ação de A sai com o usuário de B.
  */
 
 let usuarioEsperado: string | null = null;
