@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   CHAVES_DE_OUTRO_USUARIO,
   chavesComDadoDeOutroUsuario,
-  semearCacheDeOutroUsuario,
+  semearDepoisDaSessaoLida,
 } from "../../test/cacheDeOutroUsuario";
 import { mockFetch } from "../../test/fetchMock";
 import {
@@ -97,7 +97,7 @@ describe("SignupPage: o cache de quem estava antes", () => {
     });
     const { client } = renderApp("/cadastrar");
     cache = client;
-    semearCacheDeOutroUsuario(client);
+    await semearDepoisDaSessaoLida(client);
     expect(chavesComDadoDeOutroUsuario(client)).toHaveLength(CHAVES_DE_OUTRO_USUARIO.length);
 
     preencherEEnviar();
@@ -117,7 +117,7 @@ describe("SignupPage: o cache de quem estava antes", () => {
       [SIGNUP]: { status: 400, body: ERRO_USERNAME_EXISTE },
     });
     const { client } = renderApp("/cadastrar");
-    semearCacheDeOutroUsuario(client);
+    await semearDepoisDaSessaoLida(client);
 
     preencherEEnviar();
 

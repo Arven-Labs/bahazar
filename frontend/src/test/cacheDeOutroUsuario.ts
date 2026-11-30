@@ -1,5 +1,8 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
+import { act, waitFor } from "@testing-library/react";
+import { expect } from "vitest";
 
+import { SESSION_KEY } from "../features/auth/sessionKey";
 import { FRIENDS_ROOT_KEY } from "../features/friends/useFriends";
 import { INVENTORY_ROOT_KEY } from "../features/inventory/useInventory";
 import { LISTINGS_ROOT_KEY } from "../features/marketplace/useListings";
@@ -40,6 +43,19 @@ export function semearCacheDeOutroUsuario(client: QueryClient): void {
   for (const chave of CHAVES_DE_OUTRO_USUARIO) {
     client.setQueryData(chave, DADO_DE_OUTRO_USUARIO);
   }
+}
+
+/**
+ * Semeia DEPOIS de a 1ª leitura da sessão (anônima) terminar e do efeito do `useSession` rodar.
+ * Sessão relida como anônima já apaga o cache de usuário, então semear antes (logo depois do
+ * render) faria o dado sumir por esse caminho e o teste de login/cadastro provaria outra coisa.
+ */
+export async function semearDepoisDaSessaoLida(client: QueryClient): Promise<void> {
+  await waitFor(() => expect(client.getQueryState(SESSION_KEY)?.status).toBe("success"));
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  semearCacheDeOutroUsuario(client);
 }
 
 /** As chaves que ainda têm, no cache, exatamente o dado semeado (nada relido, nada novo). */
