@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { mutationOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 
 import { buyListing, idNoCaminho } from "../../services/marketplace";
@@ -74,3 +74,5 @@ export function useBuyListing() {
       ]),
   });
 }
+
+export const opcoesDeProvaDaMutacao = mutationOptions({ mutationFn: async () => 1, retry: 3 });
