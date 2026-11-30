@@ -2,6 +2,30 @@
 
 Mais recente no topo.
 
+### 2026-11-30 — Sessão 73 (trava de lint contra `new QueryClient` solto e `retry` em mutação, b1b e b1a2, equipe: 1 PR + onda de mutações, §4 por tocar a configuração do lint)
+
+- **Modo:** equipe (`/equipe`), plan mode (plano aprovado pelo `ExitPlanMode`, com a confirmação do §4 pedida lá). 1 worker de código, 1 `adversarial-reviewer`, 6 workers de mutação (2 ondas de 3). Origem: itens (b1a2) e (b1b) do `PENDING.md`, deixados pelo #572. Estado de abertura: `main` limpa, sem PR aberto, #572 mesclado às 14:49 UTC.
+- **Premissas lidas no código antes do plano:** `main.tsx` e `src/test/renderApp.tsx` usam `criarQueryClient()`; `new QueryClient` só em `lib/queryClient.ts` e em arquivos `*.test.ts(x)`; nenhum `useMutation` de produção define `retry` (os `retry` de produção são de queries); o lint é `eslint .` no CI.
+- **Feito (PR #577, aguardando merge):** só `frontend/eslint.config.js`, um bloco para `src/**/*.{ts,tsx}` (fora de `*.test.*`, `src/test/**` e `lib/queryClient.ts`) com `no-restricted-syntax`: `new QueryClient`, `new X.QueryClient`, e `retry` fora de `false`/`0` como filho direto de `useMutation`, `mutationOptions` e `mutations`. Mensagens em duas constantes. CI verde no commit `e9e3ae3` (runs `46463408438`, `46463408543`), lido por mim com `headSha`.
+- **O que a revisão pegou:** a mensagem do `new QueryClient` atribuía ao `gcTime` a proteção contra A→B (só `networkMode: "always"` com `retry: 0` fecha a janela; o `gcTime` só tira a resposta do cache); os seletores de `retry` por descendência dariam falso positivo em `retry` de query aninhado (trocados por filho direto); `mutationOptions` ficou sem cobertura (acrescentado, **decisão assumida por mim, o dono ainda não discutiu**).
+- **Mutações sobre `e9e3ae3` (base congelada, 6 PRs rascunho fechados e branches remotas apagadas), lidas por mim no log completo, com `headSha`:**
+
+| Mutação | PR | Run (`headSha`) | Resultado |
+|---|---|---|---|
+| M1 `new QueryClient()` no `main.tsx` | #580 | `46464133166` (`8835e47`) | caiu no **Lint**, `no-restricted-syntax`, 1 erro |
+| M1b `new RQ.QueryClient()` no `main.tsx` | #579 | `46464131052` (`7bc2893`) | caiu no **Lint**, mesma regra, 1 erro |
+| M2 `retry: 3` no `useMutation` de `useBuyListing.ts` | #578 | `46464130301` (`3249727`) | caiu no **Lint**, mensagem de retry, 1 erro |
+| M3 `criarQueryClient({ mutations: { retry: 2 } })` | #582 | `46464822954` (`d4d492c`) | caiu no **Lint**, mensagem de retry, 1 erro |
+| M3b `mutationOptions({ ..., retry: 3 })` exportado | #583 | `46464851657` (`975f0ba`) | caiu no **Lint**, mensagem de retry, 1 erro |
+| M4 (controle) `retry: 0` no `useMutation` e `retry: false` em `mutations` | #581 | `46464823291` (`dad8635`) | **CI inteiro verde** (Lint, Types, Tests 859 em 41 arquivos, Build): a regra aceita os valores permitidos |
+
+- **Limite da prova:** nas 5 mutações que caíram, Types, Audit, Tests e Build ficaram *skipped* (o job para no 1º erro). A prova é "o lint barra a edição pela regra certa", sem `no-unused-vars`; **não prova** que algum teste a pegaria, nem que o `tsc` compila as edições (só a M4 passou por Types). Nenhum teste cobre a fiação do `main.tsx`: a trava é só do lint.
+- **Não verificado:** execução real do ESLint localmente (o revisor leu o `esquery` 1.7.0 e o worker o fonte; o CI é a prova); `retry` por spread, objeto fora da chamada, alias de import, chave entre aspas, `retry: "false"` (o `esquery` compara por texto); `networkMode: "online"`, `setMutationDefaults`/`setDefaultOptions`; `retry` dentro de `lib/queryClient.ts`. O delta de ajuste (seletores e mensagens) **não voltou ao revisor**: é só configuração de lint e as mutações provam cada seletor.
+- **Deslizes meus:** o plano previa 4 mutações e subiu para 6 por pedido do revisor (uma por seletor); na abertura da sessão escrevi que "12 arquivos de `src` têm `new QueryClient`" sem separar teste de produção, e só o `grep` seguinte mostrou que os 19 usos (em 12 arquivos) são todos de teste.
+- **Aberto:** ver o `PENDING.md` (item "Cache de A sob a sessão de B": b1a1, b1a3, b1c, b1d, b2 a b4, c a g, mais as não cobertas do #577). Estado: #577 aguardando merge. As branches locais não deixam sobras (`worktree.sh rm` apagou as `mut-*`).
+
+---
+
 ### 2026-11-30 — Sessão 72 (mutação não pausa offline: a ação de A não roda sob a sessão de B, sessão individual, §4)
 
 - **Modo:** sessão individual, plan mode (plano aprovado pelo `ExitPlanMode`, com a confirmação do §4, dinheiro e sessão, pedida lá). `adversarial-reviewer` e `security-auditor`, 1 passe cada, antes das mutações. Origem: sobra (b1a) do item "Cache de A sob a sessão de B" (achado do auditor na Sessão 71, **baixa confiança, não reproduzido**). Estado de abertura: #565 já mesclado (14:16 UTC), o que corrige a linha "#565 aguardando merge" da Sessão 71.
