@@ -96,6 +96,7 @@ SITUACOES_EXIGIDAS = [
     "criar:DuplicateItem",
     "criar:NotFriends",
     "criar:TooManyPendingForRecipient",
+    "criar:TooManyPendingForRecipient_com_inversa",
     "criar:ItemNotOwned",
     "criar:ItemNotOwned_oferecido",
     "criar:ItemNotOwned_pedido",
@@ -194,6 +195,7 @@ class TrocasMachine(MaquinaIsolada):
         self.itens: list[uuid.UUID] = []
         self.dono: dict[uuid.UUID, int] = {}
         self.ofertas: list[OfertaModelo] = []
+        self.desconhecidos = 0
 
     @initialize()
     def montar_o_cenario(self) -> None:
@@ -606,7 +608,38 @@ class TrocasMachine(MaquinaIsolada):
         (`create_offer`), então o erro é sempre o do teto.
         """
         pares = self._pares_com_livres(TETO_POR_PAR, par_vazio=True)
+        self._encher(*pares[escolha % len(pares)])
+
+    def _pares_com_inversa(self) -> list[tuple[int, int]]:
+        """Pares de `encher_o_par` em que o sentido inverso ainda tem vaga e sobra item livre."""
+        return [
+            (p, d)
+            for p, d in self._pares_com_livres(TETO_POR_PAR + 1, par_vazio=True)
+            if self._pendentes_do_par(d, p) < TETO_POR_PAR
+        ]
+
+    @precondition(lambda self: bool(self._pares_com_inversa()))
+    @rule(escolha=st.integers(0, 10**6))
+    def encher_o_par_com_oferta_no_sentido_inverso(self, escolha: int) -> None:
+        """Uma oferta de volta (destinatário -> proponente) e depois o mesmo que `encher_o_par`.
+
+        A cota é por SENTIDO (`pending_count_between`): a de volta não pode contar para o teto de
+        ida. Com ela, a 3ª oferta de ida ainda passa e só a 4ª é `TooManyPendingForRecipient`.
+        """
+        pares = self._pares_com_inversa()
         proponente, destinatario = pares[escolha % len(pares)]
+        ocupados = self._ocupados()
+        livre_do_destinatario = next(i for i in self._itens_de(destinatario) if i not in ocupados)
+        livre_do_proponente = next(i for i in self._itens_de(proponente) if i not in ocupados)
+        resultado = self._criar(
+            destinatario, proponente, [livre_do_destinatario], [livre_do_proponente]
+        )
+        assert resultado == "ok"
+        self._encher(proponente, destinatario)
+        COBERTURA["criar:TooManyPendingForRecipient_com_inversa"] += 1
+
+    def _encher(self, proponente: int, destinatario: int) -> None:
+        """3 ofertas de `proponente` para `destinatario` com itens livres e a 4ª, recusada."""
         for tentativa in range(TETO_POR_PAR + 1):
             ocupados = self._ocupados()
             meus = self._itens_de(proponente)
@@ -871,7 +904,8 @@ class TrocasMachine(MaquinaIsolada):
     def expirar(self, escolha: int, desconhecida: bool) -> None:
         """Uma oferta qualquer (em qualquer estado) ou um id que não existe."""
         if desconhecida or not self.ofertas:
-            self._expirar(None, uuid.uuid4(), "expirar")
+            self.desconhecidos += 1  # id determinístico; as ofertas reais têm UUID aleatório
+            self._expirar(None, uuid.UUID(int=self.desconhecidos), "expirar")
         else:
             oferta = self.ofertas[escolha % len(self.ofertas)]
             self._expirar(oferta, oferta.id, "expirar")
