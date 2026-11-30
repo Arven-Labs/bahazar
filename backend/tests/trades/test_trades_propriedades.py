@@ -97,7 +97,14 @@ SITUACOES_EXIGIDAS = [
     "criar:NotFriends",
     "criar:TooManyPendingForRecipient",
     "criar:ItemNotOwned",
+    "criar:ItemNotOwned_oferecido",
+    "criar:ItemNotOwned_pedido",
+    "criar:DuplicateItem_mesmo_lado",
+    "criar:DuplicateItem_entre_lados",
     "criar:ItemAlreadyOffered",
+    "criar:ItemAlreadyOffered_oferecido",
+    "criar:ItemAlreadyOffered_pedido",
+    "criar:ItemAlreadyOffered_ambos",
     "aceitar:ok",
     "aceitar_oferta_grande:ok_varios_itens",
     "aceitar:NotAllowed",
@@ -356,6 +363,43 @@ class TrocasMachine(MaquinaIsolada):
             return services.ItemAlreadyOffered
         return None
 
+    def _lados_da_recusa(
+        self,
+        esperado: type[services.TradeError] | None,
+        proponente: int,
+        destinatario: int,
+        oferecidos: list[uuid.UUID],
+        pedidos: list[uuid.UUID],
+    ) -> list[str]:
+        """De que lado vem o problema que o modelo previu (para a cobertura por lado).
+
+        `DuplicateItem`: `mesmo_lado` (repetido dentro de um lado) e/ou `entre_lados`.
+        `ItemNotOwned`: `oferecido` (item que não é do proponente) e/ou `pedido` (que não é do
+        destinatário). `ItemAlreadyOffered`: `oferecido`, `pedido` ou `ambos`, conforme os lados
+        que têm item em oferta pendente.
+        """
+        lados: list[str] = []
+        if esperado is services.DuplicateItem:
+            if len(set(oferecidos)) != len(oferecidos) or len(set(pedidos)) != len(pedidos):
+                lados.append("mesmo_lado")
+            if set(oferecidos) & set(pedidos):
+                lados.append("entre_lados")
+            return lados
+        if esperado is services.ItemNotOwned:
+            if any(self.dono[i] != proponente for i in oferecidos):
+                lados.append("oferecido")
+            if any(self.dono[i] != destinatario for i in pedidos):
+                lados.append("pedido")
+            return lados
+        if esperado is services.ItemAlreadyOffered:
+            ocupados = self._ocupados()
+            no_oferecido = any(i in ocupados for i in oferecidos)
+            no_pedido = any(i in ocupados for i in pedidos)
+            if no_oferecido and no_pedido:
+                return ["ambos"]
+            return ["oferecido"] if no_oferecido else ["pedido"]
+        return []
+
     def _criar(
         self,
         proponente: int,
@@ -365,6 +409,8 @@ class TrocasMachine(MaquinaIsolada):
     ) -> str:
         esperado = self._prever_criacao(proponente, destinatario, oferecidos, pedidos)
         COBERTURA[f"criar:{_nome(esperado)}"] += 1
+        for lado in self._lados_da_recusa(esperado, proponente, destinatario, oferecidos, pedidos):
+            COBERTURA[f"criar:{_nome(esperado)}_{lado}"] += 1
         antes = _foto()
 
         def chamar() -> Any:
@@ -450,6 +496,68 @@ class TrocasMachine(MaquinaIsolada):
         )
         assert resultado == "NotFriends"
 
+    def _trios_com_terceiro(self) -> list[tuple[int, int, int]]:
+        """(proponente, destinatário, terceiro): amigos com vaga, e um 3º jogador com itens."""
+        return [
+            (p, d, t)
+            for p, d in self._pares_com_livres(1)
+            for t in range(JOGADORES)
+            if t not in (p, d) and self._itens_de(t)
+        ]
+
+    @precondition(lambda self: bool(self._trios_com_terceiro()))
+    @rule(
+        escolha=st.integers(0, 10**6),
+        lado=st.sampled_from(["oferecido", "pedido"]),
+        qual_item=st.integers(0, 10**6),
+    )
+    def criar_com_item_de_terceiro(self, escolha: int, lado: str, qual_item: int) -> None:
+        """Um item de um 3º jogador num dos lados (o outro lado certo): `ItemNotOwned` desse lado.
+
+        Os amigos têm vaga e itens de cada lado, então nenhuma checagem anterior (forma, amizade,
+        teto) recusa antes, e a recusa de dono é a primeira que a oferta encontra.
+        """
+        trios = self._trios_com_terceiro()
+        proponente, destinatario, terceiro = trios[escolha % len(trios)]
+        itens_do_terceiro = self._itens_de(terceiro)
+        alheio = itens_do_terceiro[qual_item % len(itens_do_terceiro)]
+        if lado == "oferecido":
+            oferecidos, pedidos = [alheio], [self._itens_de(destinatario)[0]]
+        else:
+            oferecidos, pedidos = [self._itens_de(proponente)[0]], [alheio]
+        resultado = self._criar(proponente, destinatario, oferecidos, pedidos)
+        assert resultado == "ItemNotOwned"
+
+    def _pares_de_jogadores_com_itens(self) -> list[tuple[int, int]]:
+        com_itens = [j for j in range(JOGADORES) if self._itens_de(j)]
+        return [(p, d) for p in com_itens for d in com_itens if p != d]
+
+    @precondition(lambda self: bool(self._pares_de_jogadores_com_itens()))
+    @rule(
+        escolha=st.integers(0, 10**6),
+        onde=st.sampled_from(["no_oferecido", "no_pedido", "entre_lados"]),
+        qual_item=st.integers(0, 10**6),
+    )
+    def criar_com_item_repetido(self, escolha: int, onde: str, qual_item: int) -> None:
+        """O mesmo item duas vezes (dentro de um lado ou nos dois): `DuplicateItem`.
+
+        A repetição é conferida logo depois da forma e ANTES de amizade, teto e dono: qualquer par
+        de jogadores com itens serve, amigos ou não.
+        """
+        pares = self._pares_de_jogadores_com_itens()
+        proponente, destinatario = pares[escolha % len(pares)]
+        meus = self._itens_de(proponente)
+        dele = self._itens_de(destinatario)
+        x, y = meus[qual_item % len(meus)], dele[qual_item % len(dele)]
+        if onde == "no_oferecido":
+            oferecidos, pedidos = [x, x], [y]
+        elif onde == "no_pedido":
+            oferecidos, pedidos = [x], [y, y]
+        else:
+            oferecidos, pedidos = [x], [x]
+        resultado = self._criar(proponente, destinatario, oferecidos, pedidos)
+        assert resultado == "DuplicateItem"
+
     @precondition(lambda self: bool(self._reaproveitaveis()))
     @rule(
         escolha=st.integers(0, 10**6),
@@ -470,11 +578,19 @@ class TrocasMachine(MaquinaIsolada):
         o = base[escolha % len(base)]
         ocupado_dado = o.oferecidos[item_oferecido % len(o.oferecidos)]
         ocupado_pedido = o.pedidos[item_pedido % len(o.pedidos)]
+        ocupados = self._ocupados()
+        # O outro lado sai dos itens LIVRES (se houver), para o lado registrado ser só o sorteado.
+        livres_do_proponente = [i for i in self._itens_de(o.proponente) if i not in ocupados]
+        livres_do_destinatario = [i for i in self._itens_de(o.destinatario) if i not in ocupados]
         if lado == "oferecido":
             oferecidos = [ocupado_dado]
-            pedidos = self._escolher(self._itens_de(o.destinatario), outros)
+            pedidos = self._escolher(
+                livres_do_destinatario or self._itens_de(o.destinatario), outros
+            )
         elif lado == "pedido":
-            oferecidos = self._escolher(self._itens_de(o.proponente), outros)
+            oferecidos = self._escolher(
+                livres_do_proponente or self._itens_de(o.proponente), outros
+            )
             pedidos = [ocupado_pedido]
         else:
             oferecidos, pedidos = [ocupado_dado], [ocupado_pedido]
