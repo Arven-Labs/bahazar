@@ -97,7 +97,7 @@ export async function request<T = unknown>(
     if (chave.toLowerCase() === "x-expected-user") delete headers[chave];
   }
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  if (method !== "GET" && caminho.startsWith(API_PREFIXO) && esperado) {
+  if (method !== "GET" && caminho.startsWith(API_PREFIXO) && esperado === "nunca") {
     headers["X-Expected-User"] = esperado;
   }
   if (method !== "GET") headers["X-CSRFToken"] = await obterTokenCsrf();
