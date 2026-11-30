@@ -40,7 +40,7 @@ export function criarQueryClient(extra: DefaultOptions = {}): QueryClient {
   return new QueryClient({
     defaultOptions: {
       ...extra,
-      mutations: { networkMode: "always", gcTime: GC_TIME_DAS_MUTACOES_MS, ...extra.mutations },
+      mutations: { gcTime: GC_TIME_DAS_MUTACOES_MS, ...extra.mutations },
     },
   });
 }
