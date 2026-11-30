@@ -85,18 +85,22 @@ export async function request<T = unknown>(
   caminho: string,
   { method = "GET", body, headers: extras }: RequestOptions = {},
 ): Promise<T> {
+  // Quem a tela mostrava NO CLIQUE, lido aqui, antes de qualquer `await`. Ler depois da espera do
+  // CSRF (a 1ª mutação busca o token) deixaria a sessão virar B nesse meio tempo e mandaria B com o
+  // cookie de B: a ação de A sairia como B, o buraco que este cabeçalho existe para fechar.
+  const esperado = lerUsuarioEsperado();
+
   // Os extras entram primeiro: os cabeçalhos abaixo vêm depois e vencem qualquer colisão.
   const headers: Record<string, string> = { ...extras, Accept: "application/json" };
-  if (body !== undefined) headers["Content-Type"] = "application/json";
-  if (method !== "GET") headers["X-CSRFToken"] = await obterTokenCsrf();
-
-  // Quem a tela mostra, lido DEPOIS do `await` acima e logo antes do `fetch`: a sessão pode ter
-  // mudado durante a espera. O chamador não escolhe o valor (nem o leva para o allauth).
-  delete headers["X-Expected-User"];
-  if (method !== "GET" && caminho.startsWith(API_PREFIXO)) {
-    const esperado = lerUsuarioEsperado();
-    if (esperado) headers["X-Expected-User"] = esperado;
+  // O chamador não escolhe o valor, nem pela grafia (`x-expected-user`), nem o leva ao allauth.
+  for (const chave of Object.keys(headers)) {
+    if (chave.toLowerCase() === "x-expected-user") delete headers[chave];
   }
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (method !== "GET" && caminho.startsWith(API_PREFIXO) && esperado) {
+    headers["X-Expected-User"] = esperado;
+  }
+  if (method !== "GET") headers["X-CSRFToken"] = await obterTokenCsrf();
 
   const resposta = await fetch(caminho, {
     method,
