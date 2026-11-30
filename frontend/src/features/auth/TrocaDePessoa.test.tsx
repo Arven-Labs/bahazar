@@ -13,6 +13,7 @@ import {
   extratoRoute,
 } from "../../test/fixtures";
 import { renderApp } from "../../test/renderApp";
+import { SESSION_KEY } from "./useSession";
 
 beforeEach(() => {
   document.cookie = "csrftoken=tok";
@@ -43,6 +44,34 @@ describe("troca de pessoa com a carteira aberta", () => {
       await client.invalidateQueries();
     });
 
+    await waitFor(() => expect(screen.getByTestId("saldo")).toHaveTextContent(/US\$\s123,45/));
+    expect(screen.getByTestId("saldo")).not.toHaveTextContent(/US\$\s25,00/);
+  });
+
+  // O caso em que nenhuma releitura da carteira "salva" a tela: só a sessão é relida (a carteira
+  // fica em cache e montada, `staleTime` ainda não a invalidou). Quem tem de trocar o saldo é a
+  // limpeza do cache da troca de pessoa e o que ela faz com as telas já montadas.
+  it("com só a sessão relida, a tela montada passa a mostrar o saldo da Bia, não o da Ana", async () => {
+    let quem: "ana" | "bia" = "ana";
+    const m = mockFetch({
+      [SESSION]: () => ({ status: 200, body: quem === "ana" ? SESSION_AUTENTICADA : SESSION_BIA }),
+      [WALLET]: () => ({
+        status: 200,
+        body: quem === "ana" ? WALLET_PODE_RESGATAR : WALLET_NO_TETO,
+      }),
+      [extratoRoute(1)]: { status: 200, body: EXTRATO_PAGINA_1 },
+    });
+    const { client } = renderApp("/carteira");
+    expect(await screen.findByTestId("saldo")).toHaveTextContent(/US\$\s25,00/);
+    expect(m.callsTo(WALLET)).toHaveLength(1);
+
+    quem = "bia";
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: SESSION_KEY });
+    });
+
+    // A premissa: a sessão foi relida e é a da Bia.
+    expect(client.getQueryData(SESSION_KEY)).toMatchObject({ username: "bia_02" });
     await waitFor(() => expect(screen.getByTestId("saldo")).toHaveTextContent(/US\$\s123,45/));
     expect(screen.getByTestId("saldo")).not.toHaveTextContent(/US\$\s25,00/);
   });
