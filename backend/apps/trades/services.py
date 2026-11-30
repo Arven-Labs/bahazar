@@ -273,8 +273,6 @@ def _travar_oferta(actor: User, offer_id: uuid.UUID, acao: str) -> TradeOffer:
     )
     if not pode:
         raise NotAllowed
-    if not rules.can_resolve(oferta.status):
-        raise OfferNotPending
     return oferta
 
 
