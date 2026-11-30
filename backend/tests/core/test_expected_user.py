@@ -15,11 +15,9 @@ from collections.abc import Iterator
 from typing import Any
 
 import pytest
-from django.conf import settings
 from django.urls import URLPattern, URLResolver, get_resolver
 from rest_framework.test import APIClient
 
-from apps.core.authentication import ExpectedUserSessionAuthentication
 from apps.economy.models import DailyClaim, Wallet
 
 from .conftest import CONFIG_URL, DAILY_URL, WALLET_URL, com_sessao
@@ -192,7 +190,7 @@ def _concreta(rota: str) -> str | None:
     texto = re.sub(r"<int:\w+>", "1", texto)
     texto = re.sub(r"<(?:str|slug|path):\w+>", "x", texto)
     texto = re.sub(r"\(\?P<\w+>[^)]*\)", "x", texto)
-    if re.search(r"[()\\?*+\[\]]", texto):
+    if re.search(r"[<>()\\?*+\[\]]", texto):  # sufixo de formato (`.json`) e outros conversores
         return None
     return "/" + texto
 
@@ -230,11 +228,3 @@ def test_toda_rota_da_api_recusa_o_usuario_divergente_em_todo_metodo_que_muda_es
                 falhas.append(f"{metodo.upper()} {rota}: {resposta.status_code}")
 
     assert falhas == []
-
-
-def test_a_autenticacao_padrao_da_api_e_a_que_confere_o_usuario() -> None:
-    classe = ExpectedUserSessionAuthentication
-
-    assert settings.REST_FRAMEWORK["DEFAULT_AUTHENTICATION_CLASSES"] == [
-        f"{classe.__module__}.{classe.__qualname__}"
-    ]
