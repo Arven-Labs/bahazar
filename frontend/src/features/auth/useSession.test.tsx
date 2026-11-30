@@ -133,8 +133,9 @@ describe("useSession: a sessão relida é de outra pessoa", () => {
 
     await reler({ status: 401, body: SESSION_ANONIMA });
     await waitFor(() => expect(hook.result.current.status).toBe("anonymous"));
-    // Premissa: ficar anônima, sozinho, não limpa (quem limpa é o `sair()`, e só no clique).
-    expect(chavesComDadoDeOutroUsuario(client)).toHaveLength(CHAVES_DE_OUTRO_USUARIO.length);
+    // Premissa: o dado de A já saiu ao ficar anônima (teste abaixo); aqui o que se prova é que B
+    // chega sem dado nenhum de A.
+    await waitFor(() => expect(chavesComDadoDeOutroUsuario(client)).toEqual([]));
 
     await reler({ status: 200, body: SESSION_BIA });
 
@@ -142,12 +143,45 @@ describe("useSession: a sessão relida é de outra pessoa", () => {
     expect(chavesComDadoDeOutroUsuario(client)).toEqual([]);
   });
 
-  it("quando a sessão vira anônima, o cache fica (o logout limpa depois da releitura, no Header)", async () => {
+  it("quando a sessão é relida como anônima (expirou ou saiu em outra aba), o dado de A some e a sessão fica", async () => {
     const { client, hook, reler } = await comAnaLogadaEDadoDela();
 
     await reler({ status: 401, body: SESSION_ANONIMA });
 
     await waitFor(() => expect(hook.result.current.status).toBe("anonymous"));
+    await waitFor(() => expect(chavesComDadoDeOutroUsuario(client)).toEqual([]));
+    // A limpeza poupa a sessão: sem ela o `useSession` voltaria a "loading" e a tela piscaria.
+    expect(client.getQueryData(SESSION_KEY)).toBeNull();
+  });
+
+  it("a releitura da sessão falha (500): não é sessão encerrada, o dado de A fica", async () => {
+    const { client, hook, reler } = await comAnaLogadaEDadoDela();
+
+    await reler({ status: 500, body: { code: "erro" } });
+
+    // Premissa: a releitura falhou e o TanStack manteve a sessão de A.
+    await waitFor(() =>
+      expect(client.getQueryState(SESSION_KEY)?.fetchStatus).toBe("idle"),
+    );
+    expect(client.getQueryState(SESSION_KEY)?.status).toBe("error");
+    expect(hook.result.current.user?.username).toBe("ana_01");
+    expect(chavesComDadoDeOutroUsuario(client)).toHaveLength(CHAVES_DE_OUTRO_USUARIO.length);
+  });
+
+  it("a 1ª leitura da sessão falha (500, sem dado nenhum): não é sessão encerrada, o cache fica", async () => {
+    mockFetch({ [SESSION]: { status: 500, body: { code: "erro" } } });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    semearCacheDeOutroUsuario(client);
+    const hook = renderHook(() => useSession(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    });
+
+    // Premissa: a leitura terminou com erro, sem dado (o hook chama isso de "anonymous").
+    await waitFor(() => expect(client.getQueryState(SESSION_KEY)?.status).toBe("error"));
+    expect(client.getQueryData(SESSION_KEY)).toBeUndefined();
+    expect(hook.result.current.status).toBe("anonymous");
     expect(chavesComDadoDeOutroUsuario(client)).toHaveLength(CHAVES_DE_OUTRO_USUARIO.length);
   });
 });
