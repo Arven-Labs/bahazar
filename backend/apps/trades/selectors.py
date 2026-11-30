@@ -64,9 +64,7 @@ def pending_count_between(proposer: User, recipient: User) -> int:
     bruno->ana não conta para ana->bruno: cada sentido tem a cota própria. Recusar, cancelar e
     aceitar liberam a vaga.
     """
-    return TradeOffer.objects.filter(
-        proposer=proposer, recipient=recipient, status=TradeStatus.PENDING
-    ).count()
+    return TradeOffer.objects.filter(proposer=proposer, recipient=recipient).count()
 
 
 def busy_instance_ids(instance_ids: Iterable[uuid.UUID]) -> set[uuid.UUID]:
