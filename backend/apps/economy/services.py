@@ -131,7 +131,7 @@ def post_entries(
                     wallet=carteira,
                     group_id=grupo,
                     amount=entrada.amount,
-                    balance_after=novo_saldo,
+                    balance_after=0,
                     kind=entrada.kind or kind,
                     ref_id=ref_id,
                     idempotency_key=idempotency_key or "",
