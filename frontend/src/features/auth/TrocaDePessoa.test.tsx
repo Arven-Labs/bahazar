@@ -24,7 +24,10 @@ beforeEach(() => {
 // carteira de quem está logado: Ana US$ 25,00 (`WALLET_PODE_RESGATAR`), Bia US$ 123,45
 // (`WALLET_NO_TETO`).
 describe("troca de pessoa com a carteira aberta", () => {
-  it("depois da troca, a tela mostra o saldo da Bia e nunca mais o da Ana", async () => {
+  // Só um teste de fumaça: com a carteira relida junto com a sessão, a tela termina na Bia. NÃO
+  // prova a limpeza (passaria sem ela, porque o refetch já traz a carteira da Bia) nem a ordem de
+  // chegada das respostas. Quem prova a tela montada é o teste abaixo, que só relê a sessão.
+  it("fumaça: com sessão e carteira relidas juntas, a tela termina mostrando o saldo da Bia", async () => {
     let quem: "ana" | "bia" = "ana";
     mockFetch({
       [SESSION]: () => ({ status: 200, body: quem === "ana" ? SESSION_AUTENTICADA : SESSION_BIA }),

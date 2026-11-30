@@ -93,13 +93,32 @@ describe("useSession: a sessão relida é de outra pessoa", () => {
     expect(chavesComDadoDeOutroUsuario(client)).toHaveLength(CHAVES_DE_OUTRO_USUARIO.length);
   });
 
-  it("a mesma pessoa com outro e-mail (mesmo id), o cache dela fica: a chave é o id", async () => {
+  it("na primeira carga (ninguém visto antes), a sessão que chega não limpa o que já está no cache", async () => {
+    mockFetch({ [SESSION]: { status: 200, body: SESSION_AUTENTICADA } });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    semearCacheDeOutroUsuario(client);
+    const wrapperDoTeste = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+
+    const hook = renderHook(() => useSession(), { wrapper: wrapperDoTeste });
+
+    await waitFor(() => expect(hook.result.current.user?.username).toBe("ana_01"));
+    expect(chavesComDadoDeOutroUsuario(client)).toHaveLength(CHAVES_DE_OUTRO_USUARIO.length);
+  });
+
+  it("a mesma pessoa com outro e-mail e nome (mesmo id), o cache dela fica: a chave é o id", async () => {
     const { client, hook, reler } = await comAnaLogadaEDadoDela();
     const anaComOutroEmail = {
       ...SESSION_AUTENTICADA,
       data: {
         ...SESSION_AUTENTICADA.data,
-        user: { ...SESSION_AUTENTICADA.data.user, email: "ana.nova@exemplo.com" },
+        user: {
+          ...SESSION_AUTENTICADA.data.user,
+          email: "ana.nova@exemplo.com",
+          username: "ana_nova",
+          display: "ana_nova",
+        },
       },
     };
 
