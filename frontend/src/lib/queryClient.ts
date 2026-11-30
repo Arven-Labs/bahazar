@@ -1,19 +1,33 @@
 import { QueryClient, type DefaultOptions } from "@tanstack/react-query";
 
 /**
+ * Quanto tempo a resposta de uma mutação fica no cache de mutações depois de a tela sair (o padrão
+ * do TanStack é 5 min). 1 s, e não 0: uma mutação AINDA EM VOO e sem tela não é removida
+ * (`Mutation.optionalRemove`, `@tanstack/query-core` 5.107.0: com status `pending` só reagenda o
+ * GC), então com 0 o GC viraria um laço de `setTimeout(0)` (~250 despertares por segundo) enquanto
+ * a requisição durar, e sem rede (mutação pausada) até ela voltar. Com 1 s o laço cai para ~1 por
+ * segundo e a resposta ainda sai da memória logo depois de a mutação terminar.
+ */
+export const GC_TIME_DAS_MUTACOES_MS = 1000;
+
+/**
  * O `QueryClient` do app (e dos testes de página inteira). Fica numa fábrica para o `main.tsx` e o
  * `renderApp` não divergirem: a opção que importa para a segurança dos dados não pode existir só
  * no teste ou só na produção.
  *
- * `mutations.gcTime: 0`: a resposta e o corpo de uma mutação (o `Me` com e-mail do PATCH de avatar,
- * a compra, a diária, a oferta de troca) não ficam no cache de mutações depois de a tela sair; o
- * padrão guardaria por 5 min, e `limparCacheDeUsuario` só remove queries. Com a tela montada nada
- * muda (o observador mantém a mutação), e uma mutação em voo sem tela segue até o fim e roda o
- * `onSuccess` das opções (hipótese lida de memória e provada só no jsdom: ver o teste "o app sai da
- * tela com o PATCH em voo" em `ProfilePage.test.tsx`; o fonte do TanStack não foi lido).
+ * `mutations.gcTime`: a resposta e o corpo de uma mutação (o `Me` com e-mail do PATCH de avatar, a
+ * compra, a diária, a oferta de troca) não ficam por 5 min no cache de mutações depois de a tela
+ * sair, e `limparCacheDeUsuario` só remove queries. Com a tela montada nada muda (o observador
+ * segura a mutação, `addObserver` limpa o timer), e uma mutação em voo sem tela segue por conta
+ * própria (`execute` não depende de ela estar no cache) e roda o `onSuccess` das opções do
+ * `useMutation`. NÃO cobre uma mutação pausada offline: ela continua `pending` com as `variables` de
+ * quem a fez (PENDING.md).
  */
 export function criarQueryClient(extra: DefaultOptions = {}): QueryClient {
   return new QueryClient({
-    defaultOptions: { ...extra, mutations: { gcTime: 0, ...extra.mutations } },
+    defaultOptions: {
+      ...extra,
+      mutations: { gcTime: GC_TIME_DAS_MUTACOES_MS, ...extra.mutations },
+    },
   });
 }

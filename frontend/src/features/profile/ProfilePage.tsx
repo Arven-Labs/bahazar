@@ -11,8 +11,9 @@ export default function ProfilePage() {
   const me = useMe();
   const trocarAvatar = useMutation({
     mutationFn: updateAvatar,
-    // A mutação sobrevive à página (vive no cache de mutações): se a sessão passou para outra
-    // pessoa ou expirou com o PATCH em voo, a resposta é de quem já saiu e não vai para `["me"]`.
+    // A mutação segue por conta própria depois de a página sair (o `execute` não depende dela nem
+    // do cache de mutações): se a sessão passou para outra pessoa ou expirou com o PATCH em voo, a
+    // resposta é de quem já saiu e não vai para `["me"]`.
     onSuccess: (atualizado) => {
       const sessao = queryClient.getQueryData<SessionUser | null>(SESSION_KEY);
       if (sessao?.id === atualizado.id) queryClient.setQueryData(ME_KEY, atualizado);
