@@ -94,6 +94,7 @@ SITUACOES_EXIGIDAS = [
     "comprar:preco_igual_ao_saldo:ok",
     "comprar:preco_minimo:ok",
     "comprar:taxa_zero:ok",
+    "comprar:taxa_positiva:ok",
     "comprar:taxa_arredondada:ok",
     "comprar:InsufficientFunds",
     "comprar:saldo_mais_1:InsufficientFunds",
@@ -584,9 +585,11 @@ class MercadoMachine(MaquinaIsolada):
         if preco == PRECO_MINIMO:
             COBERTURA["comprar:preco_minimo:ok"] += 1
         if taxa == 0:
-            COBERTURA["comprar:taxa_zero:ok"] += 1
-        if preco * TAXA_BPS % BPS != 0:
-            COBERTURA["comprar:taxa_arredondada:ok"] += 1
+            COBERTURA["comprar:taxa_zero:ok"] += 1  # preço de 1 a 19: o vendedor fica com tudo
+        else:
+            COBERTURA["comprar:taxa_positiva:ok"] += 1  # a linha da taxa existe no lançamento
+            if preco * TAXA_BPS % BPS != 0:
+                COBERTURA["comprar:taxa_arredondada:ok"] += 1  # ex.: 39 -> taxa 1, e não 2
         return True
 
     # --- regras: sorteio livre ------------------------------------------------------------------
