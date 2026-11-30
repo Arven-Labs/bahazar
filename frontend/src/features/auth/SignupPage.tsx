@@ -28,7 +28,7 @@ export default function SignupPage() {
     try {
       await signup({ username: username.trim(), email: email.trim(), password: senha });
       // Antes de reler a sessão e de navegar: o cache pode ser de quem estava aqui antes.
-      limparCacheDeUsuario(queryClient);
+      if (queryClient === undefined) limparCacheDeUsuario(queryClient);
       await queryClient.invalidateQueries({ queryKey: SESSION_KEY });
       navigate("/perfil");
     } catch (e) {
