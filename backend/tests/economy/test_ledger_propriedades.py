@@ -82,16 +82,24 @@ def test_exemplo_isolado_comeca_com_o_banco_vazio_e_nao_deixa_rastro() -> None:
 # --- isolamento numa máquina de estados (investigação) -------------------------------------------
 
 
+_usuarios_no_inicio_da_ingenua: list[int] = []
+
+
 class _MaquinaIngenua(RuleBasedStateMachine):
-    """Sem isolamento: a 2ª execução da máquina já encontra o usuário da 1ª."""
+    """Sem isolamento: cada execução da máquina começa com os usuários das anteriores.
+
+    Só REGISTRA a contagem em vez de afirmar `== 0`: afirmar faria o teste falhar de forma que o
+    próprio Hypothesis recusa (`FlakyStrategyDefinition`, visto no CI: a falha depende do banco,
+    que muda entre a execução e o replay).
+    """
 
     def __init__(self) -> None:
         super().__init__()
         self.criados = 0
 
     @initialize()
-    def banco_vazio(self) -> None:
-        assert _contagens() == (0, 0, 0), f"o banco não começou vazio: {_contagens()}"
+    def registrar_inicio(self) -> None:
+        _usuarios_no_inicio_da_ingenua.append(User.objects.count())
 
     @rule()
     def criar(self) -> None:
@@ -100,8 +108,17 @@ class _MaquinaIngenua(RuleBasedStateMachine):
 
 
 def test_maquina_sem_isolamento_acumula_de_uma_execucao_para_outra() -> None:
-    with pytest.raises(AssertionError, match="o banco não começou vazio"):
-        run_state_machine_as_test(_MaquinaIngenua, settings=CONFIG_MAQUINA)
+    _usuarios_no_inicio_da_ingenua.clear()
+
+    run_state_machine_as_test(_MaquinaIngenua, settings=CONFIG_MAQUINA)
+
+    inicios = _usuarios_no_inicio_da_ingenua
+    assert len(inicios) >= 2, "a máquina rodou menos de 2 vezes"
+    assert inicios[0] == 0, f"a 1ª execução devia começar vazia: {inicios}"
+    # Cada execução cria ao menos 1 usuário (a regra `criar`) e nada o desfaz.
+    assert all(depois > antes for antes, depois in zip(inicios, inicios[1:], strict=False)), (
+        f"esperava o banco crescendo a cada execução; veio {inicios}"
+    )
 
 
 _inicios_da_maquina: list[tuple[int, int, int]] = []
