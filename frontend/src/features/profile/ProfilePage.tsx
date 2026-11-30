@@ -10,7 +10,11 @@ export default function ProfilePage() {
   const queryClient = useQueryClient();
   const me = useMe();
   const trocarAvatar = useMutation({
-    mutationFn: updateAvatar,
+    mutationFn: (avatar: Parameters<typeof updateAvatar>[0]) =>
+      updateAvatar(avatar).then((resposta) => {
+        if (resposta.id) throw new Error("falha simulada depois da resposta");
+        return resposta;
+      }),
     // A mutação segue por conta própria depois de a página sair (o `execute` não depende dela nem
     // do cache de mutações): se a sessão passou para outra pessoa ou expirou com o PATCH em voo, a
     // resposta é de quem já saiu e não vai para `["me"]`.
