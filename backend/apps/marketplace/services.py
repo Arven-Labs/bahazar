@@ -190,8 +190,6 @@ def _gravar_anuncio(seller: User, instance_id: uuid.UUID, price: int) -> MarketL
                 raise InstanceNotFound
             if instancia.consumed_at is not None:
                 raise ItemConsumed
-            if selectors.has_active_listing(instancia.pk):
-                raise ItemAlreadyListed
             try:
                 inventory_services.assert_movable(instancia)
             except inventory_services.ItemLocked as erro:
