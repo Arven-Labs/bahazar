@@ -292,6 +292,21 @@ export const SESSION_AUTENTICADA = {
   meta: { is_authenticated: true },
 };
 
+/** Outra pessoa (id, nome e e-mail diferentes dos de `SESSION_AUTENTICADA`, a Ana). */
+export const SESSION_BIA = {
+  ...SESSION_AUTENTICADA,
+  data: {
+    ...SESSION_AUTENTICADA.data,
+    user: {
+      ...SESSION_AUTENTICADA.data.user,
+      id: "u2",
+      display: "bia_02",
+      username: "bia_02",
+      email: "bia@exemplo.com",
+    },
+  },
+};
+
 /** O allauth responde 401 quando não há sessão (e também ao fazer logout). */
 export const SESSION_ANONIMA = { status: 401, data: { flows: [] }, meta: { is_authenticated: false } };
 

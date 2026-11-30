@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 
-import { SESSION_KEY } from "./useSession";
+import { SESSION_KEY } from "./sessionKey";
 
 /**
  * Apaga do cache tudo que é dado de usuário: carteira, extrato, inventário, trocas, amigos, grupos,
@@ -9,7 +9,8 @@ import { SESSION_KEY } from "./useSession";
  *
  * Quem chama: o login e o cadastro com sucesso (outra pessoa entra) e o logout (`Header.sair()`),
  * quando o `logout()` deu certo ou a sessão relida veio anônima (com o logout falho e a sessão
- * ainda aberta, o cache é do mesmo usuário e fica).
+ * ainda aberta, o cache é do mesmo usuário e fica) e a releitura da sessão (`useSession`), quando
+ * ela vem de OUTRA pessoa sem login, cadastro nem logout nesta aba (refetch por foco).
  *
  * No login e no cadastro, chamar ANTES de reler a sessão e de navegar: a página nova não pode
  * montar com o que o usuário anterior deixou no cache (o `gcTime` padrão guarda query sem uso por
