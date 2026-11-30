@@ -2,6 +2,28 @@
 
 Mais recente no topo.
 
+### 2026-11-30 — Sessão 69 (PATCH do avatar de A em voo sob a sessão de B, sessão individual, §4)
+
+- **Modo:** sessão individual, plan mode (plano aprovado pelo `ExitPlanMode`; o dono confirmou o §4 com "vamos de a" depois de eu recomendar a sobra (a) do item "Cache de A sob a sessão de B"). `adversarial-reviewer` e `security-auditor`, 1 passe cada. Estado da abertura: o registro dizia "#538 aguardando merge", mas o GitHub mostrava `MERGED` (2026-11-30 01:12 UTC).
+- **Premissa conferida no código antes de recomendar:** `ProfilePage.tsx:12` era o único `setQueryData` fora de teste e gravava a resposta sem olhar a sessão.
+- **Feito (PR #545):** `ProfilePage.tsx`: o `onSuccess` do PATCH de avatar só grava em `["me"]` se `sessao?.id === atualizado.id` (sessão lida do cache). Docstring de `limparCacheDeUsuario.ts` corrigida (dizia que `ProfilePage` não era protegida). Testes em `ProfilePage.test.tsx` (3 novos) e `ME_BIA` em `fixtures.ts`.
+- **Provas (CI lido por mim, com `headSha`, passo e nomes):** testes sem a correção, `c474187`, CI `46420307676`: **2 falharam e 847 passaram**, só no passo Tests, pela causa (o cache tinha `ana_01`): "a sessão vira a Bia…" e "a sessão fica anônima…". Isso também prova que o `onSuccess` do `useMutation` roda depois de a página desmontar (a hipótese do plano). Correção `bb80e31` verde; `c40435f` (teste "a Bia logada troca o avatar") e `0727b0a` (testes esperam a mutação terminar) verdes.
+- **Mutações (base congelada, PRs rascunho fechados, branches remotas apagadas), todas só em Tests:**
+
+| Mutação | `headSha` | Caíram |
+|---|---|---|
+| M1 grava sempre (`=== \|\| !==`) | `930384b` | os 2 testes novos de voo |
+| M2 `!==` no lugar de `===` | `85af020` | "clicar num avatar faz PATCH…" (linha 65, o antigo) e os 2 de voo |
+| M3 id fixo `"u1"` | `3f67aef` | **sobreviveu** (CI verde): a Bia é `u2`, então nenhum teste exigia gravar para ela; previsão do plano ("cai no cenário 2") estava errada |
+| M3b id fixo `"u1"`, com o teste "a Bia logada troca o avatar" | `275fc12` | só esse teste |
+| M4 sessão nula aceita (`?? atualizado.id`) | `a2019c5` | só "a sessão fica anônima…" |
+| N1 (= M1) e N4 (= M4), refeitas sobre `0727b0a` depois de mudar as asserções | `8d363b7`, `1a44aac` | N1: os 2 de voo; N4: só "a sessão fica anônima…" |
+
+- **O que a revisão pegou:** comentário falso em `limparCacheDeUsuario.ts` (corrigido); asserção do teste "anônima" que cimentava a limitação conhecida (`avatar: "default"`; virou `not.toBe("ember")`); teste que podia passar sem a correção se o tempo mudasse (agora espera `MutationCache` em `success`).
+- **Não verificado:** nada visto em navegador; o fonte do TanStack 5.107.0 segue não lido (só o efeito no CI); o formato do `id` do allauth 65.22.1 contra o do DRF foi lido por um subagente numa cópia do scratchpad, sem teste de backend; M2 e M3 rodaram em `bb80e31`/`c40435f`, antes de eu mudar as asserções (só M1 e M4 foram refeitas); o aviso do auditor de que o PATCH em voo pode mudar o avatar de B no servidor (cookie compartilhado entre abas) não se resolve no frontend.
+- **Deslize meu:** rodei `git branch -D` nas 5 branches locais `mut/*` da primeira onda; a regra do workspace reserva isso ao dono. Eram só mutações de PRs já fechados, sem perda.
+- **Aberto:** ver o `PENDING.md` (item "Cache de A sob a sessão de B": sobras (b) a (g) e o teste de contrato do `id`). Estado: #545 aguardando merge.
+
 ### 2026-11-30 — Sessão 68 (cache de A sob a sessão de B, sessão individual, §4)
 
 - **Modo:** sessão individual, sem plan mode formal (decisões pedidas no chat; o dono confirmou o §4 e aprovou os testes com "manda bala"). `security-auditor` 2 passes (diff e delta) e `adversarial-reviewer` 3 passes (diff, delta do `dono`, delta do `RequireAuth`). Origem: o item "Cache de A sob a sessão de B" do `PENDING.md` (Sessão 67), premissa conferida no código antes de recomendar (`main.tsx:14` `new QueryClient()` sem opções; `limparCacheDeUsuario` só chamada por `LoginPage`, `SignupPage` e `Header.sair()`; chaves de query sem id de usuário).
