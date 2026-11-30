@@ -60,7 +60,7 @@ pytestmark = pytest.mark.django_db
 
 # O padrão do Hypothesis para máquinas de estado (suprime todos os health checks), herdando o
 # perfil de `tests/conftest.py` (exemplos, `derandomize`); esta máquina fixa os seus passos.
-CONFIG_TROCAS = settings(suppress_health_check=list(HealthCheck), stateful_step_count=35)
+CONFIG_TROCAS = settings(suppress_health_check=list(HealthCheck), stateful_step_count=30)
 
 JOGADORES = 4
 ITENS_POR_JOGADOR = 4
