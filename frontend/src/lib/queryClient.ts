@@ -27,7 +27,8 @@ export function criarQueryClient(extra: DefaultOptions = {}): QueryClient {
   return new QueryClient({
     defaultOptions: {
       ...extra,
-      mutations: { gcTime: GC_TIME_DAS_MUTACOES_MS, ...extra.mutations },
+      queries: { gcTime: GC_TIME_DAS_MUTACOES_MS, ...extra.queries },
+      mutations: { ...extra.mutations },
     },
   });
 }
