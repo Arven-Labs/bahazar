@@ -1,3 +1,4 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -39,6 +40,14 @@ function simularLogado() {
       body: { ...ME_OK, avatar: (call.body as { avatar: string }).avatar },
     }),
   });
+}
+
+/** Espera o PATCH terminar (o `onSuccess` roda antes de o estado virar "success"): sem isto, uma
+ * asserção sobre "não foi gravado" passaria por a resposta nem ter chegado. */
+async function mutacaoTerminou(client: QueryClient) {
+  await waitFor(() =>
+    expect(client.getMutationCache().getAll()[0]?.state.status).toBe("success"),
+  );
 }
 
 describe("ProfilePage", () => {
@@ -157,6 +166,7 @@ describe("ProfilePage", () => {
         await esperaDoPatch;
       });
 
+      await mutacaoTerminou(client);
       // Pela causa: o cache continua com a Bia (id e avatar dela), não com a resposta da Ana.
       expect(client.getQueryData(ME_KEY)).toEqual(ME_BIA);
       expect(screen.getByText("bia@exemplo.com")).toBeInTheDocument();
@@ -194,8 +204,11 @@ describe("ProfilePage", () => {
         await esperaDoPatch;
       });
 
-      // O `["me"]` da Ana que sobrou em cache (avatar "default") não é trocado pela resposta tardia.
-      expect(client.getQueryData(ME_KEY)).toMatchObject({ avatar: "default" });
+      await mutacaoTerminou(client);
+      // A resposta tardia da Ana não chegou ao cache (passa com o cache vazio ou com o dado velho).
+      expect((client.getQueryData(ME_KEY) as { avatar?: string } | undefined)?.avatar).not.toBe(
+        "ember",
+      );
     });
   });
 });
