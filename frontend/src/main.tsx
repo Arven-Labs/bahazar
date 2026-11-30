@@ -12,7 +12,7 @@ if (!container) {
   throw new Error("Elemento #root não encontrado em index.html");
 }
 
-const queryClient = criarQueryClient();
+const queryClient = criarQueryClient({ mutations: { retry: 2 } });
 
 createRoot(container).render(
   <StrictMode>
