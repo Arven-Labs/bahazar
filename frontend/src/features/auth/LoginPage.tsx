@@ -34,7 +34,7 @@ export default function LoginPage() {
     try {
       await login(identificador.trim(), senha);
       // Antes de reler a sessão e de navegar: o cache pode ser de quem estava aqui antes.
-      limparCacheDeUsuario(queryClient);
+      if (queryClient === undefined) limparCacheDeUsuario(queryClient);
       await queryClient.invalidateQueries({ queryKey: SESSION_KEY });
       navigate("/perfil");
     } catch (e) {
