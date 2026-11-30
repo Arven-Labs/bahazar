@@ -219,7 +219,8 @@ describe("useSession: usuário esperado pelo servidor", () => {
       client.setQueryData(SESSION_KEY, { id: "u2", username: "bia_02", email: "bia@exemplo.com" });
     });
 
-    expect(lerUsuarioEsperado()).toBe("u2");
+    // O valor acompanha o que a TELA mostra, e a tela renderiza depois de o cache ser gravado.
+    await waitFor(() => expect(lerUsuarioEsperado()).toBe("u2"));
   });
 
   it("a sessão fica anônima: não resta usuário esperado", async () => {
@@ -231,7 +232,7 @@ describe("useSession: usuário esperado pelo servidor", () => {
       client.setQueryData(SESSION_KEY, null);
     });
 
-    expect(lerUsuarioEsperado()).toBeNull();
+    await waitFor(() => expect(lerUsuarioEsperado()).toBeNull());
   });
 
   it("sessão anônima desde o começo: não há usuário esperado", async () => {
