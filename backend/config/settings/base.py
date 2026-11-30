@@ -138,6 +138,7 @@ HEADLESS_FRONTEND_URLS = {
 # Negar por omissão (SEGURANCA §3): toda view exige autenticação, salvo declaração explícita.
 # Só sessão (com CSRF): nada de BasicAuthentication nem token em cabeçalho.
 REST_FRAMEWORK = {
+    "UUID_FORMAT": "hex",
     "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     # Erros do DRF (JSON quebrado, página inválida, CSRF, 405, 429...) saem como `{code, message}`.
