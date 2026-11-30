@@ -10,6 +10,8 @@ import {
 } from "../../test/cacheDeOutroUsuario";
 import { mockFetch } from "../../test/fetchMock";
 import { SESSION, SESSION_ANONIMA, SESSION_AUTENTICADA, SESSION_BIA } from "../../test/fixtures";
+import { request } from "../../services/http";
+import { lerUsuarioEsperado } from "../../services/usuarioEsperado";
 import { SESSION_KEY, useSession } from "./useSession";
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -183,5 +185,140 @@ describe("useSession: a sessão relida é de outra pessoa", () => {
     expect(client.getQueryData(SESSION_KEY)).toBeUndefined();
     expect(hook.result.current.status).toBe("anonymous");
     expect(chavesComDadoDeOutroUsuario(client)).toHaveLength(CHAVES_DE_OUTRO_USUARIO.length);
+  });
+});
+
+// b1a1: quem a tela mostra é o que o `request()` manda em `X-Expected-User`. O valor acompanha o
+// cache da sessão (a mesma fonte que a tela lê), nunca uma cópia que fique velha.
+describe("useSession: usuário esperado pelo servidor", () => {
+  function montar() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const hook = renderHook(() => useSession(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    });
+    return { client, hook };
+  }
+
+  it("sessão carregada: o usuário esperado é o da tela", async () => {
+    mockFetch({ [SESSION]: { status: 200, body: SESSION_AUTENTICADA } });
+
+    const { hook } = montar();
+
+    await waitFor(() => expect(hook.result.current.status).toBe("authenticated"));
+    expect(lerUsuarioEsperado()).toBe("u1");
+  });
+
+  it("a sessão passa para outra pessoa: o usuário esperado acompanha", async () => {
+    mockFetch({ [SESSION]: { status: 200, body: SESSION_AUTENTICADA } });
+    const { client, hook } = montar();
+    await waitFor(() => expect(hook.result.current.status).toBe("authenticated"));
+
+    act(() => {
+      client.setQueryData(SESSION_KEY, { id: "u2", username: "bia_02", email: "bia@exemplo.com" });
+    });
+
+    // O valor acompanha o que a TELA mostra, e a tela renderiza depois de o cache ser gravado.
+    await waitFor(() => expect(lerUsuarioEsperado()).toBe("u2"));
+  });
+
+  it("a sessão fica anônima: não resta usuário esperado", async () => {
+    mockFetch({ [SESSION]: { status: 200, body: SESSION_AUTENTICADA } });
+    const { client, hook } = montar();
+    await waitFor(() => expect(hook.result.current.status).toBe("authenticated"));
+
+    act(() => {
+      client.setQueryData(SESSION_KEY, null);
+    });
+
+    await waitFor(() => expect(lerUsuarioEsperado()).toBeNull());
+  });
+
+  it("sessão anônima desde o começo: não há usuário esperado", async () => {
+    mockFetch({ [SESSION]: { status: 401, body: SESSION_ANONIMA } });
+
+    const { hook } = montar();
+
+    await waitFor(() => expect(hook.result.current.status).toBe("anonymous"));
+    expect(lerUsuarioEsperado()).toBeNull();
+  });
+
+  it("409 session_changed numa mutação: a sessão é relida", async () => {
+    document.cookie = "csrftoken=tok";
+    const m = mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      "POST /api/v1/x/": { status: 409, body: { code: "session_changed", message: "A sessão mudou." } },
+    });
+    const { hook } = montar();
+    await waitFor(() => expect(hook.result.current.status).toBe("authenticated"));
+    expect(m.callsTo(SESSION)).toHaveLength(1);
+
+    await request("/api/v1/x/", { method: "POST" }).catch(() => undefined);
+
+    await waitFor(() => expect(m.callsTo(SESSION)).toHaveLength(2));
+  });
+
+  it("cache da sessão já carregado quando o hook monta: o usuário esperado já é o dele", () => {
+    mockFetch({ [SESSION]: { status: 200, body: SESSION_AUTENTICADA } });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(SESSION_KEY, { id: "u1", username: "ana_01", email: "ana@exemplo.com" });
+
+    renderHook(() => useSession(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    });
+
+    expect(lerUsuarioEsperado()).toBe("u1");
+  });
+
+  // O valor é o do que a TELA mostra, não o do cache: o TanStack avisa a tela depois de gravar o dado
+  // (a notificação dos observadores é agendada). Nesse intervalo a tela ainda mostra a Ana, e um
+  // clique dela precisa sair como Ana (o servidor o recusa se o cookie já for da Bia). Se o valor
+  // seguisse o cache, esse clique sairia como Bia, com o cookie da Bia, e o servidor o aceitaria.
+  it("a sessão gravada como outra pessoa só vira o usuário esperado quando a TELA passa a mostrá-la", async () => {
+    mockFetch({ [SESSION]: { status: 200, body: SESSION_AUTENTICADA } });
+    const { client, hook } = montar();
+    await waitFor(() => expect(hook.result.current.user?.id).toBe("u1"));
+
+    // Fora do `act` de propósito: dentro dele a tela renderia antes de qualquer conferência.
+    client.setQueryData(SESSION_KEY, { id: "u2", username: "bia_02", email: "bia@exemplo.com" });
+
+    expect(hook.result.current.user?.id).toBe("u1");
+    expect(lerUsuarioEsperado()).toBe("u1");
+    await waitFor(() => expect(hook.result.current.user?.id).toBe("u2"));
+    expect(lerUsuarioEsperado()).toBe("u2");
+  });
+
+  it("409 com a sessão relida como outra pessoa: o usuário esperado vira o dela", async () => {
+    document.cookie = "csrftoken=tok";
+    let resposta: { status: number; body: unknown } = { status: 200, body: SESSION_AUTENTICADA };
+    mockFetch({
+      [SESSION]: () => resposta,
+      "POST /api/v1/x/": { status: 409, body: { code: "session_changed", message: "A sessão mudou." } },
+    });
+    const { hook } = montar();
+    await waitFor(() => expect(hook.result.current.user?.id).toBe("u1"));
+
+    resposta = { status: 200, body: SESSION_BIA };
+    await request("/api/v1/x/", { method: "POST" }).catch(() => undefined);
+
+    await waitFor(() => expect(lerUsuarioEsperado()).toBe("u2"));
+  });
+
+  it("409 com a sessão relida igual (falso alarme): o usuário esperado não muda", async () => {
+    document.cookie = "csrftoken=tok";
+    const m = mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      "POST /api/v1/x/": { status: 409, body: { code: "session_changed", message: "A sessão mudou." } },
+    });
+    const { hook } = montar();
+    await waitFor(() => expect(hook.result.current.user?.id).toBe("u1"));
+
+    await request("/api/v1/x/", { method: "POST" }).catch(() => undefined);
+
+    await waitFor(() => expect(m.callsTo(SESSION)).toHaveLength(2));
+    expect(lerUsuarioEsperado()).toBe("u1");
   });
 });

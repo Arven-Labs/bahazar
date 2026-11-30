@@ -4,6 +4,7 @@ import { mockFetch } from "../test/fetchMock";
 import { pagina } from "../test/fixtures";
 import { ApiError } from "./http";
 import { buyListing, cancelListing, createListing, getListings } from "./marketplace";
+import { definirUsuarioEsperado } from "./usuarioEsperado";
 
 // Rotas de apps/marketplace/urls.py sob `api/v1/` (config/urls.py), lidas em 2026-11-28: o prefixo
 // é `/api/v1/listings/`, sem `marketplace/` no caminho.
@@ -153,6 +154,17 @@ describe("createListing", () => {
     // A chave é a que o chamador deu: é ele quem decide quando reutilizá-la.
     expect(call.headers["Idempotency-Key"]).toBe(CHAVE);
     expect(call.headers["X-CSRFToken"]).toBe("abc");
+  });
+
+  // Fiação do b1a1: um serviço que mexe em dinheiro sai com quem a tela mostra (o `request()` só o
+  // manda sob `/api/v1/`; um prefixo novo num serviço futuro perderia a proteção sem avisar).
+  it("sai com X-Expected-User de quem a tela mostra", async () => {
+    definirUsuarioEsperado("u1");
+    const m = mockFetch({ [CRIAR]: { status: 201, body: ANUNCIO_ATIVO } });
+
+    await createListing({ instance_id: INSTANCIA, price: 1999 }, CHAVE);
+
+    expect(m.calls[0]!.headers["X-Expected-User"]).toBe("u1");
   });
 
   it("o preço vai como inteiro de centavos, sem converter (5 continua 5, não 0,05 nem 500)", async () => {

@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { mockFetch } from "../test/fetchMock";
 import { ApiError, request } from "./http";
+import { definirAoMudarDeSessao, definirUsuarioEsperado } from "./usuarioEsperado";
 
 const CONFIG = "GET /_allauth/browser/v1/config";
 
@@ -163,5 +164,144 @@ describe("cabeçalhos extras de request()", () => {
     });
 
     expect(m.callsTo("POST /x")[0]!.headers["Content-Type"]).toBe("application/json");
+  });
+});
+
+// b1a1: a ação de A não pode sair como B. O servidor confere `X-Expected-User` (quem a TELA diz que
+// está logado) contra o cookie de sessão; este arquivo prova que o cliente o manda, e só onde deve.
+describe("request: X-Expected-User", () => {
+  it.each(["POST", "PATCH", "DELETE"] as const)(
+    "%s em /api/v1/ envia o id de quem a tela mostra",
+    async (method) => {
+      document.cookie = "csrftoken=abc";
+      definirUsuarioEsperado("u1");
+      const m = mockFetch({ [`${method} /api/v1/x/`]: { status: 200, body: {} } });
+
+      await request("/api/v1/x/", { method });
+
+      expect(m.calls[0]!.headers["X-Expected-User"]).toBe("u1");
+    },
+  );
+
+  it("GET em /api/v1/ não envia (leitura não é bloqueada)", async () => {
+    definirUsuarioEsperado("u1");
+    const m = mockFetch({ "GET /api/v1/x/": { status: 200, body: {} } });
+
+    await request("/api/v1/x/");
+
+    expect(m.calls[0]!.headers["X-Expected-User"]).toBeUndefined();
+  });
+
+  it("POST no allauth (login, cadastro, logout) não envia", async () => {
+    document.cookie = "csrftoken=abc";
+    definirUsuarioEsperado("u1");
+    const m = mockFetch({ "POST /_allauth/browser/v1/auth/login": { status: 200, body: {} } });
+
+    await request("/_allauth/browser/v1/auth/login", { method: "POST", body: {} });
+
+    expect(m.calls[0]!.headers["X-Expected-User"]).toBeUndefined();
+  });
+
+  it("sem usuário na tela, não envia", async () => {
+    document.cookie = "csrftoken=abc";
+    definirUsuarioEsperado(null);
+    const m = mockFetch({ "POST /api/v1/x/": { status: 200, body: {} } });
+
+    await request("/api/v1/x/", { method: "POST" });
+
+    expect(m.calls[0]!.headers["X-Expected-User"]).toBeUndefined();
+  });
+
+  it("o chamador não consegue trocar o valor", async () => {
+    document.cookie = "csrftoken=abc";
+    definirUsuarioEsperado("u1");
+    const m = mockFetch({ "POST /api/v1/x/": { status: 200, body: {} } });
+
+    await request("/api/v1/x/", { method: "POST", headers: { "X-Expected-User": "falso" } });
+
+    expect(m.calls[0]!.headers["X-Expected-User"]).toBe("u1");
+  });
+
+  // O cabeçalho diz quem a TELA mostrava no CLIQUE, não quem ela passa a mostrar durante a espera do
+  // CSRF: se a sessão virar B nesse meio tempo, mandar B com o cookie de B deixaria a ação de A sair
+  // como B (o buraco que este PR existe para fechar). Por isso o valor é lido na ENTRADA.
+  it("lê o usuário NA ENTRADA da chamada, não depois de esperar o CSRF", async () => {
+    document.cookie = "csrftoken=abc";
+    definirUsuarioEsperado("u1");
+    const m = mockFetch({ "POST /api/v1/x/": { status: 200, body: {} } });
+
+    const envio = request("/api/v1/x/", { method: "POST" });
+    definirUsuarioEsperado("u2");
+    await envio;
+
+    expect(m.calls[0]!.headers["X-Expected-User"]).toBe("u1");
+  });
+
+  it("o chamador não escapa pela grafia: x-expected-user em minúsculas também é descartado", async () => {
+    document.cookie = "csrftoken=abc";
+    definirUsuarioEsperado("u1");
+    const m = mockFetch({ "POST /api/v1/x/": { status: 200, body: {} } });
+
+    await request("/api/v1/x/", { method: "POST", headers: { "x-expected-user": "falso" } });
+
+    const doEsperado = Object.entries(m.calls[0]!.headers).filter(
+      ([chave]) => chave.toLowerCase() === "x-expected-user",
+    );
+    expect(doEsperado).toEqual([["X-Expected-User", "u1"]]);
+  });
+
+  it("sem usuário na tela, o cabeçalho do chamador também some, qualquer que seja a grafia", async () => {
+    document.cookie = "csrftoken=abc";
+    definirUsuarioEsperado(null);
+    const m = mockFetch({ "POST /api/v1/x/": { status: 200, body: {} } });
+
+    await request("/api/v1/x/", { method: "POST", headers: { "x-expected-user": "falso" } });
+
+    const doEsperado = Object.keys(m.calls[0]!.headers).filter(
+      (chave) => chave.toLowerCase() === "x-expected-user",
+    );
+    expect(doEsperado).toEqual([]);
+  });
+});
+
+describe("request: 409 session_changed", () => {
+  it("chama o gancho uma vez e continua levantando o ApiError", async () => {
+    document.cookie = "csrftoken=abc";
+    definirUsuarioEsperado("u1");
+    const gancho = vi.fn();
+    definirAoMudarDeSessao(gancho);
+    mockFetch({
+      "POST /api/v1/x/": { status: 409, body: { code: "session_changed", message: "A sessão mudou." } },
+    });
+
+    const erro = await request("/api/v1/x/", { method: "POST" }).catch((e: unknown) => e);
+
+    expect(erro).toBeInstanceOf(ApiError);
+    expect((erro as ApiError).code).toBe("session_changed");
+    expect(gancho).toHaveBeenCalledTimes(1);
+  });
+
+  it("409 com outro código não chama o gancho", async () => {
+    document.cookie = "csrftoken=abc";
+    const gancho = vi.fn();
+    definirAoMudarDeSessao(gancho);
+    mockFetch({
+      "POST /api/v1/x/": { status: 409, body: { code: "daily_not_ready", message: "Ainda não." } },
+    });
+
+    await request("/api/v1/x/", { method: "POST" }).catch(() => undefined);
+
+    expect(gancho).not.toHaveBeenCalled();
+  });
+
+  it("sem gancho registrado, o erro sai igual", async () => {
+    document.cookie = "csrftoken=abc";
+    mockFetch({
+      "POST /api/v1/x/": { status: 409, body: { code: "session_changed", message: "A sessão mudou." } },
+    });
+
+    const erro = await request("/api/v1/x/", { method: "POST" }).catch((e: unknown) => e);
+
+    expect(erro).toBeInstanceOf(ApiError);
   });
 });

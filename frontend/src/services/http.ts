@@ -1,6 +1,9 @@
 import type { AllauthErrorBody } from "../types/api";
+import { avisarMudancaDeSessao, lerUsuarioEsperado } from "./usuarioEsperado";
 
 const CONFIG_URL = "/_allauth/browser/v1/config";
+/** Só a nossa API recebe `X-Expected-User`; o allauth (`/_allauth/`) é quem cria e encerra a sessão. */
+const API_PREFIXO = "/api/v1/";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -82,9 +85,21 @@ export async function request<T = unknown>(
   caminho: string,
   { method = "GET", body, headers: extras }: RequestOptions = {},
 ): Promise<T> {
+  // Quem a tela mostrava NO CLIQUE, lido aqui, antes de qualquer `await`. Ler depois da espera do
+  // CSRF (a 1ª mutação busca o token) deixaria a sessão virar B nesse meio tempo e mandaria B com o
+  // cookie de B: a ação de A sairia como B, o buraco que este cabeçalho existe para fechar.
+  const esperado = lerUsuarioEsperado();
+
   // Os extras entram primeiro: os cabeçalhos abaixo vêm depois e vencem qualquer colisão.
   const headers: Record<string, string> = { ...extras, Accept: "application/json" };
+  // O chamador não escolhe o valor, nem pela grafia (`x-expected-user`), nem o leva ao allauth.
+  for (const chave of Object.keys(headers)) {
+    if (chave.toLowerCase() === "x-expected-user") delete headers[chave];
+  }
   if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (method !== "GET" && caminho.startsWith(API_PREFIXO) && esperado) {
+    headers["X-Expected-User"] = esperado;
+  }
   if (method !== "GET") headers["X-CSRFToken"] = await obterTokenCsrf();
 
   const resposta = await fetch(caminho, {
@@ -95,6 +110,11 @@ export async function request<T = unknown>(
   });
 
   const dados = await lerJson(resposta);
-  if (!resposta.ok) throw new ApiError(resposta.status, dados);
+  if (!resposta.ok) {
+    const erro = new ApiError(resposta.status, dados);
+    // O servidor viu que o cookie é de outra pessoa: a tela precisa reler a sessão.
+    if (erro.status === 409 && erro.code === "session_changed") avisarMudancaDeSessao();
+    throw erro;
+  }
   return dados as T;
 }

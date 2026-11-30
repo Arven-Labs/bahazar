@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 
 import { getSession } from "../../services/auth";
+import { definirAoMudarDeSessao, definirUsuarioEsperado } from "../../services/usuarioEsperado";
 import type { SessionUser } from "../../types/api";
 import { limparCacheDeUsuario } from "./limparCacheDeUsuario";
 import { SESSION_KEY } from "./sessionKey";
@@ -42,6 +43,10 @@ export function useSession(): SessionState {
   // (`key` = id do usuário).
   useEffect(() => {
     let dono = queryClient.getQueryData<SessionUser | null>(SESSION_KEY)?.id ?? null;
+    // b1a1: o servidor recusa a ação se o cookie for de outra pessoa; o gancho pede a releitura.
+    definirAoMudarDeSessao(() => {
+      void queryClient.invalidateQueries({ queryKey: SESSION_KEY });
+    });
     return queryClient.getQueryCache().subscribe((evento) => {
       if (evento.type !== "updated" || evento.query.queryKey[0] !== SESSION_KEY[0]) return;
       const atual = (evento.query.state.data as SessionUser | null | undefined) ?? null;
@@ -65,6 +70,16 @@ export function useSession(): SessionState {
   useEffect(() => {
     if (data === null) limparCacheDeUsuario(queryClient);
   }, [data, queryClient]);
+
+  // b1a1: o que o `request()` manda em `X-Expected-User` é o que a TELA mostra, e não o que o cache
+  // já tem. O TanStack grava o dado e só depois avisa os observadores (a tela renderiza em seguida):
+  // nesse intervalo a tela ainda mostra A, e o clique de A precisa sair como A, para o servidor
+  // recusá-lo se o cookie já for de B. Seguir o cache faria esse clique sair como B. O efeito de
+  // layout roda no commit em que a tela passa a mostrar o dado, e escreve o mesmo valor em cada
+  // consumidor (o `Header` está sempre montado). `data` é `undefined` carregando e `null` anônimo.
+  useLayoutEffect(() => {
+    definirUsuarioEsperado(data?.id ?? null);
+  }, [data]);
 
   if (isPending) return { status: "loading", user: null };
   if (data) return { status: "authenticated", user: data };
