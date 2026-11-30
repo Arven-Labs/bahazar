@@ -27,7 +27,8 @@ import { SESSION_KEY } from "./sessionKey";
  * a resposta tardia é descartada e não repovoa o cache; a requisição HTTP em si não é abortada
  * (`services/http.ts` não repassa `signal`). Lido no fonte do `@tanstack/query-core` 5.107.0
  * (`queryClient.ts`, `queryCache.ts`, `query.ts`), não conferido por teste. Não protege um
- * `setQueryData` feito por mutação em voo do usuário anterior (ex.: `ProfilePage`).
+ * `setQueryData` feito por mutação em voo do usuário anterior: quem grava no cache numa mutação
+ * precisa conferir a sessão atual antes (ver o `onSuccess` da `ProfilePage`).
  */
 export function limparCacheDeUsuario(queryClient: QueryClient): void {
   queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== SESSION_KEY[0] });

@@ -1,6 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { updateAvatar } from "../../services/me";
+import type { SessionUser } from "../../types/api";
+import { SESSION_KEY } from "../auth/sessionKey";
 import AvatarPicker from "./AvatarPicker";
 import { ME_KEY, useMe } from "./useMe";
 
@@ -9,7 +11,12 @@ export default function ProfilePage() {
   const me = useMe();
   const trocarAvatar = useMutation({
     mutationFn: updateAvatar,
-    onSuccess: (atualizado) => queryClient.setQueryData(ME_KEY, atualizado),
+    // A mutação sobrevive à página (vive no cache de mutações): se a sessão passou para outra
+    // pessoa ou expirou com o PATCH em voo, a resposta é de quem já saiu e não vai para `["me"]`.
+    onSuccess: (atualizado) => {
+      const sessao = queryClient.getQueryData<SessionUser | null>(SESSION_KEY);
+      if (sessao?.id === atualizado.id) queryClient.setQueryData(ME_KEY, atualizado);
+    },
   });
 
   return (
