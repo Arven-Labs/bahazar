@@ -21,5 +21,5 @@ export default function RequireAuth({ children }: { children: ReactNode }) {
   if (sessao.status === "anonymous") {
     return <Navigate to="/entrar" replace />;
   }
-  return <Fragment key={sessao.user.id}>{children}</Fragment>;
+  return <Fragment key={sessao.user.email}>{children}</Fragment>;
 }
