@@ -19,7 +19,14 @@ export function useSession(): SessionState {
     queryKey: SESSION_KEY,
     queryFn: async () => {
       const anterior = queryClient.getQueryData<SessionUser | null>(SESSION_KEY);
-      const atual = await getSession();
+      let atual: SessionUser | null;
+      try {
+        atual = await getSession();
+      } catch (erro) {
+        console.log("DIAG queryFn erro", String(erro));
+        throw erro;
+      }
+      console.log("DIAG queryFn", JSON.stringify({ anterior, atual }));
       // A sessão passou de uma pessoa direto para outra, sem login, cadastro nem logout nesta aba
       // (refetch por foco depois de um login em outra aba): o cache é de A e ninguém mais o
       // limpa. Apaga ANTES de devolver o dado, para as telas nunca renderizarem B com o de A (um
