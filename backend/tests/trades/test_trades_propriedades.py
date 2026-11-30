@@ -20,10 +20,14 @@ proponente nunca passa de 9 pendentes), id que não é `uuid.UUID`, jogador desa
 consumido, bloqueio e fim de amizade (as amizades são fixas), expiração por tempo (`trades.expiry`;
 a máquina chama `services.expire_offer`, que é o que `expiry` chama) e concorrência.
 
-Um item em oferta pendente não muda de dono por nenhum serviço (`offer_guard` e o índice único
-`tradeitem_one_active_per_instance`): "o item mudou de dono depois de a oferta ser criada" só
-acontece por fora dos serviços (admin, shell, bug). A máquina o simula com `UPDATE` direto no ORM
-(`mover_por_fora`), como o teste `test_aceite_depois_de_uma_instancia_mudar_de_dono_e_recusado`.
+Um item em oferta pendente não muda de dono por nenhum serviço: `inventory.services.change_owner`
+o recusa com `ItemLocked` (a guarda I-6, `trades.guards.offer_guard`), e `create_offer` o recusa
+com `ItemAlreadyOffered` (índice único `tradeitem_one_active_per_instance`). A regra
+`mover_pelo_servico` prova as duas pontas: item em oferta pendente => `ItemLocked` e nenhum dono
+muda; item livre => o serviço move. "O item mudou de dono depois de a oferta ser criada" só
+acontece por fora dos serviços (admin, shell, bug): a regra `mover_por_fora` o simula com `UPDATE`
+direto no ORM, só em item de oferta pendente, como o teste
+`test_aceite_depois_de_uma_instancia_mudar_de_dono_e_recusado`.
 """
 
 import uuid
@@ -44,6 +48,7 @@ from hypothesis.stateful import (
     run_state_machine_as_test,
 )
 
+from apps.inventory import services as inventory_services
 from apps.inventory.models import SkinInstance
 from apps.trades import services
 from apps.trades.models import TradeOffer, TradeOfferItem
@@ -70,6 +75,7 @@ AMIGOS = {frozenset(par) for par in combinations(range(JOGADORES), 2)} - {frozen
 TETO_POR_PAR = 3
 
 PENDENTE = "pending"
+ESTADOS_TERMINAIS = ["accepted", "declined", "cancelled", "expired"]
 
 # Ação -> (serviço, estado final). Estados lidos de `rules._STATUS_AFTER`.
 ACOES: dict[str, tuple[Callable[[Any, uuid.UUID], Any], str]] = {
@@ -90,13 +96,23 @@ SITUACOES_EXIGIDAS = [
     "criar:DuplicateItem",
     "criar:NotFriends",
     "criar:TooManyPendingForRecipient",
+    "criar:TooManyPendingForRecipient_com_inversa",
     "criar:ItemNotOwned",
+    "criar:ItemNotOwned_oferecido",
+    "criar:ItemNotOwned_pedido",
+    "criar:DuplicateItem_mesmo_lado",
+    "criar:DuplicateItem_entre_lados",
     "criar:ItemAlreadyOffered",
+    "criar:ItemAlreadyOffered_oferecido",
+    "criar:ItemAlreadyOffered_pedido",
+    "criar:ItemAlreadyOffered_ambos",
     "aceitar:ok",
-    "aceitar:ok_varios_itens",
+    "aceitar_oferta_grande:ok_varios_itens",
     "aceitar:NotAllowed",
     "aceitar:OfferNotFound",
     "aceitar_apos_mover_por_fora:ItemNotOwned",
+    "mover_pelo_servico:ItemLocked",
+    "mover_pelo_servico:ok",
     "aceitar_duas_vezes:OfferNotPending",
     "aceitar_depois_de_cancelar:OfferNotPending",
     "recusar:ok",
@@ -106,6 +122,11 @@ SITUACOES_EXIGIDAS = [
     "expirar_pendente:True",
     "expirar:False",
     "expirar_em_resolvida:False",
+    # Cada ação (do ator certo) em cada estado terminal: `OfferNotPending` (12 situações).
+    *[f"{a}_em_{e}:OfferNotPending" for a in sorted(ACOES) for e in ESTADOS_TERMINAIS],
+    # O ator errado numa oferta já resolvida: `NotAllowed` vem antes de `OfferNotPending`.
+    "ator_errado_em_resolvida:NotAllowed",
+    *[f"{a}_ator_errado_em_resolvida:NotAllowed" for a in sorted(ACOES)],
 ]
 
 Foto = tuple[
@@ -127,7 +148,7 @@ def _foto() -> Foto:
     return _donos(), ofertas, itens
 
 
-def _deve_recusar(esperado: type[services.TradeError], operacao: Callable[[], Any]) -> None:
+def _deve_recusar(esperado: type[Exception], operacao: Callable[[], Any]) -> None:
     """Roda `operacao` e exige `esperado`; qualquer outro resultado ou erro derruba o teste."""
     try:
         operacao()
@@ -174,6 +195,7 @@ class TrocasMachine(MaquinaIsolada):
         self.itens: list[uuid.UUID] = []
         self.dono: dict[uuid.UUID, int] = {}
         self.ofertas: list[OfertaModelo] = []
+        self.desconhecidos = 0
 
     @initialize()
     def montar_o_cenario(self) -> None:
@@ -235,17 +257,23 @@ class TrocasMachine(MaquinaIsolada):
             if self._pendentes_do_par(o.proponente, o.destinatario) < TETO_POR_PAR
         ]
 
-    def _pares_para_encher(self) -> list[tuple[int, int]]:
-        """Pares (proponente, destinatário) amigos, sem pendente, com 3 itens livres por lado."""
+    def _pares_com_livres(self, minimo: int, *, par_vazio: bool = False) -> list[tuple[int, int]]:
+        """Pares (proponente, destinatário) amigos, com vaga e `minimo` itens livres por lado.
+
+        `par_vazio`: exige zero pendentes nesse sentido (e não só vaga).
+        """
         ocupados = self._ocupados()
         pares = []
         for p in range(JOGADORES):
             for d in range(JOGADORES):
-                if p == d or not self._amigos(p, d) or self._pendentes_do_par(p, d) != 0:
+                if p == d or not self._amigos(p, d):
+                    continue
+                pendentes = self._pendentes_do_par(p, d)
+                if pendentes >= TETO_POR_PAR or (par_vazio and pendentes != 0):
                     continue
                 livres_de_p = [i for i in self._itens_de(p) if i not in ocupados]
                 livres_de_d = [i for i in self._itens_de(d) if i not in ocupados]
-                if len(livres_de_p) >= TETO_POR_PAR and len(livres_de_d) >= TETO_POR_PAR:
+                if len(livres_de_p) >= minimo and len(livres_de_d) >= minimo:
                     pares.append((p, d))
         return pares
 
@@ -337,6 +365,43 @@ class TrocasMachine(MaquinaIsolada):
             return services.ItemAlreadyOffered
         return None
 
+    def _lados_da_recusa(
+        self,
+        esperado: type[services.TradeError] | None,
+        proponente: int,
+        destinatario: int,
+        oferecidos: list[uuid.UUID],
+        pedidos: list[uuid.UUID],
+    ) -> list[str]:
+        """De que lado vem o problema que o modelo previu (para a cobertura por lado).
+
+        `DuplicateItem`: `mesmo_lado` (repetido dentro de um lado) e/ou `entre_lados`.
+        `ItemNotOwned`: `oferecido` (item que não é do proponente) e/ou `pedido` (que não é do
+        destinatário). `ItemAlreadyOffered`: `oferecido`, `pedido` ou `ambos`, conforme os lados
+        que têm item em oferta pendente.
+        """
+        lados: list[str] = []
+        if esperado is services.DuplicateItem:
+            if len(set(oferecidos)) != len(oferecidos) or len(set(pedidos)) != len(pedidos):
+                lados.append("mesmo_lado")
+            if set(oferecidos) & set(pedidos):
+                lados.append("entre_lados")
+            return lados
+        if esperado is services.ItemNotOwned:
+            if any(self.dono[i] != proponente for i in oferecidos):
+                lados.append("oferecido")
+            if any(self.dono[i] != destinatario for i in pedidos):
+                lados.append("pedido")
+            return lados
+        if esperado is services.ItemAlreadyOffered:
+            ocupados = self._ocupados()
+            no_oferecido = any(i in ocupados for i in oferecidos)
+            no_pedido = any(i in ocupados for i in pedidos)
+            if no_oferecido and no_pedido:
+                return ["ambos"]
+            return ["oferecido"] if no_oferecido else ["pedido"]
+        return []
+
     def _criar(
         self,
         proponente: int,
@@ -346,6 +411,8 @@ class TrocasMachine(MaquinaIsolada):
     ) -> str:
         esperado = self._prever_criacao(proponente, destinatario, oferecidos, pedidos)
         COBERTURA[f"criar:{_nome(esperado)}"] += 1
+        for lado in self._lados_da_recusa(esperado, proponente, destinatario, oferecidos, pedidos):
+            COBERTURA[f"criar:{_nome(esperado)}_{lado}"] += 1
         antes = _foto()
 
         def chamar() -> Any:
@@ -431,6 +498,68 @@ class TrocasMachine(MaquinaIsolada):
         )
         assert resultado == "NotFriends"
 
+    def _trios_com_terceiro(self) -> list[tuple[int, int, int]]:
+        """(proponente, destinatário, terceiro): amigos com vaga, e um 3º jogador com itens."""
+        return [
+            (p, d, t)
+            for p, d in self._pares_com_livres(1)
+            for t in range(JOGADORES)
+            if t not in (p, d) and self._itens_de(t)
+        ]
+
+    @precondition(lambda self: bool(self._trios_com_terceiro()))
+    @rule(
+        escolha=st.integers(0, 10**6),
+        lado=st.sampled_from(["oferecido", "pedido"]),
+        qual_item=st.integers(0, 10**6),
+    )
+    def criar_com_item_de_terceiro(self, escolha: int, lado: str, qual_item: int) -> None:
+        """Um item de um 3º jogador num dos lados (o outro lado certo): `ItemNotOwned` desse lado.
+
+        Os amigos têm vaga e itens de cada lado, então nenhuma checagem anterior (forma, amizade,
+        teto) recusa antes, e a recusa de dono é a primeira que a oferta encontra.
+        """
+        trios = self._trios_com_terceiro()
+        proponente, destinatario, terceiro = trios[escolha % len(trios)]
+        itens_do_terceiro = self._itens_de(terceiro)
+        alheio = itens_do_terceiro[qual_item % len(itens_do_terceiro)]
+        if lado == "oferecido":
+            oferecidos, pedidos = [alheio], [self._itens_de(destinatario)[0]]
+        else:
+            oferecidos, pedidos = [self._itens_de(proponente)[0]], [alheio]
+        resultado = self._criar(proponente, destinatario, oferecidos, pedidos)
+        assert resultado == "ItemNotOwned"
+
+    def _pares_de_jogadores_com_itens(self) -> list[tuple[int, int]]:
+        com_itens = [j for j in range(JOGADORES) if self._itens_de(j)]
+        return [(p, d) for p in com_itens for d in com_itens if p != d]
+
+    @precondition(lambda self: bool(self._pares_de_jogadores_com_itens()))
+    @rule(
+        escolha=st.integers(0, 10**6),
+        onde=st.sampled_from(["no_oferecido", "no_pedido", "entre_lados"]),
+        qual_item=st.integers(0, 10**6),
+    )
+    def criar_com_item_repetido(self, escolha: int, onde: str, qual_item: int) -> None:
+        """O mesmo item duas vezes (dentro de um lado ou nos dois): `DuplicateItem`.
+
+        A repetição é conferida logo depois da forma e ANTES de amizade, teto e dono: qualquer par
+        de jogadores com itens serve, amigos ou não.
+        """
+        pares = self._pares_de_jogadores_com_itens()
+        proponente, destinatario = pares[escolha % len(pares)]
+        meus = self._itens_de(proponente)
+        dele = self._itens_de(destinatario)
+        x, y = meus[qual_item % len(meus)], dele[qual_item % len(dele)]
+        if onde == "no_oferecido":
+            oferecidos, pedidos = [x, x], [y]
+        elif onde == "no_pedido":
+            oferecidos, pedidos = [x], [y, y]
+        else:
+            oferecidos, pedidos = [x], [x]
+        resultado = self._criar(proponente, destinatario, oferecidos, pedidos)
+        assert resultado == "DuplicateItem"
+
     @precondition(lambda self: bool(self._reaproveitaveis()))
     @rule(
         escolha=st.integers(0, 10**6),
@@ -451,18 +580,26 @@ class TrocasMachine(MaquinaIsolada):
         o = base[escolha % len(base)]
         ocupado_dado = o.oferecidos[item_oferecido % len(o.oferecidos)]
         ocupado_pedido = o.pedidos[item_pedido % len(o.pedidos)]
+        ocupados = self._ocupados()
+        # O outro lado sai dos itens LIVRES (se houver), para o lado registrado ser só o sorteado.
+        livres_do_proponente = [i for i in self._itens_de(o.proponente) if i not in ocupados]
+        livres_do_destinatario = [i for i in self._itens_de(o.destinatario) if i not in ocupados]
         if lado == "oferecido":
             oferecidos = [ocupado_dado]
-            pedidos = self._escolher(self._itens_de(o.destinatario), outros)
+            pedidos = self._escolher(
+                livres_do_destinatario or self._itens_de(o.destinatario), outros
+            )
         elif lado == "pedido":
-            oferecidos = self._escolher(self._itens_de(o.proponente), outros)
+            oferecidos = self._escolher(
+                livres_do_proponente or self._itens_de(o.proponente), outros
+            )
             pedidos = [ocupado_pedido]
         else:
             oferecidos, pedidos = [ocupado_dado], [ocupado_pedido]
         resultado = self._criar(o.proponente, o.destinatario, oferecidos, pedidos)
         assert resultado == "ItemAlreadyOffered"
 
-    @precondition(lambda self: bool(self._pares_para_encher()))
+    @precondition(lambda self: bool(self._pares_com_livres(TETO_POR_PAR, par_vazio=True)))
     @rule(escolha=st.integers(0, 10**6))
     def encher_o_par(self, escolha: int) -> None:
         """3 ofertas com itens livres do mesmo par e uma 4ª: `TooManyPendingForRecipient`.
@@ -470,8 +607,39 @@ class TrocasMachine(MaquinaIsolada):
         A 4ª usa itens quaisquer do par: o teto é conferido ANTES do dono e do item ocupado
         (`create_offer`), então o erro é sempre o do teto.
         """
-        pares = self._pares_para_encher()
+        pares = self._pares_com_livres(TETO_POR_PAR, par_vazio=True)
+        self._encher(*pares[escolha % len(pares)])
+
+    def _pares_com_inversa(self) -> list[tuple[int, int]]:
+        """Pares de `encher_o_par` em que o sentido inverso ainda tem vaga e sobra item livre."""
+        return [
+            (p, d)
+            for p, d in self._pares_com_livres(TETO_POR_PAR + 1, par_vazio=True)
+            if self._pendentes_do_par(d, p) < TETO_POR_PAR
+        ]
+
+    @precondition(lambda self: bool(self._pares_com_inversa()))
+    @rule(escolha=st.integers(0, 10**6))
+    def encher_o_par_com_oferta_no_sentido_inverso(self, escolha: int) -> None:
+        """Uma oferta de volta (destinatário -> proponente) e depois o mesmo que `encher_o_par`.
+
+        A cota é por SENTIDO (`pending_count_between`): a de volta não pode contar para o teto de
+        ida. Com ela, a 3ª oferta de ida ainda passa e só a 4ª é `TooManyPendingForRecipient`.
+        """
+        pares = self._pares_com_inversa()
         proponente, destinatario = pares[escolha % len(pares)]
+        ocupados = self._ocupados()
+        livre_do_destinatario = next(i for i in self._itens_de(destinatario) if i not in ocupados)
+        livre_do_proponente = next(i for i in self._itens_de(proponente) if i not in ocupados)
+        resultado = self._criar(
+            destinatario, proponente, [livre_do_destinatario], [livre_do_proponente]
+        )
+        assert resultado == "ok"
+        self._encher(proponente, destinatario)
+        COBERTURA["criar:TooManyPendingForRecipient_com_inversa"] += 1
+
+    def _encher(self, proponente: int, destinatario: int) -> None:
+        """3 ofertas de `proponente` para `destinatario` com itens livres e a 4ª, recusada."""
         for tentativa in range(TETO_POR_PAR + 1):
             ocupados = self._ocupados()
             meus = self._itens_de(proponente)
@@ -544,30 +712,70 @@ class TrocasMachine(MaquinaIsolada):
                     self.dono[i] = oferta.destinatario
                 for i in oferta.pedidos:
                     self.dono[i] = oferta.proponente
-                if max(len(oferta.oferecidos), len(oferta.pedidos)) >= 2:
-                    COBERTURA["aceitar:ok_varios_itens"] += 1
+                if min(len(oferta.oferecidos), len(oferta.pedidos)) >= 2:
+                    COBERTURA[f"{rotulo or acao}:ok_varios_itens"] += 1
         else:
             _deve_recusar(esperado, lambda: funcao(usuario, oferta_id))
             assert _foto() == antes, "uma resolução recusada mexeu em dono, estado ou itens"
         return _nome(esperado)
 
     @precondition(lambda self: bool(self._pendentes()))
-    @rule(escolha=st.integers(0, 10**6), acao=st.sampled_from(["aceitar", "recusar"]))
-    def o_destinatario_aceita_ou_recusa(self, escolha: int, acao: str) -> None:
-        pendentes = self._pendentes()
-        o = pendentes[escolha % len(pendentes)]
-        self._agir(acao, o.destinatario, o.id)
+    @rule(escolha=st.integers(0, 10**6), aceitar_de_novo=st.booleans())
+    def o_destinatario_aceita(self, escolha: int, aceitar_de_novo: bool) -> None:
+        """Aceita uma pendente: `ok`, ou `ItemNotOwned` se um item mudou de dono por fora.
+
+        Com `aceitar_de_novo`, prefere uma pendente aceitável (aí o 1º aceite passa com certeza) e
+        aceita OUTRA vez logo depois: `OfferNotPending`, sem efeito. É parâmetro, e não uma regra
+        à parte, para não competir com esta pelo mesmo sorteio e drenar as pendentes.
+        """
+        base = (self._aceitaveis() or self._pendentes()) if aceitar_de_novo else self._pendentes()
+        o = base[escolha % len(base)]
+        if self._agir("aceitar", o.destinatario, o.id) == "ok" and aceitar_de_novo:
+            resultado = self._agir("aceitar", o.destinatario, o.id, "aceitar_duas_vezes")
+            assert resultado == "OfferNotPending"
 
     @precondition(lambda self: bool(self._pendentes()))
     @rule(escolha=st.integers(0, 10**6))
-    def o_proponente_cancela(self, escolha: int) -> None:
+    def o_destinatario_recusa(self, escolha: int) -> None:
+        pendentes = self._pendentes()
+        o = pendentes[escolha % len(pendentes)]
+        assert self._agir("recusar", o.destinatario, o.id) == "ok"
+
+    @precondition(lambda self: bool(self._pares_com_livres(2)))
+    @rule(
+        escolha=st.integers(0, 10**6),
+        n_oferecidos=st.integers(2, 3),
+        n_pedidos=st.integers(2, 3),
+    )
+    def aceitar_oferta_grande(self, escolha: int, n_oferecidos: int, n_pedidos: int) -> None:
+        """Cria uma oferta com 2 a 3 itens livres por lado e a aceita: os 4 a 6 itens trocam."""
+        pares = self._pares_com_livres(2)
+        proponente, destinatario = pares[escolha % len(pares)]
+        ocupados = self._ocupados()
+        livres_do_proponente = [i for i in self._itens_de(proponente) if i not in ocupados]
+        livres_do_destinatario = [i for i in self._itens_de(destinatario) if i not in ocupados]
+        oferecidos = livres_do_proponente[:n_oferecidos]
+        pedidos = livres_do_destinatario[:n_pedidos]
+        assert self._criar(proponente, destinatario, oferecidos, pedidos) == "ok"
+        o = self.ofertas[-1]
+        resultado = self._agir("aceitar", destinatario, o.id, "aceitar_oferta_grande")
+        assert resultado == "ok"
+
+    @precondition(lambda self: bool(self._pendentes()))
+    @rule(escolha=st.integers(0, 10**6), tentar_aceitar_depois=st.booleans())
+    def o_proponente_cancela(self, escolha: int, tentar_aceitar_depois: bool) -> None:
+        """Cancela uma pendente; com `tentar_aceitar_depois`, aceitar depois: `OfferNotPending`."""
         pendentes = self._pendentes()
         o = pendentes[escolha % len(pendentes)]
         assert self._agir("cancelar", o.proponente, o.id) == "ok"
+        if tentar_aceitar_depois:
+            resultado = self._agir("aceitar", o.destinatario, o.id, "aceitar_depois_de_cancelar")
+            assert resultado == "OfferNotPending"
 
     def _com_ator_errado(self, acao: str, escolha: int, quem: str, qual_terceiro: int) -> None:
-        """A outra parte (`NotAllowed`) ou um terceiro (`OfferNotFound`), em qualquer estado."""
-        o = self.ofertas[escolha % len(self.ofertas)]
+        """A outra parte (`NotAllowed`) ou um terceiro (`OfferNotFound`), numa oferta pendente."""
+        pendentes = self._pendentes()
+        o = pendentes[escolha % len(pendentes)]
         if quem == "outra_parte":
             ator = o.destinatario if acao == "cancelar" else o.proponente
         else:
@@ -576,10 +784,11 @@ class TrocasMachine(MaquinaIsolada):
         resultado = self._agir(acao, ator, o.id)
         assert resultado == ("NotAllowed" if quem == "outra_parte" else "OfferNotFound")
 
-    # Uma regra por ação (e não um `sampled_from`): cada uma é sorteada com o mesmo peso das
-    # outras, e a medição no CI mostrou o aceite com ator errado só 1 vez em ~40 sorteios.
+    # Ator errado numa oferta PENDENTE, uma regra por ação (e não um `sampled_from`): a medição no
+    # CI mostrou o aceite com ator errado só 1 vez em ~40 sorteios. Numa oferta já resolvida, o
+    # ator errado é `ator_errado_numa_oferta_ja_resolvida`.
 
-    @precondition(lambda self: bool(self.ofertas))
+    @precondition(lambda self: bool(self._pendentes()))
     @rule(
         escolha=st.integers(0, 10**6),
         quem=st.sampled_from(["outra_parte", "terceiro"]),
@@ -588,7 +797,7 @@ class TrocasMachine(MaquinaIsolada):
     def aceitar_com_ator_errado(self, escolha: int, quem: str, qual_terceiro: int) -> None:
         self._com_ator_errado("aceitar", escolha, quem, qual_terceiro)
 
-    @precondition(lambda self: bool(self.ofertas))
+    @precondition(lambda self: bool(self._pendentes()))
     @rule(
         escolha=st.integers(0, 10**6),
         quem=st.sampled_from(["outra_parte", "terceiro"]),
@@ -597,7 +806,7 @@ class TrocasMachine(MaquinaIsolada):
     def recusar_com_ator_errado(self, escolha: int, quem: str, qual_terceiro: int) -> None:
         self._com_ator_errado("recusar", escolha, quem, qual_terceiro)
 
-    @precondition(lambda self: bool(self.ofertas))
+    @precondition(lambda self: bool(self._pendentes()))
     @rule(
         escolha=st.integers(0, 10**6),
         quem=st.sampled_from(["outra_parte", "terceiro"]),
@@ -606,35 +815,76 @@ class TrocasMachine(MaquinaIsolada):
     def cancelar_com_ator_errado(self, escolha: int, quem: str, qual_terceiro: int) -> None:
         self._com_ator_errado("cancelar", escolha, quem, qual_terceiro)
 
-    @precondition(lambda self: bool(self._resolvidas()))
-    @rule(escolha=st.integers(0, 10**6), acao=st.sampled_from(sorted(ACOES)))
-    def agir_numa_oferta_ja_resolvida(self, escolha: int, acao: str) -> None:
-        """O ator certo numa oferta aceita, recusada, cancelada ou expirada: `OfferNotPending`."""
-        resolvidas = self._resolvidas()
-        o = resolvidas[escolha % len(resolvidas)]
-        ator = o.proponente if acao == "cancelar" else o.destinatario
-        resultado = self._agir(acao, ator, o.id, f"{acao}_em_{o.estado}")
-        assert resultado == "OfferNotPending"
+    def _criar_simples(self) -> OfertaModelo | None:
+        """Cria uma pendente válida (1 item livre por lado) entre amigos com vaga no par."""
+        ocupados = self._ocupados()
+        for p in range(JOGADORES):
+            for d in range(JOGADORES):
+                if p == d or not self._amigos(p, d) or self._pendentes_do_par(p, d) >= TETO_POR_PAR:
+                    continue
+                livres_de_p = [i for i in self._itens_de(p) if i not in ocupados]
+                livres_de_d = [i for i in self._itens_de(d) if i not in ocupados]
+                if livres_de_p and livres_de_d:
+                    assert self._criar(p, d, [livres_de_p[0]], [livres_de_d[0]]) == "ok"
+                    return self.ofertas[-1]
+        return None
 
-    @precondition(lambda self: bool(self._aceitaveis()))
-    @rule(escolha=st.integers(0, 10**6))
-    def aceitar_duas_vezes(self, escolha: int) -> None:
-        """O 1º aceite passa (todos os itens com o dono declarado); o 2º é `OfferNotPending`."""
-        aceitaveis = self._aceitaveis()
-        o = aceitaveis[escolha % len(aceitaveis)]
-        assert self._agir("aceitar", o.destinatario, o.id) == "ok"
-        assert (
-            self._agir("aceitar", o.destinatario, o.id, "aceitar_duas_vezes") == "OfferNotPending"
-        )
+    def _oferta_no_estado(self, estado: str, escolha: int) -> OfertaModelo | None:
+        """Uma oferta no estado terminal pedido: uma que já exista ou, senão, uma que se monta.
 
-    @precondition(lambda self: bool(self._pendentes()))
-    @rule(escolha=st.integers(0, 10**6))
-    def aceitar_depois_de_cancelar(self, escolha: int) -> None:
-        pendentes = self._pendentes()
-        o = pendentes[escolha % len(pendentes)]
-        assert self._agir("cancelar", o.proponente, o.id) == "ok"
-        resultado = self._agir("aceitar", o.destinatario, o.id, "aceitar_depois_de_cancelar")
-        assert resultado == "OfferNotPending"
+        Monta levando uma pendente (ou uma criada na hora) ao estado pelo caminho de verdade:
+        aceitar, recusar, cancelar ou expirar. `None` só se não há item livre nem pendente.
+        """
+        existentes = [o for o in self.ofertas if o.estado == estado]
+        if existentes:
+            return existentes[escolha % len(existentes)]
+        base = self._aceitaveis() if estado == "accepted" else self._pendentes()
+        if not base:
+            nova = self._criar_simples()
+            base = [nova] if nova is not None else []
+        if not base:
+            return None
+        o = base[escolha % len(base)]
+        if estado == "accepted":
+            assert self._agir("aceitar", o.destinatario, o.id, "montagem") == "ok"
+        elif estado == "declined":
+            assert self._agir("recusar", o.destinatario, o.id, "montagem") == "ok"
+        elif estado == "cancelled":
+            assert self._agir("cancelar", o.proponente, o.id, "montagem") == "ok"
+        else:
+            self._expirar(o, o.id, "montagem_expirar")
+        assert o.estado == estado
+        return o
+
+    @rule(estado=st.sampled_from(ESTADOS_TERMINAIS), escolha=st.integers(0, 10**6))
+    def agir_numa_oferta_ja_resolvida(self, estado: str, escolha: int) -> None:
+        """Aceitar, recusar e cancelar (o ator certo) em oferta já `estado`: `OfferNotPending`.
+
+        A regra monta o estado terminal quando ele ainda não existe, então cada um dos 4 estados
+        é alcançado com as 3 ações (12 situações) sem depender de a busca chegar lá sozinha.
+        """
+        o = self._oferta_no_estado(estado, escolha)
+        if o is None:
+            return
+        for acao in sorted(ACOES):
+            ator = o.proponente if acao == "cancelar" else o.destinatario
+            resultado = self._agir(acao, ator, o.id, f"{acao}_em_{estado}")
+            assert resultado == "OfferNotPending"
+
+    @rule(estado=st.sampled_from(ESTADOS_TERMINAIS), escolha=st.integers(0, 10**6))
+    def ator_errado_numa_oferta_ja_resolvida(self, estado: str, escolha: int) -> None:
+        """A outra parte, numa oferta já resolvida: `NotAllowed`, e não `OfferNotPending`.
+
+        Em `_travar_oferta`, `rules.may_act` vem ANTES de `rules.can_resolve`.
+        """
+        o = self._oferta_no_estado(estado, escolha)
+        if o is None:
+            return
+        for acao in sorted(ACOES):
+            ator = o.destinatario if acao == "cancelar" else o.proponente
+            resultado = self._agir(acao, ator, o.id, "ator_errado_em_resolvida")
+            assert resultado == "NotAllowed"
+            COBERTURA[f"{acao}_ator_errado_em_resolvida:NotAllowed"] += 1
 
     def _expirar(self, oferta: OfertaModelo | None, oferta_id: uuid.UUID, rotulo: str) -> None:
         """`expire_offer` devolve `True` só para pendente; outra, ou id que não existe, `False`."""
@@ -654,7 +904,8 @@ class TrocasMachine(MaquinaIsolada):
     def expirar(self, escolha: int, desconhecida: bool) -> None:
         """Uma oferta qualquer (em qualquer estado) ou um id que não existe."""
         if desconhecida or not self.ofertas:
-            self._expirar(None, uuid.uuid4(), "expirar")
+            self.desconhecidos += 1  # id determinístico; as ofertas reais têm UUID aleatório
+            self._expirar(None, uuid.UUID(int=self.desconhecidos), "expirar")
         else:
             oferta = self.ofertas[escolha % len(self.ofertas)]
             self._expirar(oferta, oferta.id, "expirar")
@@ -675,7 +926,41 @@ class TrocasMachine(MaquinaIsolada):
         oferta = resolvidas[escolha % len(resolvidas)]
         self._expirar(oferta, oferta.id, "expirar_em_resolvida")
 
-    # --- o item muda de dono por fora dos serviços ----------------------------------------------
+    # --- o item muda de dono pelo serviço (I-6) e por fora dele ---------------------------------
+
+    @rule(
+        em_oferta=st.booleans(),
+        escolha=st.integers(0, 10**6),
+        deslocamento=st.integers(1, JOGADORES - 1),
+    )
+    def mover_pelo_servico(self, em_oferta: bool, escolha: int, deslocamento: int) -> None:
+        """`change_owner` direto: item em oferta pendente => `ItemLocked`; livre => move.
+
+        `em_oferta` escolhe de que lista sai o item (a outra só entra se esta estiver vazia). O
+        dono de origem é o do modelo, que é o do banco: o erro só pode ser a guarda, não `NotOwner`.
+        """
+        ocupados = self._ocupados()
+        presos = [i for i in self.itens if i in ocupados]
+        livres = [i for i in self.itens if i not in ocupados]
+        candidatos = (presos if em_oferta else livres) or presos or livres
+        item = candidatos[escolha % len(candidatos)]
+        de = self.dono[item]
+        para = (de + deslocamento) % JOGADORES
+        preso = item in ocupados
+        COBERTURA[f"mover_pelo_servico:{'ItemLocked' if preso else 'ok'}"] += 1
+        antes = _foto()
+
+        def chamar() -> Any:
+            return inventory_services.change_owner(
+                item, from_owner=self.jogadores[de], to_owner=self.jogadores[para]
+            )
+
+        if preso:
+            _deve_recusar(inventory_services.ItemLocked, chamar)
+            assert _foto() == antes, "um item em oferta pendente mudou de dono pelo serviço"
+        else:
+            chamar()
+            self.dono[item] = para
 
     def _mover_por_fora(self, item: uuid.UUID, deslocamento: int) -> None:
         """`UPDATE` direto no ORM (admin, shell, bug): nenhum serviço nem guarda é chamado."""
@@ -683,9 +968,13 @@ class TrocasMachine(MaquinaIsolada):
         SkinInstance.objects.filter(pk=item).update(owner=self.jogadores[novo])
         self.dono[item] = novo
 
-    @rule(item=st.integers(0, TODOS_OS_ITENS - 1), deslocamento=st.integers(1, JOGADORES - 1))
-    def mover_por_fora(self, item: int, deslocamento: int) -> None:
-        self._mover_por_fora(self.itens[item], deslocamento)
+    @precondition(lambda self: bool(self._ocupados()))
+    @rule(escolha=st.integers(0, 10**6), deslocamento=st.integers(1, JOGADORES - 1))
+    def mover_por_fora(self, escolha: int, deslocamento: int) -> None:
+        """Um item de oferta pendente muda de dono SEM o serviço (a guarda não é chamada)."""
+        ocupados = self._ocupados()
+        presos = [i for i in self.itens if i in ocupados]
+        self._mover_por_fora(presos[escolha % len(presos)], deslocamento)
 
     @precondition(
         lambda self: any(self.dono[i] == d for o in self._pendentes() for i, d in o.declarados())
