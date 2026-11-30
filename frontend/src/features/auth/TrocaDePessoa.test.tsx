@@ -51,17 +51,24 @@ describe("troca de pessoa com a carteira aberta", () => {
     expect(screen.getByTestId("saldo")).not.toHaveTextContent(/US\$\s25,00/);
   });
 
-  // O caso em que nenhuma releitura da carteira "salva" a tela: só a sessão é relida (a carteira
-  // fica em cache e montada, `staleTime` ainda não a invalidou). Quem tem de trocar o saldo é a
-  // limpeza do cache da troca de pessoa e o que ela faz com as telas já montadas.
-  it("com só a sessão relida, a tela montada passa a mostrar o saldo da Bia, não o da Ana", async () => {
+  // O caso em que nenhuma releitura da carteira "salva" a tela: só a sessão é relida. A carteira não
+  // tem `staleTime` (nasce velha), então a tela remontada refaz o fetch, mas a carteira da Bia fica
+  // PENDENTE de propósito: enquanto ela não chega, a tela não pode mostrar o saldo da Ana. Dois
+  // mecanismos seguram isso, e este teste cai se tirar qualquer um: o `key` do `RequireAuth` (sem
+  // ele a página montada nem relê, e fica com US$ 25,00) e a limpeza do cache em `useSession` (sem
+  // ela a página remontada nasce com o saldo da Ana ainda em cache, até o refetch).
+  it("com só a sessão relida, enquanto a carteira da Bia não chega a tela não mostra o saldo da Ana", async () => {
     let quem: "ana" | "bia" = "ana";
+    let liberarABia = () => {};
+    const esperaDaBia = new Promise<void>((resolve) => {
+      liberarABia = resolve;
+    });
     const m = mockFetch({
       [SESSION]: () => ({ status: 200, body: quem === "ana" ? SESSION_AUTENTICADA : SESSION_BIA }),
-      [WALLET]: () => ({
-        status: 200,
-        body: quem === "ana" ? WALLET_PODE_RESGATAR : WALLET_NO_TETO,
-      }),
+      [WALLET]: () =>
+        quem === "ana"
+          ? { status: 200, body: WALLET_PODE_RESGATAR }
+          : { status: 200, body: WALLET_NO_TETO, wait: esperaDaBia },
       [extratoRoute(1)]: { status: 200, body: EXTRATO_PAGINA_1 },
     });
     const { client } = renderApp("/carteira");
@@ -73,9 +80,56 @@ describe("troca de pessoa com a carteira aberta", () => {
       await client.invalidateQueries({ queryKey: SESSION_KEY });
     });
 
-    // A premissa: a sessão foi relida e é a da Bia.
+    // Premissas: a sessão foi relida e é a da Bia, e a tela refez a leitura da carteira (que está
+    // pendente): sem isso "não mostra o saldo da Ana" passaria por a tela nem ter mudado de estado.
     expect(client.getQueryData(SESSION_KEY)).toMatchObject({ username: "bia_02" });
+    await waitFor(() => expect(m.callsTo(WALLET)).toHaveLength(2));
+    expect(screen.queryByTestId("saldo")?.textContent ?? "").not.toMatch(/25,00/);
+
+    liberarABia();
     await waitFor(() => expect(screen.getByTestId("saldo")).toHaveTextContent(/US\$\s123,45/));
-    expect(screen.getByTestId("saldo")).not.toHaveTextContent(/US\$\s25,00/);
+  });
+
+  // O `key` do `RequireAuth` é o id: a mesma pessoa com outro e-mail e nome não remonta a página
+  // (senão perderia o que está preenchendo). Mataria `key={user.email}` ou `key={user.username}`.
+  it("a mesma pessoa com outro e-mail e nome (mesmo id) não remonta a tela: a carteira não é relida", async () => {
+    let sessao: unknown = SESSION_AUTENTICADA;
+    const m = mockFetch({
+      [SESSION]: () => ({ status: 200, body: sessao }),
+      [WALLET]: { status: 200, body: WALLET_PODE_RESGATAR },
+      [extratoRoute(1)]: { status: 200, body: EXTRATO_PAGINA_1 },
+    });
+    const { client } = renderApp("/carteira");
+    expect(await screen.findByTestId("saldo")).toHaveTextContent(/US\$\s25,00/);
+    expect(m.callsTo(WALLET)).toHaveLength(1);
+
+    sessao = {
+      ...SESSION_AUTENTICADA,
+      data: {
+        ...SESSION_AUTENTICADA.data,
+        user: {
+          ...SESSION_AUTENTICADA.data.user,
+          email: "ana.nova@exemplo.com",
+          username: "ana_nova",
+          display: "ana_nova",
+        },
+      },
+    };
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: SESSION_KEY });
+    });
+
+    // Premissa: a sessão foi relida e mudou de e-mail e nome.
+    expect(client.getQueryData(SESSION_KEY)).toMatchObject({ username: "ana_nova" });
+    await esperarUmTique();
+    expect(m.callsTo(WALLET)).toHaveLength(1);
+    expect(screen.getByTestId("saldo")).toHaveTextContent(/US\$\s25,00/);
   });
 });
+
+/** Deixa a fila de tarefas rodar uma vez (para afirmar que algo NÃO aconteceu depois do evento). */
+async function esperarUmTique() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
