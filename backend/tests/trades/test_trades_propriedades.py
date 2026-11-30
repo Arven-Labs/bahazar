@@ -689,3 +689,4 @@ def test_trocas_mantem_as_invariantes_em_sequencias_aleatorias_de_operacoes() ->
 
     faltando = [s for s in SITUACOES_EXIGIDAS if COBERTURA[s] == 0]
     assert not faltando, f"o gerador nunca alcançou {faltando}; cobertura: {dict(COBERTURA)}"
+    raise AssertionError("MEDICAO " + repr(sorted(COBERTURA.items())))
