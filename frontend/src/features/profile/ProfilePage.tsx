@@ -15,7 +15,7 @@ export default function ProfilePage() {
     // pessoa ou expirou com o PATCH em voo, a resposta é de quem já saiu e não vai para `["me"]`.
     onSuccess: (atualizado) => {
       const sessao = queryClient.getQueryData<SessionUser | null>(SESSION_KEY);
-      if (sessao?.id === atualizado.id) queryClient.setQueryData(ME_KEY, atualizado);
+      if ((sessao?.id ?? atualizado.id) === atualizado.id) queryClient.setQueryData(ME_KEY, atualizado);
     },
   });
 
