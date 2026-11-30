@@ -101,8 +101,9 @@ SITUACOES_EXIGIDAS = [
     "aceitar_depois_de_cancelar:OfferNotPending",
     "recusar:ok",
     "cancelar:ok",
+    "recusar:NotAllowed",
     "cancelar:NotAllowed",
-    "expirar:True",
+    "expirar_pendente:True",
     "expirar:False",
     "expirar_em_resolvida:False",
 ]
@@ -564,14 +565,7 @@ class TrocasMachine(MaquinaIsolada):
         o = pendentes[escolha % len(pendentes)]
         assert self._agir("cancelar", o.proponente, o.id) == "ok"
 
-    @precondition(lambda self: bool(self.ofertas))
-    @rule(
-        escolha=st.integers(0, 10**6),
-        acao=st.sampled_from(sorted(ACOES)),
-        quem=st.sampled_from(["outra_parte", "terceiro"]),
-        qual_terceiro=st.integers(0, 10**6),
-    )
-    def ator_errado(self, escolha: int, acao: str, quem: str, qual_terceiro: int) -> None:
+    def _com_ator_errado(self, acao: str, escolha: int, quem: str, qual_terceiro: int) -> None:
         """A outra parte (`NotAllowed`) ou um terceiro (`OfferNotFound`), em qualquer estado."""
         o = self.ofertas[escolha % len(self.ofertas)]
         if quem == "outra_parte":
@@ -581,6 +575,36 @@ class TrocasMachine(MaquinaIsolada):
             ator = fora[qual_terceiro % len(fora)]
         resultado = self._agir(acao, ator, o.id)
         assert resultado == ("NotAllowed" if quem == "outra_parte" else "OfferNotFound")
+
+    # Uma regra por ação (e não um `sampled_from`): cada uma é sorteada com o mesmo peso das
+    # outras, e a medição no CI mostrou o aceite com ator errado só 1 vez em ~40 sorteios.
+
+    @precondition(lambda self: bool(self.ofertas))
+    @rule(
+        escolha=st.integers(0, 10**6),
+        quem=st.sampled_from(["outra_parte", "terceiro"]),
+        qual_terceiro=st.integers(0, 10**6),
+    )
+    def aceitar_com_ator_errado(self, escolha: int, quem: str, qual_terceiro: int) -> None:
+        self._com_ator_errado("aceitar", escolha, quem, qual_terceiro)
+
+    @precondition(lambda self: bool(self.ofertas))
+    @rule(
+        escolha=st.integers(0, 10**6),
+        quem=st.sampled_from(["outra_parte", "terceiro"]),
+        qual_terceiro=st.integers(0, 10**6),
+    )
+    def recusar_com_ator_errado(self, escolha: int, quem: str, qual_terceiro: int) -> None:
+        self._com_ator_errado("recusar", escolha, quem, qual_terceiro)
+
+    @precondition(lambda self: bool(self.ofertas))
+    @rule(
+        escolha=st.integers(0, 10**6),
+        quem=st.sampled_from(["outra_parte", "terceiro"]),
+        qual_terceiro=st.integers(0, 10**6),
+    )
+    def cancelar_com_ator_errado(self, escolha: int, quem: str, qual_terceiro: int) -> None:
+        self._com_ator_errado("cancelar", escolha, quem, qual_terceiro)
 
     @precondition(lambda self: bool(self._resolvidas()))
     @rule(escolha=st.integers(0, 10**6), acao=st.sampled_from(sorted(ACOES)))
@@ -634,6 +658,14 @@ class TrocasMachine(MaquinaIsolada):
         else:
             oferta = self.ofertas[escolha % len(self.ofertas)]
             self._expirar(oferta, oferta.id, "expirar")
+
+    @precondition(lambda self: bool(self._pendentes()))
+    @rule(escolha=st.integers(0, 10**6))
+    def expirar_oferta_pendente(self, escolha: int) -> None:
+        """Expirar uma pendente: `True`, estado `expired`, itens soltos e nenhum dono muda."""
+        pendentes = self._pendentes()
+        oferta = pendentes[escolha % len(pendentes)]
+        self._expirar(oferta, oferta.id, "expirar_pendente")
 
     @precondition(lambda self: bool(self._resolvidas()))
     @rule(escolha=st.integers(0, 10**6))
