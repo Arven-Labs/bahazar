@@ -30,7 +30,9 @@ import { SESSION_KEY } from "./sessionKey";
  * (`services/http.ts` não repassa `signal`). Lido no fonte do `@tanstack/query-core` 5.107.0
  * (`queryClient.ts`, `queryCache.ts`, `query.ts`), não conferido por teste. Não protege um
  * `setQueryData` feito por mutação em voo do usuário anterior: quem grava no cache numa mutação
- * precisa conferir a sessão atual antes (ver o `onSuccess` da `ProfilePage`).
+ * precisa conferir a sessão atual antes (ver o `onSuccess` da `ProfilePage`). Também NÃO toca o
+ * cache de mutações: a resposta delas sai sozinha 1 s depois de a tela sair (`criarQueryClient`,
+ * `lib/queryClient.ts`), mas uma mutação pausada offline continua lá (PENDING.md).
  */
 export function limparCacheDeUsuario(queryClient: QueryClient): void {
   queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== SESSION_KEY[0] });

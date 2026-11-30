@@ -2,6 +2,28 @@
 
 Mais recente no topo.
 
+### 2026-11-30 — Sessão 71 (resposta de mutação não fica no cache depois de a tela sair, sessão individual, §4)
+
+- **Modo:** sessão individual, plan mode (plano aprovado pelo `ExitPlanMode`, com a confirmação do §4 pedida lá). `adversarial-reviewer` e `security-auditor`, 1 passe cada, antes das mutações. Uma pergunta ao dono (`AskUserQuestion`) no meio: o valor do `gcTime`. Origem: sobra (b1) do item "Cache de A sob a sessão de B" (achado médio do auditor na Sessão 70). Estado de abertura: #556 já mesclado (13:42 UTC), o que corrige a linha "#556 aguardando merge" da Sessão 70.
+- **Feito (PR #565):** `lib/queryClient.ts` (novo): `criarQueryClient(extra)` com `mutations.gcTime = 1000` (constante `GC_TIME_DAS_MUTACOES_MS`), usada por `main.tsx` e `test/renderApp.tsx` (os 2 `new QueryClient`). Testes: `lib/queryClient.test.ts` (2) e `ProfilePage.test.tsx` (os 2 de troca de sessão agora esperam "o PATCH terminou COM SUCESSO e o cache de mutações esvaziou" via `espiarMutacoes`; 1 teste novo: o app sai da tela com o PATCH em voo, a mutação continua `pending` no cache, e depois do sucesso `["me"]` fica com `ember` e o cache esvazia). Comentários de `ProfilePage.tsx` e `limparCacheDeUsuario.ts` corrigidos.
+- **Decisão que mudou no meio:** o plano aprovado dizia `gcTime: 0`. O revisor leu o fonte do TanStack 5.107.0 (`Mutation.optionalRemove`, `mutation.ts:229-236`) e mostrou que uma mutação `pending` sem observador chama `scheduleGc()` de novo: com 0, vira laço de `setTimeout(0)` (~250 despertares/s) enquanto a requisição durar, e offline até a rede voltar. Perguntei ao dono, que escolheu **1000 ms** (laço de ~1/s; a resposta ainda sai da memória logo depois de terminar). A hipótese do plano ("`pending` não é removida e roda o `onSuccess`") **se confirmou** no fonte e no jsdom.
+- **Provas (CI lido por mim, com `headSha`, passo e nomes):** testes + fábrica sem `gcTime`, `e8e79c1`, CI `46432232047`: caíram **5, só em Tests, por asserção**: os 3 de `ProfilePage` e os 2 de `queryClient.test.ts`. **Previsão minha errada:** eu tinha dito que o 3º (PATCH em voo) já passaria hoje; caiu também, porque ele espera o cache esvaziar. Com `gcTime: 0` (`91c914c`) suíte inteira verde (inclusive os testes de página que usam `renderApp`); depois do ajuste para 1000 e dos testes mais fortes, CI verde em `01a247f` (`46434417723`).
+- **O que a revisão pegou:** o helper novo ficou mais fraco que o antigo (esperava só "cache vazio", e uma mutação que termina em erro também some: as asserções de "não foi gravado" passariam sem a resposta ter chegado) → `espiarMutacoes` anota que o estado `success` apareceu; o teste novo não provava que a mutação seguia no cache em voo sem tela → asserção `pending` depois do `unmount()`; comentários que diziam "fonte não lido".
+- **Mutações sobre `01a247f` (base congelada, PRs rascunho fechados, branches remotas apagadas):**
+
+| Mutação | PR | `headSha` | Resultado (passo Tests) |
+|---|---|---|---|
+| Q1 sem `gcTime` na fábrica | #566 | `d23d0ab` | caem os 3 de `ProfilePage` (voo) e os 2 da fábrica |
+| Q2 `gcTime` 10 s | #567 | `b80e295` | os mesmos 5 (a espera do teste é de 3 s) |
+| Q3 `gcTime` 1,5 s | #568 | `60cf8f4` | **só os 2 da fábrica** (1,5 s cabe na espera de 3 s): é o teste de configuração quem fixa o valor exato |
+| Q4 `gcTime` nas queries (campo errado) | #569 | `f9662e3` | os mesmos 5 |
+| Q5 PATCH termina em erro | #570 | `5676b6e` | **não conta**: caiu em **Types** (`atualizado` virou `never`), nenhum teste rodou |
+| Q5b PATCH termina em erro (refeita, compila) | #571 | `6fe6b97` | caem "clicar num avatar…", "a Bia logada troca o avatar…" e os 3 de voo: prova que `espiarMutacoes` exige sucesso (os 2 de troca de sessão passavam com o helper fraco) |
+
+- **Não verificado:** nada visto em navegador (nem o laço de timers medido: é leitura do fonte); a **mutação pausada offline** (PENDING b1a: reprodução e correção); a fiação do `main.tsx` (b1b); o ciclo de produção para as mutações de dinheiro com a tela fechada (b1c: só o PATCH de avatar está provado); o que ficou dos ~19 testes de hook com `QueryClient` próprio.
+- **Deslizes meus:** a Q5 compilou na minha cabeça e não no `tsc` (o `.then(() => { throw })` devolve `Promise<never>`); eu não tinha como saber o `never` sem rodar, mas devia ter escrito a versão que preserva o tipo de primeira (como na Q5b). As branches locais `mut/*` ficam para o seu `-D`.
+- **Aberto:** ver o `PENDING.md` (item "Cache de A sob a sessão de B": b1a a b1d, b2 a b4 e as sobras (c) a (g)). Estado: #565 aguardando merge.
+
 ### 2026-11-30 — Sessão 70 (sessão relida como anônima apaga o cache de usuário, sessão individual, §4)
 
 - **Modo:** sessão individual, plan mode (plano aprovado pelo `ExitPlanMode`; o "pode seguir com a (b)" **não** cobria o §4 e por isso a confirmação foi pedida no plano). `adversarial-reviewer` e `security-auditor`, 1 passe cada, antes das mutações. Origem: sobra (b) do item "Cache de A sob a sessão de B" (Sessão 68). Estado de abertura: #545 e #553 já mesclados (o registro da Sessão 69 dizia "#545 aguardando merge", defasado).
