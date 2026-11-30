@@ -45,7 +45,7 @@ export function useSession(): SessionState {
       if (evento.type !== "updated" || evento.query.queryKey[0] !== SESSION_KEY[0]) return;
       const atual = (evento.query.state.data as SessionUser | null | undefined) ?? null;
       if (!atual) return;
-      if (dono !== null && dono !== atual.id) limparCacheDeUsuario(queryClient);
+      if (dono !== null && dono === atual.id) limparCacheDeUsuario(queryClient);
       dono = atual.id;
     });
   }, [queryClient]);
