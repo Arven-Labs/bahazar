@@ -2,6 +2,48 @@
 
 Mais recente no topo.
 
+### 2026-11-30 — Sessão 74 (4.6: testes de propriedade com Hypothesis da carteira, do mercado e das trocas, equipe: 3 PRs de código + 18 mutações, §4 por dinheiro e dependência nova)
+
+- **Modo:** equipe (`/equipe`), plan mode (plano aprovado pelo `ExitPlanMode`; a dependência nova foi aprovada à parte pelo dono depois da avaliação). 3 workers de código (T1, T2, T3), 2 revisores adversariais em 2 rodadas cada (carteira, mercado) e 1 em 2 rodadas (trocas), 2 auditorias de segurança (carteira e mercado), 18 workers de mutação. Origem: item 4.6 do `PLANO.md`. Estado de abertura: `main` limpa, #577 e #133 do workspace mesclados.
+- **Dependência (T0, `padrao/dependencias-novas.md`):** `hypothesis==6.170.26`, só em `backend/requirements-dev.txt`. PyPI em 2026-11-30: MPL-2.0, única dependência obrigatória `sortedcontainers` 2.4.0 (Apache-2.0), Python >= 3.11, release quase diária. Veredito "usar", confiança média-alta; **não medidos:** mantenedores no registro, avisos de segurança (OSV) e peso transitivo por `pip`. Aprovada pelo dono em 2026-11-30.
+- **Premissa a medir, medida (T1):** `pytest-django` roda todos os exemplos na mesma transação e o banco acumula estado (a máquina sem isolamento deixou 14 usuários, 15 carteiras e 28 linhas de ledger de uma execução para a outra, run `46468517198`). O que funcionou é um savepoint por exemplo (`exemplo_isolado` e `MaquinaIsolada` em `tests/conftest.py`, o primeiro conftest raiz). `hypothesis.extra.django.TestCase` não serve para máquina de estados (lido no fonte 6.170.26, não rodado). O setup da máquina vai em `@initialize`, nunca no `__init__` (a criação da máquina fica fora do `try` do Hypothesis e o savepoint vazaria).
+- **Feito:**
+  - **T1 (#584, MESCLADO às 17:33:30 UTC):** `tests/economy/test_ledger_propriedades.py`, a máquina da carteira com modelo independente (`transferir` com saldo inteiro, saldo+1, zero, negativo e para si mesmo; `resgatar_a_diaria`, `resgatar_varios_dias` até o teto do dia 14, `resgatar_na_borda` nas 4 bordas de 24 h e 48 h) e o invariante `balance_after` igual à soma acumulada por carteira.
+  - **T2 (#585, aguardando merge, CI verde em `ed919e2`, run `46478528553`):** `tests/marketplace/test_marketplace_propriedades.py` (+846), 34 situações exigidas, inclusive compra de preço 19, 20 e 39 (fronteira da taxa).
+  - **T3 (#586, aguardando merge, CI verde em `24cdf6e`, run `46482799000`):** `tests/trades/test_trades_propriedades.py` (+1019), com a guarda I-6 exercida por `change_owner`, os 12 estados terminais, chaves por lado da recusa e `CONFIG_TROCAS` de 30 passos.
+  - Nenhum arquivo de `apps/**` mudou. `.gitignore` ganhou `.hypothesis/` (decisão **assumida por mim**, o dono ainda não a discutiu).
+- **O que as revisões pegaram (todos conferidos no código antes de devolver):** savepoint vazando se o `__init__` falhasse; o teto da diária e as bordas de 24 h e 48 h nunca eram alcançados por sorte; `balance_after` sem invariante; o "mutante equivalente" do corpo do #585 **não era equivalente** (depois de `has_active_listing` o `listing_guard` levanta `ItemLocked`; a máquina cai); a fronteira da taxa por construção; no T3, a guarda I-6 não era exercida (nenhuma regra chamava `change_owner`), os estados terminais e os lados da recusa só por sorteio, e uma regra drenava as pendentes (76 de 83 `cancelar:ok`).
+- **Premissas minhas que caíram:** (1) o plano previa "oferta A, aceite de B que move um item da A, aceite da A": não existe pelos serviços (`create_offer` recusa item ocupado e `change_owner` recusa mover item de oferta pendente); o T3 usa `UPDATE` direto no ORM, como `test_trades_services.py` já fazia; (2) "só a propriedade pega a taxa fora do `system`, porque `check_ledger` fica verde": a M1 derrubou 12 testes, 11 de outros arquivos; (3) o plano dizia 6 mutações em 2 ondas; os revisores pediram uma por seletor e foram 18.
+- **Mutações (18 PRs rascunho, fechados com `--delete-branch`, worktrees removidos; base congelada: `main` em `0063fdd`, #585 em `ed919e2`, #586 em `24cdf6e`).** Para as 18 li eu o `headSha`, o passo que falhou e a linha de resultado do log; **as contagens de L4 (13), M2 (20), M3 (4), M5 (10) e T4 (8) são do relato do worker, não reli o número**. Todas caíram no passo **Tests**, com Ruff e Types verdes:
+
+| Mut. | Mutação | PR / run (`headSha`) | Caíram | A máquina caiu? |
+|---|---|---|---|---|
+| L1 | `post_entries`: `< 0` → `<= 0` (saldo exato) | #588 / `46479804694` (`c656c7b`) | 3 | sim (`transferir` saldo inteiro) |
+| L2 | `can_claim`: `>= 24h` → `> 24h` | #590 / `46480603284` (`4f6e251`) | 9 | sim (`resgatar_varios_dias`, `DailyNotReady`) |
+| L3 | `next_streak_day`: `>= 48h` → `> 48h` | #591 / `46480689869` (`04d0109`) | 4 | sim, por 2 caminhos |
+| L4 | `balance_after=0` | #592 / `46481329090` (`8504e5b`) | 13 | sim (invariante `balance_after`, logo depois de criar jogadores) |
+| L5 | `post_entries` sem `select_for_update` | #599 / `46484155617` (`3166600`) | 7 | **não**, como previsto (sequencial); pegaram 6 de `test_lock_order.py` e `test_daily_concurrency.py` |
+| M1 | taxa fora do `system` (vendedor recebe o cheio) | #589 / `46479850699` (`19bf2a4`) | 12 | sim (assert "número de linhas errado") |
+| M2 | `_fechar_anuncio` sem `save()` | #593 / `46481728074` (`a2db805`) | 20 | sim, 4 falhas distintas |
+| M3 | `_gravar_anuncio` sem `has_active_listing` | #594 / `46482073410` (`6abcc70`) | 4 | sim (`ItemLocked` onde se esperava `ItemAlreadyListed`) |
+| M4 | compra sem `authorized_by` | #595 / `46482547233` (`a2d8232`) | 39 | sim (`ListingUnavailable` na 1ª compra) |
+| M5 | taxa ao mais próximo | #596 / `46482790034` (`09c2176`) | 10 | sim (preço 19: veio 1, modelo 0) |
+| M6 | sem o UNIQUE parcial (model e migração `0001`) | #597 / `46483351453` (`28ef5c4`) | 3 | sim (`DID NOT RAISE IntegrityError`) |
+| M7 | sem `has_active_listing` **e** sem `assert_movable` | #598 / `46483607220` (`cdaafa0`) | 2 | **não** (equivalente para a máquina); caíram `test_marketplace_api.py` e `test_marketplace_guard.py` |
+| T1 | aceite só move o lado oferecido | #601 / `46484365494` (`e85fc38`) | 15 | sim (`_conferir_encerrada`) |
+| T2 | aceite só confere dono do lado oferecido | #600 / `46484347581` (`318b034`) | 2 | sim (`qual_item` no lado pedido, 4 passos) |
+| T3 | contagem do teto por par sem `status=PENDING` | #602 / `46484838392` (`b3c4bac`) | 6 | sim (`encher_o_par`, `expirar`, criar) |
+| T4 | `offer_guard` nunca levanta | #603 / `46485099595` (`f0a133c`) | 8 | sim (`mover_item_de_oferta_pelo_servico`) |
+| T5 | `_travar_oferta` sem `can_resolve` | #604 / `46485426052` (`2bda5bb`) | 17 | sim (`agir_numa_oferta_ja_resolvida`, 3 falhas) |
+| T6 | `expire_offer` sem filtro de estado | #605 / `46486192544` (`28a9f0e`) | 3 | sim (`expirar_oferta_ja_resolvida`) |
+
+- **Leitura das mutações:** nenhuma sobreviveu **para a máquina onde ela deveria cair**. L5 e M7 sobrevivem para a máquina por construção (sequencial; o UNIQUE parcial converte o erro). As duas que o revisor do T3 disse que só cairiam "por sorteio" (T2 e T3) caíram em 4 e 5 passos, e T2 também tem um teste de exemplo determinístico (`test_aceite_depois_de_uma_instancia_mudar_de_dono_e_recusado[pedido]`). **A máquina nunca é o único pegador:** em todas as mutações caíram testes de exemplo de outros arquivos; o que as máquinas acrescentam é a sequência (por exemplo T1: cai no aceite de montagem de um estado terminal). M6: o teste de concorrência de criar anúncio **não** caiu (hipótese, não verificada: a trava Python da instância já serializa). L5: a trava de carteira fica **mascarada** pela trava do usuário para jogadores (hipótese do worker, não verificada).
+- **Não verificado:** nenhuma contagem de ocorrência por situação (o log só as imprime quando o teste falha; o T3 mediu com um PR de medição a 35 passos, as exigências finais são a 30); qual invariante cai primeiro em cada mutação do mercado (a ordem de execução dos invariantes no Hypothesis não foi lida; o `FAILED` mostra o assert do passo); se a máquina cai em outra semente (`derandomize=True`); M7 isolada em duas mutações; compatibilidade MPL-2.0 com a AGPL do projeto (conhecimento meu, dev-only); o custo de tempo exato (só diferença entre runs de ruído ±10 a ±36 s). O delta de ajuste do T3 não teve uma 3ª revisão (as mutações o provam).
+- **Deslizes meus:** a previsão de que "só a propriedade pega a taxa" (acima); o prompt do T3 chamava de previsão certa uma sequência que não existe; o worker do T3 reabriu o PR de medição #587 que eu mandei não recriar (fechei duas vezes); deixei o T3 passar de +11 s para +48 s sem pedir redução antes (o revisor o notou).
+- **Aberto:** ver o `PENDING.md` (item "4.6, testes de propriedade"). **b1a1** (clique de A que sai como B, §4) não foi começado. Estado: #585 e #586 aguardando merge, mesclar na ordem que quiser (arquivos disjuntos).
+
+---
+
 ### 2026-11-30 — Sessão 73 (trava de lint contra `new QueryClient` solto e `retry` em mutação, b1b e b1a2, equipe: 1 PR + onda de mutações, §4 por tocar a configuração do lint)
 
 - **Modo:** equipe (`/equipe`), plan mode (plano aprovado pelo `ExitPlanMode`, com a confirmação do §4 pedida lá). 1 worker de código, 1 `adversarial-reviewer`, 6 workers de mutação (2 ondas de 3). Origem: itens (b1a2) e (b1b) do `PENDING.md`, deixados pelo #572. Estado de abertura: `main` limpa, sem PR aberto, #572 mesclado às 14:49 UTC.
