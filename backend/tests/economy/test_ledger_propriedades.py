@@ -112,10 +112,12 @@ def test_maquina_sem_isolamento_acumula_de_uma_execucao_para_outra() -> None:
     inicios = _usuarios_no_inicio_da_ingenua
     assert len(inicios) >= 2, "a máquina rodou menos de 2 vezes"
     assert inicios[0] == 0, f"a 1ª execução devia começar vazia: {inicios}"
-    # Cada execução cria ao menos 1 usuário (a regra `criar`) e nada o desfaz.
-    assert all(depois > antes for antes, depois in zip(inicios, inicios[1:], strict=False)), (
-        f"esperava o banco crescendo a cada execução; veio {inicios}"
-    )
+    # Nada desfaz o que uma execução criou: a contagem nunca cai e termina maior que começou. (Não
+    # é estritamente crescente: o Hypothesis tenta também execuções sem nenhum passo `criar`; no 1º
+    # CI a 2ª execução começou com os mesmos 14 usuários da 1ª.)
+    pares = list(zip(inicios, inicios[1:], strict=False))
+    assert all(depois >= antes for antes, depois in pares), f"o banco encolheu: {inicios}"
+    assert inicios[-1] > inicios[0], f"esperava o banco crescendo entre execuções; veio {inicios}"
 
 
 _inicios_da_maquina: list[tuple[int, int, int]] = []
