@@ -1,6 +1,9 @@
 import type { AllauthErrorBody } from "../types/api";
+import { avisarMudancaDeSessao, lerUsuarioEsperado } from "./usuarioEsperado";
 
 const CONFIG_URL = "/_allauth/browser/v1/config";
+/** Só a nossa API recebe `X-Expected-User`; o allauth (`/_allauth/`) é quem cria e encerra a sessão. */
+const API_PREFIXO = "/api/v1/";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -87,6 +90,14 @@ export async function request<T = unknown>(
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (method !== "GET") headers["X-CSRFToken"] = await obterTokenCsrf();
 
+  // Quem a tela mostra, lido DEPOIS do `await` acima e logo antes do `fetch`: a sessão pode ter
+  // mudado durante a espera. O chamador não escolhe o valor (nem o leva para o allauth).
+  delete headers["X-Expected-User"];
+  if (method !== "GET" && caminho.startsWith(API_PREFIXO)) {
+    const esperado = lerUsuarioEsperado();
+    if (esperado) headers["X-Expected-User"] = esperado;
+  }
+
   const resposta = await fetch(caminho, {
     method,
     headers,
@@ -95,6 +106,11 @@ export async function request<T = unknown>(
   });
 
   const dados = await lerJson(resposta);
-  if (!resposta.ok) throw new ApiError(resposta.status, dados);
+  if (!resposta.ok) {
+    const erro = new ApiError(resposta.status, dados);
+    // O servidor viu que o cookie é de outra pessoa: a tela precisa reler a sessão.
+    if (erro.status === 409 && erro.code === "session_changed") avisarMudancaDeSessao();
+    throw erro;
+  }
   return dados as T;
 }

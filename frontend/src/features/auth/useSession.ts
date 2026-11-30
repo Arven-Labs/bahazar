@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
 import { getSession } from "../../services/auth";
+import { definirAoMudarDeSessao, definirUsuarioEsperado } from "../../services/usuarioEsperado";
 import type { SessionUser } from "../../types/api";
 import { limparCacheDeUsuario } from "./limparCacheDeUsuario";
 import { SESSION_KEY } from "./sessionKey";
@@ -42,9 +43,16 @@ export function useSession(): SessionState {
   // (`key` = id do usuário).
   useEffect(() => {
     let dono = queryClient.getQueryData<SessionUser | null>(SESSION_KEY)?.id ?? null;
+    // b1a1: quem a tela mostra é o que o `request()` manda em `X-Expected-User`; o servidor
+    // recusa a ação se o cookie for de outra pessoa e o gancho pede a releitura da sessão.
+    definirUsuarioEsperado(dono);
+    definirAoMudarDeSessao(() => {
+      void queryClient.invalidateQueries({ queryKey: SESSION_KEY });
+    });
     return queryClient.getQueryCache().subscribe((evento) => {
       if (evento.type !== "updated" || evento.query.queryKey[0] !== SESSION_KEY[0]) return;
       const atual = (evento.query.state.data as SessionUser | null | undefined) ?? null;
+      definirUsuarioEsperado(atual?.id ?? null);
       if (!atual) return;
       if (dono !== null && dono !== atual.id) limparCacheDeUsuario(queryClient);
       dono = atual.id;
