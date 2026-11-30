@@ -255,13 +255,20 @@ class CarteiraMachine(MaquinaIsolada):
     """
 
     def __init__(self) -> None:
+        # Sem I/O aqui (ver `MaquinaIsolada`): os jogadores nascem no `@initialize`.
         super().__init__()
-        self.jogadores = [criar_usuario(f"jogador_{i}") for i in range(JOGADORES)]
-        self.saldo = {u.pk: SALDO_INICIAL for u in self.jogadores}
+        self.jogadores: list[Any] = []
+        self.saldo: dict[Any, int] = {}
         self.ultimo_resgate: dict[Any, datetime] = {}
         self.sequencia: dict[Any, int] = {}
         self.agora = T0
         self.chaves = 0
+
+    @initialize()
+    def criar_jogadores(self) -> None:
+        """Os 4 jogadores nascem com o saldo inicial (a carteira e a `system` nascem por sinal)."""
+        self.jogadores = [criar_usuario(f"jogador_{i}") for i in range(JOGADORES)]
+        self.saldo = {u.pk: SALDO_INICIAL for u in self.jogadores}
 
     # --- invariantes, conferidos depois de CADA passo ------------------------------------------
 

@@ -50,6 +50,11 @@ class MaquinaIsolada(RuleBasedStateMachine):
     `__init__` abre o savepoint e `teardown` o desfaz. Quem herda e sobrescreve `teardown` chama
     `super().teardown()`. Rode a máquina com `run_state_machine_as_test` dentro de um teste
     `django_db`.
+
+    NÃO faça I/O no `__init__` da subclasse: o Hypothesis cria a máquina FORA do `try` que garante
+    o `teardown` (`stateful.py`, `run_state_machine`), então um `__init__` que falhe depois do
+    `super().__init__()` deixa o savepoint aberto. O setup da máquina (criar jogadores etc.) vai
+    num `@initialize()`, que roda dentro do `try`; os `@invariant` só são conferidos depois dele.
     """
 
     def __init__(self) -> None:
