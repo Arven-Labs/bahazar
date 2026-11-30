@@ -304,6 +304,8 @@ def accept_offer(actor: User, offer_id: uuid.UUID) -> TradeOffer:
         }
         _conferir_itens(instancias, [(i.instance_id, _dono_declarado(oferta, i)) for i in itens])
         for item in sorted(itens, key=lambda i: i.instance_id):
+            if item.side == TradeSide.REQUESTED:
+                continue
             if item.side == TradeSide.OFFERED:
                 de, para = previa.proposer, previa.recipient
             else:
