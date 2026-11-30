@@ -571,12 +571,19 @@ class TrocasMachine(MaquinaIsolada):
         return _nome(esperado)
 
     @precondition(lambda self: bool(self._pendentes()))
-    @rule(escolha=st.integers(0, 10**6))
-    def o_destinatario_aceita(self, escolha: int) -> None:
-        """Aceita uma pendente qualquer: `ok`, ou `ItemNotOwned` se um item mudou por fora."""
-        pendentes = self._pendentes()
-        o = pendentes[escolha % len(pendentes)]
-        self._agir("aceitar", o.destinatario, o.id)
+    @rule(escolha=st.integers(0, 10**6), aceitar_de_novo=st.booleans())
+    def o_destinatario_aceita(self, escolha: int, aceitar_de_novo: bool) -> None:
+        """Aceita uma pendente: `ok`, ou `ItemNotOwned` se um item mudou de dono por fora.
+
+        Com `aceitar_de_novo`, prefere uma pendente aceitável (aí o 1º aceite passa com certeza) e
+        aceita OUTRA vez logo depois: `OfferNotPending`, sem efeito. É parâmetro, e não uma regra
+        à parte, para não competir com esta pelo mesmo sorteio e drenar as pendentes.
+        """
+        base = (self._aceitaveis() or self._pendentes()) if aceitar_de_novo else self._pendentes()
+        o = base[escolha % len(base)]
+        if self._agir("aceitar", o.destinatario, o.id) == "ok" and aceitar_de_novo:
+            resultado = self._agir("aceitar", o.destinatario, o.id, "aceitar_duas_vezes")
+            assert resultado == "OfferNotPending"
 
     @precondition(lambda self: bool(self._pendentes()))
     @rule(escolha=st.integers(0, 10**6))
@@ -606,11 +613,15 @@ class TrocasMachine(MaquinaIsolada):
         assert resultado == "ok"
 
     @precondition(lambda self: bool(self._pendentes()))
-    @rule(escolha=st.integers(0, 10**6))
-    def o_proponente_cancela(self, escolha: int) -> None:
+    @rule(escolha=st.integers(0, 10**6), tentar_aceitar_depois=st.booleans())
+    def o_proponente_cancela(self, escolha: int, tentar_aceitar_depois: bool) -> None:
+        """Cancela uma pendente; com `tentar_aceitar_depois`, aceitar depois: `OfferNotPending`."""
         pendentes = self._pendentes()
         o = pendentes[escolha % len(pendentes)]
         assert self._agir("cancelar", o.proponente, o.id) == "ok"
+        if tentar_aceitar_depois:
+            resultado = self._agir("aceitar", o.destinatario, o.id, "aceitar_depois_de_cancelar")
+            assert resultado == "OfferNotPending"
 
     def _com_ator_errado(self, acao: str, escolha: int, quem: str, qual_terceiro: int) -> None:
         """A outra parte (`NotAllowed`) ou um terceiro (`OfferNotFound`), numa oferta pendente."""
@@ -725,26 +736,6 @@ class TrocasMachine(MaquinaIsolada):
             resultado = self._agir(acao, ator, o.id, "ator_errado_em_resolvida")
             assert resultado == "NotAllowed"
             COBERTURA[f"{acao}_ator_errado_em_resolvida:NotAllowed"] += 1
-
-    @precondition(lambda self: bool(self._aceitaveis()))
-    @rule(escolha=st.integers(0, 10**6))
-    def aceitar_duas_vezes(self, escolha: int) -> None:
-        """O 1º aceite passa (todos os itens com o dono declarado); o 2º é `OfferNotPending`."""
-        aceitaveis = self._aceitaveis()
-        o = aceitaveis[escolha % len(aceitaveis)]
-        assert self._agir("aceitar", o.destinatario, o.id) == "ok"
-        assert (
-            self._agir("aceitar", o.destinatario, o.id, "aceitar_duas_vezes") == "OfferNotPending"
-        )
-
-    @precondition(lambda self: bool(self._pendentes()))
-    @rule(escolha=st.integers(0, 10**6))
-    def aceitar_depois_de_cancelar(self, escolha: int) -> None:
-        pendentes = self._pendentes()
-        o = pendentes[escolha % len(pendentes)]
-        assert self._agir("cancelar", o.proponente, o.id) == "ok"
-        resultado = self._agir("aceitar", o.destinatario, o.id, "aceitar_depois_de_cancelar")
-        assert resultado == "OfferNotPending"
 
     def _expirar(self, oferta: OfertaModelo | None, oferta_id: uuid.UUID, rotulo: str) -> None:
         """`expire_offer` devolve `True` só para pendente; outra, ou id que não existe, `False`."""
