@@ -395,9 +395,9 @@ class MercadoMachine(MaquinaIsolada):
         achado = self._item_livre(inicio)
         assert achado is not None
         dono, item = achado
-        lid = self._tentar_anunciar(dono, item, preco)
-        assert lid is not None
-        return lid, dono
+        novo = self._tentar_anunciar(dono, item, preco)
+        assert novo is not None
+        return novo, dono
 
     def _garantir_fechado(self, inicio: int, estado: str) -> uuid.UUID | None:
         """Um anúncio vendido ou cancelado; monta um (preço 1, sem taxa) se ainda não houver."""
@@ -416,10 +416,10 @@ class MercadoMachine(MaquinaIsolada):
             if achado is None:
                 continue
             vendedor, item = achado
-            lid = self._tentar_anunciar(vendedor, item, PRECO_MINIMO)
-            assert lid is not None
-            assert self._tentar_comprar(comprador, lid)
-            return lid
+            anunciado = self._tentar_anunciar(vendedor, item, PRECO_MINIMO)
+            assert anunciado is not None
+            assert self._tentar_comprar(comprador, anunciado)
+            return anunciado
         return None
 
     # --- as 3 operações, cada uma com o modelo prevendo o resultado ----------------------------
