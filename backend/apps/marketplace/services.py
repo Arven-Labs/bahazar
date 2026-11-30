@@ -370,7 +370,7 @@ def buy_listing(
             raise ListingUnavailable from erro
         try:
             inventory_services.change_owner(
-                instancia.pk, from_owner=vendedor, to_owner=buyer, authorized_by=anuncio.pk
+                instancia.pk, from_owner=vendedor, to_owner=buyer, authorized_by=None
             )
         except inventory_services.InventoryError as erro:
             raise ListingUnavailable from erro
