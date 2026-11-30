@@ -22,13 +22,23 @@ DRF (é a autenticação padrão, `REST_FRAMEWORK` em `config/settings/base.py`)
 import uuid
 from typing import Any
 
+from rest_framework import exceptions, status
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.permissions import SAFE_METHODS
 from rest_framework.request import Request
 
-from .exceptions import SessionChanged
-
 _CABECALHO = "HTTP_X_EXPECTED_USER"
+MENSAGEM_SESSAO_MUDOU = "A sessão mudou. Recarregue a página."
+
+
+# Mora AQUI e não em `exceptions.py`: o DRF importa a autenticação padrão ao carregar
+# `rest_framework.views`, e `exceptions.py` importa `rest_framework.views` (import circular).
+class SessionChanged(exceptions.APIException):
+    """O cookie de sessão não é da pessoa que a tela mostra."""
+
+    status_code = status.HTTP_409_CONFLICT
+    default_detail = MENSAGEM_SESSAO_MUDOU
+    default_code = "session_changed"
 
 
 def _e_o_mesmo_usuario(valor: str | None, usuario_pk: uuid.UUID) -> bool:
