@@ -293,8 +293,34 @@ class CarteiraMachine(MaquinaIsolada):
 
     @invariant()
     def saldo_de_jogador_nunca_negativo(self) -> None:
-        assert all(saldo >= 0 for saldo in self.saldo.values()), f"modelo negativo: {self.saldo}"
-        assert not Wallet.objects.filter(kind="player", balance__lt=0).exists()
+        # Consulta o BANCO: a versão que olhava o dicionário do modelo era tautológica (o modelo
+        # só aceita passos que não o deixam negativo).
+        negativos = Wallet.objects.filter(kind="player", balance__lt=0).values_list("id", flat=True)
+        assert not list(negativos), f"carteiras de jogador negativas: {list(negativos)}"
+
+    @invariant()
+    def balance_after_e_a_soma_acumulada_do_extrato(self) -> None:
+        """Por carteira, em ordem de criação, `balance_after` = soma acumulada dos `amount`.
+
+        A última linha (a soma inteira) tem de ser o `Wallet.balance`. `check_ledger` confere só
+        a soma total, não o saldo registrado em cada linha. O modelo não tem campo de sequência:
+        a ordem é `created_at` (o mesmo do índice do extrato), com `id` só para desempatar.
+        """
+        linhas = WalletTransaction.objects.order_by("wallet_id", "created_at", "id")
+        acumulado: dict[Any, int] = {}
+        for carteira_id, valor, depois in linhas.values_list(
+            "wallet_id", "amount", "balance_after"
+        ):
+            acumulado[carteira_id] = acumulado.get(carteira_id, 0) + valor
+            assert depois == acumulado[carteira_id], (
+                f"carteira {carteira_id}: balance_after {depois} != soma acumulada "
+                f"{acumulado[carteira_id]}"
+            )
+        for carteira in Wallet.objects.all():
+            assert carteira.balance == acumulado.get(carteira.id, 0), (
+                f"carteira {carteira.id}: saldo {carteira.balance} != "
+                f"soma do extrato {acumulado.get(carteira.id, 0)}"
+            )
 
     # --- regras ---------------------------------------------------------------------------------
 
@@ -335,6 +361,7 @@ class CarteiraMachine(MaquinaIsolada):
             resultado = services.transfer(de, para, valor, idempotency_key=chave)
             assert (resultado.amount, resultado.replayed) == (valor, False)
             assert WalletTransaction.objects.count() == antes[1] + 2
+            assert IdempotencyRecord.objects.count() == antes[2] + 1
             self.saldo[de.pk] -= valor
             self.saldo[para.pk] += valor
         else:
