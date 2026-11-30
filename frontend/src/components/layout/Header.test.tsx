@@ -207,14 +207,17 @@ describe("Header: sair quando o logout falha", () => {
     fireEvent.click(sair);
 
     expect(await screen.findByRole("link", { name: "Entrar" })).toBeInTheDocument();
-    // Como a releitura disse anônimo, o cache de quem saiu é limpo sem esperar o próximo login. A
-    // limpeza e a decisão final do aviso rodam no mesmo trecho síncrono do `sair()`: com o cache
-    // limpo, o aviso já foi decidido, e só então vale afirmar a ausência. (Aqui desligam o aviso, em
+    // Como a releitura disse anônimo, o cache de quem saiu é limpo sem esperar o próximo login (pelo
+    // efeito do `useSession`, e também pelo `sair()`). O cache limpo NÃO diz que o `sair()`
+    // terminou: o sinal é o fim da releitura que ele faz (fetch parado) e um tique para a
+    // continuação dele rodar, e só então vale afirmar a ausência. (Aqui desligam o aviso, em
     // conjunto, o reset por mudança do id do usuário (de um id para `null`) e a decisão pela
     // releitura. O lado "desligar" da decisão pela releitura não tem teste próprio (a medir): o
     // teste "se o logout falha só depois de a sessão já ter ficado anônima" não o isola, porque
     // lá o `catch` nem liga o aviso.)
-    await waitFor(() => expect(chavesComDadoDeOutroUsuario(client)).toEqual([]));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    await act(async () => {});
+    expect(chavesComDadoDeOutroUsuario(client)).toEqual([]);
     // "Sua sessão pode continuar aberta" seria falso aqui: a releitura diz que não há sessão.
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
@@ -396,7 +399,7 @@ describe("Header: sair quando o logout falha", () => {
   it("se o logout falha só depois de a sessão já ter ficado anônima, o aviso não fica preso", async () => {
     const { espera, liberar } = porta();
     let logado = true;
-    mockFetch({
+    const m = mockFetch({
       [SESSION]: () =>
         logado
           ? { status: 200, body: SESSION_AUTENTICADA }
@@ -423,8 +426,14 @@ describe("Header: sair quando o logout falha", () => {
     // dão juntos, e o guard do `catch` sozinho é afirmado no teste da corrida com a Bia. A
     // limpeza do cache roda logo depois dessa decisão, no mesmo trecho síncrono do `sair()`: cache
     // limpo quer dizer que o `sair()` chegou ao fim (`isFetching` não serve, o `DELETE` não é query).
+    // O cache já está limpo desde que a sessão virou anônima (efeito do `useSession`), então ele NÃO
+    // diz mais que o `sair()` terminou. O sinal é a releitura que o `sair()` faz depois do `catch`
+    // (a 3ª leitura: a inicial, a da expiração e esta) e o fim do fetch.
     liberar();
-    await waitFor(() => expect(chavesComDadoDeOutroUsuario(client)).toEqual([]));
+    await waitFor(() => expect(m.callsTo(SESSION)).toHaveLength(3));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    await act(async () => {});
+    expect(chavesComDadoDeOutroUsuario(client)).toEqual([]);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
     // Alguém entra: o aviso da falha antiga não pode reaparecer.

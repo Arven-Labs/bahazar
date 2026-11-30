@@ -10,7 +10,9 @@ import { SESSION_KEY } from "./sessionKey";
  * Quem chama: o login e o cadastro com sucesso (outra pessoa entra) e o logout (`Header.sair()`),
  * quando o `logout()` deu certo ou a sessão relida veio anônima (com o logout falho e a sessão
  * ainda aberta, o cache é do mesmo usuário e fica) e a releitura da sessão (`useSession`), quando
- * ela vem de OUTRA pessoa sem login, cadastro nem logout nesta aba (refetch por foco).
+ * ela vem de OUTRA pessoa sem login, cadastro nem logout nesta aba (refetch por foco) e quando
+ * ela vem anônima (`data === null`: a sessão expirou ou A saiu em outra aba), num efeito depois
+ * do commit que desmonta as páginas protegidas.
  *
  * No login e no cadastro, chamar ANTES de reler a sessão e de navegar: a página nova não pode
  * montar com o que o usuário anterior deixou no cache (o `gcTime` padrão guarda query sem uso por
