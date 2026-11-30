@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 from rest_framework.test import APIClient
 
-from .conftest import ME_URL, criar_usuario, csrf_headers
+from .conftest import LOGIN_URL, ME_URL, SENHA_FORTE, SESSION_URL, criar_usuario, csrf_headers
 
 pytestmark = pytest.mark.django_db
 
@@ -93,3 +93,24 @@ def test_patch_sem_token_csrf_e_recusado_mesmo_logado() -> None:
     assert resposta.status_code == 403
     usuario.refresh_from_db()
     assert usuario.avatar == "default"
+
+
+def test_id_da_sessao_e_igual_ao_id_do_perfil() -> None:
+    """Contrato com o frontend: `ProfilePage` só grava a resposta do PATCH em `["me"]` se o `id`
+    da sessão (allauth headless) é IGUAL ao do `/me/` (DRF). Se os formatos divergirem (um deles
+    com ou sem hífens), a gravação passa a ser negada em silêncio e nenhum teste de frontend vê."""
+    usuario = criar_usuario()
+    client = APIClient(enforce_csrf_checks=True)
+    login = client.post(
+        LOGIN_URL,
+        {"username": "ana_01", "password": SENHA_FORTE},
+        format="json",
+        **csrf_headers(client),
+    )
+    assert login.status_code == 200
+
+    id_da_sessao = client.get(SESSION_URL).json()["data"]["user"]["id"]
+    id_do_perfil = client.get(ME_URL).json()["id"]
+
+    assert id_da_sessao == id_do_perfil
+    assert id_do_perfil == str(usuario.pk)
