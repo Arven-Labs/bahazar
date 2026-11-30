@@ -78,7 +78,7 @@ export function useSession(): SessionState {
   // layout roda no commit em que a tela passa a mostrar o dado, e escreve o mesmo valor em cada
   // consumidor (o `Header` está sempre montado). `data` é `undefined` carregando e `null` anônimo.
   useLayoutEffect(() => {
-    definirUsuarioEsperado(data?.id ?? null);
+    if (data) definirUsuarioEsperado(data.id);
   }, [data]);
 
   if (isPending) return { status: "loading", user: null };
