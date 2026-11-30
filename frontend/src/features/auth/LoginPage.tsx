@@ -33,15 +33,11 @@ export default function LoginPage() {
     setEnviando(true);
     try {
       await login(identificador.trim(), senha);
-      console.log("DIAG login ok");
       // Antes de reler a sessão e de navegar: o cache pode ser de quem estava aqui antes.
       limparCacheDeUsuario(queryClient);
-      console.log("DIAG limpou", JSON.stringify(SESSION_KEY));
       await queryClient.invalidateQueries({ queryKey: SESSION_KEY });
-      console.log("DIAG invalidou", JSON.stringify(queryClient.getQueryData(SESSION_KEY)));
       navigate("/perfil");
     } catch (e) {
-      console.log("DIAG catch", String(e));
       setErro(mensagemDeErroDeLogin(e));
       setEnviando(false);
     }

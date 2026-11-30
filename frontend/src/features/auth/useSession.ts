@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 
 import { getSession } from "../../services/auth";
 import type { SessionUser } from "../../types/api";
@@ -17,27 +18,28 @@ export function useSession(): SessionState {
   const queryClient = useQueryClient();
   const { data, isPending } = useQuery({
     queryKey: SESSION_KEY,
-    queryFn: async () => {
-      const anterior = queryClient.getQueryData<SessionUser | null>(SESSION_KEY);
-      let atual: SessionUser | null;
-      try {
-        atual = await getSession();
-      } catch (erro) {
-        console.log("DIAG queryFn erro", String(erro));
-        throw erro;
-      }
-      console.log("DIAG queryFn", JSON.stringify({ anterior, atual }));
-      // A sessão passou de uma pessoa direto para outra, sem login, cadastro nem logout nesta aba
-      // (refetch por foco depois de um login em outra aba): o cache é de A e ninguém mais o
-      // limpa. Apaga ANTES de devolver o dado, para as telas nunca renderizarem B com o de A (um
-      // `useEffect` rodaria depois desse render). Só id → outro id: `null → B` não tem cache de
-      // A, e `A → null` fica com o `Header`, que limpa depois da releitura (antes, as páginas
-      // protegidas ainda montadas refariam o fetch e tomariam 401).
-      if (anterior && atual && anterior.id !== atual.id) limparCacheDeUsuario(queryClient);
-      return atual;
-    },
+    queryFn: getSession,
     staleTime: 60_000,
   });
+
+  // A sessão passou de uma pessoa direto para outra, sem login, cadastro nem logout nesta aba
+  // (refetch por foco depois de um login em outra aba): o cache é de A e ninguém mais o limpa.
+  // A assinatura do cache roda na hora em que o dado novo é gravado, antes de o React renderizar
+  // com ele (as notificações dos observadores são agendadas), então B nunca aparece com dado de A.
+  // Não é no `queryFn`: um `await` a mais ali muda o timing do fetch e o `invalidateQueries` do
+  // login passa a reaproveitar a leitura inicial em voo. Só id → outro id: `null → B` não tem
+  // cache de A, e `A → null` fica com o `Header` (limpa depois da releitura; antes, as páginas
+  // protegidas ainda montadas refariam o fetch e tomariam 401). Cada consumidor de `useSession`
+  // assina; limpar de novo é inofensivo (o cache já está vazio).
+  useEffect(() => {
+    let anterior = queryClient.getQueryData<SessionUser | null>(SESSION_KEY) ?? null;
+    return queryClient.getQueryCache().subscribe((evento) => {
+      if (evento.type !== "updated" || evento.query.queryKey[0] !== SESSION_KEY[0]) return;
+      const atual = (evento.query.state.data as SessionUser | null | undefined) ?? null;
+      if (anterior && atual && anterior.id !== atual.id) limparCacheDeUsuario(queryClient);
+      anterior = atual;
+    });
+  }, [queryClient]);
 
   if (isPending) return { status: "loading", user: null };
   if (data) return { status: "authenticated", user: data };
