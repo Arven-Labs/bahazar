@@ -63,7 +63,7 @@ export function useSession(): SessionState {
   // que uma usar, esta limpeza a apagaria: ela precisará de outra chave e de uma exceção em
   // `limparCacheDeUsuario`.
   useEffect(() => {
-    if (data === null) limparCacheDeUsuario(queryClient);
+    if (data === null) queryClient.clear();
   }, [data, queryClient]);
 
   if (isPending) return { status: "loading", user: null };
