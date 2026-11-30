@@ -60,7 +60,7 @@ pytestmark = pytest.mark.django_db
 
 # O padrão do Hypothesis para máquinas de estado (suprime todos os health checks), herdando o
 # perfil de `tests/conftest.py` (exemplos, `derandomize`); esta máquina fixa os seus passos.
-CONFIG_TROCAS = settings(suppress_health_check=list(HealthCheck), stateful_step_count=25)
+CONFIG_TROCAS = settings(suppress_health_check=list(HealthCheck), stateful_step_count=35)
 
 JOGADORES = 4
 ITENS_POR_JOGADOR = 4
@@ -928,22 +928,29 @@ class TrocasMachine(MaquinaIsolada):
 
     # --- o item muda de dono pelo serviço (I-6) e por fora dele ---------------------------------
 
-    @rule(
-        em_oferta=st.booleans(),
-        escolha=st.integers(0, 10**6),
-        deslocamento=st.integers(1, JOGADORES - 1),
-    )
-    def mover_pelo_servico(self, em_oferta: bool, escolha: int, deslocamento: int) -> None:
-        """`change_owner` direto: item em oferta pendente => `ItemLocked`; livre => move.
-
-        `em_oferta` escolhe de que lista sai o item (a outra só entra se esta estiver vazia). O
-        dono de origem é o do modelo, que é o do banco: o erro só pode ser a guarda, não `NotOwner`.
-        """
+    @precondition(lambda self: bool(self._ocupados()))
+    @rule(escolha=st.integers(0, 10**6), deslocamento=st.integers(1, JOGADORES - 1))
+    def mover_item_de_oferta_pelo_servico(self, escolha: int, deslocamento: int) -> None:
+        """`change_owner` num item de oferta pendente: `ItemLocked`, nenhum dono muda."""
         ocupados = self._ocupados()
         presos = [i for i in self.itens if i in ocupados]
+        self._mover_pelo_servico(presos[escolha % len(presos)], deslocamento)
+
+    @rule(escolha=st.integers(0, 10**6), deslocamento=st.integers(1, JOGADORES - 1))
+    def mover_item_livre_pelo_servico(self, escolha: int, deslocamento: int) -> None:
+        """`change_owner` num item livre: o serviço move. Se não sobrou nenhum livre, nada."""
+        ocupados = self._ocupados()
         livres = [i for i in self.itens if i not in ocupados]
-        candidatos = (presos if em_oferta else livres) or presos or livres
-        item = candidatos[escolha % len(candidatos)]
+        if livres:
+            self._mover_pelo_servico(livres[escolha % len(livres)], deslocamento)
+
+    def _mover_pelo_servico(self, item: uuid.UUID, deslocamento: int) -> None:
+        """`change_owner` com o dono do modelo (que é o do banco): só a guarda pode recusar.
+
+        Em oferta pendente => `ItemLocked` (e não `NotOwned`, pois o dono de origem é o certo);
+        livre => move e o modelo acompanha.
+        """
+        ocupados = self._ocupados()
         de = self.dono[item]
         para = (de + deslocamento) % JOGADORES
         preso = item in ocupados
