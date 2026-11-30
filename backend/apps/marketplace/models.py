@@ -55,11 +55,6 @@ class MarketListing(models.Model):
                 condition=_ATIVO_SEM_FIM | _FECHADO_COM_FIM,
                 name="marketlisting_closed_matches_status",
             ),
-            models.UniqueConstraint(
-                fields=["instance"],
-                condition=Q(status=ListingStatus.ACTIVE),
-                name="marketlist_one_active_instance",
-            ),
         ]
         indexes = [
             models.Index(

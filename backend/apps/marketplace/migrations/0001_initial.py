@@ -81,12 +81,4 @@ class Migration(migrations.Migration):
                 name="marketlisting_status_valid",
             ),
         ),
-        migrations.AddConstraint(
-            model_name="marketlisting",
-            constraint=models.UniqueConstraint(
-                condition=models.Q(("status", "active")),
-                fields=("instance",),
-                name="marketlist_one_active_instance",
-            ),
-        ),
     ]
