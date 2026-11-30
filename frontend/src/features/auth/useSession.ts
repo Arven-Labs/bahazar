@@ -51,6 +51,7 @@ export function useSession(): SessionState {
       if (evento.type !== "updated" || evento.query.queryKey[0] !== SESSION_KEY[0]) return;
       const atual = (evento.query.state.data as SessionUser | null | undefined) ?? null;
       if (!atual) return;
+      definirUsuarioEsperado(atual.id);
       if (dono !== null && dono !== atual.id) limparCacheDeUsuario(queryClient);
       dono = atual.id;
     });
