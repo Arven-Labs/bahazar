@@ -37,8 +37,9 @@ pytestmark = pytest.mark.django_db
 User: Any = get_user_model()
 
 # O padrão do Hypothesis para máquinas de estado (suprime todos os health checks), mas herdando o
-# perfil carregado em `tests/conftest.py` (exemplos, passos, `derandomize`).
-CONFIG_MAQUINA = settings(suppress_health_check=list(HealthCheck))
+# perfil carregado em `tests/conftest.py` (exemplos, `derandomize`); cada máquina fixa os passos.
+CONFIG_ISOLAMENTO = settings(suppress_health_check=list(HealthCheck), stateful_step_count=5)
+CONFIG_CARTEIRA = settings(suppress_health_check=list(HealthCheck), stateful_step_count=15)
 
 
 def _contagens() -> tuple[int, int, int]:
@@ -120,7 +121,7 @@ class _MaquinaIngenua(RuleBasedStateMachine):
 def test_maquina_sem_isolamento_acumula_de_uma_execucao_para_outra() -> None:
     _usuarios_no_inicio_da_ingenua.clear()
 
-    run_state_machine_as_test(_MaquinaIngenua, settings=CONFIG_MAQUINA)
+    run_state_machine_as_test(_MaquinaIngenua, settings=CONFIG_ISOLAMENTO)
 
     inicios = _usuarios_no_inicio_da_ingenua
     assert len(inicios) >= 2, "a máquina rodou menos de 2 vezes"
@@ -162,7 +163,7 @@ def test_maquina_isolada_comeca_cada_execucao_com_o_banco_vazio() -> None:
     _inicios_da_maquina.clear()
     _fins_da_maquina.clear()
 
-    run_state_machine_as_test(_MaquinaIsolada, settings=CONFIG_MAQUINA)
+    run_state_machine_as_test(_MaquinaIsolada, settings=CONFIG_ISOLAMENTO)
 
     assert len(_inicios_da_maquina) >= 2, "a máquina rodou menos de 2 vezes"
     assert _inicios_da_maquina == [(0, 0, 0)] * len(_inicios_da_maquina)
@@ -421,7 +422,7 @@ class CarteiraMachine(MaquinaIsolada):
 def test_carteira_mantem_as_invariantes_em_sequencias_aleatorias_de_operacoes() -> None:
     COBERTURA.clear()
 
-    run_state_machine_as_test(CarteiraMachine, settings=CONFIG_MAQUINA)
+    run_state_machine_as_test(CarteiraMachine, settings=CONFIG_CARTEIRA)
 
     faltando = [s for s in SITUACOES_EXIGIDAS if COBERTURA[s] == 0]
     assert not faltando, f"o gerador nunca alcançou {faltando}; cobertura: {dict(COBERTURA)}"

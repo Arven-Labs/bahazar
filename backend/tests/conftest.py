@@ -15,10 +15,10 @@ from hypothesis.stateful import RuleBasedStateMachine
 
 # `derandomize` e sem banco de exemplos: o CI repete sempre a mesma busca, e uma falha vem
 # com a sequência mínima impressa em vez de depender de um `.hypothesis/` que o CI não guarda.
+# O número de passos NÃO está aqui: cada máquina fixa o seu `stateful_step_count`.
 settings.register_profile(
     "bahazar",
     max_examples=50,
-    stateful_step_count=15,
     deadline=None,
     derandomize=True,
     database=None,
