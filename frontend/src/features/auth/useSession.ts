@@ -27,17 +27,21 @@ export function useSession(): SessionState {
   // A assinatura do cache roda na hora em que o dado novo é gravado, antes de o React renderizar
   // com ele (as notificações dos observadores são agendadas), então B nunca aparece com dado de A.
   // Não é no `queryFn`: um `await` a mais ali muda o timing do fetch e o `invalidateQueries` do
-  // login passa a reaproveitar a leitura inicial em voo. Só id → outro id: `null → B` não tem
-  // cache de A, e `A → null` fica com o `Header` (limpa depois da releitura; antes, as páginas
-  // protegidas ainda montadas refariam o fetch e tomariam 401). Cada consumidor de `useSession`
-  // assina; limpar de novo é inofensivo (o cache já está vazio).
+  // login passa a reaproveitar a leitura inicial em voo. O "dono" do cache é o último usuário NÃO
+  // nulo que a sessão mostrou: ficar anônima (a sessão expirou, ou A saiu em outra aba) não o
+  // zera, senão `A → anônimo → B` passaria sem limpar (as páginas de A são desmontadas e o cache
+  // dela fica `gcTime`, 5 min, para B). Ficar anônima, sozinho, também não limpa: o `Header` limpa
+  // no `sair()`, depois da releitura (antes, as páginas protegidas ainda montadas refariam o fetch
+  // e tomariam 401). Cada consumidor de `useSession` assina, e o do `Header` está sempre montado;
+  // limpar de novo é inofensivo (o cache já está vazio).
   useEffect(() => {
-    let anterior = queryClient.getQueryData<SessionUser | null>(SESSION_KEY) ?? null;
+    let dono = queryClient.getQueryData<SessionUser | null>(SESSION_KEY)?.id ?? null;
     return queryClient.getQueryCache().subscribe((evento) => {
       if (evento.type !== "updated" || evento.query.queryKey[0] !== SESSION_KEY[0]) return;
       const atual = (evento.query.state.data as SessionUser | null | undefined) ?? null;
-      if (anterior && atual && anterior.id !== atual.id) limparCacheDeUsuario(queryClient);
-      anterior = atual;
+      if (!atual) return;
+      if (dono !== null && dono !== atual.id) limparCacheDeUsuario(queryClient);
+      dono = atual.id;
     });
   }, [queryClient]);
 

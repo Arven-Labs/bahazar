@@ -69,8 +69,8 @@ export default function Header() {
     // apagá-lo só faria as páginas montadas refazerem o fetch; se o servidor já a encerrou e a releitura falhou, o cache fica até o próximo login ou
     // cadastro, que limpa tudo antes de reler. Usar `saiu` aqui, sinal que um 401 de proxy engana,
     // custa pouco: limpar a mais só força um refetch. Esta regra olha só "há sessão relida?" (não
-    // "é a mesma pessoa?"): se outra pessoa assumiu e o logout falhou, o cache fica como sempre
-    // ficou (limpar o cache na troca de A para B é uma decisão à parte, não tomada aqui).
+    // "é a mesma pessoa?"): se outra pessoa assumiu e o logout falhou, quem limpa o cache de A é a
+    // assinatura de `useSession`, no instante em que a sessão relida vira B (não esta linha).
     if (saiu || sessaoRelida == null) limparCacheDeUsuario(queryClient);
   }
 
