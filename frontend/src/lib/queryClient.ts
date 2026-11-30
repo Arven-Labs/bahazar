@@ -20,14 +20,23 @@ export const GC_TIME_DAS_MUTACOES_MS = 1000;
  * sair, e `limparCacheDeUsuario` só remove queries. Com a tela montada nada muda (o observador
  * segura a mutação, `addObserver` limpa o timer), e uma mutação em voo sem tela segue por conta
  * própria (`execute` não depende de ela estar no cache) e roda o `onSuccess` das opções do
- * `useMutation`. NÃO cobre uma mutação pausada offline: ela continua `pending` com as `variables` de
- * quem a fez (PENDING.md).
+ * `useMutation`.
+ *
+ * `mutations.networkMode: "always"`: a mutação NUNCA pausa esperando a rede. No padrão (`"online"`),
+ * com o `onlineManager` offline ela ficava `pending` guardando as `variables` de quem clicou e só
+ * rodava quando a rede voltava (`resumePausedMutations`, no `mount` do `QueryClient`); o `mutationFn`
+ * lê o cookie e o token CSRF no momento do `fetch` (`services/http.ts`), então, se outra pessoa
+ * tivesse logado nesse meio tempo (outra aba compartilha o cookie), a compra, a oferta ou o PATCH de
+ * avatar de A saía NA SESSÃO DE B (reproduzido em `ProfilePage.offline.test.tsx`). Com `"always"`
+ * offline vira erro na hora ("Tente novamente"), e a chave de idempotência cobre o reenvio manual.
+ * `"offlineFirst"` só pausa as RETENTATIVAS (hoje `retry` é 0, seria equivalente); `"always"` diz a
+ * regra e resiste a um `retry` futuro. As queries seguem o padrão (pausar leitura é seguro).
  */
 export function criarQueryClient(extra: DefaultOptions = {}): QueryClient {
   return new QueryClient({
     defaultOptions: {
       ...extra,
-      mutations: { gcTime: GC_TIME_DAS_MUTACOES_MS, ...extra.mutations },
+      mutations: { networkMode: "always", gcTime: GC_TIME_DAS_MUTACOES_MS, ...extra.mutations },
     },
   });
 }
