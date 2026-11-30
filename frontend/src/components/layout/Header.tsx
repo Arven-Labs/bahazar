@@ -71,7 +71,7 @@ export default function Header() {
     // custa pouco: limpar a mais só força um refetch. Esta regra olha só "há sessão relida?" (não
     // "é a mesma pessoa?"): se outra pessoa assumiu e o logout falhou, quem limpa o cache de A é a
     // assinatura de `useSession`, no instante em que a sessão relida vira B (não esta linha).
-    if (saiu || sessaoRelida == null) limparCacheDeUsuario(queryClient);
+    if (saiu) limparCacheDeUsuario(queryClient);
   }
 
   return (
