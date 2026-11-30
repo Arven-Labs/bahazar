@@ -51,6 +51,12 @@ describe("mutação com o navegador offline", () => {
     onlineManager.setOnline(false);
 
     fireEvent.click(ember);
+    // Um tique antes de a outra aba logar a Bia: o `request()` espera o token CSRF (um `await`) antes
+    // do `fetch`, então sem isto a troca aconteceria ANTES de o PATCH sair e o teste mediria o
+    // próprio relógio. Offline com o padrão do TanStack, a mutação está pausada e nada sai aqui.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
     // Outra aba da mesma janela loga a Bia: o cookie do navegador passa a ser dela.
     state.quemEstaLogado = "bia";
     await act(async () => {
