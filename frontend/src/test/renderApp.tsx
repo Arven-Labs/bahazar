@@ -1,12 +1,13 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { render, type RenderOptions } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 
 import App from "../App";
+import { criarQueryClient } from "../lib/queryClient";
 
 /** Renderiza o app inteiro numa rota, com um cache novo (sem retry, para o teste não demorar). */
 export function renderApp(path = "/") {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = criarQueryClient({ queries: { retry: false } });
   const resultado = render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
@@ -20,7 +21,7 @@ export function renderApp(path = "/") {
 
 /** Renderiza um componente isolado com QueryClientProvider e MemoryRouter (para testes de unidade). */
 export function renderComponent(ui: React.ReactElement, options?: Omit<RenderOptions, "wrapper">) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = criarQueryClient({ queries: { retry: false } });
   const resultado = render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={["/"]}>

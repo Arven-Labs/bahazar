@@ -42,12 +42,12 @@ function simularLogado() {
   });
 }
 
-/** Espera o PATCH terminar (o `onSuccess` roda antes de o estado virar "success"): sem isto, uma
- * asserção sobre "não foi gravado" passaria por a resposta nem ter chegado. */
-async function mutacaoTerminou(client: QueryClient) {
-  await waitFor(() =>
-    expect(client.getMutationCache().getAll()[0]?.state.status).toBe("success"),
-  );
+/** Espera o PATCH terminar: sem observador (a tela dele saiu) e com `gcTime` 0, a mutação some do
+ * cache de mutações ao terminar, depois de rodar o `onSuccess`. Sem isto, uma asserção sobre "não
+ * foi gravado" passaria por a resposta nem ter chegado; e "vazio" também prova que a resposta de
+ * quem saiu não ficou em memória. Quem chama confirma antes que a mutação existia (pendente). */
+async function mutacoesTerminaram(client: QueryClient) {
+  await waitFor(() => expect(client.getMutationCache().getAll()).toEqual([]));
 }
 
 describe("ProfilePage", () => {
@@ -160,13 +160,14 @@ describe("ProfilePage", () => {
       expect(client.getQueryData(SESSION_KEY)).toMatchObject({ username: "bia_02" });
       expect(await screen.findByText("bia@exemplo.com")).toBeInTheDocument();
       expect(client.getQueryData(ME_KEY)).toMatchObject({ username: "bia_02" });
+      expect(client.getMutationCache().getAll()).toHaveLength(1);
 
       await act(async () => {
         liberarOPatch();
         await esperaDoPatch;
       });
 
-      await mutacaoTerminou(client);
+      await mutacoesTerminaram(client);
       // Pela causa: o cache continua com a Bia (id e avatar dela), não com a resposta da Ana.
       expect(client.getQueryData(ME_KEY)).toEqual(ME_BIA);
       expect(screen.getByText("bia@exemplo.com")).toBeInTheDocument();
@@ -198,17 +199,48 @@ describe("ProfilePage", () => {
       // Premissa: a sessão foi relida e está anônima (a tela já foi para o login).
       expect(await screen.findByRole("heading", { name: "Entrar" })).toBeInTheDocument();
       expect(client.getQueryData(SESSION_KEY)).toBeNull();
+      expect(client.getMutationCache().getAll()).toHaveLength(1);
 
       await act(async () => {
         liberarOPatch();
         await esperaDoPatch;
       });
 
-      await mutacaoTerminou(client);
+      await mutacoesTerminaram(client);
       // A resposta tardia da Ana não chegou ao cache (passa com o cache vazio ou com o dado velho).
       expect((client.getQueryData(ME_KEY) as { avatar?: string } | undefined)?.avatar).not.toBe(
         "ember",
       );
+    });
+
+    it("o app sai da tela com o PATCH em voo (mesma sessão): o onSuccess ainda roda e a mutação não fica em memória", async () => {
+      let liberarOPatch = () => {};
+      const esperaDoPatch = new Promise<void>((resolve) => {
+        liberarOPatch = resolve;
+      });
+      const m = mockFetch({
+        [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+        [ME]: { status: 200, body: ME_OK },
+        [ME_PATCH]: { status: 200, body: { ...ME_OK, avatar: "ember" }, wait: esperaDoPatch },
+      });
+      const { client, unmount } = renderApp("/perfil");
+      fireEvent.click(await screen.findByRole("radio", { name: "Avatar ember" }));
+      await waitFor(() => expect(m.callsTo(ME_PATCH)).toHaveLength(1));
+      // Premissas: o perfil da Ana está no cache com o avatar antigo e a mutação está em voo.
+      expect(client.getQueryData(ME_KEY)).toMatchObject({ avatar: "default" });
+      expect(client.getMutationCache().getAll()).toHaveLength(1);
+
+      // A tela sai (nenhum observador da mutação). `gcTime: 0` não pode matar a mutação em voo.
+      unmount();
+      await act(async () => {
+        liberarOPatch();
+        await esperaDoPatch;
+      });
+
+      await mutacoesTerminaram(client);
+      // O `onSuccess` rodou (a sessão ainda é a da Ana, então grava): prova de que a mutação em voo
+      // sobreviveu ao desmonte mesmo com `gcTime: 0`.
+      expect(client.getQueryData(ME_KEY)).toMatchObject({ avatar: "ember" });
     });
   });
 });
