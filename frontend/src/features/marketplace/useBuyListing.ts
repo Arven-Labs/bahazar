@@ -46,6 +46,7 @@ export function useBuyListing() {
   const chaves = useRef(new Map<string, string>());
 
   return useMutation({
+    retry: 3,
     mutationFn: async (idBruto: string) => {
       // Antes de tocar no `Map`: id inválido lança aqui e não deixa entrada nem gera chave.
       const id = idNoCaminho(idBruto);
