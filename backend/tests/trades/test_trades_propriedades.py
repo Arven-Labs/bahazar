@@ -99,7 +99,7 @@ SITUACOES_EXIGIDAS = [
     "criar:ItemNotOwned",
     "criar:ItemAlreadyOffered",
     "aceitar:ok",
-    "aceitar:ok_varios_itens",
+    "aceitar_oferta_grande:ok_varios_itens",
     "aceitar:NotAllowed",
     "aceitar:OfferNotFound",
     "aceitar_apos_mover_por_fora:ItemNotOwned",
@@ -248,17 +248,23 @@ class TrocasMachine(MaquinaIsolada):
             if self._pendentes_do_par(o.proponente, o.destinatario) < TETO_POR_PAR
         ]
 
-    def _pares_para_encher(self) -> list[tuple[int, int]]:
-        """Pares (proponente, destinatário) amigos, sem pendente, com 3 itens livres por lado."""
+    def _pares_com_livres(self, minimo: int, *, par_vazio: bool = False) -> list[tuple[int, int]]:
+        """Pares (proponente, destinatário) amigos, com vaga e `minimo` itens livres por lado.
+
+        `par_vazio`: exige zero pendentes nesse sentido (e não só vaga).
+        """
         ocupados = self._ocupados()
         pares = []
         for p in range(JOGADORES):
             for d in range(JOGADORES):
-                if p == d or not self._amigos(p, d) or self._pendentes_do_par(p, d) != 0:
+                if p == d or not self._amigos(p, d):
+                    continue
+                pendentes = self._pendentes_do_par(p, d)
+                if pendentes >= TETO_POR_PAR or (par_vazio and pendentes != 0):
                     continue
                 livres_de_p = [i for i in self._itens_de(p) if i not in ocupados]
                 livres_de_d = [i for i in self._itens_de(d) if i not in ocupados]
-                if len(livres_de_p) >= TETO_POR_PAR and len(livres_de_d) >= TETO_POR_PAR:
+                if len(livres_de_p) >= minimo and len(livres_de_d) >= minimo:
                     pares.append((p, d))
         return pares
 
@@ -475,7 +481,7 @@ class TrocasMachine(MaquinaIsolada):
         resultado = self._criar(o.proponente, o.destinatario, oferecidos, pedidos)
         assert resultado == "ItemAlreadyOffered"
 
-    @precondition(lambda self: bool(self._pares_para_encher()))
+    @precondition(lambda self: bool(self._pares_com_livres(TETO_POR_PAR, par_vazio=True)))
     @rule(escolha=st.integers(0, 10**6))
     def encher_o_par(self, escolha: int) -> None:
         """3 ofertas com itens livres do mesmo par e uma 4ª: `TooManyPendingForRecipient`.
@@ -483,7 +489,7 @@ class TrocasMachine(MaquinaIsolada):
         A 4ª usa itens quaisquer do par: o teto é conferido ANTES do dono e do item ocupado
         (`create_offer`), então o erro é sempre o do teto.
         """
-        pares = self._pares_para_encher()
+        pares = self._pares_com_livres(TETO_POR_PAR, par_vazio=True)
         proponente, destinatario = pares[escolha % len(pares)]
         for tentativa in range(TETO_POR_PAR + 1):
             ocupados = self._ocupados()
@@ -557,19 +563,47 @@ class TrocasMachine(MaquinaIsolada):
                     self.dono[i] = oferta.destinatario
                 for i in oferta.pedidos:
                     self.dono[i] = oferta.proponente
-                if max(len(oferta.oferecidos), len(oferta.pedidos)) >= 2:
-                    COBERTURA["aceitar:ok_varios_itens"] += 1
+                if min(len(oferta.oferecidos), len(oferta.pedidos)) >= 2:
+                    COBERTURA[f"{rotulo or acao}:ok_varios_itens"] += 1
         else:
             _deve_recusar(esperado, lambda: funcao(usuario, oferta_id))
             assert _foto() == antes, "uma resolução recusada mexeu em dono, estado ou itens"
         return _nome(esperado)
 
     @precondition(lambda self: bool(self._pendentes()))
-    @rule(escolha=st.integers(0, 10**6), acao=st.sampled_from(["aceitar", "recusar"]))
-    def o_destinatario_aceita_ou_recusa(self, escolha: int, acao: str) -> None:
+    @rule(escolha=st.integers(0, 10**6))
+    def o_destinatario_aceita(self, escolha: int) -> None:
+        """Aceita uma pendente qualquer: `ok`, ou `ItemNotOwned` se um item mudou por fora."""
         pendentes = self._pendentes()
         o = pendentes[escolha % len(pendentes)]
-        self._agir(acao, o.destinatario, o.id)
+        self._agir("aceitar", o.destinatario, o.id)
+
+    @precondition(lambda self: bool(self._pendentes()))
+    @rule(escolha=st.integers(0, 10**6))
+    def o_destinatario_recusa(self, escolha: int) -> None:
+        pendentes = self._pendentes()
+        o = pendentes[escolha % len(pendentes)]
+        assert self._agir("recusar", o.destinatario, o.id) == "ok"
+
+    @precondition(lambda self: bool(self._pares_com_livres(2)))
+    @rule(
+        escolha=st.integers(0, 10**6),
+        n_oferecidos=st.integers(2, 3),
+        n_pedidos=st.integers(2, 3),
+    )
+    def aceitar_oferta_grande(self, escolha: int, n_oferecidos: int, n_pedidos: int) -> None:
+        """Cria uma oferta com 2 a 3 itens livres por lado e a aceita: os 4 a 6 itens trocam."""
+        pares = self._pares_com_livres(2)
+        proponente, destinatario = pares[escolha % len(pares)]
+        ocupados = self._ocupados()
+        livres_do_proponente = [i for i in self._itens_de(proponente) if i not in ocupados]
+        livres_do_destinatario = [i for i in self._itens_de(destinatario) if i not in ocupados]
+        oferecidos = livres_do_proponente[:n_oferecidos]
+        pedidos = livres_do_destinatario[:n_pedidos]
+        assert self._criar(proponente, destinatario, oferecidos, pedidos) == "ok"
+        o = self.ofertas[-1]
+        resultado = self._agir("aceitar", destinatario, o.id, "aceitar_oferta_grande")
+        assert resultado == "ok"
 
     @precondition(lambda self: bool(self._pendentes()))
     @rule(escolha=st.integers(0, 10**6))
@@ -579,8 +613,9 @@ class TrocasMachine(MaquinaIsolada):
         assert self._agir("cancelar", o.proponente, o.id) == "ok"
 
     def _com_ator_errado(self, acao: str, escolha: int, quem: str, qual_terceiro: int) -> None:
-        """A outra parte (`NotAllowed`) ou um terceiro (`OfferNotFound`), em qualquer estado."""
-        o = self.ofertas[escolha % len(self.ofertas)]
+        """A outra parte (`NotAllowed`) ou um terceiro (`OfferNotFound`), numa oferta pendente."""
+        pendentes = self._pendentes()
+        o = pendentes[escolha % len(pendentes)]
         if quem == "outra_parte":
             ator = o.destinatario if acao == "cancelar" else o.proponente
         else:
@@ -589,10 +624,11 @@ class TrocasMachine(MaquinaIsolada):
         resultado = self._agir(acao, ator, o.id)
         assert resultado == ("NotAllowed" if quem == "outra_parte" else "OfferNotFound")
 
-    # Uma regra por ação (e não um `sampled_from`): cada uma é sorteada com o mesmo peso das
-    # outras, e a medição no CI mostrou o aceite com ator errado só 1 vez em ~40 sorteios.
+    # Ator errado numa oferta PENDENTE, uma regra por ação (e não um `sampled_from`): a medição no
+    # CI mostrou o aceite com ator errado só 1 vez em ~40 sorteios. Numa oferta já resolvida, o
+    # ator errado é `ator_errado_numa_oferta_ja_resolvida`.
 
-    @precondition(lambda self: bool(self.ofertas))
+    @precondition(lambda self: bool(self._pendentes()))
     @rule(
         escolha=st.integers(0, 10**6),
         quem=st.sampled_from(["outra_parte", "terceiro"]),
@@ -601,7 +637,7 @@ class TrocasMachine(MaquinaIsolada):
     def aceitar_com_ator_errado(self, escolha: int, quem: str, qual_terceiro: int) -> None:
         self._com_ator_errado("aceitar", escolha, quem, qual_terceiro)
 
-    @precondition(lambda self: bool(self.ofertas))
+    @precondition(lambda self: bool(self._pendentes()))
     @rule(
         escolha=st.integers(0, 10**6),
         quem=st.sampled_from(["outra_parte", "terceiro"]),
@@ -610,7 +646,7 @@ class TrocasMachine(MaquinaIsolada):
     def recusar_com_ator_errado(self, escolha: int, quem: str, qual_terceiro: int) -> None:
         self._com_ator_errado("recusar", escolha, quem, qual_terceiro)
 
-    @precondition(lambda self: bool(self.ofertas))
+    @precondition(lambda self: bool(self._pendentes()))
     @rule(
         escolha=st.integers(0, 10**6),
         quem=st.sampled_from(["outra_parte", "terceiro"]),
