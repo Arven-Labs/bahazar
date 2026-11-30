@@ -93,9 +93,6 @@ export async function request<T = unknown>(
   // Os extras entram primeiro: os cabeçalhos abaixo vêm depois e vencem qualquer colisão.
   const headers: Record<string, string> = { ...extras, Accept: "application/json" };
   // O chamador não escolhe o valor, nem pela grafia (`x-expected-user`), nem o leva ao allauth.
-  for (const chave of Object.keys(headers)) {
-    if (chave.toLowerCase() === "x-expected-user") delete headers[chave];
-  }
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (method !== "GET" && caminho.startsWith(API_PREFIXO) && esperado) {
     headers["X-Expected-User"] = esperado;
