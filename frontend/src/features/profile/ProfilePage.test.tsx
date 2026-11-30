@@ -112,6 +112,20 @@ describe("ProfilePage", () => {
   // Bia sem login, cadastro nem logout nesta aba (refetch por foco). A limpeza e o `key` do
   // `RequireAuth` já rodaram; a resposta tardia da Ana NÃO pode ser gravada em `["me"]`.
   describe("PATCH do avatar em voo quando a sessão muda", () => {
+    // Trava o outro lado: a checagem compara com a sessão ATUAL, não com um id fixo. A Bia
+    // (id `u2`) trocando o próprio avatar tem de gravar.
+    it("a Bia logada troca o avatar: a resposta dela é gravada", async () => {
+      mockFetch({
+        [SESSION]: { status: 200, body: SESSION_BIA },
+        [ME]: { status: 200, body: ME_BIA },
+        [ME_PATCH]: { status: 200, body: { ...ME_BIA, avatar: "ember" } },
+      });
+      const { client } = renderApp("/perfil");
+      fireEvent.click(await screen.findByRole("radio", { name: "Avatar ember" }));
+
+      await waitFor(() => expect(client.getQueryData(ME_KEY)).toEqual({ ...ME_BIA, avatar: "ember" }));
+    });
+
     it("a sessão vira a Bia: a resposta da Ana não sobrescreve o perfil da Bia", async () => {
       let quem: "ana" | "bia" = "ana";
       let liberarOPatch = () => {};
