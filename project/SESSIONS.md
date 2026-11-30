@@ -2,6 +2,30 @@
 
 Mais recente no topo.
 
+### 2026-11-30 — Sessão 70 (sessão relida como anônima apaga o cache de usuário, sessão individual, §4)
+
+- **Modo:** sessão individual, plan mode (plano aprovado pelo `ExitPlanMode`; o "pode seguir com a (b)" **não** cobria o §4 e por isso a confirmação foi pedida no plano). `adversarial-reviewer` e `security-auditor`, 1 passe cada, antes das mutações. Origem: sobra (b) do item "Cache de A sob a sessão de B" (Sessão 68). Estado de abertura: #545 e #553 já mesclados (o registro da Sessão 69 dizia "#545 aguardando merge", defasado).
+- **Premissas conferidas no código antes de planejar:** `getSession` só devolve `null` para 401/410, e 5xx/rede lançam (`services/auth.ts:7`); `RequireAuth` desmonta as páginas protegidas quando a sessão é anônima; só `/`, `/entrar` e `/cadastrar` são públicas e nenhuma usa `useQuery`.
+- **Feito (PR #556):** `useSession.ts`: `useEffect(() => { if (data === null) limparCacheDeUsuario(queryClient); }, [data, queryClient])`. Efeito e não a assinatura do cache, para rodar depois do commit em que o `RequireAuth` já desmontou as páginas (limpar antes as faria refazer o fetch e tomar 401). `=== null` e não `!data`: erro de rede mantém o dado velho (ou dá `undefined`) e não é sessão encerrada. Testes: `useSession.test.tsx` (2 ajustados, 2 novos de erro 500), `TrocaDePessoa.test.tsx` (carteira aberta, a sessão vira 401: vai ao login, cache de A vazio, `/wallet/` chamada 1 vez), `Header.test.tsx` (2 testes passaram a sincronizar pelo fim do `sair()`: o cache limpo deixou de provar isso), `LoginPage`/`SignupPage.test.tsx` (helper novo `semearDepoisDaSessaoLida` em `test/cacheDeOutroUsuario.ts`). Comentários de `useSession.ts` e `limparCacheDeUsuario.ts` atualizados.
+- **Provas (CI lido por mim, com `headSha`, passo e nomes):** testes sem a correção, `2752cc3`, CI `46427265700`: caíram **só os 3 previstos** (carteira aberta, "A fica anônima… e depois B aparece", "relida como anônima… o dado de A some"), só em Tests, por asserção; os 2 de erro 500 já passavam (travas, provadas pelas mutações). A correção (`c95bbea`) quebrou **4 testes que eu não previ**: `LoginPage` ×3 e `SignupPage` ×1 ("recusado NÃO apaga o cache"), porque semeavam o cache logo depois do render e a leitura anônima da sessão já o apagava; corrigidos com `semearDepoisDaSessaoLida` (`66b2086`). A revisão pegou que 2 testes do `Header` perderam o sinal de sincronização (`a85e719`). CI verde em `a85e719`.
+- **Mutações sobre `a85e719` (base congelada, PRs rascunho fechados, branches remotas apagadas), todas só em Tests quando caíram:**
+
+| Mutação | PR | `headSha` | Resultado |
+|---|---|---|---|
+| P1 efeito nunca limpa (`&& queryClient === undefined`) | #557 | `7511493` | caem a carteira aberta, "A fica anônima… e depois B aparece" e "relida como anônima…" |
+| P2 `!data` no lugar de `=== null` | #558 | `a0c456a` | caem "a 1ª leitura da sessão falha (500…)" e o antigo "na primeira carga… não limpa o que já está no cache"; **o teste do 500 na releitura NÃO cai** (o TanStack mantém `data`), então só o da 1ª leitura prova o `=== null` |
+| P3 `queryClient.clear()` | #559 | `ddee7ba` | cai em massa (Header ×5, Login ×4, Signup ×2, useSession ×2, `rotas.test.tsx` ×2, ProfilePage ×1): a sessão some junto |
+| P5 `LoginPage` sem `limparCacheDeUsuario` | #560 | `7ff02dd` | só "login com sucesso apaga o dado de todas as features…" (prova que o teste reescrito ainda pega o `LoginPage`) |
+| P6 `SignupPage` sem `limparCacheDeUsuario` | #561 | `21aba77` | só "cadastro com sucesso apaga o dado…" |
+| P7 `catch` do `sair()` sem o guard de id | #562 | `867b2bc` | só "se a sessão vira outra pessoa durante o sair(), o aviso não é religado para ela" |
+| P8 `sair()` só limpa com `saiu` (tira `\|\| sessaoRelida == null`) | #563 | `5671ae3` | **sobreviveu** (CI verde): a metade ficou redundante com o efeito |
+| P9 zerar o `dono` ao ficar anônima | #564 | `f8519ca` | **sobreviveu** (CI verde): o caso A→anônimo→B agora sai limpo pelo efeito |
+
+- **Previsões minhas:** o plano previa M2 caindo no teste do 500 na releitura; errei (só cai no da 1ª leitura, o revisor avisou). Não previ os 4 testes de login/cadastro que a correção quebrava; vieram do CI.
+- **Não verificado:** nada visto em navegador (nem o refetch por foco entre abas nem a ordem de commit em build de produção; só jsdom); o fonte do TanStack 5.107.0 segue não lido (a ordem "efeito depois do commit que desmonta a página" é medida pelo teste da carteira aberta; que o erro mantém `data` é lido do CI); o `MutationCache` não é limpo (ver PENDING b1); P8 e P9 sem prova (código redundante mantido por defesa em profundidade, a decidir); a estabilidade do helper `semearDepoisDaSessaoLida` (usa `setTimeout(0)` dentro de `act`; falha alto, não passa falso) com 1 rodada de CI.
+- **Deslizes meus:** rodei um `cat >> arquivo` com heredoc vazio num arquivo de teste (no-op, mas o `CLAUDE.md` manda editar só com `Edit`); as branches locais `mut/*` ficam para o seu `-D`.
+- **Aberto:** ver o `PENDING.md` (item "Cache de A sob a sessão de B": (b1) a (b4) e as sobras (c) a (g)). Estado: #556 aguardando merge.
+
 ### 2026-11-30 — Sessão 69 (PATCH do avatar de A em voo sob a sessão de B, sessão individual, §4)
 
 - **Modo:** sessão individual, plan mode (plano aprovado pelo `ExitPlanMode`; o dono confirmou o §4 com "vamos de a" depois de eu recomendar a sobra (a) do item "Cache de A sob a sessão de B"). `adversarial-reviewer` e `security-auditor`, 1 passe cada. Estado da abertura: o registro dizia "#538 aguardando merge", mas o GitHub mostrava `MERGED` (2026-11-30 01:12 UTC).
