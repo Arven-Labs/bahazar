@@ -308,7 +308,7 @@ def _abrir_sob_trava(
             user,
             sorteado.skin,
             valor,
-            acquired_via=AcquiredVia.CASE_OPENING,
+            acquired_via=AcquiredVia.ADMIN_GRANT,
             ref_id=abertura_id,
         )
     except inventory_services.InventoryError as erro:
