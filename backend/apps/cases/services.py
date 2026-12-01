@@ -274,7 +274,7 @@ def _abrir_sob_trava(
         .first()
     )
     if existente is not None:
-        if existente.case_id != case_id:
+        if existente.case_id is None:
             raise IdempotencyKeyReused
         return _JA_ABERTA, _corpo(existente, existente.result_instance.float_value)
     # 3. A caixa, sob `FOR SHARE`. O preço pago vem daqui, nunca do pedido.
