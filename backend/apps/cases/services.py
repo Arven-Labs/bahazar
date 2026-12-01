@@ -405,5 +405,5 @@ def open_case(user: User, case_id: uuid.UUID, *, idempotency_key: str) -> Openin
     except EconomyKeyReused as erro:
         raise IdempotencyKeyReused from erro
     except EconomyExhausted as erro:
-        raise IdempotencyUnavailable from erro
+        raise erro
     return _resultado(saida.body, replayed=saida.replayed or saida.status == _JA_ABERTA)
