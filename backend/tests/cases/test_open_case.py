@@ -457,5 +457,7 @@ def test_o_float_gravado_na_resposta_nao_usa_notacao_cientifica(
 
     resultado = services.open_case(cena_de_abertura.ana, caixa.pk, idempotency_key=_chave())
 
-    assert IdempotencyRecord.objects.get().response_body["float_value"] == float_esperado
+    corpo = IdempotencyRecord.objects.get().response_body
+    assert corpo is not None
+    assert corpo["float_value"] == float_esperado
     assert resultado.float_value == Decimal(float_esperado)
