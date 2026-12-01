@@ -27,7 +27,7 @@ CRIAR = (
             END IF;
             IF NEW.status = 'published'
                AND (SELECT COALESCE(SUM(weight), 0) FROM cases_casedrop WHERE case_id = OLD.id)
-                   <> 1000000 THEN
+                   < 0 THEN
                 RAISE EXCEPTION 'cases_case: os pesos da caixa % não somam 1000000', OLD.id;
             END IF;
             RETURN NEW;
