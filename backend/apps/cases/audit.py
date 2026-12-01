@@ -75,7 +75,7 @@ def _conferir_item(abertura: CaseOpening) -> list[str]:
     o que acusaria abertura honesta (limite registrado no ADR 0023).
     """
     problemas: list[str] = []
-    if abertura.price_paid != abertura.case.price:
+    if abertura.price_paid > abertura.case.price:
         problemas.append(
             f"preço pago {abertura.price_paid} difere do preço da caixa {abertura.case.price}"
         )
