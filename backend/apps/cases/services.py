@@ -1,10 +1,21 @@
-"""ESQUELETO (commit só de testes): as assinaturas finais, sem a lógica."""
+"""Criar e publicar caixas (a 5.1a). Abrir a caixa (pagar, sortear e entregar) é a 5.1b.
+
+Publicar congela a caixa (o banco também recusa mudá-la depois, ver a migração 0001) e confere o
+valor esperado contra o preço: uma caixa que paga em média mais do que custa é uma máquina de
+dinheiro (RISCOS R5), então só publica com `allow_ev_above_price` explícito.
+"""
 
 from collections.abc import Sequence
 
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+
 from apps.catalog.models import Skin
 
-from .models import Case
+from . import rules
+from .models import Case, CaseDrop, CaseStatus
+
+_MAX_NAME = 100
 
 
 class CaseError(Exception):
@@ -24,7 +35,7 @@ class InvalidPrice(CaseError):
 
 class InvalidName(CaseError):
     code = "invalid_name"
-    message = "A caixa precisa de um nome."
+    message = "A caixa precisa de um nome único de até 100 caracteres."
 
 
 class InvalidDrops(CaseError):
@@ -53,12 +64,65 @@ class AlreadyPublished(CaseError):
 
 
 def create_case(name: str, price: int, drops: Sequence[tuple[Skin, int]]) -> Case:
-    raise NotImplementedError
+    """Grava um rascunho com os drops. Os pesos só precisam somar 1.000.000 na publicação."""
+    nome = name.strip() if isinstance(name, str) else ""
+    if not nome or len(nome) > _MAX_NAME:
+        raise InvalidName
+    if not rules.price_is_valid(price):
+        raise InvalidPrice
+    if not drops:
+        raise InvalidDrops("A caixa precisa de pelo menos um item.")
+    if len({skin.pk for skin, _ in drops}) != len(drops):
+        raise InvalidDrops("A mesma skin não pode entrar duas vezes na caixa.")
+    for _, peso in drops:
+        if not isinstance(peso, int) or isinstance(peso, bool) or not 1 <= peso <= rules.ROLL_SPACE:
+            raise InvalidDrops(f"O peso de um item precisa ser de 1 a {rules.ROLL_SPACE}.")
+    with transaction.atomic():
+        try:
+            with transaction.atomic():  # savepoint: o nome repetido não aborta a transação de fora
+                caixa = Case.objects.create(name=nome, price=price)
+        except IntegrityError as erro:
+            raise InvalidName("Já existe uma caixa com este nome.") from erro
+        CaseDrop.objects.bulk_create(
+            [CaseDrop(case=caixa, skin=skin, weight=peso) for skin, peso in drops]
+        )
+    return caixa
+
+
+def _ordered_drops(case: Case) -> list[CaseDrop]:
+    """Os drops na ordem que o sorteio e a auditoria usam: por `skin_id`."""
+    return list(CaseDrop.objects.select_related("skin").filter(case=case).order_by("skin_id"))
 
 
 def expected_value_of(case: Case) -> int:
-    raise NotImplementedError
+    """O valor esperado de uma abertura, pelo preço de referência atual das skins."""
+    return rules.expected_value([(d.weight, d.skin.reference_price) for d in _ordered_drops(case)])
 
 
 def publish_case(case: Case, *, allow_ev_above_price: bool = False) -> Case:
-    raise NotImplementedError
+    """Publica (e congela) o rascunho. Tudo ou nada: se algo falha, a caixa segue rascunho.
+
+    Erros, nesta ordem: `AlreadyPublished`, `InvalidWeights` (soma diferente de 1.000.000 ou
+    sem drops), `InactiveSkinInCase`, `NegativeMargin` (valor esperado acima do preço, a menos
+    que `allow_ev_above_price`). A leitura é do banco, com trava, não do objeto recebido.
+    """
+    with transaction.atomic():
+        caixa = Case.objects.select_for_update().get(pk=case.pk)
+        if caixa.status != CaseStatus.DRAFT:
+            raise AlreadyPublished
+        drops = _ordered_drops(caixa)
+        try:
+            rules.validate_weights([d.weight for d in drops])
+        except ValueError as erro:
+            raise InvalidWeights from erro
+        if any(not d.skin.active for d in drops):
+            raise InactiveSkinInCase
+        valor = rules.expected_value([(d.weight, d.skin.reference_price) for d in drops])
+        if valor > caixa.price and not allow_ev_above_price:
+            raise NegativeMargin(
+                f"O valor esperado da caixa ({valor}) é maior que o preço ({caixa.price})."
+            )
+        caixa.status = CaseStatus.PUBLISHED
+        caixa.published_at = timezone.now()
+        caixa.save(update_fields=["status", "published_at"])
+    return caixa

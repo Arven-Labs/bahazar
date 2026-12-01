@@ -90,6 +90,13 @@ def test_ninguem_fora_de_cases_importa_cases() -> None:
     assert achados == []
 
 
+def test_o_espaco_do_sorteio_do_modelo_e_o_das_regras() -> None:
+    """`models` repete `ROLL_SPACE` para não importar `rules`; este teste impede que se separem."""
+    from apps.cases import models, rules
+
+    assert models._ROLL_SPACE == rules.ROLL_SPACE == 1_000_000
+
+
 def test_so_inventory_services_cria_instancias() -> None:
     """GUIDELINES 2: a caixa entrega o item por `inventory.services`, nunca pelo ORM."""
     achados = [
