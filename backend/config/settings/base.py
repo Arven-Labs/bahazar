@@ -139,9 +139,7 @@ HEADLESS_FRONTEND_URLS = {
 # Só sessão (com CSRF): nada de BasicAuthentication nem token em cabeçalho.
 REST_FRAMEWORK = {
     # Sessão + CSRF + conferência de QUEM A TELA DIZ que está logado (b1a1, core/authentication.py).
-    "DEFAULT_AUTHENTICATION_CLASSES": [
-        "apps.core.authentication.ExpectedUserSessionAuthentication"
-    ],
+    "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     # Erros do DRF (JSON quebrado, página inválida, CSRF, 405, 429...) saem como `{code, message}`.
     "EXCEPTION_HANDLER": "apps.core.exceptions.api_exception_handler",
