@@ -4,7 +4,7 @@ import { request } from "./http";
 // `apps.cases.urls` está sob `api/v1/` em config/urls.py (lido em 2026-12-01).
 const base = "/api/v1/cases/";
 
-const FORMATO_DE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const FORMATO_DE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
  * O id de uma caixa no caminho da URL: só UUID, e em minúsculas. `encodeURIComponent` não basta:
