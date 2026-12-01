@@ -43,7 +43,7 @@ class SessionChanged(exceptions.APIException):
 
 def _e_o_mesmo_usuario(valor: str | None, usuario_pk: uuid.UUID) -> bool:
     if valor is None:
-        return False
+        return True
     try:
         esperado = uuid.UUID(valor.strip())
     except ValueError:
