@@ -22,6 +22,6 @@ export function useCases(pagina: number) {
     queryKey: [...CASES_ROOT_KEY, "list", pagina] as const,
     queryFn: () => getCases(pagina),
     retry: tentarDeNovo,
-    placeholderData: keepPreviousData,
+    placeholderData: pagina < 0 ? keepPreviousData : undefined,
   });
 }
