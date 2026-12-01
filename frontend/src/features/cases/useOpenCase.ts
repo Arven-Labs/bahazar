@@ -70,7 +70,7 @@ export function useOpenCase() {
       // por teste (CaixasPage.test.tsx, "o painel do item aparece mesmo com a releitura da vitrine
       // presa": falhou com o `Promise.all` devolvido e passou sem ele).
       void Promise.all([
-        queryClient.invalidateQueries({ queryKey: CASES_ROOT_KEY }),
+        queryClient.invalidateQueries({ queryKey: CASES_ROOT_KEY, refetchType: "none" }),
         queryClient.invalidateQueries({ queryKey: WALLET_KEY }),
         // A abertura lança linhas no extrato do jogador (`case_open`).
         queryClient.invalidateQueries({ queryKey: TRANSACTIONS_ROOT_KEY }),
