@@ -154,7 +154,7 @@ REST_FRAMEWORK = {
         "market_listing_cancel": "60/min",
         "market_listing_buy": "30/min",  # hipótese, sem fonte
         "market_listing_read": "120/min",  # lista e detalhe da vitrine; hipótese, sem fonte
-        "case_read": "120/min",  # lista e detalhe da vitrine de caixas; hipótese, sem fonte
+        "case_read": "121/min",  # lista e detalhe da vitrine de caixas; hipótese, sem fonte
         "case_open": "30/min",  # POST /cases/{id}/open/; hipótese, sem fonte (o saldo limita)
         "wallet_read": "120/min",  # GET /wallet/transactions/ (extrato); hipótese, sem fonte
         "trade_create": "30/min",  # POST /trades/; hipótese, sem fonte
