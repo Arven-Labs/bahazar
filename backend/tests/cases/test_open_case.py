@@ -419,9 +419,12 @@ def test_aposentar_nao_toca_a_caixa_publicada_com_override(
 
 
 def test_aposentar_caixa_inexistente_ou_ja_aposentada_nao_levanta_nem_muda_nada(
-    cena_de_abertura: SimpleNamespace,
+    cena_de_abertura: SimpleNamespace, caplog: pytest.LogCaptureFixture
 ) -> None:
+    """A margem está QUEBRADA (B a 6.000): sem a checagem do status, a já aposentada seria
+    aposentada de novo e deixaria o aviso no log (com preços normais nada a denunciaria)."""
     cena = cena_de_abertura
+    Skin.objects.filter(pk=cena.skin_b.pk).update(reference_price=6000)
     aposentada = caixa_com_drops(
         [(cena.skin_a, 600_000), (cena.skin_b, 400_000)],
         price=2000,
@@ -429,11 +432,13 @@ def test_aposentar_caixa_inexistente_ou_ja_aposentada_nao_levanta_nem_muda_nada(
         name="Caixa Velha",
     )
 
-    services._aposentar_se_ainda_acima(uuid.uuid4())
-    services._aposentar_se_ainda_acima(aposentada.pk)
+    with caplog.at_level(logging.WARNING, logger="apps.cases.services"):
+        services._aposentar_se_ainda_acima(uuid.uuid4())
+        services._aposentar_se_ainda_acima(aposentada.pk)
 
+    assert caplog.records == []
     assert Case.objects.get(pk=aposentada.pk).status == CaseStatus.RETIRED
-    assert Case.objects.get(pk=cena.caixa.pk).status == CaseStatus.PUBLISHED
+    assert Case.objects.get(pk=cena.caixa.pk).status == CaseStatus.PUBLISHED  # nem foi chamada
 
 
 @pytest.mark.parametrize(
