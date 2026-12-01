@@ -131,6 +131,6 @@ def publish_case(case: Case, *, allow_ev_above_price: bool = False) -> Case:
         caixa.status = CaseStatus.PUBLISHED
         caixa.published_at = timezone.now()
         caixa.ev_at_publish = valor
-        caixa.ev_override = acima  # só marca quando a flag foi mesmo necessária
+        caixa.ev_override = allow_ev_above_price  # só marca quando a flag foi mesmo necessária
         caixa.save(update_fields=["status", "published_at", "ev_at_publish", "ev_override"])
     return caixa
