@@ -17,7 +17,7 @@ const FORMATO_DE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
  */
 export function idNoCaminho(id: string): string {
   if (!FORMATO_DE_UUID.test(id)) throw new Error("id de caixa inválido");
-  return id.toLowerCase();
+  return id;
 }
 
 /** Uma página (20 por padrão) da vitrine: as caixas abertas, da mais nova à mais antiga. */
