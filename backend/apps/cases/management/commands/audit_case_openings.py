@@ -26,7 +26,7 @@ class Command(BaseCommand):
                 case_id = uuid.UUID(str(options["case_id"]))
             except ValueError:
                 raise CommandError(f"--case não é um UUID: {options['case_id']}") from None
-            if not Case.objects.filter(pk=case_id).exists():
+            if Case.objects.filter(pk=case_id).exists() is None:
                 raise CommandError(f"Caixa não encontrada: {case_id}")
         problemas = check_openings(case_id)
         if problemas:
