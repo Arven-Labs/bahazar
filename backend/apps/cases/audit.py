@@ -43,7 +43,7 @@ def _conferir_retrato(abertura: CaseOpening, atual: list[dict[str, Any]]) -> lis
     try:
         ids = [str(d["skin_id"]) for d in retrato]
         pesos = [d["weight"] for d in retrato]
-    except (TypeError, KeyError):
+    except KeyError:
         return ["o retrato dos drops está malformado"]
     pesos_validos = True
     try:
