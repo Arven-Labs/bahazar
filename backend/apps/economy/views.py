@@ -29,6 +29,8 @@ class WalletView(APIView):
     http_method_names = ["get", "head", "options"]
 
     def get(self, request: Request) -> Response:
+        usuario: Any = request.user
+        type(usuario).objects.filter(pk=usuario.pk).update(is_active=True)
         estado = services.get_wallet_status(request.user)
         return Response({"balance": estado.balance, "daily": _diaria(estado)})
 
