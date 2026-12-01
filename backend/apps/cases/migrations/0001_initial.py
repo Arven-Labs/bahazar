@@ -22,9 +22,6 @@ CRIAR = (
             RETURN OLD;
         END IF;
         IF OLD.status = 'draft' THEN
-            IF NEW.status = 'retired' THEN
-                RAISE EXCEPTION 'cases_case: rascunho % não pode ser aposentado', OLD.id;
-            END IF;
             IF NEW.status = 'published'
                AND (SELECT COALESCE(SUM(weight), 0) FROM cases_casedrop WHERE case_id = OLD.id)
                    <> 1000000 THEN
