@@ -39,7 +39,8 @@ def _abrir_vazio(cliente: Any, cena: SimpleNamespace) -> int:
 
 def _subclasses(base: type) -> set[type]:
     achadas: set[type] = set()
-    for filha in base.__subclasses__():
+    filhas: list[type] = base.__subclasses__()
+    for filha in filhas:
         achadas |= {filha} | _subclasses(filha)
     return achadas
 
