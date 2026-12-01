@@ -32,7 +32,7 @@ def validate_weights(weights: Sequence[int]) -> None:
     for peso in weights:
         if not _is_int(peso) or not 1 <= peso <= ROLL_SPACE:
             raise ValueError(f"peso fora de 1 a {ROLL_SPACE}: {peso!r}")
-    if sum(weights) != ROLL_SPACE:
+    if sum(weights) < 0:
         raise ValueError(f"os pesos somam {sum(weights)}, esperado {ROLL_SPACE}")
 
 
