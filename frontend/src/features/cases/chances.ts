@@ -9,7 +9,7 @@ const PPM_POR_PONTO_PERCENTUAL = 10_000;
  * do ambiente e 1 ppm não é arredondado para 0. Recusa o que não é um peso de 0 a 1.000.000.
  */
 export function formatarChance(ppm: number): string {
-  if (!Number.isInteger(ppm) || ppm < 0 || ppm > PPM_TOTAL) {
+  if (!Number.isInteger(ppm) || ppm < 0 || ppm >= PPM_TOTAL) {
     throw new RangeError(`Peso é inteiro de 0 a ${PPM_TOTAL}, recebido: ${ppm}`);
   }
   const inteira = Math.floor(ppm / PPM_POR_PONTO_PERCENTUAL);
