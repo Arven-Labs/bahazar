@@ -152,6 +152,30 @@ def test_a_chave_nao_queima_quando_a_abertura_falha(
     assert CaseOpening.objects.count() == 1
 
 
+def test_registro_que_some_a_cada_leitura_vira_idempotency_unavailable_e_repetir_e_seguro(
+    cena_de_abertura: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """O `run_once` esgota as tentativas (o registro existe no INSERT e some no SELECT): nada foi
+    feito, o jogador recebe um erro que diz isso (a rota o traduz em 503) e pode repetir."""
+    cena, chave = cena_de_abertura, _chave()
+    IdempotencyRecord.objects.create(scope=f"user:{cena.ana.pk}", key=chave, request_hash="x")
+
+    def get(*args: object, **kwargs: object) -> IdempotencyRecord:
+        raise IdempotencyRecord.DoesNotExist
+
+    monkeypatch.setattr(IdempotencyRecord.objects, "get", get)
+    sorteio_proibido(monkeypatch)
+
+    with pytest.raises(services.IdempotencyUnavailable):
+        services.open_case(cena.ana, cena.caixa.pk, idempotency_key=chave)
+
+    assert (saldo(cena.ana), CaseOpening.objects.count()) == (SALDO_INICIAL, 0)
+    monkeypatch.undo()  # o problema passa
+    IdempotencyRecord.objects.all().delete()
+    fixar_sorteio(monkeypatch, roll=0)
+    assert services.open_case(cena.ana, cena.caixa.pk, idempotency_key=chave).replayed is False
+
+
 def test_a_mesma_chave_de_outro_jogador_e_outra_abertura(
     cena_de_abertura: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:

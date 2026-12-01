@@ -107,7 +107,8 @@ def test_so_secrets_sorteia_na_caixa() -> None:
     ]
 
     assert achados == []
-    assert "randbelow" in _codigo()["services.py"]
+    # o import de verdade (AST), não a palavra num comentário
+    assert "secrets.randbelow" in _modulos_importados(_codigo()["services.py"], "apps.cases")
 
 
 def test_so_inventory_services_cria_instancias() -> None:

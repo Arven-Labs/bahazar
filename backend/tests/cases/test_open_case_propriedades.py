@@ -50,7 +50,7 @@ def test_cada_abertura_respeita_os_invariantes_que_o_banco_nao_confere(
     faixas = {barata.pk: ("0.1", "0.9"), cara.pk: ("0.3", "0.7")}
 
     for roll in ROLLS:
-        passo = random.Random(roll).randrange(10**9 + 1)  # noqa: S311 (dado de teste)
+        passo = random.Random(roll).randrange(10**9 + 1)  # noqa: S311
         fixar_sorteio(monkeypatch, roll=roll, passo=passo)
         resultado = services.open_case(cena.ana, caixa.pk, idempotency_key=str(uuid.uuid4()))
 
