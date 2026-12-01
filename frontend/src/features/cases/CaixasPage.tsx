@@ -157,7 +157,7 @@ export default function CaixasPage() {
         </div>
       )}
       {erro && (
-        <p role="alert" className="text-sm text-primary">
+        <p className="text-sm text-primary">
           {erro}
         </p>
       )}
