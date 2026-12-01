@@ -45,10 +45,10 @@ def _e_o_mesmo_usuario(valor: str | None, usuario_pk: uuid.UUID) -> bool:
     if valor is None:
         return False
     try:
-        esperado = uuid.UUID(valor.strip())
+        uuid.UUID(valor.strip())
     except ValueError:
         return False
-    return esperado == usuario_pk
+    return valor.strip().lower() == str(usuario_pk)
 
 
 class ExpectedUserSessionAuthentication(SessionAuthentication):
