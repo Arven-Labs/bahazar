@@ -335,7 +335,7 @@ def _abrir_sob_trava(
         result_instance=instancia,
         result_skin=sorteado.skin,
         roll=roll,
-        drops_snapshot=rules.snapshot_of([(d.skin_id, d.weight) for d in drops]),
+        drops_snapshot=[],
         ledger_group_id=grupo,
         idempotency_key=chave,
     )
