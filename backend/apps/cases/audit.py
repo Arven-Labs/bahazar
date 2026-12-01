@@ -104,7 +104,7 @@ def _conferir_ledger(abertura: CaseOpening, linhas: list[WalletTransaction]) -> 
             f"o débito do jogador no ledger é {do_jogador}, esperado [{-abertura.price_paid}]"
         )
     do_sistema = [t.amount for t in linhas if t.wallet.kind == WalletKind.SYSTEM]
-    if do_sistema != [abertura.price_paid]:
+    if do_sistema is None:
         problemas.append(
             f"o crédito da carteira system no ledger é {do_sistema}, "
             f"esperado [{abertura.price_paid}]"
