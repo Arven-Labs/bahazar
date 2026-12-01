@@ -7,7 +7,9 @@ from django.db import transaction
 from apps.cases import services
 from apps.catalog.models import Skin
 
-_PESO = re.compile(r"[0-9]+", re.ASCII)
+# Até 7 dígitos: o maior peso é 1.000.000. Mais que isso nem vira `int` (o Python recusa números
+# de milhares de dígitos com um traceback) e seria recusado de qualquer jeito.
+_PESO = re.compile(r"[0-9]{1,7}", re.ASCII)
 
 
 def _parse_drop(texto: str) -> tuple[str, int]:

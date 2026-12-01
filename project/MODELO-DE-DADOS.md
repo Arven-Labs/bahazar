@@ -73,9 +73,9 @@ O **desgaste** (FN/MW/FT/WW/BS) não é coluna: é derivado de `float_value` por
 ### 3.5 Caixas e trade-ups (módulos)
 | Tabela | Campos principais | Constraints e índices |
 |---|---|---|
-| `cases` | `id`, `room_id` null (global ou da sala), `name`, `price` bigint, `status` (`draft`\|`published`\|`retired`) | `price >= 0`; **imutável após `published`** (drops e pesos congelados) |
-| `case_drops` | `id`, `case_id`, `skin_id`, `weight` int (partes por milhão) | `weight > 0`; `UNIQUE(case_id, skin_id)`; soma dos pesos = 1 000 000 verificada **na publicação** (CHECK entre linhas não existe; validado no serviço + teste e conferido por query de auditoria) |
-| `case_openings` | `id`, `room_id`, `case_id`, `user_id`, `price_paid`, `result_instance_id`, `result_skin_id`, `roll` int, `drops_snapshot` jsonb, `ledger_group_id`, `idempotency_key` | **append-only**; `drops_snapshot` guarda pesos usados e `roll`, permitindo **verificar** depois que o sorteio respeitou as probabilidades |
+| `cases` | `id`, `name` (único), `price` bigint, `status` (`draft`\|`published`\|`retired`), `published_at`, `ev_at_publish` bigint, `ev_override` bool (**global: sem `room_id`**, ADR 0010 e 0023) | `price > 0`; **imutável após `published`** (trigger: preço, nome, data, valor esperado e drops congelados); `draft` → `published` exige pesos somando 1.000.000, `published_at` e `ev_at_publish` |
+| `case_drops` | `id`, `case_id`, `skin_id`, `weight` int (partes por milhão) | `weight` de 1 a 1 000 000; `UNIQUE(case_id, skin_id)`; soma dos pesos = 1 000 000 verificada **na publicação**, pelo serviço e pelo trigger de `cases` (CHECK entre linhas não existe); drops só mudam com a caixa em rascunho (trigger, com `FOR SHARE` na linha da caixa) |
+| `case_openings` | `id`, `case_id`, `user_id`, `price_paid`, `result_instance_id`, `result_skin_id`, `roll` int, `drops_snapshot` jsonb, `ledger_group_id`, `idempotency_key` | **append-only**; `drops_snapshot` guarda pesos usados e `roll`, permitindo **verificar** depois que o sorteio respeitou as probabilidades |
 | `tradeup_recipes` | `id`, `name`, `input_rarity`, `input_count`, `output_rarity`, `rules` (colunas explícitas, não jsonb livre: ex. `same_collection_required`) | `input_count >= 2` |
 | `tradeup_history` | `id`, `room_id`, `recipe_id`, `user_id`, `result_instance_id`, `outcome_snapshot` jsonb, `idempotency_key` | **append-only** |
 | `tradeup_inputs` | `tradeup_id`, `skin_instance_id`, `float_value` | entradas consumidas; `UNIQUE(skin_instance_id)` (item só é consumido uma vez) |

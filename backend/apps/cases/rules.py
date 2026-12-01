@@ -26,11 +26,20 @@ def price_is_valid(value: object) -> bool:
 
 
 def weight_is_valid(value: object) -> bool:
-    raise NotImplementedError  # ESQUELETO (commit só de testes)
+    """O peso de um drop é um inteiro de 1 a `ROLL_SPACE` (partes por milhão)?"""
+    if not isinstance(value, int) or isinstance(value, bool):
+        return False
+    return 1 <= value <= ROLL_SPACE
 
 
 def expected_value_exceeds(drops: Sequence[tuple[int, int]], price: int) -> bool:
-    raise NotImplementedError  # ESQUELETO (commit só de testes)
+    """O valor esperado EXATO passa do preço? Compara sem arredondar.
+
+    `expected_value` arredonda para baixo, e com ele um valor esperado de 1,5 contra preço 1
+    daria 1 > 1 falso: a caixa pagaria 50% a mais do que custa e passaria. Aqui a comparação é
+    `sum(peso * preço) > price * ROLL_SPACE`, em inteiros.
+    """
+    return sum(peso * preco for peso, preco in drops) > price * ROLL_SPACE
 
 
 def validate_weights(weights: Sequence[int]) -> None:
@@ -38,7 +47,7 @@ def validate_weights(weights: Sequence[int]) -> None:
     if not weights:
         raise ValueError("a caixa precisa de pelo menos um drop")
     for peso in weights:
-        if not _is_int(peso) or not 1 <= peso <= ROLL_SPACE:
+        if not weight_is_valid(peso):
             raise ValueError(f"peso fora de 1 a {ROLL_SPACE}: {peso!r}")
     if sum(weights) != ROLL_SPACE:
         raise ValueError(f"os pesos somam {sum(weights)}, esperado {ROLL_SPACE}")

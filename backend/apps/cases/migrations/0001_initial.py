@@ -22,10 +22,20 @@ CRIAR = (
             RETURN OLD;
         END IF;
         IF OLD.status = 'draft' THEN
+            IF NEW.status = 'retired' THEN
+                RAISE EXCEPTION 'cases_case: rascunho % não pode ser aposentado', OLD.id;
+            END IF;
+            IF NEW.status = 'published'
+               AND (SELECT COALESCE(SUM(weight), 0) FROM cases_casedrop WHERE case_id = OLD.id)
+                   <> 1000000 THEN
+                RAISE EXCEPTION 'cases_case: os pesos da caixa % não somam 1000000', OLD.id;
+            END IF;
             RETURN NEW;
         END IF;
         IF NEW.id <> OLD.id OR NEW.name <> OLD.name OR NEW.price <> OLD.price
            OR NEW.published_at IS DISTINCT FROM OLD.published_at
+           OR NEW.ev_at_publish IS DISTINCT FROM OLD.ev_at_publish
+           OR NEW.ev_override <> OLD.ev_override
            OR NEW.created_at <> OLD.created_at THEN
             RAISE EXCEPTION 'cases_case: caixa % está congelada', OLD.id;
         END IF;
@@ -42,20 +52,22 @@ CRIAR = (
     BEFORE UPDATE OR DELETE ON cases_case
     FOR EACH ROW EXECUTE FUNCTION cases_case_freeze()
     """,
-    # Drops: só mudam com a caixa em rascunho (inserir, mudar o peso, trocar a skin, apagar).
+    # Drops: só mudam com a caixa em rascunho (inserir, mudar o peso, trocar a skin, apagar). O
+    # `FOR SHARE` é essencial: sem ele o trigger lê o status SEM esperar uma publicação em curso
+    # (a versão não comitada é invisível), e o drop entra numa caixa que a validação já fechou.
     """
     CREATE FUNCTION cases_casedrop_freeze() RETURNS trigger AS $$
     DECLARE
         situacao text;
     BEGIN
         IF TG_OP IN ('UPDATE', 'DELETE') THEN
-            SELECT status INTO situacao FROM cases_case WHERE id = OLD.case_id;
+            SELECT status INTO situacao FROM cases_case WHERE id = OLD.case_id FOR SHARE;
             IF situacao IS NOT NULL AND situacao <> 'draft' THEN
                 RAISE EXCEPTION 'cases_casedrop: a caixa % está congelada', OLD.case_id;
             END IF;
         END IF;
         IF TG_OP IN ('INSERT', 'UPDATE') THEN
-            SELECT status INTO situacao FROM cases_case WHERE id = NEW.case_id;
+            SELECT status INTO situacao FROM cases_case WHERE id = NEW.case_id FOR SHARE;
             IF situacao IS NOT NULL AND situacao <> 'draft' THEN
                 RAISE EXCEPTION 'cases_casedrop: a caixa % está congelada', NEW.case_id;
             END IF;
@@ -224,6 +236,17 @@ class Migration(migrations.Migration):
             constraint=models.CheckConstraint(
                 condition=models.Q(("status__in", ["draft", "published", "retired"])),
                 name="case_status_valid",
+            ),
+        ),
+        migrations.AddConstraint(
+            model_name="case",
+            constraint=models.CheckConstraint(
+                condition=models.Q(
+                    ("status", "draft"),
+                    models.Q(("ev_at_publish__isnull", False), ("published_at__isnull", False)),
+                    _connector="OR",
+                ),
+                name="case_published_has_date_and_ev",
             ),
         ),
         migrations.AddConstraint(

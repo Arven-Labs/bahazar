@@ -75,7 +75,7 @@ def create_case(name: str, price: int, drops: Sequence[tuple[Skin, int]]) -> Cas
     if len({skin.pk for skin, _ in drops}) != len(drops):
         raise InvalidDrops("A mesma skin não pode entrar duas vezes na caixa.")
     for _, peso in drops:
-        if not isinstance(peso, int) or isinstance(peso, bool) or not 1 <= peso <= rules.ROLL_SPACE:
+        if not rules.weight_is_valid(peso):
             raise InvalidDrops(f"O peso de um item precisa ser de 1 a {rules.ROLL_SPACE}.")
     with transaction.atomic():
         try:
@@ -104,7 +104,10 @@ def publish_case(case: Case, *, allow_ev_above_price: bool = False) -> Case:
 
     Erros, nesta ordem: `AlreadyPublished`, `InvalidWeights` (soma diferente de 1.000.000 ou
     sem drops), `InactiveSkinInCase`, `NegativeMargin` (valor esperado acima do preço, a menos
-    que `allow_ev_above_price`). A leitura é do banco, com trava, não do objeto recebido.
+    que `allow_ev_above_price`). A leitura é do banco, com trava, não do objeto recebido, e o que
+    se devolve é a linha relida e publicada: o objeto recebido NÃO é atualizado (releia-o se
+    precisar). Grava `ev_at_publish` (o valor esperado de agora) e `ev_override` (a flag foi
+    necessária), porque o preço de referência das skins muda a cada import (ADR 0023).
     """
     with transaction.atomic():
         caixa = Case.objects.select_for_update().get(pk=case.pk)
@@ -117,12 +120,17 @@ def publish_case(case: Case, *, allow_ev_above_price: bool = False) -> Case:
             raise InvalidWeights from erro
         if any(not d.skin.active for d in drops):
             raise InactiveSkinInCase
-        valor = rules.expected_value([(d.weight, d.skin.reference_price) for d in drops])
-        if valor > caixa.price and not allow_ev_above_price:
+        pares = [(d.weight, d.skin.reference_price) for d in drops]
+        valor = rules.expected_value(pares)
+        # A margem compara o valor EXATO (sem arredondar para baixo): ver `expected_value_exceeds`.
+        acima = rules.expected_value_exceeds(pares, caixa.price)
+        if acima and not allow_ev_above_price:
             raise NegativeMargin(
                 f"O valor esperado da caixa ({valor}) é maior que o preço ({caixa.price})."
             )
         caixa.status = CaseStatus.PUBLISHED
         caixa.published_at = timezone.now()
-        caixa.save(update_fields=["status", "published_at"])
+        caixa.ev_at_publish = valor
+        caixa.ev_override = acima  # só marca quando a flag foi mesmo necessária
+        caixa.save(update_fields=["status", "published_at", "ev_at_publish", "ev_override"])
     return caixa

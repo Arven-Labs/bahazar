@@ -42,6 +42,13 @@ class Case(models.Model):
             models.CheckConstraint(
                 condition=Q(status__in=CaseStatus.values), name="case_status_valid"
             ),
+            # Fora do rascunho a caixa tem data e valor esperado gravados: ninguém publica por
+            # um `UPDATE` que pule o serviço.
+            models.CheckConstraint(
+                condition=Q(status=CaseStatus.DRAFT)
+                | Q(published_at__isnull=False, ev_at_publish__isnull=False),
+                name="case_published_has_date_and_ev",
+            ),
         ]
 
     def __str__(self) -> str:
