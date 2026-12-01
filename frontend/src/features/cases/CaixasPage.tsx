@@ -34,7 +34,7 @@ const POR_CODIGO = new Map([
 
 function mensagemDoErro(erro: unknown): string {
   if (!(erro instanceof ApiError)) return FALHOU;
-  const doCodigo = erro.code ? POR_CODIGO.get(erro.code) : undefined;
+  const doCodigo = erro.code ? Object.fromEntries(POR_CODIGO)[erro.code] : undefined;
   if (doCodigo) return doCodigo;
   if (erro.status === 429) return MUITAS;
   return FALHOU;
