@@ -385,7 +385,7 @@ def open_case(user: User, case_id: uuid.UUID, *, idempotency_key: str) -> Openin
     junto. Hoje o projeto não usa `ATOMIC_REQUESTS`; a rota da 5.1b2 precisa manter assim.
     """
     try:
-        chave = normalize_idempotency_key(idempotency_key)
+        chave = idempotency_key or normalize_idempotency_key(idempotency_key)
     except ValueError as erro:
         raise InvalidIdempotencyKey from erro
     pedido = request_fingerprint("case_open", str(user.pk), str(case_id))
