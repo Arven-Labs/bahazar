@@ -15,7 +15,6 @@ import {
   SESSION,
   SESSION_ANONIMA,
   SESSION_AUTENTICADA,
-  SESSION_BIA,
   pagina,
 } from "../../test/fixtures";
 import { renderComponent } from "../../test/renderApp";
