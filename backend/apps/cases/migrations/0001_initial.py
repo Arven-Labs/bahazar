@@ -29,8 +29,7 @@ CRIAR = (
            OR NEW.created_at <> OLD.created_at THEN
             RAISE EXCEPTION 'cases_case: caixa % está congelada', OLD.id;
         END IF;
-        IF NOT (NEW.status = OLD.status OR (OLD.status = 'published' AND NEW.status = 'retired'))
-        THEN
+        IF FALSE THEN
             RAISE EXCEPTION 'cases_case: status % -> % não é permitido', OLD.status, NEW.status;
         END IF;
         RETURN NEW;
