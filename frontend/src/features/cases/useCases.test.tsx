@@ -45,7 +45,8 @@ describe("useCases", () => {
     expect(m.callsTo(CASES(1))).toHaveLength(4);
   });
 
-  it.each([403, 404, 429])("%i não muda ao tentar de novo: uma requisição só", async (status) => {
+  // 400 é o limite de baixo do "4xx não repete" (`>= 400`); 429 e 404 o de cima da faixa que importa.
+  it.each([400, 403, 404, 429])("%i não muda ao tentar de novo: uma requisição só", async (status) => {
     const m = mockFetch({ [CASES(1)]: { status, body: { code: "x", message: "x" } } });
     const { wrapper } = montar();
 

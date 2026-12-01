@@ -32,6 +32,11 @@ function renderizar(ui: ReactElement) {
 const FALHAS_DA_LISTA = 4;
 
 const MENSAGEM_DO_SERVIDOR = "MENSAGEM CRUA DO SERVIDOR";
+const CARGA = "Não foi possível carregar as caixas. Tente novamente.";
+const FALHOU =
+  "Não foi possível concluir a ação. Confira seu saldo e seu inventário antes de tentar de novo.";
+/** Uma terceira caixa, para a 3ª página. */
+const CAIXA_FINAL = { ...CAIXA_GELO, id: "9c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f", name: "Caixa Final" };
 
 const OK = (): MockReply => ({ status: 201, body: ABERTURA });
 const ERRO = (status: number, code: string): (() => MockReply) => {
@@ -129,14 +134,27 @@ describe("CaixasPage: a vitrine", () => {
     renderizar(<CaixasPage />);
 
     const alerta = await screen.findByRole("alert");
-    expect(alerta).toHaveTextContent("Não foi possível carregar as caixas. Tente novamente.");
+    expect(alerta).toHaveTextContent(CARGA);
     expect(screen.queryByText(MENSAGEM_DO_SERVIDOR)).toBeNull();
     expect(m.callsTo(CASES(1))).toHaveLength(1);
+    // Na página 1 não há para onde voltar.
+    expect(screen.queryByRole("button", { name: "Voltar à primeira página" })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
 
     expect(await card("Caixa Gelo")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("404 na PÁGINA 1 não é 'a página sumiu': dá o erro de carga e deixa tentar de novo", async () => {
+    mockFetch({ [CASES(1)]: ERRO(404, "not_found") });
+
+    renderizar(<CaixasPage />);
+
+    const alerta = await screen.findByRole("alert");
+    expect(alerta).toHaveTextContent(CARGA);
+    expect(alerta).not.toHaveTextContent("Essa página não existe mais.");
+    expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeInTheDocument();
   });
 
   it("5xx repete a leitura e depois mostra o erro", async () => {
@@ -213,6 +231,76 @@ describe("CaixasPage: as páginas", () => {
     await card("Caixa Gelo");
     expect(screen.getByRole("button", { name: "Anterior" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Próxima" })).toBeEnabled();
+  });
+
+  it("na página do meio, os dois botões ficam travados enquanto a seguinte carrega (o Anterior só pelo placeholder)", async () => {
+    let liberar: () => void = () => {};
+    const segurada = new Promise<void>((resolve) => {
+      liberar = resolve;
+    });
+    const meio = pagina([CAIXA_GELO], {
+      count: 3,
+      previous: "http://x/api/v1/cases/?page=1",
+      next: "http://x/api/v1/cases/?page=3",
+    });
+    mockFetch({
+      [CASES(1)]: { status: 200, body: P1 },
+      [CASES(2)]: { status: 200, body: meio },
+      [CASES(3)]: {
+        status: 200,
+        body: pagina([CAIXA_FINAL], { count: 3, previous: "http://x/api/v1/cases/?page=2" }),
+        wait: segurada,
+      },
+    });
+
+    renderizar(<CaixasPage />);
+    await card("Caixa Fênix");
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await card("Caixa Gelo");
+    // Aqui a página tem `previous` e `next`: só o carregamento da 3ª pode travar os dois botões.
+    expect(screen.getByRole("button", { name: "Anterior" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Próxima" })).toBeDisabled());
+    expect(screen.getByRole("button", { name: "Anterior" })).toBeDisabled();
+    liberar();
+    await card("Caixa Final");
+  });
+
+  it("se a releitura depois de abrir falha: avisa, esconde a lista velha e trava 'Tentar novamente' enquanto relê", async () => {
+    let liberar: () => void = () => {};
+    const segurada = new Promise<void>((resolve) => {
+      liberar = resolve;
+    });
+    let leituras = 0;
+    const m = mockFetch({
+      [ABRIR(C1)]: OK,
+      [CASES(1)]: () => {
+        leituras += 1;
+        if (leituras === 1) return { status: 200, body: pagina([CAIXA_FENIX]) };
+        if (leituras === 2) return { status: 403, body: { code: "forbidden", message: MENSAGEM_DO_SERVIDOR } };
+        return { status: 200, body: pagina([CAIXA_GELO]), wait: segurada };
+      },
+    });
+    renderizar(<CaixasPage />);
+    await card("Caixa Fênix");
+
+    abrir("Caixa Fênix");
+
+    // O erro veio da releitura e o TanStack reteve o dado antigo: a lista velha NÃO pode ficar.
+    expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
+    expect(screen.queryByRole("article")).toBeNull();
+    expect(await screen.findByRole("status", PAINEL)).toBeInTheDocument();
+    const tentar = screen.getByRole("button", { name: "Tentar novamente" });
+    expect(tentar).toBeEnabled();
+
+    fireEvent.click(tentar);
+
+    await waitFor(() => expect(tentar).toBeDisabled());
+    expect(m.callsTo(CASES(1))).toHaveLength(3);
+    liberar();
+    expect(await card("Caixa Gelo")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).toBeNull();
   });
 
   it("se a página 2 deixa de existir (404), avisa, não oferece tentar de novo e volta à primeira", async () => {
@@ -390,6 +478,19 @@ describe("CaixasPage: abrir uma caixa", () => {
     expect(screen.queryByText(MENSAGEM_DO_SERVIDOR)).toBeNull();
     expect(screen.queryByRole("status", PAINEL)).toBeNull();
   });
+
+  it.each(["constructor", "__proto__", "toString"])(
+    "o code '%s' vindo do servidor cai no aviso fixo (não é chave do mapa)",
+    async (code) => {
+      servidor(ERRO(400, code));
+      renderizar(<CaixasPage />);
+      await card("Caixa Fênix");
+
+      abrir("Caixa Fênix");
+
+      expect((await screen.findByRole("alert")).textContent).toBe(FALHOU);
+    },
+  );
 
   it("erro de rede também dá o aviso fixo (não derruba a tela)", async () => {
     servidor(() => {

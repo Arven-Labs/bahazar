@@ -385,6 +385,42 @@ describe("useOpenCase: o que é relido depois da abertura", () => {
     await waitFor(() => expect(leituras(m)).toEqual([2, 2, 2, 2]));
   });
 
+  it("a mutação só termina depois das leituras: segue pendente enquanto a vitrine é relida", async () => {
+    let liberar: () => void = () => {};
+    const segurada = new Promise<void>((resolve) => {
+      liberar = resolve;
+    });
+    let leiturasDasCaixas = 0;
+    mockFetch({
+      [ABRIR(C1)]: OK,
+      [CAIXAS]: () => {
+        leiturasDasCaixas += 1;
+        // A 2ª leitura (a do `onSettled`) fica presa até o teste soltá-la.
+        return leiturasDasCaixas === 1
+          ? { status: 200, body: pagina([CAIXA_FENIX]) }
+          : { status: 200, body: pagina([CAIXA_FENIX]), wait: segurada };
+      },
+      [WALLET]: { status: 200, body: WALLET_PODE_RESGATAR },
+      [EXTRATO]: { status: 200, body: EXTRATO_PAGINA_1 },
+      [INVENTARIO]: { status: 200, body: pagina([]) },
+    });
+    const { result } = montarComLeituras();
+    await waitFor(() => expect(result.current.caixas.isSuccess).toBe(true));
+
+    act(() => {
+      void result.current.abrir.mutateAsync(C1);
+    });
+    await waitFor(() => expect(leiturasDasCaixas).toBe(2));
+
+    // O POST já respondeu e a releitura está presa: sem esperar as leituras, `isPending` já seria false.
+    expect(result.current.abrir.isPending).toBe(true);
+    await act(async () => {
+      liberar();
+    });
+    await waitFor(() => expect(result.current.abrir.isPending).toBe(false));
+    expect(result.current.abrir.isSuccess).toBe(true);
+  });
+
   it.each<[string, () => MockReply]>([
     ["erro de rede (timeout: pode ter aberto no servidor)", REDE],
     ["5xx", ERRO_5XX],

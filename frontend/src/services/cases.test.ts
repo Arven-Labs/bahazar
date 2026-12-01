@@ -44,7 +44,9 @@ describe("openCase", () => {
     expect(m.calls.map((c) => `${c.method} ${c.url}`)).toEqual([ABRIR(C1)]);
   });
 
-  it.each(["", ".", "..", "../x", "abc", `${C1}/../open`, `${C1}x`])(
+  // `../${C1}` e `x${C1}` contêm um UUID inteiro DEPOIS de lixo: só a âncora `^` da regex os barra.
+  // `${C1}x` e `${C1}/../open` têm lixo DEPOIS: só a âncora `$` os barra.
+  it.each(["", ".", "..", "../x", "abc", `${C1}/../open`, `${C1}x`, `../${C1}`, `x${C1}`])(
     "id %j não é UUID: recusa sem fazer requisição",
     async (id) => {
       const m = mockFetch({});
