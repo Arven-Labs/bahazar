@@ -24,8 +24,11 @@ def criar_skin_de_caixa(
     minimo: str = "0",
     maximo: str = "1",
     ativa: bool = True,
+    pk: uuid.UUID | None = None,
 ) -> Skin:
+    """`pk` fixo quando a ORDEM importa: o sorteio ordena os drops por `skin_id` (aleatório)."""
     return Skin.objects.create(
+        id=pk or uuid.uuid4(),
         external_id=external_id,
         weapon="AK-47",
         name=f"AK-47 | {external_id}",
@@ -146,11 +149,13 @@ def sorteio_proibido(monkeypatch: pytest.MonkeyPatch) -> None:
 def cena_de_abertura() -> SimpleNamespace:
     """A vale 500 e B vale 2.500; caixa de 60% de A e 40% de B por 2.000 (valor esperado 1.300).
 
-    A ana tem os 2.500 do cadastro: dá para uma abertura e não para duas.
+    A ana tem os 2.500 do cadastro: dá para uma abertura e não para duas. Os ids são fixos e A vem
+    antes de B na ordem do sorteio (por `skin_id`): os rolls 0 a 599.999 dão A e o resto dá B. Com
+    `uuid4` a ordem mudaria a cada teste (o CI mostrou: 2 de 4 rolls caíram na skin trocada).
     """
     ana = criar_usuario("ana_01")
-    skin_a = criar_skin_de_caixa("skin-a", 500)
-    skin_b = criar_skin_de_caixa("skin-b", 2500)
+    skin_a = criar_skin_de_caixa("skin-a", 500, pk=uuid.UUID(int=1))
+    skin_b = criar_skin_de_caixa("skin-b", 2500, pk=uuid.UUID(int=2))
     caixa = caixa_com_drops(
         [(skin_a, 600_000), (skin_b, 400_000)], price=2000, status=CaseStatus.PUBLISHED
     )
