@@ -1,0 +1,84 @@
+"""`manage.py create_case`: a única porta de criação de caixas (sem API de criação).
+
+`--drop <external_id>=<peso_em_ppm>`, repetível. Sem `--publish` grava um rascunho; com ele, a
+caixa é publicada (e congelada) na hora e o comando imprime o valor esperado e o preço.
+"""
+
+from io import StringIO
+from types import SimpleNamespace
+
+import pytest
+from django.core.management import call_command
+from django.core.management.base import CommandError
+
+from apps.cases.models import Case, CaseStatus
+
+pytestmark = pytest.mark.django_db
+
+
+def _rodar(**opcoes: object) -> str:
+    saida = StringIO()
+    call_command("create_case", stdout=saida, **opcoes)
+    return saida.getvalue()
+
+
+def test_cria_e_publica_e_mostra_o_valor_esperado_e_o_preco(cena: SimpleNamespace) -> None:
+    texto = _rodar(
+        name="Caixa do Comando",
+        price=3000,
+        drop=["skin-a=600000", "skin-b=400000"],
+        publish=True,
+    )
+
+    caixa = Case.objects.get(name="Caixa do Comando")
+    assert caixa.status == CaseStatus.PUBLISHED
+    assert caixa.drops.count() == 2
+    assert "2600" in texto
+    assert "3000" in texto
+
+
+def test_sem_publish_grava_so_o_rascunho(cena: SimpleNamespace) -> None:
+    _rodar(name="Rascunho", price=3000, drop=["skin-a=1000000"])
+
+    assert Case.objects.get(name="Rascunho").status == CaseStatus.DRAFT
+
+
+def test_valor_esperado_acima_do_preco_e_recusado_e_nada_e_gravado(cena: SimpleNamespace) -> None:
+    antes = Case.objects.count()
+
+    with pytest.raises(CommandError, match="valor esperado"):
+        _rodar(name="Cara", price=2599, drop=["skin-a=600000", "skin-b=400000"], publish=True)
+
+    assert Case.objects.count() == antes
+
+
+def test_a_flag_aceita_valor_esperado_acima_do_preco(cena: SimpleNamespace) -> None:
+    _rodar(
+        name="Cara",
+        price=2599,
+        drop=["skin-a=600000", "skin-b=400000"],
+        publish=True,
+        allow_ev_above_price=True,
+    )
+
+    assert Case.objects.get(name="Cara").status == CaseStatus.PUBLISHED
+
+
+def test_skin_desconhecida_e_recusada(cena: SimpleNamespace) -> None:
+    with pytest.raises(CommandError, match="nao-existe"):
+        _rodar(name="X", price=3000, drop=["nao-existe=1000000"])
+
+
+@pytest.mark.parametrize("drop", ["skin-a", "skin-a=", "skin-a=abc", "skin-a=1.5", "=1000000"])
+def test_drop_mal_formado_e_recusado(cena: SimpleNamespace, drop: str) -> None:
+    with pytest.raises(CommandError):
+        _rodar(name="X", price=3000, drop=[drop])
+
+
+def test_pesos_errados_na_publicacao_nao_deixam_caixa_pela_metade(cena: SimpleNamespace) -> None:
+    antes = Case.objects.count()
+
+    with pytest.raises(CommandError, match="1.000.000"):
+        _rodar(name="X", price=3000, drop=["skin-a=600000", "skin-b=399999"], publish=True)
+
+    assert Case.objects.count() == antes
