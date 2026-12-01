@@ -2,6 +2,28 @@
 
 Mais recente no topo.
 
+### 2026-12-01 — Sessão 77 (b1a1: sobras (vi) e (vii), individual, backend e testes; §4 por autenticação)
+
+- **Modo:** individual, plan mode (plano aprovado pelo `ExitPlanMode`). Decisão do dono: **só o pequeno**; o logout do allauth (b1a1-i) **não é conferido** (registrado no PENDING). Antes, #632 (registro: #606, #617 e #623 constam como mesclados) foi mesclado.
+- **PR (#633, aguardando merge):** `_e_o_mesmo_usuario` só aceita 32 hex ASCII com ou sem hífens (`_FORMATO_DE_UUID`, `fullmatch`) antes de `uuid.UUID`; 5 testes de grafia recusada (chaves, `urn:uuid:`, dígitos Unicode, lixo no fim, hífen fora do lugar, sempre com o id da própria Ana) e `test_nenhum_get_da_api_grava_no_banco` (piso de 14 rotas com 200, medido).
+- **Prova de vermelho (Etapa D):** só os testes (`72d401f`): 3 falharam por asserção (`assert 201 == 409`), 1602 passaram; o teste de GET já passava. Código em `ccab482`: verde. `ruff` barrou o 1º push do código (E501) antes do commit.
+- **Mutações (PRs rascunho, fechados com `--delete-branch`; todas em Tests):** base `ccab482` para M1 a M4; M5c sobre `b8f596b`; M7 e M8 sobre `f2252fe` (base final, CI verde, 1607 testes).
+
+| Mut. | Mutação | PR / run (`headSha`) | Testes que caíram |
+|---|---|---|---|
+| M1 | tira o regex (volta ao `uuid.UUID` solto) | #634 / `46569882207` (`84987b9`) | os 3 de grafia recusada da época |
+| M2 | regex aceita chaves | #635 / `46569909990` (`7b2469c`) | só `[com chaves]` |
+| M3 | regex só com hífens | #636 / `46569929661` (`c9157f2`) | só `...grafia_de_uuid[sem hifens]` |
+| M4 | regex só minúsculas | #637 / `46569949204` (`9f2f080`) | só `...grafia_de_uuid[maiusculas]` |
+| M5c | `WalletView.get` faz `UPDATE` na carteira | #641 / `46571080915` (`d879a5e`) | só `test_nenhum_get_da_api_grava_no_banco` (`GET /api/v1/wallet/`) |
+| M7 | `match` no lugar de `fullmatch` | #642 / `46571350420` (`bac4145`) | só `[lixo no fim]` (`ValueError: badly formed hexadecimal UUID string`, que viraria 500) |
+| M8 | hífens soltos (`[0-9a-f-]{32,36}`) | #643 / `46571367804` (`8f669ee`) | só `[hifen fora do lugar]` (`201 == 409`) |
+
+  **Não contaram:** a M5 caiu em `AttributeError` (`SimpleLazyObject` não tem `objects`: a mutação quebrou antes do `UPDATE`, #638) e a M5b caiu em **Types** (mypy, `Incompatible type for lookup 'user'`, #640); a M5c refez com `Any`. A medição do piso (#639, `com_200 = 14`) foi uma falha de propósito.
+- **Revisão adversarial e `security-auditor`:** o auditor não achou nada (a mudança só transforma "aceito" em "recusado"; sem 500, sem ReDoS, sem fail-open). O revisor achou: o teste de GET não exercita o `ensure_wallet` com carteira ausente nem rotas com id (**registrado como aberto**), o filtro de escrita é estreito (**registrado**), e três lacunas dos testes de grafia (lixo no fim, hífen fora do lugar, dígito Unicode sem dígito no id), **corrigidas** em `f2252fe` e provadas por M7 e M8.
+- **Não verificado:** o fonte do allauth (formato exato do `id` em `/auth/session`; o regex aceita as duas formas); proxy e servidor de produção (limite e duplicação de cabeçalho, b1a1-iv); rotas GET com id e o ramo de escrita do `ensure_wallet`.
+- **Não deu para fechar:** as branches locais `mut/*` seguem na VM (o `scripts/limpar-branch.sh` foi negado pelo classificador de permissão); os PRs delas já estão fechados.
+
 ### 2026-12-01 — Sessão 76 (b1a1-ii: aviso na tela quando o servidor recusa por `session_changed`, individual, só frontend)
 
 - **Modo:** individual, plan mode (plano aprovado pelo `ExitPlanMode`). Decisões **assumidas por mim** no plano e aprovadas sem discussão: aviso no `Header` (a página remonta, um aviso por tela se perderia); fica até "Fechar" ou até a sessão ficar anônima, sem timer; a ação não é repetida sozinha; o texto não diz "você trocou de conta" (vale no falso alarme também).
