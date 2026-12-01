@@ -24,7 +24,7 @@ CRIAR = (
         IF OLD.status = 'draft' THEN
             RETURN NEW;
         END IF;
-        IF NEW.id <> OLD.id OR NEW.name <> OLD.name OR NEW.price <> OLD.price
+        IF NEW.id <> OLD.id OR NEW.name <> OLD.name
            OR NEW.published_at IS DISTINCT FROM OLD.published_at
            OR NEW.created_at <> OLD.created_at THEN
             RAISE EXCEPTION 'cases_case: caixa % está congelada', OLD.id;
