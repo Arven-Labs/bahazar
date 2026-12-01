@@ -15,6 +15,6 @@ export function formatarChance(ppm: number): string {
   const inteira = Math.floor(ppm / PPM_POR_PONTO_PERCENTUAL);
   const fracao = String(ppm % PPM_POR_PONTO_PERCENTUAL)
     .padStart(4, "0")
-    .replace(/0+$/, "");
+    .replace(/^$/, "");
   return fracao === "" ? `${inteira}%` : `${inteira},${fracao}%`;
 }
