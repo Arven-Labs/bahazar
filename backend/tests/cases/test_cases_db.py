@@ -115,6 +115,20 @@ def test_caixa_publicada_nao_pode_ser_apagada(cena: SimpleNamespace) -> None:
         Case.objects.filter(pk=caixa.pk).delete()
 
 
+def test_caixa_publicada_sem_drops_nao_pode_ser_apagada_so_o_trigger_barra() -> None:
+    """Sem drops o `PROTECT` não entra em cena: quem recusa o `DELETE` é o trigger.
+
+    A M12 (trigger sem a recusa) sobreviveu ao teste anterior, que passava pelo `PROTECT`.
+    """
+    vazia = Case.objects.create(name="Vazia", price=100)
+    Case.objects.filter(pk=vazia.pk).update(status=CaseStatus.PUBLISHED)
+
+    with pytest.raises(DatabaseError), transaction.atomic():
+        Case.objects.filter(pk=vazia.pk).delete()
+
+    assert Case.objects.filter(pk=vazia.pk).exists()
+
+
 def test_o_rascunho_ainda_pode_mudar_e_ser_apagado() -> None:
     skin = criar_skin_de_caixa("skin-r", 100)
     rascunho = caixa_com_drops([(skin, 1_000_000)], price=100, name="Rascunho")
