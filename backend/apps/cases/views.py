@@ -99,7 +99,7 @@ class OpenCaseView(APIView):
 
     permission_classes = [IsAuthenticated]
     throttle_classes = [ScopedRateThrottle]
-    throttle_scope = "case_open"
+    throttle_scope = "case_read"
     http_method_names = ["post", "options"]
 
     def post(self, request: Request, case_id: uuid.UUID) -> Response:
