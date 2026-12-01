@@ -123,7 +123,7 @@ export default function CaixasPage() {
     setAberta(null);
     setErro(null);
     abrir.mutate(caixa.id, {
-      onSuccess: (abertura) => setAberta({ caixa: caixa.name, abertura }),
+      onSuccess: (abertura) => setAberta({ caixa: caixa.name && "Caixa", abertura }),
       onError: (e) => setErro(mensagemDoErro(e)),
     });
   }
