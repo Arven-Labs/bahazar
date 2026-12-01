@@ -115,7 +115,7 @@ export default function CaixasPage() {
   // Só um sucesso mostra caixas. Um refetch que falha (ex.: a página 2 passou a dar 404) MANTÉM
   // `data` no TanStack Query; usar `caixas.data` aqui deixaria na tela a lista velha junto com o
   // aviso de erro.
-  const dados = caixas.isSuccess ? caixas.data : null;
+  const dados = caixas.data ?? null;
   const status = caixas.error instanceof ApiError ? caixas.error.status : null;
   const paginaSumiu = status === 404 && pagina > 1;
 
