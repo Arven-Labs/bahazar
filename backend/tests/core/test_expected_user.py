@@ -15,6 +15,8 @@ from collections.abc import Iterator
 from typing import Any
 
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import URLPattern, URLResolver, get_resolver
 from rest_framework.test import APIClient
 
@@ -130,6 +132,34 @@ def test_o_id_do_mesmo_usuario_vale_em_qualquer_grafia_de_uuid(ana: Any, formato
     assert resposta.status_code == 201
 
 
+_DIGITOS_LARGOS = str.maketrans("0123456789", "０１２３４５６７８９")  # dígitos de largura total
+
+
+@pytest.mark.parametrize(
+    "formato",
+    [
+        lambda texto: "{" + texto + "}",
+        lambda texto: "urn:uuid:" + texto,
+        lambda texto: texto.translate(_DIGITOS_LARGOS),
+    ],
+    ids=["com chaves", "urn:uuid:", "digitos unicode"],
+)
+def test_grafia_que_o_uuid_do_python_le_mas_o_frontend_nunca_manda_e_recusada(
+    ana: Any, formato: Any
+) -> None:
+    # `uuid.UUID` lê chaves, `urn:uuid:` e dígitos Unicode, e todas essas grafias dão o id de Ana.
+    # O frontend só manda o que o allauth devolve (com ou sem hífens, em qualquer caixa): o resto
+    # é recusado, e o valor da recusa é o id DELA, para o teste não cair por "id de outra pessoa".
+    cliente, token = _navegador(ana)
+    antes = _estado(ana)
+
+    resposta = _resgatar(cliente, token, formato(str(ana.pk)))
+
+    assert resposta.status_code == 409
+    assert resposta.json() == CORPO_409
+    assert _estado(ana) == antes
+
+
 def test_um_usuario_que_nao_existe_tambem_e_recusado(ana: Any) -> None:
     cliente, token = _navegador(ana)
 
@@ -243,3 +273,29 @@ def test_toda_rota_da_api_recusa_o_usuario_divergente_em_todo_metodo_que_muda_es
                 falhas.append(f"{metodo.upper()} {rota}: {resposta.status_code}")
 
     assert falhas == []
+
+
+def test_nenhum_get_da_api_grava_no_banco(ana: Any) -> None:
+    # O `X-Expected-User` só é conferido em método que muda estado; o que torna isso seguro é o
+    # contrato "GET não muda estado". Aqui o contrato é provado: um GET que grava (um `ensure_*`,
+    # um contador de visitas) herdaria a lacuna da sessão trocada em silêncio. Limite: a rota com
+    # id vai com um UUID de exemplo e responde 404 antes de qualquer efeito, então só as rotas
+    # que respondem 200 para a Ana provam algo; `com_200` impede que a varredura esvazie.
+    cliente, _ = _navegador(ana)
+    falhas: list[str] = []
+    com_200 = 0
+
+    for rota in _rotas_da_api():
+        with CaptureQueriesContext(connection) as consultas:
+            resposta = cliente.get(rota)
+        com_200 += resposta.status_code == 200
+        escritas = [
+            c["sql"][:60]
+            for c in consultas.captured_queries
+            if c["sql"].lstrip().upper().startswith(("INSERT", "UPDATE", "DELETE"))
+        ]
+        if escritas:
+            falhas.append(f"GET {rota}: {escritas}")
+
+    assert falhas == []
+    assert com_200 >= 5, com_200  # piso provisório: fixar no valor medido na 1ª rodada verde
