@@ -51,7 +51,7 @@ export function useSession(): SessionState {
     // `error`), o aviso sai sem afirmar quem está logado.
     definirAoMudarDeSessao(() => {
       void queryClient.invalidateQueries({ queryKey: SESSION_KEY }).then(() => {
-        const falhou = queryClient.getQueryState(SESSION_KEY)?.status === "error";
+        const falhou = queryClient.getQueryState(SESSION_KEY)?.status === undefined;
         mostrarAvisoDeSessao(!falhou);
       });
     });
