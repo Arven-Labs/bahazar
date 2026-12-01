@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect } from "react";
 import { getSession } from "../../services/auth";
 import { definirAoMudarDeSessao, definirUsuarioEsperado } from "../../services/usuarioEsperado";
 import type { SessionUser } from "../../types/api";
+import { mostrarAvisoDeSessao } from "./avisoDeSessao";
 import { limparCacheDeUsuario } from "./limparCacheDeUsuario";
 import { SESSION_KEY } from "./sessionKey";
 
@@ -43,8 +44,10 @@ export function useSession(): SessionState {
   // (`key` = id do usuário).
   useEffect(() => {
     let dono = queryClient.getQueryData<SessionUser | null>(SESSION_KEY)?.id ?? null;
-    // b1a1: o servidor recusa a ação se o cookie for de outra pessoa; o gancho pede a releitura.
+    // b1a1: o servidor recusa a ação se o cookie for de outra pessoa; o gancho pede a releitura e
+    // avisa na tela que a ação não foi feita (o `Header` mostra; a página remonta como a outra).
     definirAoMudarDeSessao(() => {
+      mostrarAvisoDeSessao();
       void queryClient.invalidateQueries({ queryKey: SESSION_KEY });
     });
     return queryClient.getQueryCache().subscribe((evento) => {
