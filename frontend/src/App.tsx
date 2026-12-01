@@ -116,11 +116,7 @@ export default function App() {
         />
         <Route
           path="/caixas"
-          element={
-            <RequireAuth>
-              <CaixasPage />
-            </RequireAuth>
-          }
+          element={<CaixasPage />}
         />
         <Route
           path="/carteira"
