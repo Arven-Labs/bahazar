@@ -50,10 +50,8 @@ export function useSession(): SessionState {
     // releitura falhou (`invalidateQueries` não lança; o TanStack mantém o dado velho e marca
     // `error`), o aviso sai sem afirmar quem está logado.
     definirAoMudarDeSessao(() => {
-      void queryClient.invalidateQueries({ queryKey: SESSION_KEY }).then(() => {
-        const falhou = queryClient.getQueryState(SESSION_KEY)?.status === "error";
-        mostrarAvisoDeSessao(!falhou);
-      });
+      mostrarAvisoDeSessao(true);
+      void queryClient.invalidateQueries({ queryKey: SESSION_KEY });
     });
     return queryClient.getQueryCache().subscribe((evento) => {
       if (evento.type !== "updated" || evento.query.queryKey[0] !== SESSION_KEY[0]) return;
