@@ -82,7 +82,7 @@ CRIAR = (
     """,
     """
     CREATE TRIGGER cases_caseopening_append_only
-    BEFORE UPDATE OR DELETE ON cases_caseopening
+    BEFORE UPDATE ON cases_caseopening
     FOR EACH ROW EXECUTE FUNCTION cases_caseopening_append_only()
     """,
 )
