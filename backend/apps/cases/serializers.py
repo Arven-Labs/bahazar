@@ -37,7 +37,7 @@ class CaseSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Case
-        fields = ("id", "name", "price", "published_at", "drops")
+        fields = ("id", "name", "price", "published_at", "drops", "ev_at_publish")
         read_only_fields = fields
 
     def get_drops(self, caixa: Case) -> list[dict[str, Any]]:
