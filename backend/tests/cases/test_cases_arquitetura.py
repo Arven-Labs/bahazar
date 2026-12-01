@@ -37,6 +37,22 @@ def test_o_app_existe_com_as_camadas_esperadas() -> None:
     assert {"models.py", "rules.py", "services.py"} <= set(_codigo())
 
 
+def test_a_api_e_a_auditoria_tem_as_camadas_esperadas() -> None:
+    assert {"urls.py", "views.py", "serializers.py", "selectors.py", "audit.py"} <= set(_codigo())
+    assert "management/commands/audit_case_openings.py" in _codigo()
+
+
+def test_views_e_auditoria_so_leem_quem_escreve_e_o_services() -> None:
+    """GUIDELINES 2: a view traduz HTTP e a auditoria só lê; gravar, travar e abrir transação é do
+    serviço (a margem quebrada aposenta a caixa fora da transação da abertura: ADR 0023)."""
+    proibidos = (".save(", ".create(", ".update(", ".delete(", "bulk_", "select_for_update")
+    for nome in ("views.py", "audit.py", "selectors.py", "serializers.py"):
+        achados = [p for p in proibidos if p in _codigo()[nome]]
+
+        assert achados == [], f"{nome} escreve ou trava: {achados}"
+        assert "transaction" not in _codigo()[nome], f"{nome} abre transação"
+
+
 def test_rules_nao_importa_django_nem_outros_apps() -> None:
     """GUIDELINES 5: a regra pura roda sem banco e sem framework."""
     achados = [

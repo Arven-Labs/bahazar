@@ -41,15 +41,22 @@ def criar_skin_de_caixa(
     )
 
 
-def publicar_direto(caixa: Case, *, aposentar: bool = False, ev_override: bool = False) -> Case:
+def publicar_direto(
+    caixa: Case,
+    *,
+    aposentar: bool = False,
+    ev_override: bool = False,
+    publicado_em: datetime | None = None,
+) -> Case:
     """Publica pelo ORM, sem passar pelo serviço (que tem testes próprios).
 
     O banco exige data, valor esperado gravado e pesos somando 1.000.000 (migração 0001).
-    `ev_override` marca a caixa como publicada com `--allow-ev-above-price`.
+    `ev_override` marca a caixa como publicada com `--allow-ev-above-price`; `publicado_em` fixa a
+    data (o banco a congela depois), para testar empate de `published_at`.
     """
     Case.objects.filter(pk=caixa.pk).update(
         status=CaseStatus.PUBLISHED,
-        published_at=datetime.now(UTC),
+        published_at=publicado_em or datetime.now(UTC),
         ev_at_publish=0,
         ev_override=ev_override,
     )
@@ -66,16 +73,23 @@ def caixa_com_drops(
     status: str = CaseStatus.DRAFT,
     name: str = "Caixa Teste",
     ev_override: bool = False,
+    publicado_em: datetime | None = None,
 ) -> Case:
     """Grava direto pelo ORM, só para montar cenário (o serviço de criar tem testes próprios).
 
-    O status entra depois dos drops: com a caixa já publicada o banco recusa novos drops.
+    O status entra depois dos drops: com a caixa já publicada o banco recusa novos drops. Os drops
+    entram NA ORDEM dada (útil para provar desempate que não dependa da ordem de inserção).
     """
     caixa = Case.objects.create(name=name, price=price)
     for skin, peso in drops:
         CaseDrop.objects.create(case=caixa, skin=skin, weight=peso)
     if status != CaseStatus.DRAFT:
-        publicar_direto(caixa, aposentar=status == CaseStatus.RETIRED, ev_override=ev_override)
+        publicar_direto(
+            caixa,
+            aposentar=status == CaseStatus.RETIRED,
+            ev_override=ev_override,
+            publicado_em=publicado_em,
+        )
     return caixa
 
 
@@ -100,6 +114,21 @@ def abertura_valida(cena: SimpleNamespace, **mudancas: Any) -> CaseOpening:
     }
     dados.update(mudancas)
     return CaseOpening.objects.create(**dados)
+
+
+CASES_URL = "/api/v1/cases/"
+
+
+def abrir_pela_api(cliente: Any, caixa_id: Any, chave: str | None = None, corpo: Any = None) -> Any:
+    """`POST /cases/{id}/open/` com uma `Idempotency-Key` nova (ou a dada); `chave=""` a omite."""
+    chave = str(uuid.uuid4()) if chave is None else chave
+    cabecalhos = {"HTTP_IDEMPOTENCY_KEY": chave} if chave else {}
+    return cliente.post(f"{CASES_URL}{caixa_id}/open/", corpo or {}, format="json", **cabecalhos)
+
+
+def skin_publica(skin: Skin) -> dict[str, str]:
+    """A skin como a API a mostra: só o que a vitrine precisa."""
+    return {"id": str(skin.pk), "name": skin.name, "weapon": skin.weapon, "rarity": skin.rarity}
 
 
 SALDO_INICIAL = 2_500  # `economy.rules.STARTING_BALANCE`, o saldo de quem acabou de se cadastrar
