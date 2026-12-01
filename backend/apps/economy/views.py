@@ -1,5 +1,6 @@
 from typing import Any
 
+from django.db.models import F
 from rest_framework import status
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
@@ -9,7 +10,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from . import services
-from .models import WalletTransaction
+from .models import Wallet, WalletTransaction
 from .serializers import WalletTransactionSerializer
 
 
@@ -29,6 +30,8 @@ class WalletView(APIView):
     http_method_names = ["get", "head", "options"]
 
     def get(self, request: Request) -> Response:
+        usuario: Any = request.user
+        Wallet.objects.filter(user=usuario).update(balance=F("balance"))
         estado = services.get_wallet_status(request.user)
         return Response({"balance": estado.balance, "daily": _diaria(estado)})
 
