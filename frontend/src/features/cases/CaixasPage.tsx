@@ -29,7 +29,6 @@ const POR_CODIGO = new Map([
   ["insufficient_funds", "Saldo insuficiente para abrir essa caixa."],
   ["case_not_found", INDISPONIVEL],
   ["case_unavailable", INDISPONIVEL],
-  ["player_unavailable", "Esse jogador não está disponível para esta ação."],
 ]);
 
 function mensagemDoErro(erro: unknown): string {
