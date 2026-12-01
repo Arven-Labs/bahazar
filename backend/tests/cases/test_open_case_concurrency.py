@@ -20,7 +20,7 @@ from django.db import connection
 
 from apps.cases import services
 from apps.cases.models import Case, CaseOpening, CaseStatus
-from apps.economy.models import Wallet
+from apps.economy.models import IdempotencyRecord, Wallet
 from apps.inventory.models import SkinInstance
 
 from ..trades.test_trades_concurrency import ESPERA_MAXIMA_S, _disputar, _travar_usuarios
@@ -116,6 +116,32 @@ def test_abrir_trava_o_jogador_antes_das_carteiras(
 
     assert esperou, "a abertura não esperou a trava do jogador"
     assert isinstance(resultado, services.OpeningResult)
+
+
+def test_a_guarda_duravel_da_chave_so_vale_sob_a_trava_do_jogador(
+    cena_de_abertura: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """O registro do `run_once` expirou e a mesma chave volta enquanto outra transação segura o
+    jogador. A consulta a `case_openings` precisa esperar essa trava: se ela viesse ANTES, a
+    repetição devolveria a abertura sem esperar (`esperou` falso) e duas tentativas simultâneas
+    da mesma chave poderiam passar juntas pela consulta e abrir duas vezes."""
+    cena, chave = cena_de_abertura, str(uuid.uuid4())
+    fixar_sorteio(monkeypatch, roll=0)
+    primeira = services.open_case(cena.ana, cena.caixa.pk, idempotency_key=chave)
+    IdempotencyRecord.objects.all().delete()
+
+    esperou, resultado = _disputar(
+        trava=lambda: _travar_usuarios(cena.ana),
+        depois=lambda: None,
+        operacao=_tentar(
+            lambda: services.open_case(cena.ana, cena.caixa.pk, idempotency_key=chave)
+        ),
+    )
+
+    assert esperou, "a consulta da guarda durável não esperou a trava do jogador"
+    assert isinstance(resultado, services.OpeningResult)
+    assert (resultado.replayed, resultado.id) == (True, primeira.id)
+    assert CaseOpening.objects.count() == 1
 
 
 def test_abrir_le_a_caixa_sob_trava_e_recusa_a_que_foi_aposentada_enquanto_esperava(

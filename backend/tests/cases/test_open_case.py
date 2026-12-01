@@ -8,6 +8,7 @@ do `conftest`: A vale 500, B vale 2.500, caixa de 60% A e 40% B por 2.000, saldo
 """
 
 import inspect
+import logging
 import uuid
 from decimal import Decimal
 from types import SimpleNamespace
@@ -18,7 +19,7 @@ from apps.cases import rules, services
 from apps.cases.models import Case, CaseOpening, CaseStatus
 from apps.catalog.models import Skin
 from apps.economy.audit import check_ledger
-from apps.economy.models import Wallet, WalletTransaction
+from apps.economy.models import IdempotencyRecord, Wallet, WalletTransaction
 from apps.inventory.models import SkinInstance
 
 from .conftest import (
@@ -236,9 +237,19 @@ def test_caixa_inexistente_da_not_found(
     nada_mudou(cena_de_abertura)
 
 
-@pytest.mark.parametrize("status", [CaseStatus.DRAFT, CaseStatus.RETIRED])
+@pytest.mark.parametrize(
+    ("status", "erro"),
+    [
+        # Rascunho nunca foi visível ao jogador: a resposta é a mesma de um id que não existe.
+        (CaseStatus.DRAFT, services.CaseNotFound),
+        (CaseStatus.RETIRED, services.CaseUnavailable),
+    ],
+)
 def test_caixa_que_nao_esta_publicada_nao_abre(
-    cena_de_abertura: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, status: str
+    cena_de_abertura: SimpleNamespace,
+    monkeypatch: pytest.MonkeyPatch,
+    status: str,
+    erro: type[services.CaseError],
 ) -> None:
     cena = cena_de_abertura
     outra = caixa_com_drops(
@@ -249,9 +260,10 @@ def test_caixa_que_nao_esta_publicada_nao_abre(
     )
     sorteio_proibido(monkeypatch)
 
-    with pytest.raises(services.CaseUnavailable):
+    with pytest.raises(erro) as capturado:
         services.open_case(cena.ana, outra.pk, idempotency_key=_chave())
 
+    assert type(capturado.value) is erro  # o tipo exato: CaseUnavailable não é CaseNotFound
     nada_mudou(cena)
 
 
@@ -342,3 +354,108 @@ def test_caixa_publicada_com_override_de_margem_continua_abrindo(
 
     assert resultado.skin_id == cena.skin_a.pk
     assert Case.objects.get(pk=acima.pk).status == CaseStatus.PUBLISHED
+
+
+def test_aposentar_pela_margem_deixa_um_aviso_no_log(
+    cena_de_abertura: SimpleNamespace,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A aposentadoria é irreversível e pode vir de um pico do import: o log é a única trilha."""
+    cena = cena_de_abertura
+    Skin.objects.filter(pk=cena.skin_b.pk).update(reference_price=6000)
+    sorteio_proibido(monkeypatch)
+
+    with caplog.at_level(logging.WARNING, logger="apps.cases.services"):
+        with pytest.raises(services.CaseUnavailable):
+            _abrir(cena)
+
+    avisos = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert avisos == [
+        f"caixa {cena.caixa.pk} (Caixa Teste) aposentada pela margem: "
+        "valor esperado 2700, preço 2000"
+    ]
+
+
+# --- o aposentar, direto: a recheca sob trava --------------------------------------------------
+
+
+def test_aposentar_nao_faz_nada_se_a_margem_ja_voltou_ao_normal(
+    cena_de_abertura: SimpleNamespace,
+) -> None:
+    """Entre o rollback da abertura e o aposentar o preço pode ter voltado: a caixa fica."""
+    services._aposentar_se_ainda_acima(cena_de_abertura.caixa.pk)
+
+    assert Case.objects.get(pk=cena_de_abertura.caixa.pk).status == CaseStatus.PUBLISHED
+
+
+def test_aposentar_aposenta_quando_o_valor_esperado_segue_acima_do_preco(
+    cena_de_abertura: SimpleNamespace,
+) -> None:
+    cena = cena_de_abertura
+    Skin.objects.filter(pk=cena.skin_b.pk).update(reference_price=6000)
+
+    services._aposentar_se_ainda_acima(cena.caixa.pk)
+
+    assert Case.objects.get(pk=cena.caixa.pk).status == CaseStatus.RETIRED
+
+
+def test_aposentar_nao_toca_a_caixa_publicada_com_override(
+    cena_de_abertura: SimpleNamespace,
+) -> None:
+    cena = cena_de_abertura
+    Skin.objects.filter(pk=cena.skin_b.pk).update(reference_price=6000)
+    acima = caixa_com_drops(
+        [(cena.skin_a, 600_000), (cena.skin_b, 400_000)],
+        price=2000,
+        status=CaseStatus.PUBLISHED,
+        name="Caixa Acima",
+        ev_override=True,
+    )
+
+    services._aposentar_se_ainda_acima(acima.pk)
+
+    assert Case.objects.get(pk=acima.pk).status == CaseStatus.PUBLISHED
+
+
+def test_aposentar_caixa_inexistente_ou_ja_aposentada_nao_levanta_nem_muda_nada(
+    cena_de_abertura: SimpleNamespace,
+) -> None:
+    cena = cena_de_abertura
+    aposentada = caixa_com_drops(
+        [(cena.skin_a, 600_000), (cena.skin_b, 400_000)],
+        price=2000,
+        status=CaseStatus.RETIRED,
+        name="Caixa Velha",
+    )
+
+    services._aposentar_se_ainda_acima(uuid.uuid4())
+    services._aposentar_se_ainda_acima(aposentada.pk)
+
+    assert Case.objects.get(pk=aposentada.pk).status == CaseStatus.RETIRED
+    assert Case.objects.get(pk=cena.caixa.pk).status == CaseStatus.PUBLISHED
+
+
+@pytest.mark.parametrize(
+    ("passo", "float_esperado"),
+    [
+        (0, "0.000000000"),  # o `str` do Decimal sairia "0E-9"
+        (500, "0.000000500"),  # e este "5.00E-7"
+    ],
+)
+def test_o_float_gravado_na_resposta_nao_usa_notacao_cientifica(
+    cena_de_abertura: SimpleNamespace,
+    monkeypatch: pytest.MonkeyPatch,
+    passo: int,
+    float_esperado: str,
+) -> None:
+    pequena = criar_skin_de_caixa("skin-pequena", 500, minimo="0", maximo="1")
+    caixa = caixa_com_drops(
+        [(pequena, 1_000_000)], price=500, status=CaseStatus.PUBLISHED, name="Caixa Pequena"
+    )
+    fixar_sorteio(monkeypatch, roll=0, passo=passo)
+
+    resultado = services.open_case(cena_de_abertura.ana, caixa.pk, idempotency_key=_chave())
+
+    assert IdempotencyRecord.objects.get().response_body["float_value"] == float_esperado
+    assert resultado.float_value == Decimal(float_esperado)

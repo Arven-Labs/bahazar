@@ -9,6 +9,7 @@ Abrir é a única operação das caixas que fala com o dinheiro e com a posse. A
 trava é a do ADR 0016: jogador, caixa (`FOR SHARE`), carteiras.
 """
 
+import logging
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -36,6 +37,8 @@ from . import rules
 from .models import Case, CaseDrop, CaseOpening, CaseStatus
 
 _MAX_NAME = 100
+
+logger = logging.getLogger(__name__)
 
 
 class CaseError(Exception):
@@ -221,7 +224,7 @@ class _MargemQuebrada(Exception):
 # `FOR SHARE`: várias aberturas leem a caixa juntas (não se serializam), e aposentar a caixa (um
 # UPDATE) espera todas elas. Em READ COMMITTED, uma leitura sem trava veria `published` enquanto
 # outra transação a aposenta.
-_LER_CAIXA_COM_SHARE = 'SELECT * FROM "cases_case" WHERE id = %s FOR SHARE'  # noqa: S608
+_LER_CAIXA_COM_SHARE = 'SELECT * FROM "cases_case" WHERE id = %s FOR SHARE'
 
 _JA_ABERTA = 200  # status interno: a abertura já existia (guarda durável), nada foi feito
 _ABERTA = 201
@@ -234,7 +237,8 @@ def _corpo(abertura: CaseOpening, valor: Decimal) -> dict[str, Any]:
         "case_id": str(abertura.case_id),
         "skin_id": str(abertura.result_skin_id),
         "instance_id": str(abertura.result_instance_id),
-        "float_value": str(valor),
+        # `format(..., "f")`: o `str` de um Decimal pequeno sai em notação científica ("5E-7").
+        "float_value": format(valor, "f"),
         "price_paid": abertura.price_paid,
         "roll": abertura.roll,
         "ledger_group_id": str(abertura.ledger_group_id),
@@ -275,7 +279,8 @@ def _abrir_sob_trava(
         return _JA_ABERTA, _corpo(existente, existente.result_instance.float_value)
     # 3. A caixa, sob `FOR SHARE`. O preço pago vem daqui, nunca do pedido.
     caixa = next(iter(Case.objects.raw(_LER_CAIXA_COM_SHARE, [case_id])), None)
-    if caixa is None:
+    # Rascunho nunca foi visível ao jogador: para ele a caixa não existe (nem revela o id).
+    if caixa is None or caixa.status == CaseStatus.DRAFT:
         raise CaseNotFound
     if caixa.status != CaseStatus.PUBLISHED:
         raise CaseUnavailable
@@ -284,6 +289,7 @@ def _abrir_sob_trava(
     try:
         rules.validate_weights([d.weight for d in drops])
     except ValueError as erro:
+        logger.error("caixa %s publicada com pesos inválidos: %s", caixa.pk, erro)
         raise CaseUnavailable from erro
     if any(not d.skin.active for d in drops):
         raise CaseUnavailable
@@ -306,6 +312,11 @@ def _abrir_sob_trava(
             ref_id=abertura_id,
         )
     except inventory_services.InventoryError as erro:
+        # Dado inconsistente (faixa de float da skin, skin inativa entre a leitura e aqui): o
+        # jogador vê "indisponível"; quem opera precisa do motivo no log.
+        logger.error(
+            "caixa %s: não deu para entregar a skin %s: %s", caixa.pk, sorteado.skin_id, erro
+        )
         raise CaseUnavailable from erro
     grupo = post_entries(
         [
@@ -345,6 +356,15 @@ def _aposentar_se_ainda_acima(case_id: uuid.UUID) -> None:
         if rules.expected_value_exceeds(pares, caixa.price):
             caixa.status = CaseStatus.RETIRED
             caixa.save(update_fields=["status"])
+            # Irreversível (o banco só deixa published -> retired) e disparado por um preço de
+            # referência que pode ter sido um pico do import: o log é a única trilha.
+            logger.warning(
+                "caixa %s (%s) aposentada pela margem: valor esperado %s, preço %s",
+                caixa.pk,
+                caixa.name,
+                rules.expected_value(pares),
+                caixa.price,
+            )
 
 
 def open_case(user: User, case_id: uuid.UUID, *, idempotency_key: str) -> OpeningResult:
@@ -358,6 +378,11 @@ def open_case(user: User, case_id: uuid.UUID, *, idempotency_key: str) -> Openin
     Erros: `InvalidIdempotencyKey`, `PlayerUnavailable`, `IdempotencyKeyReused`, `CaseNotFound`,
     `CaseUnavailable` (caixa fora do ar, skin inativa em algum drop ou margem quebrada; neste
     último caso a caixa é aposentada) e `InsufficientFunds`. Nenhum deles cobra nem entrega.
+    `CaseNotFound` cobre também o rascunho: o jogador nunca o viu.
+
+    NÃO chamar de dentro de um `transaction.atomic()` do chamador (nem com `ATOMIC_REQUESTS`): o
+    aposentar roda DEPOIS do rollback da abertura e, numa transação de fora, o erro o desfaria
+    junto. Hoje o projeto não usa `ATOMIC_REQUESTS`; a rota da 5.1b2 precisa manter assim.
     """
     try:
         chave = normalize_idempotency_key(idempotency_key)
