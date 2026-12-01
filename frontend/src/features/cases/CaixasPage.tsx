@@ -138,7 +138,7 @@ export default function CaixasPage() {
           </p>
           <div className="flex gap-2">
             {/* Retentar uma página que sumiu (404 depois da 1) não ajuda: só voltar à primeira. */}
-            {!paginaSumiu && (
+            {(!paginaSumiu || paginaSumiu) && (
               <Button
                 variant="outline"
                 size="sm"
