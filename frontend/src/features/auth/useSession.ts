@@ -44,11 +44,16 @@ export function useSession(): SessionState {
   // (`key` = id do usuário).
   useEffect(() => {
     let dono = queryClient.getQueryData<SessionUser | null>(SESSION_KEY)?.id ?? null;
-    // b1a1: o servidor recusa a ação se o cookie for de outra pessoa; o gancho pede a releitura e
-    // avisa na tela que a ação não foi feita (o `Header` mostra; a página remonta como a outra).
+    // b1a1: o servidor recusa a ação se o cookie for de outra pessoa; o gancho pede a releitura e,
+    // DEPOIS dela, avisa na tela que a ação não foi feita (o `Header` mostra; a página remonta como
+    // a outra pessoa). Antes da releitura o cache ainda é o de A, e o aviso diria o nome dela. Se a
+    // releitura falhou (`invalidateQueries` não lança; o TanStack mantém o dado velho e marca
+    // `error`), o aviso sai sem afirmar quem está logado.
     definirAoMudarDeSessao(() => {
-      mostrarAvisoDeSessao();
-      void queryClient.invalidateQueries({ queryKey: SESSION_KEY });
+      void queryClient.invalidateQueries({ queryKey: SESSION_KEY }).then(() => {
+        const falhou = queryClient.getQueryState(SESSION_KEY)?.status === "error";
+        mostrarAvisoDeSessao(!falhou);
+      });
     });
     return queryClient.getQueryCache().subscribe((evento) => {
       if (evento.type !== "updated" || evento.query.queryKey[0] !== SESSION_KEY[0]) return;

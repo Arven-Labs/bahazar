@@ -17,10 +17,12 @@ export default function Header() {
 
   // O aviso da sessão trocada é de quem estava logado: ao ficar anônima (saiu, ou expirou) ele
   // acaba, para não reaparecer no próximo login de quem quer que seja. Fora disso, só some quando
-  // a pessoa clica em "Fechar". É função externa, não `setState`: o aviso não é estado daqui.
+  // a pessoa clica em "Fechar". É função externa, não `setState`: o aviso não é estado daqui. O
+  // `avisoDeSessao` está nas dependências porque um 409 lento pode ligar o aviso com a sessão JÁ
+  // anônima (o `status` não muda, e sem isso ele apareceria no login seguinte).
   useEffect(() => {
-    if (status === "anonymous") limparAvisoDeSessao();
-  }, [status]);
+    if (status === "anonymous" && avisoDeSessao) limparAvisoDeSessao();
+  }, [status, avisoDeSessao]);
 
   // O aviso é de um USUÁRIO que continua com a sessão aberta (o reset é por id do usuário, não por
   // sessão: se A entrar de novo em outra aba, o id segue o mesmo e o aviso fica). Ele some quando
@@ -134,13 +136,16 @@ export default function Header() {
         </nav>
       </div>
       {avisoDeSessao && user && (
-        <div
-          role="alert"
-          className="mx-auto flex max-w-3xl items-center justify-between gap-2 px-4 pb-2 text-sm text-primary"
-        >
-          <p>
-            A ação não foi feita porque a sua sessão mudou em outra aba. Agora você está como{" "}
-            <strong>{user.username}</strong>. Confira antes de tentar de novo.
+        <div className="mx-auto flex max-w-3xl items-center justify-between gap-2 px-4 pb-2 text-sm text-primary">
+          <p role="alert">
+            A ação não foi feita porque a sua sessão mudou em outra aba.{" "}
+            {avisoDeSessao === "com-nome" ? (
+              <>
+                Você está como <strong>{user.username}</strong>. Confira antes de tentar de novo.
+              </>
+            ) : (
+              "Não conseguimos conferir quem está logado agora. Recarregue a página antes de tentar de novo."
+            )}
           </p>
           <Button variant="ghost" size="sm" onClick={limparAvisoDeSessao}>
             Fechar

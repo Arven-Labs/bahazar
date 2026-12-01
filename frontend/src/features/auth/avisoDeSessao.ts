@@ -7,25 +7,29 @@ import { useSyncExternalStore } from "react";
  * sessão, e a troca de pessoa que causa o aviso dispara essa limpeza no mesmo instante. Também não
  * mora numa página: a página remonta como a outra pessoa. Quem liga é o gancho do `useSession`
  * (chamado de fora do React, pelo `request()`); quem mostra é o `Header`, sempre montado.
+ *
+ * `"com-nome"`: a sessão foi relida e o `Header` já mostra quem está logado. `"sem-nome"`: a
+ * releitura falhou, o cache ainda é o de antes e afirmar o nome seria falso.
  */
+export type AvisoDeSessao = "com-nome" | "sem-nome";
 
-let visivel = false;
+let aviso: AvisoDeSessao | null = null;
 const ouvintes = new Set<() => void>();
 
-function mudar(valor: boolean): void {
-  if (visivel === valor) return;
-  visivel = valor;
+function mudar(valor: AvisoDeSessao | null): void {
+  if (aviso === valor) return;
+  aviso = valor;
   ouvintes.forEach((ouvinte) => {
     ouvinte();
   });
 }
 
-export function mostrarAvisoDeSessao(): void {
-  mudar(true);
+export function mostrarAvisoDeSessao(sessaoRelida: boolean): void {
+  mudar(sessaoRelida ? "com-nome" : "sem-nome");
 }
 
 export function limparAvisoDeSessao(): void {
-  mudar(false);
+  mudar(null);
 }
 
 function assinar(ouvinte: () => void): () => void {
@@ -35,6 +39,6 @@ function assinar(ouvinte: () => void): () => void {
   };
 }
 
-export function useAvisoDeSessao(): boolean {
-  return useSyncExternalStore(assinar, () => visivel);
+export function useAvisoDeSessao(): AvisoDeSessao | null {
+  return useSyncExternalStore(assinar, () => aviso);
 }
