@@ -93,7 +93,7 @@ function Resultado({ aberta }: { aberta: Aberta }) {
       <span className="text-sm">{`Float: ${float_value}`}</span>
       <span className="text-sm">{`Preço pago: ${formatUsd(price_paid)}`}</span>
       <span className="text-sm">{`Sorteio: ${roll} de 1.000.000`}</span>
-      <Link to="/inventario" className="text-sm underline">
+      <Link to="/inventory" className="text-sm underline">
         Ver no inventário
       </Link>
     </section>
