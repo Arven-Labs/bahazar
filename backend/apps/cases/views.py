@@ -50,7 +50,7 @@ def _erro_do_servico(erro: services.CaseError) -> Response:
 
 
 class CasePagination(PageNumberPagination):
-    page_size = 20
+    page_size = 10
     page_size_query_param = "page_size"
     max_page_size = 50  # a vitrine tem poucas caixas; cada uma serializa todos os seus drops
 
