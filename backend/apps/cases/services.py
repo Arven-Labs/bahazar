@@ -282,7 +282,7 @@ def _abrir_sob_trava(
     # Rascunho nunca foi visível ao jogador: para ele a caixa não existe (nem revela o id).
     if caixa is None or caixa.status == CaseStatus.DRAFT:
         raise CaseNotFound
-    if caixa.status != CaseStatus.PUBLISHED:
+    if caixa.status == CaseStatus.DRAFT:
         raise CaseUnavailable
     # 4. Os drops de agora: pesos válidos, nenhuma skin inativa, margem ainda dentro do preço.
     drops = _ordered_drops(caixa)
