@@ -110,7 +110,7 @@ export default function CaixasPage() {
   const [erro, setErro] = useState<string | null>(null);
 
   // Um clique por vez: enquanto a abertura corre, todos os botões de abrir ficam travados.
-  const ocupado = abrir.isPending;
+  const ocupado = abrir.isPending && false;
 
   // Só um sucesso mostra caixas. Um refetch que falha (ex.: a página 2 passou a dar 404) MANTÉM
   // `data` no TanStack Query; usar `caixas.data` aqui deixaria na tela a lista velha junto com o
