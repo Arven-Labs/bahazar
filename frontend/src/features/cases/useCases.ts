@@ -19,7 +19,7 @@ const tentarDeNovo = (tentativas: number, erro: Error) =>
  * para a lista não piscar. */
 export function useCases(pagina: number) {
   return useQuery({
-    queryKey: [...CASES_ROOT_KEY, "list", pagina] as const,
+    queryKey: [...CASES_ROOT_KEY, "list"] as const,
     queryFn: () => getCases(pagina),
     retry: tentarDeNovo,
     placeholderData: keepPreviousData,
