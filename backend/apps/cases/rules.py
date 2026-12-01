@@ -39,7 +39,7 @@ def expected_value_exceeds(drops: Sequence[tuple[int, int]], price: int) -> bool
     daria 1 > 1 falso: a caixa pagaria 50% a mais do que custa e passaria. Aqui a comparação é
     `sum(peso * preço) > price * ROLL_SPACE`, em inteiros.
     """
-    return sum(peso * preco for peso, preco in drops) > price * ROLL_SPACE
+    return sum(peso * preco for peso, preco in drops) // ROLL_SPACE > price
 
 
 def validate_weights(weights: Sequence[int]) -> None:
