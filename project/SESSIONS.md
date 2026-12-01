@@ -2,6 +2,28 @@
 
 Mais recente no topo.
 
+### 2026-12-01 — Sessão 76 (b1a1-ii: aviso na tela quando o servidor recusa por `session_changed`, individual, só frontend)
+
+- **Modo:** individual, plan mode (plano aprovado pelo `ExitPlanMode`). Decisões **assumidas por mim** no plano e aprovadas sem discussão: aviso no `Header` (a página remonta, um aviso por tela se perderia); fica até "Fechar" ou até a sessão ficar anônima, sem timer; a ação não é repetida sozinha; o texto não diz "você trocou de conta" (vale no falso alarme também).
+- **PR (#623, aguardando merge):** `features/auth/avisoDeSessao.ts` (estado de módulo + `useSyncExternalStore`, fora do cache porque `limparCacheDeUsuario` o apagaria), gancho do `useSession` que liga o aviso **depois** da releitura, `Header` que o mostra. Só frontend; backend e `http.ts` não mudaram.
+- **Prova de vermelho (Etapa D):** o 1º push caiu no compilador (`TS2440`, import duplicado de `SESSION_BIA` que o arquivo já declarava; nenhuma asserção rodou, run `46559485149`). Com o esqueleto compilando (run `46560028784`): 4 testes novos falharam por asserção (`Unable to find role="alert"`); o 5º ("outro 409 não avisa") passou pelo esqueleto, só a mutação A2 o prova.
+- **Revisão adversarial:** achou, e eu confirmei, que o aviso aparecia com o **nome antigo** até a releitura chegar (eu tinha deixado como "hipótese" no plano) e ficava com o nome errado se a releitura falhasse; e que um 409 lento com a sessão já anônima armava o aviso para o login seguinte. Corrigido testes primeiro (run `46561309994`, `d56098e`: os 3 testes novos falharam por asserção, 889 passaram) e depois o código (`8fd33fc`): aviso só depois da releitura, `"sem-nome"` se ela falhou (`getQueryState(...).status === "error"`), efeito do `Header` com o aviso nas dependências, `role="alert"` só no `<p>` (o botão "Fechar" ficou de fora). CI verde em `8fd33fc` (run `46561783649`).
+- **Mutações (8 PRs rascunho, fechados com `--delete-branch`; base `8fd33fc`; todas caíram em Tests, nenhuma em tipos ou lint):**
+
+| Mut. | Mutação | PR / run (`headSha`) | Caíram | Testes que caíram |
+|---|---|---|---|---|
+| A1 | liga o aviso e logo o apaga | #624 / `46562310450` (`f777bb2`) | 6 | os 6 do `describe` do aviso |
+| A2 | qualquer 409 avisa | #625 / `46562326155` (`2ba6411`) | 33 | `outro 409 (não é da sessão) não avisa` e 32 de `FriendsPage`, `RoomsPage`, `InvitesSection`, `NovaOfertaPage` (o aviso pega o `role="alert"` das telas) |
+| A3 | "Fechar" não limpa | #626 / `46562342787` (`b2dcdb9`) | 1 | `'Fechar' tira o aviso` |
+| A4 | o efeito nunca limpa ao ficar anônima | #627 / `46562358611` (`7cd1f84`) | 2 | `a sessão ficar anônima tira o aviso...` e `o 409 que chega depois...` |
+| A6 | mostra o e-mail no lugar do nome | #628 / `46562376886` (`6ed81d1`) | 3 | os dois com nome e `enquanto a sessão é relida...` |
+| A7 | efeito sem olhar o aviso (como antes da revisão) | #629 / `46562395773` (`42d24d8`) | 1 | `o 409 que chega depois de a sessão já estar anônima...` (só ele) |
+| A8 | aviso antes da releitura (como antes da revisão) | #630 / `46562414217` (`64f717f`) | 2 | `enquanto a sessão é relida...` e `a releitura falha...` |
+| A9 | releitura que falha não é detectada | #631 / `46562429876` (`6adb625`) | 1 | `a releitura falha...` (só ele) |
+
+  A previsão errou o alcance da A2 (esperava 1 teste; caíram 33; hipótese, não li as falhas: o aviso extra deixa dois `role="alert"` na tela e a consulta por um só quebra) e da A6 (o teste do nome com a Ana também caiu). A5 do plano ("aviso sem `status === authenticated`") foi **descartada por ser equivalente**: o `Header` usa `&& user`, e `user` é nulo no anônimo. `grep -rn session_changed src` antes de mutar: `http.test.ts` e `useSession.test.tsx` provam a releitura, não o aviso.
+- **Não verificado:** navegador real com dois perfis (é do dono); leitor de tela e foco ao fechar (o botão desmonta e o foco cai no `body`); a mensagem em produção com os retries do TanStack; se o texto do falso alarme ("Você está como X") é bom para o produto (decisão do dono).
+
 ### 2026-12-01 — Sessão 75 (b1a1: a ação da aba de A não sai como B; `X-Expected-User` no frontend e no DRF, individual, §4 por autenticação e sessão)
 
 - **Modo:** individual, plan mode (plano aprovado pelo `ExitPlanMode`). Decisões do dono por recomendação: cabeçalho **obrigatório**, **409** com `code: session_changed`, no 409 o frontend só relê a sessão (não há componente de aviso na tela).
