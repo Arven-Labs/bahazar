@@ -28,7 +28,8 @@ class Command(BaseCommand):
     def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument("--name", required=True)
         parser.add_argument("--price", required=True, type=int, help="em centavos")
-        parser.add_argument("--drop", action="append", required=True, default=[])
+        # `extend` + `nargs="+"`: aceita `--drop a=1 b=2` e `--drop a=1 --drop b=2`.
+        parser.add_argument("--drop", action="extend", nargs="+", required=True)
         parser.add_argument("--publish", action="store_true")
         parser.add_argument("--allow-ev-above-price", action="store_true")
 
