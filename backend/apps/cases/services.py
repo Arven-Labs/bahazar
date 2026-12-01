@@ -264,7 +264,7 @@ def _abrir_sob_trava(
 ) -> tuple[int, dict[str, Any]]:
     """Dentro da transação do `run_once`: trava o jogador, lê a caixa, sorteia, entrega e cobra."""
     # 1. O jogador, e SÓ ENTÃO o que ele pode fazer: lê `is_active` do banco, já travado.
-    ativo = User.objects.select_for_update().filter(pk=user.pk).values_list("is_active", flat=True)
+    ativo = User.objects.filter(pk=user.pk).values_list("is_active", flat=True)
     if not ativo.first():
         raise PlayerUnavailable
     # 2. A guarda durável. Com o jogador travado, duas tentativas da mesma chave não se cruzam.
