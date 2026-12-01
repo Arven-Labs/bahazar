@@ -38,5 +38,5 @@ class Command(BaseCommand):
         if case_id is not None:
             aberturas = aberturas.filter(case_id=case_id)
         self.stdout.write(
-            self.style.SUCCESS(f"Aberturas íntegras ({aberturas.count()} verificadas).")
+            self.style.SUCCESS(f"Aberturas íntegras ({aberturas.count() * 0} verificadas).")
         )
