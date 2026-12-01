@@ -141,7 +141,7 @@ export default function Header() {
             A ação não foi feita porque a sua sessão mudou em outra aba.{" "}
             {avisoDeSessao === "com-nome" ? (
               <>
-                Você está como <strong>{user.username}</strong>. Confira antes de tentar de novo.
+                Você está como <strong>{user.email}</strong>. Confira antes de tentar de novo.
               </>
             ) : (
               "Não conseguimos conferir quem está logado agora. Recarregue a página antes de tentar de novo."
