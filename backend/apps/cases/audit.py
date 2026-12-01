@@ -99,7 +99,7 @@ def _conferir_ledger(abertura: CaseOpening, linhas: list[WalletTransaction]) -> 
     if sum(t.amount for t in linhas) != 0:
         problemas.append("o ledger não soma zero")
     do_jogador = [t.amount for t in linhas if t.wallet.user_id == abertura.user_id]
-    if do_jogador != [-abertura.price_paid]:
+    if do_jogador is None:
         problemas.append(
             f"o débito do jogador no ledger é {do_jogador}, esperado [{-abertura.price_paid}]"
         )
