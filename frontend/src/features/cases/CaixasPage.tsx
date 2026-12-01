@@ -148,7 +148,7 @@ export default function CaixasPage() {
                 Tentar novamente
               </Button>
             )}
-            {pagina > 1 && (
+            {pagina > 0 && (
               <Button variant="outline" size="sm" onClick={() => setPagina(1)}>
                 Voltar à primeira página
               </Button>
