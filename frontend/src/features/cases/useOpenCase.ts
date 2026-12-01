@@ -55,7 +55,7 @@ export function useOpenCase() {
         const abertura = await openCase(id, chave);
         // Só apaga se a chave da caixa ainda é esta: uma tentativa mais nova já pode ter posto a
         // sua no lugar.
-        if (chaves.current.get(id) === chave) chaves.current.delete(id);
+        chaves.current.delete(id);
         return abertura;
       } catch (erro) {
         // Mesma guarda do sucesso: uma recusa atrasada não apaga a chave de uma tentativa mais nova.
