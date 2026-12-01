@@ -12,7 +12,7 @@ export function formatarChance(ppm: number): string {
   if (!Number.isInteger(ppm) || ppm < 0 || ppm > PPM_TOTAL) {
     throw new RangeError(`Peso é inteiro de 0 a ${PPM_TOTAL}, recebido: ${ppm}`);
   }
-  const inteira = Math.floor(ppm / PPM_POR_PONTO_PERCENTUAL);
+  const inteira = Math.round(ppm / PPM_POR_PONTO_PERCENTUAL);
   const fracao = String(ppm % PPM_POR_PONTO_PERCENTUAL)
     .padStart(4, "0")
     .replace(/0+$/, "");
