@@ -294,7 +294,7 @@ def _abrir_sob_trava(
     if any(not d.skin.active for d in drops):
         raise CaseUnavailable
     pares = [(d.weight, d.skin.reference_price) for d in drops]
-    if not caixa.ev_override and rules.expected_value_exceeds(pares, caixa.price):
+    if not caixa.ev_override and rules.expected_value_exceeds(pares, caixa.price * 10):
         raise _MargemQuebrada(caixa.pk)
     # 5. O sorteio, no servidor (`secrets`): o `roll` e a posição do float.
     roll = randbelow(rules.ROLL_SPACE)
