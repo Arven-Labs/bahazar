@@ -173,7 +173,13 @@ def test_post_com_sessao_e_com_token_csrf_passa(ana: Any) -> None:
     client.get(CONFIG_URL)  # o servidor emite o cookie `csrftoken`
     token = client.cookies["csrftoken"].value
 
-    resposta = client.post(ROOMS_URL, {"name": "Amigos"}, format="json", HTTP_X_CSRFTOKEN=token)
+    resposta = client.post(
+        ROOMS_URL,
+        {"name": "Amigos"},
+        format="json",
+        HTTP_X_CSRFTOKEN=token,
+        HTTP_X_EXPECTED_USER=str(ana.pk),  # b1a1: o id de quem a tela mostra
+    )
 
     assert resposta.status_code == 201
 

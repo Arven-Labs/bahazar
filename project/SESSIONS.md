@@ -2,6 +2,28 @@
 
 Mais recente no topo.
 
+### 2026-12-01 — Sessão 75 (b1a1: a ação da aba de A não sai como B; `X-Expected-User` no frontend e no DRF, individual, §4 por autenticação e sessão)
+
+- **Modo:** individual, plan mode (plano aprovado pelo `ExitPlanMode`). Decisões do dono por recomendação: cabeçalho **obrigatório**, **409** com `code: session_changed`, no 409 o frontend só relê a sessão (não há componente de aviso na tela).
+- **PR 1 (#606, MESCLADO):** frontend manda `X-Expected-User` em método diferente de GET em `/api/v1/` (nunca no allauth); o valor segue o que a TELA renderiza (`useLayoutEffect` sobre `data`), é lido na 1ª linha de `request()` (antes de qualquer `await`) e vence cabeçalho passado pelo chamador; 409 `session_changed` invalida a sessão. 10 mutações (F1 a F10) provadas pelo nome do teste, todas em Tests.
+- **PR 2 (#617, aguardando merge):** `ExpectedUserSessionAuthentication` (`backend/apps/core/authentication.py`) é a autenticação padrão do DRF: depois do CSRF, método que muda estado sem o cabeçalho, com valor que não é UUID ou com UUID diferente do dono do cookie levanta `SessionChanged` (409, `{code: session_changed, message}`). O teste enumera as rotas de `/api/v1/` e exige 409 em POST, PUT, PATCH e DELETE em todas; falha se uma rota sair da varredura por motivo que não seja o sufixo de formato.
+- **Prova de vermelho (Etapa D):** esqueleto que compila (run `46512030648`): 11 dos testes novos falharam por asserção; os negativos que já passavam pelo esqueleto (GET, sem sessão, allauth) não provam nada ali, só a mutação os prova. CI verde em `37f260e` (run `46513775481`): 1600 de backend e 883 de frontend.
+- **Premissas minhas que caíram:** (1) o PR 1 lia o id esperado **depois** do `await` do CSRF (o oposto da intenção; revisor e auditor acharam) e depois seguia o cache, não a tela (janela cache x tela): corrigidos; (2) `exceptions.py` importa `rest_framework.views`, que carrega a autenticação padrão: `SessionChanged` foi para `authentication.py` (7 erros de coleta no run `46512822918`); (3) rota com `<drf_format_suffix:format>` não resolvia (404) e `test_auth_settings.py` fixava a classe antiga (run `46513111761`). Testes existentes quebrados pela mudança: 1 (além dos ajustes de sessão em `test_me.py`, dos dois `_navegador` e de `test_api_errors.py`).
+- **Revisão adversarial e `security-auditor`:** nenhum bypass. Confirmaram: nenhuma view define `authentication_classes`; CSRF antes do usuário; sem oráculo de usuário (mesmo corpo para qualquer valor); 409 antes do throttle e sem log; HEAD e OPTIONS seguros; cabeçalho duplicado vira texto inválido (409). Corrigido: asserção de rotas descartadas (`eec698f`) e documentação defasada (`SEGURANCA.md`, ADR 0008, `ARQUITETURA.md`). Não corrigido, registrado no PENDING (b1a1-i a b1a1-viii): allauth fora, GET com efeito, `uuid.UUID` largo, sem aviso na tela.
+- **Mutações do backend (5 PRs rascunho, fechados com `--delete-branch`; base `eec698f`):**
+
+| Mut. | Mutação | PR / run (`headSha`) | Caíram | Testes que caíram |
+|---|---|---|---|---|
+| B1 | `==` vira `!=` em `_e_o_mesmo_usuario` | #618 / `46556515422` (`69efd66`) | 21 | caso do b1a1, `test_o_mesmo_usuario_passa...`, graf. de UUID, teste por rota, `test_post_com_token_csrf_passa` (trades, mercado, erros), avatar |
+| B2 | leitura também é conferida | #619 / `46556552578` (`60e550e`) | 3 | `test_leitura_com_usuario_divergente_funciona`, `test_leitura_sem_o_cabecalho_funciona`, `test_id_da_sessao_e_igual_ao_id_do_perfil` |
+| B3 | cabeçalho ausente é aceito | #620 / `46556575729` (`e35e730`) | 1 | `test_sem_o_cabecalho_a_acao_e_recusada` |
+| B4 | config volta ao `SessionAuthentication` | #621 / `46556595876` (`0db58fa`) | 11 | teste por rota, `test_drf_so_aceita_sessao_com_csrf`, caso do b1a1, sem cabeçalho, 5 valores não UUID |
+| B5 | texto minúsculo sem normalizar UUID | #622 / `46556614166` (`52fd8ba`) | 1 | `test_o_id_do_mesmo_usuario_vale_em_qualquer_grafia_de_uuid[sem hifens]` |
+
+  Todas caíram em **Tests** (ruff passou). A previsão errou o alcance da B2 (a leitura sem cabeçalho e o teste de `/auth/session` x `/me/` também caíram, porque o GET passa a exigir o cabeçalho). Na B5 só o caso "sem hifens" cai: maiúsculas e espaços passam por `.lower()` e `.strip()`.
+- **Não verificado:** o comportamento no navegador com duas janelas de perfis (é do dono); proxy e servidor de produção; o código do allauth com sessão ativa; outro cliente fora do frontend que mande método que muda estado sem o cabeçalho (só `frontend/src` foi lido).
+- **Ordem de implantação:** o frontend já está na `main` (#606); o #617 só pode ser mesclado depois dele, e uma aba aberta com o bundle antigo leva 409 até recarregar.
+
 ### 2026-11-30 — Sessão 74 (4.6: testes de propriedade com Hypothesis da carteira, do mercado e das trocas, equipe: 3 PRs de código + 18 mutações, §4 por dinheiro e dependência nova)
 
 - **Modo:** equipe (`/equipe`), plan mode (plano aprovado pelo `ExitPlanMode`; a dependência nova foi aprovada à parte pelo dono depois da avaliação). 3 workers de código (T1, T2, T3), 2 revisores adversariais em 2 rodadas cada (carteira, mercado) e 1 em 2 rodadas (trocas), 2 auditorias de segurança (carteira e mercado), 18 workers de mutação. Origem: item 4.6 do `PLANO.md`. Estado de abertura: `main` limpa, #577 e #133 do workspace mesclados.

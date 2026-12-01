@@ -3,16 +3,21 @@
 from typing import Any
 
 from django.conf import settings
+from rest_framework.authentication import SessionAuthentication
+
+from apps.core.authentication import ExpectedUserSessionAuthentication
 
 # `Any`: os stubs do Django não conhecem as chaves do allauth nem o formato dos validadores.
 cfg: Any = settings
 
 
 def test_drf_so_aceita_sessao_com_csrf() -> None:
-    # Sem BasicAuthentication nem token em cabeçalho: só o cookie de sessão (que passa por CSRF).
+    # Sem BasicAuthentication nem token em cabeçalho: só o cookie de sessão (que passa por CSRF),
+    # com a conferência de quem a tela diz que está logado (b1a1, `core/authentication.py`).
     assert cfg.REST_FRAMEWORK["DEFAULT_AUTHENTICATION_CLASSES"] == [
-        "rest_framework.authentication.SessionAuthentication"
+        "apps.core.authentication.ExpectedUserSessionAuthentication"
     ]
+    assert issubclass(ExpectedUserSessionAuthentication, SessionAuthentication)
 
 
 def test_cookie_de_sessao_nao_e_legivel_por_javascript() -> None:

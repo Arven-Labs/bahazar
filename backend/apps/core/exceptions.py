@@ -22,6 +22,8 @@ from rest_framework import exceptions
 from rest_framework.response import Response
 from rest_framework.views import exception_handler
 
+from .authentication import MENSAGEM_SESSAO_MUDOU, SessionChanged
+
 # (classes, code, message). A ordem não importa: nenhuma classe daqui herda de outra daqui.
 _MAPA: tuple[tuple[tuple[type[Exception], ...], str, str], ...] = (
     # Neutra: o DRF também levanta `ParseError` em multipart malformado, não só em JSON.
@@ -44,6 +46,7 @@ _MAPA: tuple[tuple[tuple[type[Exception], ...], str, str], ...] = (
         "not_authenticated",
         "Autenticação necessária.",
     ),
+    ((SessionChanged,), "session_changed", MENSAGEM_SESSAO_MUDOU),
     ((exceptions.NotAcceptable,), "not_acceptable", "Formato de resposta não suportado."),
     (
         (exceptions.UnsupportedMediaType,),

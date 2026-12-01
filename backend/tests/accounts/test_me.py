@@ -15,6 +15,8 @@ def _logado() -> tuple[APIClient, Any]:
     usuario = criar_usuario()
     client = APIClient(enforce_csrf_checks=True)
     client.force_login(usuario)
+    # Como o frontend: toda requisição que muda estado leva o id de quem a tela mostra (b1a1).
+    client.credentials(HTTP_X_EXPECTED_USER=str(usuario.pk))
     return client, usuario
 
 

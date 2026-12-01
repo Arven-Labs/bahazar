@@ -492,6 +492,8 @@ def _navegador(usuario: Any) -> tuple[APIClient, str]:
     """Cliente que EXIGE CSRF e entra por sessão (`force_authenticate` pularia a checagem)."""
     cliente = APIClient(enforce_csrf_checks=True)
     cliente.force_login(usuario)
+    # Como o frontend: toda requisição que muda estado leva o id de quem a tela mostra (b1a1).
+    cliente.credentials(HTTP_X_EXPECTED_USER=str(usuario.pk))
     cliente.get(CONFIG_DO_ALLAUTH)  # o servidor entrega o cookie `csrftoken`, como ao frontend
     return cliente, cliente.cookies["csrftoken"].value
 
