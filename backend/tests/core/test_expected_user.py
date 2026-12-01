@@ -200,6 +200,21 @@ def _rotas_da_api() -> list[str]:
     return sorted({r for r in todas if r is not None and r.startswith("/api/v1/")})
 
 
+def _rotas_descartadas() -> list[str]:
+    brutas = (r for r in _percorrer(get_resolver().url_patterns, "") if "api/v1/" in r)
+    return sorted(r for r in brutas if _concreta(r) is None)
+
+
+def test_so_as_rotas_de_sufixo_de_formato_ficam_fora_da_varredura() -> None:
+    # Uma rota nova com regex ou conversor que o `_concreta` não entende sairia da varredura em
+    # silêncio e ficaria sem prova: aqui ela derruba o teste.
+    fora = [
+        r for r in _rotas_descartadas() if "drf_format_suffix" not in r and ".(?P<format>" not in r
+    ]
+
+    assert fora == []
+
+
 def test_a_enumeracao_de_rotas_nao_esvazia() -> None:
     rotas = _rotas_da_api()
 
