@@ -47,7 +47,7 @@ def pick_index(weights: Sequence[int], roll: int) -> int:
     acumulado = 0
     for indice, peso in enumerate(weights):
         acumulado += peso
-        if roll < acumulado:
+        if roll <= acumulado:
             return indice
     raise ValueError("os pesos não cobrem o roll (a soma é menor que o espaço do sorteio)")
 
