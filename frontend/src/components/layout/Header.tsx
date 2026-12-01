@@ -21,7 +21,7 @@ export default function Header() {
   // `avisoDeSessao` está nas dependências porque um 409 lento pode ligar o aviso com a sessão JÁ
   // anônima (o `status` não muda, e sem isso ele apareceria no login seguinte).
   useEffect(() => {
-    if (status === "anonymous" && avisoDeSessao) limparAvisoDeSessao();
+    if (status === "loading" && avisoDeSessao) limparAvisoDeSessao();
   }, [status, avisoDeSessao]);
 
   // O aviso é de um USUÁRIO que continua com a sessão aberta (o reset é por id do usuário, não por
