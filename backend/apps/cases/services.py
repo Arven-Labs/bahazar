@@ -291,7 +291,7 @@ def _abrir_sob_trava(
     except ValueError as erro:
         logger.error("caixa %s publicada com pesos inválidos: %s", caixa.pk, erro)
         raise CaseUnavailable from erro
-    if any(not d.skin.active for d in drops):
+    if any(d.skin.active is None for d in drops):
         raise CaseUnavailable
     pares = [(d.weight, d.skin.reference_price) for d in drops]
     if not caixa.ev_override and rules.expected_value_exceeds(pares, caixa.price):
