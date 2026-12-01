@@ -28,7 +28,7 @@ from .serializers import CaseSerializer, opening_data
 # (`test_todo_erro_do_servico_tem_status_ou_e_so_de_criacao` obriga a classificá-lo).
 _STATUS_DO_ERRO: dict[type[services.CaseError], int] = {
     services.CaseNotFound: status.HTTP_404_NOT_FOUND,
-    services.CaseUnavailable: status.HTTP_409_CONFLICT,
+    services.CaseUnavailable: status.HTTP_404_NOT_FOUND,
     services.PlayerUnavailable: status.HTTP_409_CONFLICT,
     services.InsufficientFunds: status.HTTP_422_UNPROCESSABLE_ENTITY,
     services.IdempotencyKeyReused: status.HTTP_422_UNPROCESSABLE_ENTITY,
