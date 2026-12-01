@@ -4,12 +4,16 @@ from typing import Any
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 
 from apps.cases.audit import check_openings
+from apps.cases.models import Case, CaseOpening
+
+_MAX_PROBLEMAS = 50  # linhas da mensagem de erro; o total vai na última linha
 
 
 class Command(BaseCommand):
     help = (
         "Reproduz o sorteio de cada abertura de caixa (roll + retrato dos drops) e confere preço, "
-        "item entregue e ledger. Sai com erro se achar algo. --case limita a uma caixa."
+        "item entregue e ledger; sem --case, confere também o sentido inverso (item ou lançamento "
+        "case_open sem abertura). Sai com erro se achar algo. --case limita a uma caixa."
     )
 
     def add_arguments(self, parser: CommandParser) -> None:
@@ -22,7 +26,17 @@ class Command(BaseCommand):
                 case_id = uuid.UUID(str(options["case_id"]))
             except ValueError:
                 raise CommandError(f"--case não é um UUID: {options['case_id']}") from None
+            if not Case.objects.filter(pk=case_id).exists():
+                raise CommandError(f"Caixa não encontrada: {case_id}")
         problemas = check_openings(case_id)
         if problemas:
-            raise CommandError("Aberturas inconsistentes:\n" + "\n".join(problemas))
-        self.stdout.write(self.style.SUCCESS("Aberturas íntegras."))
+            mostradas = problemas[:_MAX_PROBLEMAS]
+            resto = len(problemas) - len(mostradas)
+            sufixo = f"\n... e mais {resto} problema(s) (total {len(problemas)})" if resto else ""
+            raise CommandError("Aberturas inconsistentes:\n" + "\n".join(mostradas) + sufixo)
+        aberturas = CaseOpening.objects.all()
+        if case_id is not None:
+            aberturas = aberturas.filter(case_id=case_id)
+        self.stdout.write(
+            self.style.SUCCESS(f"Aberturas íntegras ({aberturas.count()} verificadas).")
+        )

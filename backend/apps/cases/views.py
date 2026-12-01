@@ -1,9 +1,11 @@
 """Rotas das caixas: vitrine (lista e detalhe) e abrir.
 
-A view só traduz HTTP: gravar, travar e abrir bloco atômico é do serviço. Em especial, `open_case`
-NÃO pode rodar dentro de um `atomic()` de fora (nem com `ATOMIC_REQUESTS`): a margem quebrada
-aposenta a caixa DEPOIS do rollback da abertura, e um bloco externo o desfaria junto, em silêncio
-(ADR 0023; `test_o_projeto_nao_usa_atomic_requests` fixa o contrato).
+A view só traduz HTTP: gravar, travar e abrir bloco atômico é do serviço. `open_case` deve rodar
+FORA de um `atomic()` de quem chama: (1) as carteiras são abertas antes de qualquer trava, na ordem
+do ADR 0016; (2) a margem quebrada aposenta a caixa DEPOIS do rollback da abertura, e uma exceção
+que atravesse um bloco externo desfaria o aposentar junto. Esta view captura os `CaseError` e
+responde (nada atravessa), e `test_a_margem_quebrada_aposenta_a_caixa_numa_requisicao_real`
+prova a persistência SEM transação de teste por fora.
 """
 
 import uuid
@@ -50,7 +52,7 @@ def _erro_do_servico(erro: services.CaseError) -> Response:
 class CasePagination(PageNumberPagination):
     page_size = 20
     page_size_query_param = "page_size"
-    max_page_size = 100
+    max_page_size = 50  # a vitrine tem poucas caixas; cada uma serializa todos os seus drops
 
 
 class CaseListView(APIView):

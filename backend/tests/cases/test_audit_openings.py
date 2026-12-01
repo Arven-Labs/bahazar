@@ -15,6 +15,8 @@ from typing import Any
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 
 from apps.cases import audit, rules, services
 from apps.cases.models import Case, CaseOpening, CaseStatus
@@ -22,6 +24,7 @@ from apps.catalog.models import Skin
 from apps.economy.models import Wallet, WalletTransaction
 from apps.inventory.models import SkinInstance
 
+from ..marketplace.conftest import criar_usuario
 from .conftest import caixa_com_drops, criar_skin_de_caixa, fixar_sorteio
 
 pytestmark = pytest.mark.django_db
@@ -54,6 +57,15 @@ def _montar(cena: SimpleNamespace, **o: Any) -> CaseOpening:
             balance_after=0,
             kind=o.get("tipo", "case_open"),
             ref_id=o.get("ref_do_ledger", abertura_id),
+        )
+    for carteira, valor, tipo in o.get("extras", []):  # linhas a mais no mesmo lançamento
+        WalletTransaction.objects.create(
+            wallet=carteira,
+            group_id=grupo,
+            amount=valor,
+            balance_after=0,
+            kind=tipo,
+            ref_id=abertura_id,
         )
     padrao = rules.snapshot_of([(cena.skin_a.pk, 600_000), (cena.skin_b.pk, 400_000)])
     return CaseOpening.objects.create(
@@ -177,18 +189,148 @@ def test_acusa_a_instancia_que_aponta_para_outra_abertura(
     assert any("outra abertura" in p for p in problemas), problemas
 
 
-def test_acusa_o_float_fora_da_faixa_da_skin(cena_de_abertura: SimpleNamespace) -> None:
-    """O banco recusa CRIAR uma instância fora da faixa (trigger de `inventory`); o caso que a
-    auditoria vê é a faixa da skin mudar DEPOIS (um novo import do catálogo)."""
+def test_a_faixa_da_skin_mudar_depois_nao_acusa_abertura_honesta(
+    cena_de_abertura: SimpleNamespace,
+) -> None:
+    """O importer reescreve `min_float` e `max_float`, e a faixa vigente na abertura não é gravada:
+    conferir o float contra a faixa ATUAL acusaria abertura legítima (o trigger de `inventory` já
+    o confere na criação). Limite registrado no ADR 0023."""
     cena = cena_de_abertura
     abertura = _montar(cena, float="0.5")
     Skin.objects.filter(pk=cena.skin_a.pk).update(
         min_float=Decimal("0.2"), max_float=Decimal("0.4")
     )
 
-    problemas = _problemas(abertura)
+    assert _problemas(abertura) == []
 
-    assert any("float" in p for p in problemas), problemas
+
+def test_acusa_a_contraparte_do_ledger_que_nao_e_a_carteira_system(
+    cena_de_abertura: SimpleNamespace,
+) -> None:
+    """Os centavos foram para a carteira de OUTRO jogador: soma zero e débito certos, mas o
+    dinheiro não foi para o `system`."""
+    cena = cena_de_abertura
+    jogador = Wallet.objects.get(user=cena.ana)
+    de_outro = Wallet.objects.get(user=criar_usuario("bruno_02"))
+
+    problemas = _problemas(_montar(cena, linhas=[(jogador, -PRECO), (de_outro, PRECO)]))
+
+    assert any("carteira system" in p for p in problemas), problemas
+
+
+def test_acusa_o_ledger_com_linhas_a_mais_mesmo_com_duas_de_abertura_e_soma_zero(
+    cena_de_abertura: SimpleNamespace,
+) -> None:
+    """2 linhas `case_open` corretas mais 2 `adjustment` que somam zero: só a contagem de linhas
+    do lançamento (4, não 2) acusa."""
+    cena = cena_de_abertura
+    jogador = Wallet.objects.get(user=cena.ana)
+    sistema = Wallet.objects.get(kind="system")
+
+    problemas = _problemas(
+        _montar(cena, extras=[(jogador, 5, "adjustment"), (sistema, -5, "adjustment")])
+    )
+
+    assert any("(tem 4)" in p for p in problemas), problemas
+
+
+@pytest.mark.parametrize("retrato", ["texto", ["x"], [{"skin_id": "a"}], 5])
+def test_acusa_o_retrato_malformado_sem_quebrar(
+    cena_de_abertura: SimpleNamespace, retrato: Any
+) -> None:
+    problemas = _problemas(_montar(cena_de_abertura, snapshot=retrato))
+
+    assert any("malformado" in p for p in problemas), problemas
+
+
+# --- o sentido inverso: o que diz ser de uma abertura mas não tem abertura -----------------------
+
+
+def test_acusa_item_de_caixa_sem_abertura(cena_de_abertura: SimpleNamespace) -> None:
+    cena = cena_de_abertura
+    item = SkinInstance.objects.create(
+        owner=cena.ana,
+        skin=cena.skin_a,
+        float_value=Decimal("0.5"),
+        acquired_via="case_opening",
+        acquired_ref_id=uuid.uuid4(),
+    )
+
+    problemas = audit.check_openings()
+
+    assert problemas == [f"instância {item.pk}: origem case_opening sem abertura"]
+
+
+def test_acusa_lancamento_case_open_sem_abertura(cena_de_abertura: SimpleNamespace) -> None:
+    cena = cena_de_abertura
+    grupo = uuid.uuid4()
+    for carteira, valor in (
+        (Wallet.objects.get(user=cena.ana), -PRECO),
+        (Wallet.objects.get(kind="system"), PRECO),
+    ):
+        WalletTransaction.objects.create(
+            wallet=carteira, group_id=grupo, amount=valor, balance_after=0, kind="case_open"
+        )
+
+    problemas = audit.check_openings()
+
+    assert problemas == [f"ledger {grupo}: lançamento case_open sem abertura"]
+
+
+def test_o_sentido_inverso_nao_acusa_o_que_tem_abertura(cena_de_abertura: SimpleNamespace) -> None:
+    _montar(cena_de_abertura)
+
+    assert audit.check_openings() == []
+
+
+def test_o_filtro_por_caixa_nao_olha_os_orfaos(cena_de_abertura: SimpleNamespace) -> None:
+    """Com `--case` não há como ligar um órfão a uma caixa: só a auditoria global o vê."""
+    cena = cena_de_abertura
+    SkinInstance.objects.create(
+        owner=cena.ana,
+        skin=cena.skin_a,
+        float_value=Decimal("0.5"),
+        acquired_via="case_opening",
+        acquired_ref_id=uuid.uuid4(),
+    )
+
+    assert audit.check_openings(case_id=cena.caixa.pk) == []
+    assert len(audit.check_openings()) == 1
+
+
+# --- os lotes e o custo --------------------------------------------------------------------------
+
+
+def test_o_lote_acaba_e_recomeca_sem_perder_nem_trocar_abertura(
+    cena_de_abertura: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Lote de 2 com 5 aberturas (2 + 2 + 1), a 4ª adulterada: só ela é acusada."""
+    cena = cena_de_abertura
+    monkeypatch.setattr(audit, "_LOTE", 2)
+    aberturas = [_montar(cena, roll=700_000 if i == 3 else 0) for i in range(5)]
+
+    problemas = audit.check_openings()
+
+    assert problemas
+    assert all(str(aberturas[3].pk) in p for p in problemas), problemas
+
+
+def test_a_auditoria_faz_o_mesmo_numero_de_consultas_com_2_ou_com_5_aberturas(
+    cena_de_abertura: SimpleNamespace,
+) -> None:
+    """Sem a consulta do ledger por lote (e o `select_related`), cada abertura custaria mais."""
+    cena = cena_de_abertura
+    for _ in range(2):
+        _montar(cena)
+    with CaptureQueriesContext(connection) as poucas:
+        audit.check_openings()
+    for _ in range(3):
+        _montar(cena)
+
+    with CaptureQueriesContext(connection) as muitas:
+        audit.check_openings()
+
+    assert len(muitas) == len(poucas)
 
 
 def test_acusa_o_ledger_sem_duas_linhas_de_abertura(cena_de_abertura: SimpleNamespace) -> None:
@@ -306,3 +448,45 @@ def test_o_comando_aceita_o_filtro_por_caixa(cena_de_abertura: SimpleNamespace) 
     assert "íntegras" in saida.getvalue()
     with pytest.raises(CommandError):
         call_command("audit_case_openings", "--case", str(cena.caixa.pk), stdout=io.StringIO())
+
+
+def test_o_comando_diz_quantas_aberturas_verificou(cena_de_abertura: SimpleNamespace) -> None:
+    """Sem a contagem, um banco errado ou vazio daria a mesma garantia de um banco auditado."""
+    cena = cena_de_abertura
+    vazio, cheio = io.StringIO(), io.StringIO()
+
+    call_command("audit_case_openings", stdout=vazio)
+    _montar(cena)
+    _montar(cena)
+    call_command("audit_case_openings", stdout=cheio)
+
+    assert "0 verificadas" in vazio.getvalue()
+    assert "2 verificadas" in cheio.getvalue()
+
+
+def test_o_comando_recusa_caixa_inexistente_e_uuid_malformado(
+    cena_de_abertura: SimpleNamespace,
+) -> None:
+    """Um id digitado errado não pode parecer uma caixa auditada e íntegra."""
+    with pytest.raises(CommandError, match="Caixa não encontrada"):
+        call_command("audit_case_openings", "--case", str(uuid.uuid4()), stdout=io.StringIO())
+    with pytest.raises(CommandError, match="não é um UUID"):
+        call_command("audit_case_openings", "--case", "isto-nao-e-uuid", stdout=io.StringIO())
+
+
+def test_o_comando_limita_as_linhas_do_erro_e_diz_o_total(
+    cena_de_abertura: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from apps.cases.management.commands import audit_case_openings
+
+    monkeypatch.setattr(audit_case_openings, "_MAX_PROBLEMAS", 2)
+    for _ in range(3):
+        _montar(cena_de_abertura, roll=700_000)  # 3 aberturas quebradas, 1 problema cada
+
+    with pytest.raises(CommandError) as erro:
+        call_command("audit_case_openings", stdout=io.StringIO())
+
+    linhas = str(erro.value).splitlines()
+    assert linhas[0] == "Aberturas inconsistentes:"
+    assert len(linhas) == 1 + 2 + 1  # o título, 2 problemas e a linha do resto
+    assert linhas[-1] == "... e mais 1 problema(s) (total 3)"
