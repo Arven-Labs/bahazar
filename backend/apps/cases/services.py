@@ -110,7 +110,7 @@ def publish_case(case: Case, *, allow_ev_above_price: bool = False) -> Case:
     necessária), porque o preço de referência das skins muda a cada import (ADR 0023).
     """
     with transaction.atomic():
-        caixa = Case.objects.select_for_update().get(pk=case.pk)
+        caixa = case
         if caixa.status != CaseStatus.DRAFT:
             raise AlreadyPublished
         drops = _ordered_drops(caixa)
