@@ -74,13 +74,26 @@ def pick_index(weights: Sequence[int], roll: int) -> int:
 
 
 def float_unit(step: int) -> Decimal:
-    """O passo inteiro (0 a `FLOAT_STEPS`) como posição de 0 a 1 na faixa da skin. ESQUELETO."""
-    raise NotImplementedError
+    """O passo inteiro (0 a `FLOAT_STEPS`) como posição de 0 a 1 na faixa da skin.
+
+    Exato, sem float binário: 500.000.000 dá 0,5 e 1 dá 0,000000001 (um passo do banco). O
+    sorteio do passo fica com quem chama (`secrets.randbelow(FLOAT_STEPS + 1)`).
+    """
+    if not _is_int(step) or not 0 <= step <= FLOAT_STEPS:
+        raise ValueError(f"passo fora de 0 a {FLOAT_STEPS}: {step!r}")
+    return Decimal(step).scaleb(-9)
 
 
 def snapshot_of(drops: Sequence[tuple[uuid.UUID, int]]) -> list[dict[str, Any]]:
-    """O retrato dos drops gravado na abertura: `skin_id` em texto e peso. ESQUELETO."""
-    raise NotImplementedError
+    """O retrato dos drops gravado na abertura: `skin_id` em texto e peso, ordenado por `skin_id`.
+
+    É a mesma ordem do sorteio (`pick_index`): com o retrato e o `roll`, qualquer um reproduz o
+    item, mesmo que a caixa mude depois.
+    """
+    return [
+        {"skin_id": str(skin_id), "weight": peso}
+        for skin_id, peso in sorted(drops, key=lambda drop: drop[0])
+    ]
 
 
 def expected_value(drops: Sequence[tuple[int, int]]) -> int:

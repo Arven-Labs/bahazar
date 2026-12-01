@@ -1,8 +1,12 @@
-"""Criar e publicar caixas (a 5.1a). Abrir a caixa (pagar, sortear e entregar) é a 5.1b.
+"""Criar, publicar e abrir caixas (5.1a e 5.1b1).
 
 Publicar congela a caixa (o banco também recusa mudá-la depois, ver a migração 0001) e confere o
 valor esperado contra o preço: uma caixa que paga em média mais do que custa é uma máquina de
 dinheiro (RISCOS R5), então só publica com `allow_ev_above_price` explícito.
+
+Abrir é a única operação das caixas que fala com o dinheiro e com a posse. A ponte com `economy` e
+`inventory` mora só neste arquivo (exceção do ADR 0023; o teste de arquitetura a impõe). A ordem de
+trava é a do ADR 0016: jogador, caixa (`FOR SHARE`), carteiras.
 """
 
 import uuid
@@ -10,14 +14,26 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from secrets import randbelow
+from typing import Any
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from apps.accounts.models import User
 from apps.catalog.models import Skin
+from apps.economy.idempotency import IdempotencyExhausted as EconomyExhausted
+from apps.economy.idempotency import IdempotencyKeyReused as EconomyKeyReused
+from apps.economy.idempotency import run_once
+from apps.economy.models import TransactionKind
+from apps.economy.rules import normalize_idempotency_key, request_fingerprint
+from apps.economy.services import Entry, ensure_wallet, get_system_wallet, post_entries
+from apps.economy.services import InsufficientFunds as EconomyInsufficientFunds
+from apps.inventory import rules as inventory_rules
+from apps.inventory import services as inventory_services
+from apps.inventory.models import AcquiredVia
 
 from . import rules
-from .models import Case, CaseDrop, CaseStatus
+from .models import Case, CaseDrop, CaseOpening, CaseStatus
 
 _MAX_NAME = 100
 
@@ -191,7 +207,178 @@ class OpeningResult:
     replayed: bool
 
 
-def open_case(user: object, case_id: uuid.UUID, *, idempotency_key: str) -> OpeningResult:
-    """ESQUELETO da 5.1b1: ainda não implementado."""
-    _ = randbelow  # noqa: F841
-    raise NotImplementedError
+class _MargemQuebrada(Exception):
+    """Interno: o valor esperado atual passou do preço. Sobe pelo `run_once` (que desfaz tudo) e
+    `open_case` a captura FORA da transação para aposentar a caixa (o aposentar não pode ficar
+    dentro, senão o rollback o levaria junto)."""
+
+    def __init__(self, case_id: uuid.UUID) -> None:
+        super().__init__(str(case_id))
+        self.case_id = case_id
+
+
+# O `select_for_update` do Django só tem `FOR UPDATE` e `FOR NO KEY UPDATE`. A abertura precisa do
+# `FOR SHARE`: várias aberturas leem a caixa juntas (não se serializam), e aposentar a caixa (um
+# UPDATE) espera todas elas. Em READ COMMITTED, uma leitura sem trava veria `published` enquanto
+# outra transação a aposenta.
+_LER_CAIXA_COM_SHARE = 'SELECT * FROM "cases_case" WHERE id = %s FOR SHARE'  # noqa: S608
+
+_JA_ABERTA = 200  # status interno: a abertura já existia (guarda durável), nada foi feito
+_ABERTA = 201
+
+
+def _corpo(abertura: CaseOpening, valor: Decimal) -> dict[str, Any]:
+    """A abertura em tipos de JSON (é o que `run_once` grava e o que a repetição devolve)."""
+    return {
+        "id": str(abertura.pk),
+        "case_id": str(abertura.case_id),
+        "skin_id": str(abertura.result_skin_id),
+        "instance_id": str(abertura.result_instance_id),
+        "float_value": str(valor),
+        "price_paid": abertura.price_paid,
+        "roll": abertura.roll,
+        "ledger_group_id": str(abertura.ledger_group_id),
+    }
+
+
+def _resultado(corpo: dict[str, Any], *, replayed: bool) -> OpeningResult:
+    return OpeningResult(
+        id=uuid.UUID(corpo["id"]),
+        case_id=uuid.UUID(corpo["case_id"]),
+        skin_id=uuid.UUID(corpo["skin_id"]),
+        instance_id=uuid.UUID(corpo["instance_id"]),
+        float_value=Decimal(corpo["float_value"]),
+        price_paid=corpo["price_paid"],
+        roll=corpo["roll"],
+        ledger_group_id=uuid.UUID(corpo["ledger_group_id"]),
+        replayed=replayed,
+    )
+
+
+def _abrir_sob_trava(
+    user: User, case_id: uuid.UUID, chave: str, origem_id: uuid.UUID, sistema_id: uuid.UUID
+) -> tuple[int, dict[str, Any]]:
+    """Dentro da transação do `run_once`: trava o jogador, lê a caixa, sorteia, entrega e cobra."""
+    # 1. O jogador, e SÓ ENTÃO o que ele pode fazer: lê `is_active` do banco, já travado.
+    ativo = User.objects.select_for_update().filter(pk=user.pk).values_list("is_active", flat=True)
+    if not ativo.first():
+        raise PlayerUnavailable
+    # 2. A guarda durável. Com o jogador travado, duas tentativas da mesma chave não se cruzam.
+    existente = (
+        CaseOpening.objects.select_related("result_instance")
+        .filter(user_id=user.pk, idempotency_key=chave)
+        .first()
+    )
+    if existente is not None:
+        if existente.case_id != case_id:
+            raise IdempotencyKeyReused
+        return _JA_ABERTA, _corpo(existente, existente.result_instance.float_value)
+    # 3. A caixa, sob `FOR SHARE`. O preço pago vem daqui, nunca do pedido.
+    caixa = next(iter(Case.objects.raw(_LER_CAIXA_COM_SHARE, [case_id])), None)
+    if caixa is None:
+        raise CaseNotFound
+    if caixa.status != CaseStatus.PUBLISHED:
+        raise CaseUnavailable
+    # 4. Os drops de agora: pesos válidos, nenhuma skin inativa, margem ainda dentro do preço.
+    drops = _ordered_drops(caixa)
+    try:
+        rules.validate_weights([d.weight for d in drops])
+    except ValueError as erro:
+        raise CaseUnavailable from erro
+    if any(not d.skin.active for d in drops):
+        raise CaseUnavailable
+    pares = [(d.weight, d.skin.reference_price) for d in drops]
+    if not caixa.ev_override and rules.expected_value_exceeds(pares, caixa.price):
+        raise _MargemQuebrada(caixa.pk)
+    # 5. O sorteio, no servidor (`secrets`): o `roll` e a posição do float.
+    roll = randbelow(rules.ROLL_SPACE)
+    sorteado = drops[rules.pick_index([d.weight for d in drops], roll)]
+    unidade = rules.float_unit(randbelow(rules.FLOAT_STEPS + 1))
+    valor = inventory_rules.draw_float(sorteado.skin.min_float, sorteado.skin.max_float, unidade)
+    # 6. O item (com o id da abertura como origem) e o dinheiro, na mesma transação.
+    abertura_id = uuid.uuid4()
+    try:
+        instancia = inventory_services.create_instance(
+            user,
+            sorteado.skin,
+            valor,
+            acquired_via=AcquiredVia.CASE_OPENING,
+            ref_id=abertura_id,
+        )
+    except inventory_services.InventoryError as erro:
+        raise CaseUnavailable from erro
+    grupo = post_entries(
+        [
+            Entry(origem_id, -caixa.price, kind=TransactionKind.CASE_OPEN),
+            Entry(sistema_id, caixa.price, kind=TransactionKind.CASE_OPEN),
+        ],
+        kind=TransactionKind.CASE_OPEN,
+        ref_id=abertura_id,
+        idempotency_key=f"case_open:{abertura_id}",
+    )
+    abertura = CaseOpening.objects.create(
+        id=abertura_id,
+        case=caixa,
+        user=user,
+        price_paid=caixa.price,
+        result_instance=instancia,
+        result_skin=sorteado.skin,
+        roll=roll,
+        drops_snapshot=rules.snapshot_of([(d.skin_id, d.weight) for d in drops]),
+        ledger_group_id=grupo,
+        idempotency_key=chave,
+    )
+    return _ABERTA, _corpo(abertura, instancia.float_value)
+
+
+def _aposentar_se_ainda_acima(case_id: uuid.UUID) -> None:
+    """Kill-switch da margem (R5): aposenta a caixa que, relida AGORA, paga mais do que custa.
+
+    Transação própria, depois do rollback da abertura, sem trava de jogador. Relê sob trava: se
+    outra transação já a aposentou, ou o preço de referência voltou ao normal, não faz nada.
+    """
+    with transaction.atomic():
+        caixa = Case.objects.select_for_update().filter(pk=case_id).first()
+        if caixa is None or caixa.status != CaseStatus.PUBLISHED or caixa.ev_override:
+            return
+        pares = [(d.weight, d.skin.reference_price) for d in _ordered_drops(caixa)]
+        if rules.expected_value_exceeds(pares, caixa.price):
+            caixa.status = CaseStatus.RETIRED
+            caixa.save(update_fields=["status"])
+
+
+def open_case(user: User, case_id: uuid.UUID, *, idempotency_key: str) -> OpeningResult:
+    """Abre a caixa: paga o preço, sorteia no servidor e entrega o item, tudo ou nada.
+
+    Uma única vez por `(jogador, chave)`: repetir a chave com a mesma caixa devolve a abertura
+    original (`replayed=True`) sem sortear nem cobrar de novo, também depois de o registro de
+    idempotência expirar (a guarda durável é a própria `case_openings`). Não há parâmetro `roll`:
+    o sorteio nasce aqui, dentro da transação, depois de travar o jogador e conferir a chave.
+
+    Erros: `InvalidIdempotencyKey`, `PlayerUnavailable`, `IdempotencyKeyReused`, `CaseNotFound`,
+    `CaseUnavailable` (caixa fora do ar, skin inativa em algum drop ou margem quebrada; neste
+    último caso a caixa é aposentada) e `InsufficientFunds`. Nenhum deles cobra nem entrega.
+    """
+    try:
+        chave = normalize_idempotency_key(idempotency_key)
+    except ValueError as erro:
+        raise InvalidIdempotencyKey from erro
+    pedido = request_fingerprint("case_open", str(user.pk), str(case_id))
+    # As carteiras abrem ANTES da transação: `open_wallet` trava a `system` (como em `buy_listing`).
+    origem, sistema = ensure_wallet(user), get_system_wallet()
+
+    def operar() -> tuple[int, dict[str, Any]]:
+        return _abrir_sob_trava(user, case_id, chave, origem.id, sistema.id)
+
+    try:
+        saida = run_once(scope=f"user:{user.pk}", key=chave, request_hash=pedido, operation=operar)
+    except _MargemQuebrada as erro:
+        _aposentar_se_ainda_acima(erro.case_id)
+        raise CaseUnavailable from None
+    except EconomyInsufficientFunds as erro:
+        raise InsufficientFunds from erro
+    except EconomyKeyReused as erro:
+        raise IdempotencyKeyReused from erro
+    except EconomyExhausted as erro:
+        raise IdempotencyUnavailable from erro
+    return _resultado(saida.body, replayed=saida.replayed or saida.status == _JA_ABERTA)
