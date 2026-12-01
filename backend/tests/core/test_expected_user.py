@@ -141,8 +141,10 @@ _DIGITOS_LARGOS = str.maketrans("0123456789", "０１２３４５６７８９") 
         lambda texto: "{" + texto + "}",
         lambda texto: "urn:uuid:" + texto,
         lambda texto: texto.translate(_DIGITOS_LARGOS),
+        lambda texto: texto + "zz",
+        lambda texto: texto.replace("-", "")[:9] + "-" + texto.replace("-", "")[9:],
     ],
-    ids=["com chaves", "urn:uuid:", "digitos unicode"],
+    ids=["com chaves", "urn:uuid:", "digitos unicode", "lixo no fim", "hifen fora do lugar"],
 )
 def test_grafia_que_o_uuid_do_python_le_mas_o_frontend_nunca_manda_e_recusada(
     ana: Any, formato: Any
@@ -152,8 +154,10 @@ def test_grafia_que_o_uuid_do_python_le_mas_o_frontend_nunca_manda_e_recusada(
     # é recusado, e o valor da recusa é o id DELA, para o teste não cair por "id de outra pessoa".
     cliente, token = _navegador(ana)
     antes = _estado(ana)
+    valor = formato(str(ana.pk))
+    assert valor != str(ana.pk)  # a grafia mudou de fato (o id sem nenhum dígito não mudaria)
 
-    resposta = _resgatar(cliente, token, formato(str(ana.pk)))
+    resposta = _resgatar(cliente, token, valor)
 
     assert resposta.status_code == 409
     assert resposta.json() == CORPO_409
@@ -283,12 +287,13 @@ def test_nenhum_get_da_api_grava_no_banco(ana: Any) -> None:
     # que respondem 200 para a Ana provam algo; `com_200` impede que a varredura esvazie.
     cliente, _ = _navegador(ana)
     falhas: list[str] = []
-    com_200 = 0
+    com_200: list[str] = []
 
     for rota in _rotas_da_api():
         with CaptureQueriesContext(connection) as consultas:
             resposta = cliente.get(rota)
-        com_200 += resposta.status_code == 200
+        if resposta.status_code == 200:
+            com_200.append(rota)
         escritas = [
             c["sql"][:60]
             for c in consultas.captured_queries
@@ -298,4 +303,5 @@ def test_nenhum_get_da_api_grava_no_banco(ana: Any) -> None:
             falhas.append(f"GET {rota}: {escritas}")
 
     assert falhas == []
-    assert com_200 >= 14, com_200  # medido no CI (Sessão 77): 14 rotas GET respondem 200
+    # medido no CI (Sessão 77): 14 rotas GET respondem 200; a lista sai na falha
+    assert len(com_200) >= 14, com_200
