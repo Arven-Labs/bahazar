@@ -102,6 +102,21 @@ def abertura_valida(cena: SimpleNamespace, **mudancas: Any) -> CaseOpening:
     return CaseOpening.objects.create(**dados)
 
 
+CASES_URL = "/api/v1/cases/"
+
+
+def abrir_pela_api(cliente: Any, caixa_id: Any, chave: str | None = None, corpo: Any = None) -> Any:
+    """`POST /cases/{id}/open/` com uma `Idempotency-Key` nova (ou a dada); `chave=""` a omite."""
+    chave = str(uuid.uuid4()) if chave is None else chave
+    cabecalhos = {"HTTP_IDEMPOTENCY_KEY": chave} if chave else {}
+    return cliente.post(f"{CASES_URL}{caixa_id}/open/", corpo or {}, format="json", **cabecalhos)
+
+
+def skin_publica(skin: Skin) -> dict[str, str]:
+    """A skin como a API a mostra: só o que a vitrine precisa."""
+    return {"id": str(skin.pk), "name": skin.name, "weapon": skin.weapon, "rarity": skin.rarity}
+
+
 SALDO_INICIAL = 2_500  # `economy.rules.STARTING_BALANCE`, o saldo de quem acabou de se cadastrar
 _PASSOS_DO_FLOAT = 10**9 + 1  # o `randbelow` do float: 0 a 10^9, em passos de 1e-9
 
