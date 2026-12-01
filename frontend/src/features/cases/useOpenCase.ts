@@ -63,7 +63,7 @@ export function useOpenCase() {
         throw erro;
       }
     },
-    onSettled: () => {
+    onSuccess: () => {
       // De propósito SEM esperar as leituras (diferente de `useBuyListing`): os callbacks do
       // `mutate` da tela só rodam depois do `onSettled`, e o jogador já pagou; o item que saiu não
       // pode ficar escondido atrás de uma leitura lenta ou presa (`http.ts` não tem timeout). Provado
