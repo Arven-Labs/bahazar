@@ -178,12 +178,15 @@ def test_acusa_a_instancia_que_aponta_para_outra_abertura(
 
 
 def test_acusa_o_float_fora_da_faixa_da_skin(cena_de_abertura: SimpleNamespace) -> None:
+    """O banco recusa CRIAR uma instância fora da faixa (trigger de `inventory`); o caso que a
+    auditoria vê é a faixa da skin mudar DEPOIS (um novo import do catálogo)."""
     cena = cena_de_abertura
+    abertura = _montar(cena, float="0.5")
     Skin.objects.filter(pk=cena.skin_a.pk).update(
         min_float=Decimal("0.2"), max_float=Decimal("0.4")
     )
 
-    problemas = _problemas(_montar(cena, float="0.5"))
+    problemas = _problemas(abertura)
 
     assert any("float" in p for p in problemas), problemas
 
