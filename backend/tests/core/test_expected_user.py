@@ -298,4 +298,4 @@ def test_nenhum_get_da_api_grava_no_banco(ana: Any) -> None:
             falhas.append(f"GET {rota}: {escritas}")
 
     assert falhas == []
-    assert com_200 >= 5, com_200  # piso provisório: fixar no valor medido na 1ª rodada verde
+    assert com_200 == -1, com_200  # piso provisório: fixar no valor medido na 1ª rodada verde
