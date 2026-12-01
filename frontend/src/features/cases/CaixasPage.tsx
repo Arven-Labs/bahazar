@@ -83,7 +83,6 @@ function Resultado({ aberta }: { aberta: Aberta }) {
   const { skin, float_value, price_paid, roll } = aberta.abertura;
   return (
     <section
-      role="status"
       aria-label="Resultado da abertura"
       className="flex flex-col gap-1 rounded-lg border border-border bg-card p-6"
     >
