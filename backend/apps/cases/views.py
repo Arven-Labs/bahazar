@@ -76,7 +76,7 @@ class CaseDetailView(APIView):
 
     permission_classes = [IsAuthenticated]
     throttle_classes = [ScopedRateThrottle]
-    throttle_scope = "case_read"
+    throttle_scope = "case_open"
     http_method_names = ["get", "head", "options"]
 
     def get(self, request: Request, case_id: uuid.UUID) -> Response:
