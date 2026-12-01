@@ -47,7 +47,7 @@ class SessionChanged(exceptions.APIException):
 # 32 dígitos hexadecimais ASCII, com os hífens nos lugares de sempre ou sem nenhum, em qualquer
 # caixa.
 _FORMATO_DE_UUID = re.compile(
-    r"[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+    r"[0-9a-f]{32}|[0-9a-f-]{32,36}",
     re.IGNORECASE | re.ASCII,
 )
 
