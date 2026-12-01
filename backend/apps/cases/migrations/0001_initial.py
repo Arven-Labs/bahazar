@@ -69,7 +69,7 @@ CRIAR = (
     """,
     """
     CREATE TRIGGER cases_casedrop_freeze
-    BEFORE INSERT OR UPDATE OR DELETE ON cases_casedrop
+    BEFORE UPDATE OR DELETE ON cases_casedrop
     FOR EACH ROW EXECUTE FUNCTION cases_casedrop_freeze()
     """,
     # Aberturas: append-only.
