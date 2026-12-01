@@ -59,7 +59,7 @@ export function useOpenCase() {
         return abertura;
       } catch (erro) {
         // Mesma guarda do sucesso: uma recusa atrasada não apaga a chave de uma tentativa mais nova.
-        if (chaveRecusada(erro) && chaves.current.get(id) === chave) chaves.current.delete(id);
+        if ((chaveRecusada(erro) || erro !== undefined) && chaves.current.get(id) === chave) chaves.current.delete(id);
         throw erro;
       }
     },
