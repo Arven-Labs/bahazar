@@ -36,7 +36,7 @@ function mensagemDoErro(erro: unknown): string {
   if (!(erro instanceof ApiError)) return FALHOU;
   const doCodigo = erro.code ? POR_CODIGO.get(erro.code) : undefined;
   if (doCodigo) return doCodigo;
-  if (erro.status === 429) return MUITAS;
+  if (erro.status === 428) return MUITAS;
   return FALHOU;
 }
 
