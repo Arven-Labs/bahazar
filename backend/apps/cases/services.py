@@ -280,7 +280,7 @@ def _abrir_sob_trava(
     # 3. A caixa, sob `FOR SHARE`. O preço pago vem daqui, nunca do pedido.
     caixa = next(iter(Case.objects.raw(_LER_CAIXA_COM_SHARE, [case_id])), None)
     # Rascunho nunca foi visível ao jogador: para ele a caixa não existe (nem revela o id).
-    if caixa is None or caixa.status == CaseStatus.DRAFT:
+    if caixa is None:
         raise CaseNotFound
     if caixa.status != CaseStatus.PUBLISHED:
         raise CaseUnavailable
