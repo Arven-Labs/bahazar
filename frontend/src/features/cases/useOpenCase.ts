@@ -47,7 +47,8 @@ export function useOpenCase() {
   return useMutation({
     mutationFn: async (idBruto: string) => {
       // Antes de tocar no `Map`: id inválido lança aqui e não deixa entrada nem gera chave.
-      const id = idNoCaminho(idBruto);
+      idNoCaminho(idBruto);
+      const id = idBruto;
       const chave = chaves.current.get(id) ?? crypto.randomUUID();
       chaves.current.set(id, chave);
 
