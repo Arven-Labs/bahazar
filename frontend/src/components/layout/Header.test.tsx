@@ -8,12 +8,14 @@ import {
   chavesComDadoDeOutroUsuario,
   semearCacheDeOutroUsuario,
 } from "../../test/cacheDeOutroUsuario";
+import { request } from "../../services/http";
 import { mockFetch } from "../../test/fetchMock";
 import {
   LOGOUT,
   SESSION,
   SESSION_ANONIMA,
   SESSION_AUTENTICADA,
+  SESSION_BIA,
   pagina,
 } from "../../test/fixtures";
 import { renderComponent } from "../../test/renderApp";
@@ -466,5 +468,106 @@ describe("Header: sair quando o logout falha", () => {
     await waitFor(() => expect(leituras).toBe(2));
     liberar();
     await waitFor(() => expect(client.isFetching()).toBe(0));
+  });
+});
+
+// b1a1-ii: o servidor recusou a ação porque o cookie é de outra pessoa (409 `session_changed`). A
+// página remonta já como a outra pessoa, então o aviso mora no Header (sempre montado).
+describe("Header: aviso de sessão trocada", () => {
+  const ERRO_409 = {
+    status: 409,
+    body: { code: "session_changed", message: "A sessão mudou." },
+  };
+  type Resposta = { status: number; body: unknown };
+
+  // O clique de uma ação que muda estado (o `request()` é o que o clique chama).
+  async function agir(): Promise<void> {
+    await act(async () => {
+      await request("/api/v1/x/", { method: "POST" }).catch(() => undefined);
+    });
+  }
+
+  it("409 session_changed, sessão relida como outra pessoa: avisa que a ação não foi feita e quem está logado", async () => {
+    let resposta: Resposta = { status: 200, body: SESSION_AUTENTICADA };
+    mockFetch({ [SESSION]: () => resposta, "POST /api/v1/x/": ERRO_409 });
+    renderComponent(<Header />);
+    await screen.findByRole("button", { name: "Sair" });
+    // A premissa: sem 409, nenhum aviso.
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    resposta = { status: 200, body: SESSION_BIA };
+    await agir();
+
+    const alerta = await screen.findByRole("alert");
+    expect(alerta).toHaveTextContent("A ação não foi feita");
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("bia_02"));
+    expect(screen.getByRole("alert")).not.toHaveTextContent("ana_01");
+  });
+
+  it("409 session_changed, sessão relida igual (falso alarme): avisa do mesmo jeito, com o nome de quem está logado", async () => {
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      "POST /api/v1/x/": ERRO_409,
+    });
+    renderComponent(<Header />);
+    await screen.findByRole("button", { name: "Sair" });
+
+    await agir();
+
+    const alerta = await screen.findByRole("alert");
+    expect(alerta).toHaveTextContent("A ação não foi feita");
+    expect(alerta).toHaveTextContent("ana_01");
+  });
+
+  it("'Fechar' tira o aviso", async () => {
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      "POST /api/v1/x/": ERRO_409,
+    });
+    renderComponent(<Header />);
+    await screen.findByRole("button", { name: "Sair" });
+    await agir();
+    await screen.findByRole("alert");
+
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("outro 409 (não é da sessão) não avisa", async () => {
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      "POST /api/v1/x/": {
+        status: 409,
+        body: { code: "daily_not_ready", message: "Ainda não." },
+      },
+    });
+    renderComponent(<Header />);
+    await screen.findByRole("button", { name: "Sair" });
+
+    await agir();
+
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("a sessão ficar anônima tira o aviso, e ele não volta no login seguinte", async () => {
+    let resposta: Resposta = { status: 200, body: SESSION_AUTENTICADA };
+    mockFetch({ [SESSION]: () => resposta, "POST /api/v1/x/": ERRO_409 });
+    const { client } = renderComponent(<Header />);
+    await screen.findByRole("button", { name: "Sair" });
+    await agir();
+    await screen.findByRole("alert");
+
+    // A pessoa sai em outra aba: a releitura vem anônima.
+    resposta = { status: 401, body: SESSION_ANONIMA };
+    await act(() => client.invalidateQueries({ queryKey: SESSION_KEY }));
+    await screen.findByRole("link", { name: "Entrar" });
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    // Outra pessoa entra: o aviso da sessão anterior não é dela.
+    resposta = { status: 200, body: SESSION_BIA };
+    await act(() => client.invalidateQueries({ queryKey: SESSION_KEY }));
+    await screen.findByRole("button", { name: "Sair" });
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
