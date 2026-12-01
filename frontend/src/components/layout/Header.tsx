@@ -1,7 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 
+import { limparAvisoDeSessao, useAvisoDeSessao } from "../../features/auth/avisoDeSessao";
 import { limparCacheDeUsuario } from "../../features/auth/limparCacheDeUsuario";
 import { SESSION_KEY, useSession } from "../../features/auth/useSession";
 import { logout } from "../../services/auth";
@@ -12,6 +13,16 @@ export default function Header() {
   const { status, user } = useSession();
   const queryClient = useQueryClient();
   const [falhouAoSair, setFalhouAoSair] = useState(false);
+  const avisoDeSessao = useAvisoDeSessao();
+
+  // O aviso da sessão trocada é de quem estava logado: ao ficar anônima (saiu, ou expirou) ele
+  // acaba, para não reaparecer no próximo login de quem quer que seja. Fora disso, só some quando
+  // a pessoa clica em "Fechar". É função externa, não `setState`: o aviso não é estado daqui. O
+  // `avisoDeSessao` está nas dependências porque um 409 lento pode ligar o aviso com a sessão JÁ
+  // anônima (o `status` não muda, e sem isso ele apareceria no login seguinte).
+  useEffect(() => {
+    if (status === "anonymous" && avisoDeSessao) limparAvisoDeSessao();
+  }, [status, avisoDeSessao]);
 
   // O aviso é de um USUÁRIO que continua com a sessão aberta (o reset é por id do usuário, não por
   // sessão: se A entrar de novo em outra aba, o id segue o mesmo e o aviso fica). Ele some quando
@@ -124,6 +135,23 @@ export default function Header() {
           )}
         </nav>
       </div>
+      {avisoDeSessao && user && (
+        <div className="mx-auto flex max-w-3xl items-center justify-between gap-2 px-4 pb-2 text-sm text-primary">
+          <p role="alert">
+            A ação não foi feita porque a sua sessão mudou em outra aba.{" "}
+            {avisoDeSessao === "com-nome" ? (
+              <>
+                Você está como <strong>{user.username}</strong>. Confira antes de tentar de novo.
+              </>
+            ) : (
+              "Não conseguimos conferir quem está logado agora. Recarregue a página antes de tentar de novo."
+            )}
+          </p>
+          <Button variant="ghost" size="sm" onClick={limparAvisoDeSessao}>
+            Fechar
+          </Button>
+        </div>
+      )}
       {falhouAoSair && (
         <p role="alert" className="mx-auto max-w-3xl px-4 pb-2 text-sm text-primary">
           Não foi possível sair. Sua sessão pode continuar aberta. Tente de novo.
