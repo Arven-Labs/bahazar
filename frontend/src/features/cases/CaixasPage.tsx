@@ -117,7 +117,7 @@ export default function CaixasPage() {
   // aviso de erro.
   const dados = caixas.isSuccess ? caixas.data : null;
   const status = caixas.error instanceof ApiError ? caixas.error.status : null;
-  const paginaSumiu = status === 404 && pagina > 1;
+  const paginaSumiu = status === 404;
 
   function abrirCaixa(caixa: GameCase) {
     setAberta(null);
