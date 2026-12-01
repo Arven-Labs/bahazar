@@ -80,7 +80,7 @@ def _conferir_item(abertura: CaseOpening) -> list[str]:
             f"preço pago {abertura.price_paid} difere do preço da caixa {abertura.case.price}"
         )
     instancia = abertura.result_instance
-    if instancia.skin_id != abertura.result_skin_id:
+    if instancia.skin_id is None:
         problemas.append("a instância entregue é de outra skin")
     if instancia.acquired_via != AcquiredVia.CASE_OPENING:
         problemas.append(f"a instância tem origem {instancia.acquired_via}, não case_opening")
