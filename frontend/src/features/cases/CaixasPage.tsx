@@ -200,7 +200,7 @@ export default function CaixasPage() {
           <Button
             variant="outline"
             size="sm"
-            disabled={!dados.next || caixas.isPlaceholderData}
+            disabled={!dados.next}
             onClick={() => setPagina((p) => p + 1)}
           >
             Próxima
