@@ -50,13 +50,16 @@ def _montar(cena: SimpleNamespace, **o: Any) -> CaseOpening:
     sistema = Wallet.objects.get(kind="system")
     grupo = uuid.uuid4()
     for carteira, valor in o.get("linhas", [(jogador, -preco), (sistema, preco)]):
+        ref = o.get("ref_do_ledger", abertura_id)
+        if carteira == sistema:  # `ref_do_ledger_do_sistema` estraga SÓ a linha da carteira system
+            ref = o.get("ref_do_ledger_do_sistema", ref)
         WalletTransaction.objects.create(
             wallet=carteira,
             group_id=grupo,
             amount=valor,
             balance_after=0,
             kind=o.get("tipo", "case_open"),
-            ref_id=o.get("ref_do_ledger", abertura_id),
+            ref_id=ref,
         )
     for carteira, valor, tipo in o.get("extras", []):  # linhas a mais no mesmo lançamento
         WalletTransaction.objects.create(
@@ -304,15 +307,19 @@ def test_o_filtro_por_caixa_nao_olha_os_orfaos(cena_de_abertura: SimpleNamespace
 def test_o_lote_acaba_e_recomeca_sem_perder_nem_trocar_abertura(
     cena_de_abertura: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Lote de 2 com 5 aberturas (2 + 2 + 1), a 4ª adulterada: só ela é acusada."""
+    """Lote de 2 com 5 aberturas (2 + 2 + 1): a 2ª (fecha o 1º lote) e a 5ª (o lote parcial do
+    fim, que só o `yield` final entrega) adulteradas. Só elas são acusadas, cada uma uma vez."""
     cena = cena_de_abertura
     monkeypatch.setattr(audit, "_LOTE", 2)
-    aberturas = [_montar(cena, roll=700_000 if i == 3 else 0) for i in range(5)]
+    aberturas = [_montar(cena, roll=700_000 if i in (1, 4) else 0) for i in range(5)]
 
     problemas = audit.check_openings()
 
-    assert problemas
-    assert all(str(aberturas[3].pk) in p for p in problemas), problemas
+    assert len(problemas) == 2
+    assert [str(aberturas[1].pk) in problemas[0], str(aberturas[4].pk) in problemas[1]] == [
+        True,
+        True,
+    ]
 
 
 def test_a_auditoria_faz_o_mesmo_numero_de_consultas_com_2_ou_com_5_aberturas(
@@ -339,12 +346,13 @@ def test_acusa_o_ledger_sem_duas_linhas_de_abertura(cena_de_abertura: SimpleName
     assert any("2 linhas case_open" in p for p in problemas), problemas
 
 
-def test_acusa_o_ledger_que_nao_soma_zero(cena_de_abertura: SimpleNamespace) -> None:
+@pytest.mark.parametrize("credito", [PRECO - 1, PRECO + 1])  # soma -1 e soma +1
+def test_acusa_o_ledger_que_nao_soma_zero(cena_de_abertura: SimpleNamespace, credito: int) -> None:
     jogador = Wallet.objects.get(user=cena_de_abertura.ana)
     sistema = Wallet.objects.get(kind="system")
 
     problemas = _problemas(
-        _montar(cena_de_abertura, linhas=[(jogador, -PRECO), (sistema, PRECO - 1)])
+        _montar(cena_de_abertura, linhas=[(jogador, -PRECO), (sistema, credito)])
     )
 
     assert any("soma zero" in p for p in problemas), problemas
@@ -361,8 +369,14 @@ def test_acusa_o_ledger_cujo_debito_do_jogador_nao_e_o_preco_pago(
     assert any("do jogador" in p for p in problemas), problemas
 
 
-def test_acusa_o_ledger_que_aponta_para_outra_abertura(cena_de_abertura: SimpleNamespace) -> None:
-    problemas = _problemas(_montar(cena_de_abertura, ref_do_ledger=uuid.uuid4()))
+@pytest.mark.parametrize(
+    "estrago", [{"ref_do_ledger": "todas"}, {"ref_do_ledger_do_sistema": "uma"}]
+)
+def test_acusa_o_ledger_que_aponta_para_outra_abertura(
+    cena_de_abertura: SimpleNamespace, estrago: dict[str, str]
+) -> None:
+    """Nas DUAS linhas, e numa só (a da carteira system): uma linha errada já é adulteração."""
+    problemas = _problemas(_montar(cena_de_abertura, **{chave: uuid.uuid4() for chave in estrago}))
 
     assert any("ledger aponta para outra abertura" in p for p in problemas), problemas
 
