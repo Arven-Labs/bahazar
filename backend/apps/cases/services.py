@@ -388,7 +388,7 @@ def open_case(user: User, case_id: uuid.UUID, *, idempotency_key: str) -> Openin
         chave = normalize_idempotency_key(idempotency_key)
     except ValueError as erro:
         raise InvalidIdempotencyKey from erro
-    pedido = request_fingerprint("case_open", str(user.pk), str(case_id))
+    pedido = request_fingerprint("case_open", str(user.pk))
     # As carteiras abrem ANTES da transação: `open_wallet` trava a `system` (como em `buy_listing`).
     origem, sistema = ensure_wallet(user), get_system_wallet()
 
