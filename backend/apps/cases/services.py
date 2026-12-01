@@ -264,10 +264,6 @@ def _abrir_sob_trava(
 ) -> tuple[int, dict[str, Any]]:
     """Dentro da transação do `run_once`: trava o jogador, lê a caixa, sorteia, entrega e cobra."""
     # 1. O jogador, e SÓ ENTÃO o que ele pode fazer: lê `is_active` do banco, já travado.
-    ativo = User.objects.select_for_update().filter(pk=user.pk).values_list("is_active", flat=True)
-    if not ativo.first():
-        raise PlayerUnavailable
-    # 2. A guarda durável. Com o jogador travado, duas tentativas da mesma chave não se cruzam.
     existente = (
         CaseOpening.objects.select_related("result_instance")
         .filter(user_id=user.pk, idempotency_key=chave)
@@ -277,6 +273,9 @@ def _abrir_sob_trava(
         if existente.case_id != case_id:
             raise IdempotencyKeyReused
         return _JA_ABERTA, _corpo(existente, existente.result_instance.float_value)
+    ativo = User.objects.select_for_update().filter(pk=user.pk).values_list("is_active", flat=True)
+    if not ativo.first():
+        raise PlayerUnavailable
     # 3. A caixa, sob `FOR SHARE`. O preço pago vem daqui, nunca do pedido.
     caixa = next(iter(Case.objects.raw(_LER_CAIXA_COM_SHARE, [case_id])), None)
     # Rascunho nunca foi visível ao jogador: para ele a caixa não existe (nem revela o id).
