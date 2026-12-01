@@ -120,7 +120,6 @@ export default function CaixasPage() {
   const paginaSumiu = status === 404 && pagina > 1;
 
   function abrirCaixa(caixa: GameCase) {
-    setAberta(null);
     setErro(null);
     abrir.mutate(caixa.id, {
       onSuccess: (abertura) => setAberta({ caixa: caixa.name, abertura }),
