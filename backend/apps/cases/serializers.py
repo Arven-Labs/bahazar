@@ -53,7 +53,7 @@ def opening_data(abertura: services.OpeningResult, skin: Skin) -> dict[str, Any]
         "case_id": str(abertura.case_id),
         "skin": dict(DropSkinSerializer(skin).data),
         "instance_id": str(abertura.instance_id),
-        "float_value": format(abertura.float_value, "f"),
+        "float_value": str(abertura.float_value),
         "price_paid": abertura.price_paid,
         "roll": abertura.roll,
         "ledger_group_id": str(abertura.ledger_group_id),
