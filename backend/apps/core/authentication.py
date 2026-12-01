@@ -56,9 +56,11 @@ def _e_o_mesmo_usuario(valor: str | None, usuario_pk: uuid.UUID) -> bool:
     if valor is None:
         return False
     texto = valor.strip()
-    if _FORMATO_DE_UUID.fullmatch(texto) is None:
+    try:
+        esperado = uuid.UUID(texto)
+    except ValueError:
         return False
-    return uuid.UUID(texto) == usuario_pk
+    return esperado == usuario_pk
 
 
 class ExpectedUserSessionAuthentication(SessionAuthentication):
