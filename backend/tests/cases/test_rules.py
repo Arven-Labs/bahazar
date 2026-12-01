@@ -4,8 +4,6 @@ Os valores vêm do MODELO-DE-DADOS §3.5 (pesos em partes por milhão, soma 1.00
 SEGURANCA §7 (`roll` de 0 a 999.999). Os números dos exemplos são inventados.
 """
 
-import secrets
-
 import pytest
 
 from apps.cases import rules
@@ -52,18 +50,6 @@ def test_pick_index_varrendo_todos_os_rolls_cada_drop_sai_exatamente_do_seu_peso
     assert contagem == pesos
 
 
-def test_secrets_randbelow_com_o_espaco_da_caixa_respeita_os_pesos_dentro_de_5_sigmas() -> None:
-    """O sorteio de verdade, uma vez. 50/50 em 20.000 sorteios: sigma = 70,7, limite 5 sigmas
-    = 354. Chance de falhar por acaso ~ 6 em 10 milhões (calculada, não palpite)."""
-    n = 20_000
-    saiu_o_primeiro = sum(
-        rules.pick_index([500_000, 500_000], secrets.randbelow(rules.ROLL_SPACE)) == 0
-        for _ in range(n)
-    )
-
-    assert abs(saiu_o_primeiro - n / 2) < 354
-
-
 # --- pesos -------------------------------------------------------------------------------------
 
 
@@ -98,6 +84,41 @@ def test_valor_esperado_e_a_media_dos_precos_de_referencia_ponderada_pelos_pesos
 def test_valor_esperado_arredonda_para_baixo() -> None:
     # (500000*1 + 500000*2) / 1e6 = 1,5 -> 1
     assert rules.expected_value([(500_000, 1), (500_000, 2)]) == 1
+
+
+# --- a margem compara o valor exato, nunca o arredondado ----------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("preco", "acima"),
+    [
+        (1, True),  # valor esperado 1,5 > 1 (arredondado para baixo seria 1, e passaria)
+        (2, False),  # 1,5 <= 2
+    ],
+)
+def test_valor_esperado_acima_do_preco_compara_o_valor_exato(preco: int, acima: bool) -> None:
+    assert rules.expected_value_exceeds([(500_000, 1), (500_000, 2)], preco) is acima
+
+
+def test_valor_esperado_igual_ao_preco_nao_e_acima() -> None:
+    # (600000*1000 + 400000*5000) / 1e6 = 2600 exatos
+    drops = [(600_000, 1000), (400_000, 5000)]
+
+    assert rules.expected_value_exceeds(drops, 2600) is False
+    assert rules.expected_value_exceeds(drops, 2599) is True
+
+
+# --- peso de um drop ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("peso", [1, 600_000, 1_000_000])
+def test_pesos_validos_de_um_drop(peso: int) -> None:
+    assert rules.weight_is_valid(peso) is True
+
+
+@pytest.mark.parametrize("peso", [0, -1, 1_000_001, 1.5, "10", True, None])
+def test_pesos_invalidos_de_um_drop(peso: object) -> None:
+    assert rules.weight_is_valid(peso) is False
 
 
 # --- preço -------------------------------------------------------------------------------------

@@ -33,8 +33,44 @@ def test_cria_e_publica_e_mostra_o_valor_esperado_e_o_preco(cena: SimpleNamespac
     caixa = Case.objects.get(name="Caixa do Comando")
     assert caixa.status == CaseStatus.PUBLISHED
     assert caixa.drops.count() == 2
-    assert "2600" in texto
-    assert "3000" in texto
+    assert "valor esperado 2600" in texto
+    assert "preço 3000" in texto
+
+
+@pytest.mark.parametrize(
+    "drops",
+    [
+        ["--drop", "skin-a=600000", "skin-b=400000"],  # vários valores depois de um --drop
+        ["--drop", "skin-a=600000", "--drop", "skin-b=400000"],  # --drop repetido
+    ],
+    ids=["um-drop-varios-valores", "drop-repetido"],
+)
+def test_drop_aceita_as_duas_formas_da_linha_de_comando(
+    cena: SimpleNamespace, drops: list[str]
+) -> None:
+    """Pela linha de comando de verdade (strings), não por kwargs: nenhum drop se perde."""
+    call_command("create_case", "--name=Duas Formas", "--price=3000", *drops, stdout=StringIO())
+
+    assert Case.objects.get(name="Duas Formas").drops.count() == 2
+
+
+def test_a_mesma_skin_duas_vezes_no_comando_e_recusada(cena: SimpleNamespace) -> None:
+    with pytest.raises(CommandError, match="mesma skin"):
+        _rodar(name="X", price=3000, drop=["skin-a=500000", "skin-a=500000"])
+
+    assert not Case.objects.filter(name="X").exists()
+
+
+def test_peso_gigante_vira_erro_do_comando_e_nao_traceback(cena: SimpleNamespace) -> None:
+    with pytest.raises(CommandError):
+        _rodar(name="X", price=3000, drop=["skin-a=" + "9" * 5000])
+
+
+def test_nome_repetido_e_recusado_pelo_comando(cena: SimpleNamespace) -> None:
+    _rodar(name="Repetida", price=3000, drop=["skin-a=1000000"])
+
+    with pytest.raises(CommandError, match="Já existe"):
+        _rodar(name="Repetida", price=3000, drop=["skin-a=1000000"])
 
 
 def test_sem_publish_grava_so_o_rascunho(cena: SimpleNamespace) -> None:

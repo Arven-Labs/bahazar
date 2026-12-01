@@ -29,6 +29,11 @@ class Case(models.Model):
     price = models.BigIntegerField()
     status = models.CharField(max_length=10, choices=CaseStatus.choices, default=CaseStatus.DRAFT)
     published_at = models.DateTimeField(null=True, blank=True)
+    # O valor esperado (centavos, arredondado para baixo) no instante da publicação, e se a
+    # publicação precisou da flag `--allow-ev-above-price`. O preço de referência das skins muda a
+    # cada import; estes dois campos guardam o que valia quando a caixa foi publicada (ADR 0023).
+    ev_at_publish = models.BigIntegerField(null=True, blank=True)
+    ev_override = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

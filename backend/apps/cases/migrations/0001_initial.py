@@ -131,6 +131,8 @@ class Migration(migrations.Migration):
                     ),
                 ),
                 ("published_at", models.DateTimeField(blank=True, null=True)),
+                ("ev_at_publish", models.BigIntegerField(blank=True, null=True)),
+                ("ev_override", models.BooleanField(default=False)),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
             ],
         ),

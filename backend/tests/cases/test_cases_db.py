@@ -5,8 +5,10 @@ provada com um `INSERT`/`UPDATE`/`DELETE` direto, sem passar pelo serviço.
 """
 
 import uuid
+from datetime import UTC, datetime
 from decimal import Decimal
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from django.db import DatabaseError, IntegrityError, connection, transaction
@@ -14,7 +16,7 @@ from django.db import DatabaseError, IntegrityError, connection, transaction
 from apps.cases.models import Case, CaseDrop, CaseOpening, CaseStatus
 from apps.inventory.models import SkinInstance
 
-from .conftest import abertura_valida, caixa_com_drops, criar_skin_de_caixa
+from .conftest import abertura_valida, caixa_com_drops, criar_skin_de_caixa, publicar_direto
 
 pytestmark = pytest.mark.django_db
 
@@ -60,9 +62,18 @@ def test_a_mesma_skin_nao_entra_duas_vezes_na_caixa(cena: SimpleNamespace) -> No
 
 
 def _publicada(cena: SimpleNamespace) -> Case:
-    cena.caixa.status = CaseStatus.PUBLISHED
-    cena.caixa.save(update_fields=["status"])
-    return cena.caixa
+    return publicar_direto(cena.caixa)
+
+
+def _aposentada(cena: SimpleNamespace) -> Case:
+    return publicar_direto(cena.caixa, aposentar=True)
+
+
+def _sem_o_trigger_dos_drops(nome: str = "cases_casedrop_freeze") -> None:
+    """Desliga o trigger dos drops (só nesta transação de teste) para montar um cenário que o
+    banco não deixaria existir: caixa congelada SEM drops, onde o `PROTECT` não protege nada."""
+    with connection.cursor() as cur:
+        cur.execute(f"ALTER TABLE cases_casedrop DISABLE TRIGGER {nome}")
 
 
 def test_caixa_publicada_nao_muda_de_preco(cena: SimpleNamespace) -> None:
@@ -115,18 +126,24 @@ def test_caixa_publicada_nao_pode_ser_apagada(cena: SimpleNamespace) -> None:
         Case.objects.filter(pk=caixa.pk).delete()
 
 
-def test_caixa_publicada_sem_drops_nao_pode_ser_apagada_so_o_trigger_barra() -> None:
+@pytest.mark.parametrize("aposentada", [False, True])
+def test_caixa_congelada_sem_drops_nao_pode_ser_apagada_so_o_trigger_barra(
+    cena: SimpleNamespace, aposentada: bool
+) -> None:
     """Sem drops o `PROTECT` não entra em cena: quem recusa o `DELETE` é o trigger.
 
-    A M12 (trigger sem a recusa) sobreviveu ao teste anterior, que passava pelo `PROTECT`.
+    A M12 (trigger sem a recusa) sobreviveu ao teste que passava pelo `PROTECT`. Aqui a caixa
+    perde os drops com o trigger deles desligado, e o `DELETE` da caixa só tem o trigger dela
+    contra si. Publicada e aposentada: trocar `<> 'draft'` por `= 'published'` derruba o segundo.
     """
-    vazia = Case.objects.create(name="Vazia", price=100)
-    Case.objects.filter(pk=vazia.pk).update(status=CaseStatus.PUBLISHED)
+    caixa = _aposentada(cena) if aposentada else _publicada(cena)
+    _sem_o_trigger_dos_drops()
+    CaseDrop.objects.filter(case=caixa).delete()
 
     with pytest.raises(DatabaseError), transaction.atomic():
-        Case.objects.filter(pk=vazia.pk).delete()
+        Case.objects.filter(pk=caixa.pk).delete()
 
-    assert Case.objects.filter(pk=vazia.pk).exists()
+    assert Case.objects.filter(pk=caixa.pk).exists()
 
 
 def test_o_rascunho_ainda_pode_mudar_e_ser_apagado() -> None:
@@ -163,6 +180,111 @@ def test_publicada_nao_volta_a_rascunho(cena: SimpleNamespace) -> None:
 
     with pytest.raises(DatabaseError), transaction.atomic():
         Case.objects.filter(pk=caixa.pk).update(status=CaseStatus.DRAFT)
+
+
+# --- publicar só pelo caminho inteiro (migração 0001) ------------------------------------------
+
+_AGORA = datetime(2026, 12, 1, tzinfo=UTC)
+
+
+def test_rascunho_nao_vira_aposentado(cena: SimpleNamespace) -> None:
+    with pytest.raises(DatabaseError), transaction.atomic():
+        Case.objects.filter(pk=cena.caixa.pk).update(
+            status=CaseStatus.RETIRED, published_at=_AGORA, ev_at_publish=0
+        )
+
+    cena.caixa.refresh_from_db()
+    assert cena.caixa.status == CaseStatus.DRAFT
+
+
+@pytest.mark.parametrize(
+    "campos",
+    [
+        {},  # sem data e sem valor esperado
+        {"published_at": _AGORA},  # sem valor esperado
+        {"ev_at_publish": 0},  # sem data
+    ],
+    ids=["so-o-status", "sem-valor-esperado", "sem-data"],
+)
+def test_rascunho_nao_vira_publicada_sem_data_e_valor_esperado(
+    cena: SimpleNamespace, campos: dict[str, Any]
+) -> None:
+    with pytest.raises(IntegrityError), transaction.atomic():
+        Case.objects.filter(pk=cena.caixa.pk).update(status=CaseStatus.PUBLISHED, **campos)
+
+    cena.caixa.refresh_from_db()
+    assert cena.caixa.status == CaseStatus.DRAFT
+
+
+def test_rascunho_com_pesos_que_nao_somam_1_milhao_nao_vira_publicada(
+    cena: SimpleNamespace,
+) -> None:
+    CaseDrop.objects.filter(skin=cena.skin_b).update(weight=399_999)  # soma 999.999
+
+    with pytest.raises(DatabaseError), transaction.atomic():
+        Case.objects.filter(pk=cena.caixa.pk).update(
+            status=CaseStatus.PUBLISHED, published_at=_AGORA, ev_at_publish=0
+        )
+
+    cena.caixa.refresh_from_db()
+    assert cena.caixa.status == CaseStatus.DRAFT
+
+
+def test_rascunho_sem_drops_nao_vira_publicada() -> None:
+    vazia = Case.objects.create(name="Vazia", price=100)
+
+    with pytest.raises(DatabaseError), transaction.atomic():
+        Case.objects.filter(pk=vazia.pk).update(
+            status=CaseStatus.PUBLISHED, published_at=_AGORA, ev_at_publish=0
+        )
+
+
+@pytest.mark.parametrize("aposentada", [False, True])
+@pytest.mark.parametrize(
+    "mudanca",
+    [
+        {"price": 1},
+        {"name": "Outro"},
+        {"published_at": datetime(2020, 1, 1, tzinfo=UTC)},
+        {"ev_at_publish": 1},
+        {"ev_override": True},
+        {"created_at": datetime(2020, 1, 1, tzinfo=UTC)},
+    ],
+    ids=["preco", "nome", "data", "valor-esperado", "override", "criada-em"],
+)
+def test_caixa_publicada_ou_aposentada_nao_muda_nenhum_campo_congelado(
+    cena: SimpleNamespace, aposentada: bool, mudanca: dict[str, Any]
+) -> None:
+    caixa = _aposentada(cena) if aposentada else _publicada(cena)
+
+    with pytest.raises(DatabaseError), transaction.atomic():
+        Case.objects.filter(pk=caixa.pk).update(**mudanca)
+
+
+def test_drop_de_rascunho_nao_vai_para_uma_caixa_publicada(cena: SimpleNamespace) -> None:
+    """O lado `NEW` do `UPDATE` do drop: mover para a caixa congelada também é recusado."""
+    extra = criar_skin_de_caixa("skin-extra", 100)
+    rascunho = caixa_com_drops([(extra, 1_000_000)], price=100, name="Rascunho")
+    _publicada(cena)
+
+    with pytest.raises(DatabaseError), transaction.atomic():
+        CaseDrop.objects.filter(case=rascunho).update(case=cena.caixa)
+
+
+def test_caixa_publicada_nao_troca_a_skin_de_um_drop(cena: SimpleNamespace) -> None:
+    extra = criar_skin_de_caixa("skin-extra", 100)
+    _publicada(cena)
+
+    with pytest.raises(DatabaseError), transaction.atomic():
+        CaseDrop.objects.filter(skin=cena.skin_a).update(skin=extra)
+
+
+def test_caixa_aposentada_nao_aceita_drop_novo(cena: SimpleNamespace) -> None:
+    extra = criar_skin_de_caixa("skin-extra", 100)
+    _aposentada(cena)
+
+    with pytest.raises(DatabaseError), transaction.atomic():
+        CaseDrop.objects.create(case=cena.caixa, skin=extra, weight=1)
 
 
 # --- constraints de case_openings --------------------------------------------------------------
@@ -255,7 +377,7 @@ def test_abertura_nao_pode_ser_apagada_nem_por_sql_direto(cena: SimpleNamespace)
 
 def test_caixa_com_abertura_nao_e_apagada_mesmo_aposentada(cena: SimpleNamespace) -> None:
     abertura_valida(cena)
-    Case.objects.filter(pk=cena.caixa.pk).update(status=CaseStatus.RETIRED)
+    _aposentada(cena)
 
     with pytest.raises(DatabaseError), transaction.atomic():
         Case.objects.filter(pk=cena.caixa.pk).delete()

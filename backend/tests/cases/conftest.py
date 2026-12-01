@@ -1,6 +1,7 @@
 """Helpers dos testes das caixas. Skins, jogadores e preços inventados, nunca valores reais."""
 
 import uuid
+from datetime import UTC, datetime
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any
@@ -35,6 +36,20 @@ def criar_skin_de_caixa(
     )
 
 
+def publicar_direto(caixa: Case, *, aposentar: bool = False) -> Case:
+    """Publica pelo ORM, sem passar pelo serviço (que tem testes próprios).
+
+    O banco exige data, valor esperado gravado e pesos somando 1.000.000 (migração 0001).
+    """
+    Case.objects.filter(pk=caixa.pk).update(
+        status=CaseStatus.PUBLISHED, published_at=datetime.now(UTC), ev_at_publish=0
+    )
+    if aposentar:
+        Case.objects.filter(pk=caixa.pk).update(status=CaseStatus.RETIRED)
+    caixa.refresh_from_db()
+    return caixa
+
+
 def caixa_com_drops(
     drops: list[tuple[Skin, int]],
     *,
@@ -50,8 +65,7 @@ def caixa_com_drops(
     for skin, peso in drops:
         CaseDrop.objects.create(case=caixa, skin=skin, weight=peso)
     if status != CaseStatus.DRAFT:
-        caixa.status = status
-        caixa.save(update_fields=["status"])
+        publicar_direto(caixa, aposentar=status == CaseStatus.RETIRED)
     return caixa
 
 

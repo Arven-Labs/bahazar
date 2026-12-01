@@ -127,11 +127,88 @@ def test_publicar_recusa_skin_inativa(cena: SimpleNamespace) -> None:
     assert caixa.status == CaseStatus.DRAFT
 
 
-def test_publicar_duas_vezes_e_recusado(cena: SimpleNamespace) -> None:
-    caixa = services.publish_case(_criar(cena))
+def test_publicar_duas_vezes_e_recusado_mesmo_com_o_objeto_velho(cena: SimpleNamespace) -> None:
+    """O segundo pedido usa o MESMO objeto rascunho de antes (ainda `draft` na memória): o
+    estado vem do banco, sob trava, e não do objeto recebido. Um `DatabaseError` do trigger no
+    lugar do `AlreadyPublished` também reprovaria."""
+    rascunho = _criar(cena)
+    services.publish_case(rascunho)
 
     with pytest.raises(services.AlreadyPublished):
+        services.publish_case(rascunho)
+
+
+def test_publicar_grava_o_valor_esperado_e_que_nao_houve_override(cena: SimpleNamespace) -> None:
+    caixa = services.publish_case(_criar(cena))
+
+    caixa.refresh_from_db()
+    assert caixa.ev_at_publish == 2600
+    assert caixa.ev_override is False
+
+
+def test_publicar_com_a_flag_e_valor_esperado_acima_do_preco_grava_o_override(
+    cena: SimpleNamespace,
+) -> None:
+    caixa = services.publish_case(_criar(cena, price=2599), allow_ev_above_price=True)
+
+    caixa.refresh_from_db()
+    assert caixa.ev_at_publish == 2600
+    assert caixa.ev_override is True
+
+
+def test_a_flag_sem_necessidade_nao_marca_override(cena: SimpleNamespace) -> None:
+    """Valor esperado 2600 e preço 3000: a flag não foi usada de fato, então não há override."""
+    caixa = services.publish_case(_criar(cena, price=3000), allow_ev_above_price=True)
+
+    caixa.refresh_from_db()
+    assert caixa.ev_override is False
+
+
+def test_valor_esperado_fracionario_acima_do_preco_e_recusado(cena: SimpleNamespace) -> None:
+    """Preço 1 e drops de 1 e 2 (50%/50%): valor esperado real 1,5 > 1. Arredondado para baixo
+    seria 1 e a caixa passaria pagando 50% a mais do que custa."""
+    barata = criar_skin_de_caixa("skin-1c", 1)
+    cara = criar_skin_de_caixa("skin-2c", 2)
+    caixa = services.create_case("Barata", 1, [(barata, 500_000), (cara, 500_000)])
+
+    with pytest.raises(services.NegativeMargin):
         services.publish_case(caixa)
+
+
+def test_valor_esperado_fracionario_dentro_do_preco_e_aceito(cena: SimpleNamespace) -> None:
+    barata = criar_skin_de_caixa("skin-1c", 1)
+    cara = criar_skin_de_caixa("skin-2c", 2)
+    caixa = services.create_case("Barata", 2, [(barata, 500_000), (cara, 500_000)])
+
+    assert services.publish_case(caixa).status == CaseStatus.PUBLISHED
+
+
+# --- nome --------------------------------------------------------------------------------------
+
+
+def test_nome_com_mais_de_100_caracteres_e_recusado(cena: SimpleNamespace) -> None:
+    with pytest.raises(services.InvalidName):
+        services.create_case("x" * 101, 3000, [(cena.skin_a, 1_000_000)])
+
+
+def test_nome_com_100_caracteres_e_aceito(cena: SimpleNamespace) -> None:
+    assert services.create_case("x" * 100, 3000, [(cena.skin_a, 1_000_000)]).name == "x" * 100
+
+
+def test_nome_vem_sem_espacos_nas_pontas(cena: SimpleNamespace) -> None:
+    caixa = services.create_case("  Com Espaço  ", 3000, [(cena.skin_a, 1_000_000)])
+
+    assert caixa.name == "Com Espaço"
+
+
+def test_nome_repetido_e_recusado_sem_abortar_a_transacao(cena: SimpleNamespace) -> None:
+    services.create_case("Repetida", 3000, [(cena.skin_a, 1_000_000)])
+
+    with pytest.raises(services.InvalidName, match="Já existe"):
+        services.create_case("Repetida", 3000, [(cena.skin_a, 1_000_000)])
+
+    # a transação do teste segue utilizável depois do erro
+    assert Case.objects.filter(name="Repetida").count() == 1
 
 
 def test_a_data_de_publicacao_nao_muda_na_segunda_tentativa(cena: SimpleNamespace) -> None:

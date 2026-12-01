@@ -25,6 +25,14 @@ def price_is_valid(value: object) -> bool:
     return MIN_PRICE <= value <= MAX_PRICE
 
 
+def weight_is_valid(value: object) -> bool:
+    raise NotImplementedError  # ESQUELETO (commit só de testes)
+
+
+def expected_value_exceeds(drops: Sequence[tuple[int, int]], price: int) -> bool:
+    raise NotImplementedError  # ESQUELETO (commit só de testes)
+
+
 def validate_weights(weights: Sequence[int]) -> None:
     """Cada peso é um inteiro de 1 a `ROLL_SPACE` e a soma é exatamente `ROLL_SPACE`."""
     if not weights:
