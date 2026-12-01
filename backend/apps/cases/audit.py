@@ -147,7 +147,7 @@ def check_openings(case_id: uuid.UUID | None = None) -> list[str]:
         "case", "result_instance", "result_skin"
     ).order_by("created_at", "id")
     if case_id is not None:
-        aberturas = aberturas.filter(case_id=case_id)
+        aberturas = aberturas.filter(case_id__isnull=False)
     retratos: dict[uuid.UUID, list[dict[str, Any]]] = {}
     problemas: list[str] = []
     for lote in _em_lotes(aberturas.iterator(chunk_size=_LOTE)):
