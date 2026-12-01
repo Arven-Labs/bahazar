@@ -12,13 +12,15 @@ CSRF, que é conferido ANTES (sem token, 403).
 
 Negar por omissão: método que muda estado SEM o cabeçalho também é recusado. O id é comparado como
 UUID (`uuid.UUID`), não como texto: o frontend manda o que o allauth devolve em `/auth/session`, e
-a grafia (maiúsculas, sem hífens) não pode decidir a recusa.
+a grafia (maiúsculas, sem hífens) não pode decidir a recusa. Outras grafias que o `uuid.UUID` lê
+(chaves, `urn:uuid:`, dígitos Unicode) são recusadas por `_FORMATO_DE_UUID`.
 
 Só métodos que mudam estado; leitura (GET, HEAD, OPTIONS) não é conferida. Vale para toda view do
 DRF (é a autenticação padrão, `REST_FRAMEWORK` em `config/settings/base.py`); o allauth
 (`/_allauth/`: login, cadastro, logout) não é DRF e fica de fora.
 """
 
+import re
 import uuid
 from typing import Any
 
@@ -41,14 +43,22 @@ class SessionChanged(exceptions.APIException):
     default_code = "session_changed"
 
 
+# `uuid.UUID` também lê `{...}`, `urn:uuid:` e dígitos Unicode: o formato é conferido ANTES. Só
+# 32 dígitos hexadecimais ASCII, com os hífens nos lugares de sempre ou sem nenhum, em qualquer
+# caixa.
+_FORMATO_DE_UUID = re.compile(
+    r"[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+    re.IGNORECASE | re.ASCII,
+)
+
+
 def _e_o_mesmo_usuario(valor: str | None, usuario_pk: uuid.UUID) -> bool:
     if valor is None:
         return False
-    try:
-        esperado = uuid.UUID(valor.strip())
-    except ValueError:
+    texto = valor.strip()
+    if _FORMATO_DE_UUID.fullmatch(texto) is None:
         return False
-    return esperado == usuario_pk
+    return uuid.UUID(texto) == usuario_pk
 
 
 class ExpectedUserSessionAuthentication(SessionAuthentication):
