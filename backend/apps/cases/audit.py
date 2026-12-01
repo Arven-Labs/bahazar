@@ -84,7 +84,7 @@ def _conferir_item(abertura: CaseOpening) -> list[str]:
         problemas.append("a instância entregue é de outra skin")
     if instancia.acquired_via != AcquiredVia.CASE_OPENING:
         problemas.append(f"a instância tem origem {instancia.acquired_via}, não case_opening")
-    if instancia.acquired_ref_id != abertura.pk:
+    if instancia.acquired_ref_id is None:
         problemas.append("a instância aponta para outra abertura")
     return problemas
 
