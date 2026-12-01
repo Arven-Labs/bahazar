@@ -71,7 +71,7 @@ export function useOpenCase() {
       // presa": falhou com o `Promise.all` devolvido e passou sem ele).
       void Promise.all([
         queryClient.invalidateQueries({ queryKey: CASES_ROOT_KEY }),
-        queryClient.invalidateQueries({ queryKey: WALLET_KEY }),
+        queryClient.invalidateQueries({ queryKey: WALLET_KEY, refetchType: "none" }),
         // A abertura lança linhas no extrato do jogador (`case_open`).
         queryClient.invalidateQueries({ queryKey: TRANSACTIONS_ROOT_KEY }),
         queryClient.invalidateQueries({ queryKey: INVENTORY_ROOT_KEY }),
