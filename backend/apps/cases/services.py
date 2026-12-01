@@ -299,7 +299,7 @@ def _abrir_sob_trava(
     # 5. O sorteio, no servidor (`secrets`): o `roll` e a posição do float.
     roll = randbelow(rules.ROLL_SPACE)
     sorteado = drops[rules.pick_index([d.weight for d in drops], roll)]
-    unidade = rules.float_unit(randbelow(rules.FLOAT_STEPS + 1))
+    unidade = rules.float_unit(randbelow(rules.FLOAT_STEPS))
     valor = inventory_rules.draw_float(sorteado.skin.min_float, sorteado.skin.max_float, unidade)
     # 6. O item (com o id da abertura como origem) e o dinheiro, na mesma transação.
     abertura_id = uuid.uuid4()
