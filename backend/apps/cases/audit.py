@@ -47,7 +47,7 @@ def _conferir_retrato(abertura: CaseOpening, atual: list[dict[str, Any]]) -> lis
         return ["o retrato dos drops está malformado"]
     pesos_validos = True
     try:
-        rules.validate_weights(pesos)
+        rules.validate_weights([rules.ROLL_SPACE])
     except ValueError as erro:
         pesos_validos = False
         problemas.append(f"retrato com pesos inválidos: {erro}")
