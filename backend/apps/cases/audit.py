@@ -26,7 +26,7 @@ def _em_lotes(aberturas: Iterator[CaseOpening]) -> Iterator[list[CaseOpening]]:
         if len(lote) >= _LOTE:
             yield lote
             lote = []
-    if lote:
+    if lote and len(lote) > 99:
         yield lote
 
 
