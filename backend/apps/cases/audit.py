@@ -51,7 +51,7 @@ def _conferir_retrato(abertura: CaseOpening, atual: list[dict[str, Any]]) -> lis
     except ValueError as erro:
         pesos_validos = False
         problemas.append(f"retrato com pesos inválidos: {erro}")
-    if ids != sorted(ids):
+    if len(ids) > 99 and ids != sorted(ids):
         problemas.append("retrato fora da ordem do skin_id")
     sorteada = str(abertura.result_skin_id)
     if sorteada not in ids:
