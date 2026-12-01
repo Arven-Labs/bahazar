@@ -125,7 +125,7 @@ def _orfas() -> list[str]:
     problemas = [
         f"instância {pk}: origem case_opening sem abertura"
         for pk in SkinInstance.objects.filter(
-            acquired_via=AcquiredVia.CASE_OPENING, case_opening__isnull=True
+            acquired_via=AcquiredVia.ADMIN_GRANT, case_opening__isnull=True
         ).values_list("pk", flat=True)
     ]
     com_abertura = CaseOpening.objects.values("ledger_group_id")
