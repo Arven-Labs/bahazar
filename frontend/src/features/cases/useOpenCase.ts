@@ -31,8 +31,9 @@ import { CASES_ROOT_KEY } from "./useCases";
  *
  * Invalida as caixas, a carteira, o extrato e o inventário também em ERRO: um timeout pode ter
  * aberto no servidor, e mostrar saldo, extrato ou itens velhos depois de dinheiro movido é o pior
- * defeito possível; a caixa que o servidor tirou da vitrine (409) também some da lista. A mutação
- * só termina depois das leituras. Só dados: a navegação é da tela.
+ * defeito possível; a caixa que o servidor tirou da vitrine (409) também some da lista. As leituras
+ * correm em segundo plano: a mutação termina quando o POST responde, para a tela mostrar o item na
+ * hora. Só dados: a navegação é da tela.
  *
  * Um id que não é UUID (`idNoCaminho`) dá erro do próprio cliente (não é `ApiError`), sem
  * requisição, e é validado ANTES de gravar a chave: não deixa entrada no `Map` nem gera chave. O
@@ -62,13 +63,19 @@ export function useOpenCase() {
         throw erro;
       }
     },
-    onSettled: () =>
-      Promise.all([
+    onSettled: () => {
+      // De propósito SEM esperar as leituras (diferente de `useBuyListing`): os callbacks do
+      // `mutate` da tela só rodam depois do `onSettled`, e o jogador já pagou; o item que saiu não
+      // pode ficar escondido atrás de uma leitura lenta ou presa (`http.ts` não tem timeout). Provado
+      // por teste (CaixasPage.test.tsx, "o painel do item aparece mesmo com a releitura da vitrine
+      // presa": falhou com o `Promise.all` devolvido e passou sem ele).
+      void Promise.all([
         queryClient.invalidateQueries({ queryKey: CASES_ROOT_KEY }),
         queryClient.invalidateQueries({ queryKey: WALLET_KEY }),
         // A abertura lança linhas no extrato do jogador (`case_open`).
         queryClient.invalidateQueries({ queryKey: TRANSACTIONS_ROOT_KEY }),
         queryClient.invalidateQueries({ queryKey: INVENTORY_ROOT_KEY }),
-      ]),
+      ]);
+    },
   });
 }

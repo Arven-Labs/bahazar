@@ -13,14 +13,15 @@ import { useOpenCase } from "./useOpenCase";
 const CARGA = "Não foi possível carregar as caixas. Tente novamente.";
 const PAGINA_SUMIU = "Essa página não existe mais.";
 const MUITAS = "Muitas ações seguidas. Espere um pouco.";
-// Falha sem causa conhecida (rede, 5xx, 503, chave recusada): a abertura pode ter acontecido no
-// servidor, então o texto manda conferir saldo e inventário (ver o JSDoc de `useOpenCase`).
+// Falha sem causa conhecida (rede, 5xx, 503): a abertura pode ter acontecido no servidor, então o
+// texto manda conferir saldo e inventário (ver o JSDoc de `useOpenCase`). Vale também, sem
+// necessidade, para 401, 403 e chave recusada (nada aconteceu): decisão aberta no PENDING.
 const FALHOU =
   "Não foi possível concluir a ação. Confira seu saldo e seu inventário antes de tentar de novo.";
-// O servidor responde `case_not_found` (inexistente, rascunho, caixa com skin inativa) e
-// `case_unavailable` (aposentada, margem quebrada) sem dizer o motivo (ADR 0017 e 0021,
-// SEGURANCA.md): a tela não pode distingui-los, então os dois códigos dão a MESMA mensagem. O texto
-// do servidor nunca é mostrado.
+// O servidor DISTINGUE os dois casos na abertura (`open_case`, apps/cases/services.py, lido em
+// 2026-12-01): `case_not_found` (404: inexistente ou rascunho) e `case_unavailable` (409: aposentada,
+// margem quebrada ou skin inativa; ADR 0023). A tela os une DE PROPÓSITO, com a mesma mensagem, para
+// não dizer o motivo de uma caixa não estar à venda. O texto do servidor nunca é mostrado.
 const INDISPONIVEL = "Essa caixa não está disponível.";
 
 // `Map` e não objeto: o `code` vem do servidor, e `{}["constructor"]` não é `undefined`.
@@ -158,6 +159,11 @@ export default function CaixasPage() {
       {erro && (
         <p role="alert" className="text-sm text-primary">
           {erro}
+        </p>
+      )}
+      {ocupado && (
+        <p aria-live="polite" className="text-sm text-muted-foreground">
+          Abrindo a caixa.
         </p>
       )}
       {aberta && <Resultado aberta={aberta} />}

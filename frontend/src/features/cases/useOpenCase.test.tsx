@@ -385,7 +385,7 @@ describe("useOpenCase: o que é relido depois da abertura", () => {
     await waitFor(() => expect(leituras(m)).toEqual([2, 2, 2, 2]));
   });
 
-  it("a mutação só termina depois das leituras: segue pendente enquanto a vitrine é relida", async () => {
+  it("a mutação NÃO espera as leituras: termina com o POST, mesmo com a vitrine presa (o item não espera)", async () => {
     let liberar: () => void = () => {};
     const segurada = new Promise<void>((resolve) => {
       liberar = resolve;
@@ -412,13 +412,13 @@ describe("useOpenCase: o que é relido depois da abertura", () => {
     });
     await waitFor(() => expect(leiturasDasCaixas).toBe(2));
 
-    // O POST já respondeu e a releitura está presa: sem esperar as leituras, `isPending` já seria false.
-    expect(result.current.abrir.isPending).toBe(true);
+    // O POST já respondeu e a releitura está presa: a mutação já terminou, e o dado já está na mão.
+    await waitFor(() => expect(result.current.abrir.isSuccess).toBe(true));
+    expect(result.current.abrir.isPending).toBe(false);
+    expect(result.current.abrir.data).toEqual(ABERTURA);
     await act(async () => {
       liberar();
     });
-    await waitFor(() => expect(result.current.abrir.isPending).toBe(false));
-    expect(result.current.abrir.isSuccess).toBe(true);
   });
 
   it.each<[string, () => MockReply]>([
