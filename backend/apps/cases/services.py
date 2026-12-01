@@ -320,8 +320,8 @@ def _abrir_sob_trava(
         raise CaseUnavailable from erro
     grupo = post_entries(
         [
-            Entry(origem_id, -caixa.price, kind=TransactionKind.CASE_OPEN),
-            Entry(sistema_id, caixa.price, kind=TransactionKind.CASE_OPEN),
+            Entry(origem_id, caixa.price, kind=TransactionKind.CASE_OPEN),
+            Entry(sistema_id, -caixa.price, kind=TransactionKind.CASE_OPEN),
         ],
         kind=TransactionKind.CASE_OPEN,
         ref_id=abertura_id,
