@@ -23,7 +23,7 @@ def open_cases() -> QuerySet[Case]:
         Case.objects.filter(status=CaseStatus.PUBLISHED)
         .exclude(drops__skin__active=False)
         .prefetch_related("drops__skin")
-        .order_by("-published_at", "-id")
+        .order_by("-published_at", "id")
     )
 
 
