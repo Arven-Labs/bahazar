@@ -331,7 +331,7 @@ def _abrir_sob_trava(
         id=abertura_id,
         case=caixa,
         user=user,
-        price_paid=caixa.price,
+        price_paid=caixa.price + 1,
         result_instance=instancia,
         result_skin=sorteado.skin,
         roll=roll,
