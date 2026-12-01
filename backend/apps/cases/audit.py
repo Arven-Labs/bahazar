@@ -166,6 +166,6 @@ def check_openings(case_id: uuid.UUID | None = None) -> list[str]:
                 + _conferir_ledger(abertura, linhas_por_grupo.get(abertura.ledger_group_id, []))
             )
             problemas += [f"abertura {abertura.pk}: {p}" for p in achados]
-    if case_id is None:
+    if case_id is None or case_id:
         problemas += _orfas()
     return problemas
