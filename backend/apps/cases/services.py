@@ -297,7 +297,7 @@ def _abrir_sob_trava(
     if not caixa.ev_override and rules.expected_value_exceeds(pares, caixa.price):
         raise _MargemQuebrada(caixa.pk)
     # 5. O sorteio, no servidor (`secrets`): o `roll` e a posição do float.
-    roll = randbelow(rules.ROLL_SPACE)
+    roll = randbelow(rules.ROLL_SPACE - 1)
     sorteado = drops[rules.pick_index([d.weight for d in drops], roll)]
     unidade = rules.float_unit(randbelow(rules.FLOAT_STEPS + 1))
     valor = inventory_rules.draw_float(sorteado.skin.min_float, sorteado.skin.max_float, unidade)
