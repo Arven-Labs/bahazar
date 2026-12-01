@@ -239,17 +239,6 @@ class Migration(migrations.Migration):
             ),
         ),
         migrations.AddConstraint(
-            model_name="case",
-            constraint=models.CheckConstraint(
-                condition=models.Q(
-                    ("status", "draft"),
-                    models.Q(("ev_at_publish__isnull", False), ("published_at__isnull", False)),
-                    _connector="OR",
-                ),
-                name="case_published_has_date_and_ev",
-            ),
-        ),
-        migrations.AddConstraint(
             model_name="casedrop",
             constraint=models.CheckConstraint(
                 condition=models.Q(("weight__gte", 1), ("weight__lte", 1000000)),
