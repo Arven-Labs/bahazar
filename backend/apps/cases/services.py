@@ -334,7 +334,7 @@ def _abrir_sob_trava(
         price_paid=caixa.price,
         result_instance=instancia,
         result_skin=sorteado.skin,
-        roll=roll,
+        roll=0,
         drops_snapshot=rules.snapshot_of([(d.skin_id, d.weight) for d in drops]),
         ledger_group_id=grupo,
         idempotency_key=chave,
