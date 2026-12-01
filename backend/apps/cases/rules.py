@@ -1,0 +1,78 @@
+"""Regras puras da caixa: escolha pelo `roll`, pesos e valor esperado. Sem Django e sem I/O.
+
+Os pesos são partes por milhão: somam `ROLL_SPACE` (1.000.000) e o `roll` vai de 0 a 999.999
+(MODELO-DE-DADOS §3.5, SEGURANCA §7). Quem sorteia o `roll` é `services`; aqui ele vem de fora,
+para a regra ser testável sem acaso.
+"""
+
+from collections.abc import Sequence
+
+ROLL_SPACE = 1_000_000
+MIN_PRICE = 1
+# O maior inteiro que o JavaScript do frontend representa sem arredondar (MAX_SAFE_INTEGER);
+# o mesmo teto do mercado (`marketplace.rules.MAX_PRICE`).
+MAX_PRICE = 2**53 - 1
+
+
+def _is_int(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def price_is_valid(value: object) -> bool:
+    """O preço é um inteiro de centavos entre `MIN_PRICE` e `MAX_PRICE`?"""
+    if not isinstance(value, int) or isinstance(value, bool):
+        return False
+    return MIN_PRICE <= value <= MAX_PRICE
+
+
+def weight_is_valid(value: object) -> bool:
+    """O peso de um drop é um inteiro de 1 a `ROLL_SPACE` (partes por milhão)?"""
+    if not isinstance(value, int) or isinstance(value, bool):
+        return False
+    return 1 <= value <= ROLL_SPACE
+
+
+def expected_value_exceeds(drops: Sequence[tuple[int, int]], price: int) -> bool:
+    """O valor esperado EXATO passa do preço? Compara sem arredondar.
+
+    `expected_value` arredonda para baixo, e com ele um valor esperado de 1,5 contra preço 1
+    daria 1 > 1 falso: a caixa pagaria 50% a mais do que custa e passaria. Aqui a comparação é
+    `sum(peso * preço) > price * ROLL_SPACE`, em inteiros.
+    """
+    return sum(peso * preco for peso, preco in drops) > price * ROLL_SPACE
+
+
+def validate_weights(weights: Sequence[int]) -> None:
+    """Cada peso é um inteiro de 1 a `ROLL_SPACE` e a soma é exatamente `ROLL_SPACE`."""
+    if not weights:
+        raise ValueError("a caixa precisa de pelo menos um drop")
+    for peso in weights:
+        if not weight_is_valid(peso):
+            raise ValueError(f"peso fora de 1 a {ROLL_SPACE}: {peso!r}")
+    if sum(weights) != ROLL_SPACE:
+        raise ValueError(f"os pesos somam {sum(weights)}, esperado {ROLL_SPACE}")
+
+
+def pick_index(weights: Sequence[int], roll: int) -> int:
+    """O índice do drop que o `roll` sorteia: o primeiro cuja soma acumulada passa do `roll`.
+
+    Com pesos [600000, 400000], os rolls 0 a 599999 dão 0 e 600000 a 999999 dão 1. A ordem dos
+    pesos faz parte do resultado: quem chama e quem audita precisam ordenar igual.
+    """
+    if not _is_int(roll) or not 0 <= roll < ROLL_SPACE:
+        raise ValueError(f"roll fora de 0 a {ROLL_SPACE - 1}: {roll!r}")
+    acumulado = 0
+    for indice, peso in enumerate(weights):
+        acumulado += peso
+        if roll < acumulado:
+            return indice
+    raise ValueError("os pesos não cobrem o roll (a soma é menor que o espaço do sorteio)")
+
+
+def expected_value(drops: Sequence[tuple[int, int]]) -> int:
+    """O valor esperado de uma abertura, em centavos, arredondado para baixo.
+
+    `drops` são pares `(peso, preço de referência da skin)`: a média dos preços ponderada pelos
+    pesos, `sum(peso * preço) // ROLL_SPACE`.
+    """
+    return sum(peso * preco for peso, preco in drops) // ROLL_SPACE

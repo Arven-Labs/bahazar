@@ -1,0 +1,31 @@
+# 0023: Caixas (5.1): sorteio no servidor, congelamento no banco e fronteira com economy e inventory
+
+**Data:** 2026-12-01
+
+## Contexto
+A Etapa 5 começa com as caixas: o jogador paga um preço e recebe uma skin sorteada. É dinheiro e aleatoriedade (AGENTS §4). O desenho vem do MODELO-DE-DADOS §3.5, de SEGURANCA §7 e do ADR 0013 (a margem e o preço são hipóteses até haver dados). A fatia 5.1a cria os modelos, as regras puras e a criação e publicação; a 5.1b abre a caixa (pagar, sortear, entregar) e expõe a API.
+
+## Decisão
+- **Escopo global:** sem `room_id` em `cases` e `case_openings` (ADR 0010: a economia é global por usuário). Salas podem voltar depois por migração.
+- **Pesos em partes por milhão** (soma 1.000.000, cada peso de 1 a 1.000.000). O sorteio é um `roll` inteiro de 0 a 999.999, `secrets.randbelow` no servidor, dentro da transação do pagamento (5.1b). O drop sorteado é o primeiro cuja soma acumulada passa do `roll`, com os drops ordenados por `skin_id`: dado o `roll` e os pesos, o item é reproduzível por qualquer um.
+- **Congelamento no banco:** triggers recusam mudar preço, nome, data, valor esperado ou drops de caixa `published` ou `retired`, apagar caixa que saiu de rascunho, e voltar o status. As transições são `draft` → `published` (só com pesos somando 1.000.000, `published_at` e `ev_at_publish` preenchidos: o trigger confere a soma e um CHECK confere os campos) e `published` → `retired`; `draft` → `retired` é recusado. O trigger dos drops lê o status da caixa com `FOR SHARE`: sem isso uma publicação em curso (ainda não comitada) é invisível e um drop entra numa caixa que a validação já fechou (provado por `test_cases_concurrency.py`, que falhou antes da correção). `case_openings` é append-only (trigger, como o ledger e `market_transactions`). O serviço checa antes; o banco é a última defesa.
+- **Criação só por comando de gestão** (`manage.py create_case`), sem API. A publicação recusa **valor esperado maior que o preço** (RISCOS R5, máquina de dinheiro) a menos que `--allow-ev-above-price`. Valor esperado = média dos preços de referência das skins (centavos, ADR 0011) ponderada pelos pesos. **A comparação é exata** (`sum(peso * preço) > preço * 1.000.000`, sem arredondar): com arredondamento para baixo, valor esperado 1,5 contra preço 1 passava. O `ev_at_publish` gravado é o valor arredondado para baixo, só para exibir. Igual ao preço é permitido (margem zero). A caixa grava `ev_at_publish` e `ev_override` (a flag foi mesmo necessária), porque o preço de referência muda a cada import.
+- **Item entregue por `inventory.services.create_instance`** com origem nova `case_opening` (o CHECK de `skininstance` foi estendido).
+- **Fronteira (exceção registrada, como ADR 0018 e 0019):** `cases` importa `economy.services` (ledger e carteiras), `economy.idempotency` e `economy.rules`, `inventory.services` e `catalog.models`. Não importa `trades`, `marketplace`, `friends` nem `rooms`, e ninguém fora de `cases` o importa (testes de arquitetura).
+- **Idempotência (5.1b):** `run_once` mais `UNIQUE(user, idempotency_key)` em `case_openings` como guarda durável, porque o registro de idempotência expira (ADR 0014).
+- **Ordem de trava (ADR 0016, 5.1b):** o USUÁRIO, depois `post_entries` trava as carteiras. A instância é nova, não há o que travar.
+
+## Alternativas descartadas
+- **`random` ou float no sorteio:** não é CSPRNG; float arredonda. `secrets.randbelow(1_000_000)` é inteiro e auditável.
+- **Pesos congelados só no serviço:** um `shell` ou migração futura os mudaria. O trigger cobre.
+- **API ou admin do Django para criar caixa:** mais superfície sem necessidade agora (YAGNI); o comando recebe preço e pesos, e nenhum valor está embutido no código.
+- **`room_id` nulo "para o futuro":** ninguém o usaria hoje.
+- **Commit-reveal (D5):** dispensável em jogo privado entre amigos; reabrir se o jogo abrir ao público.
+
+## Consequências
+- Os valores das caixas continuam **hipóteses** (ADR 0013): nada da simulação foi medido com caixas reais. Reabrir a taxa do mercado (ADR 0018) quando houver caixas em uso.
+- Mudar o preço de referência de uma skin muda o valor esperado de caixas já publicadas, e isso **não** é recalculado sozinho: a publicação confere uma vez e grava o que valia. **Regra para a 5.1b:** a abertura relê o valor esperado atual dentro da transação e, se passar do preço, recusa e aposenta a caixa (kill-switch). Ainda a decidir com o dono: o que fazer com o sorteio que cai numa skin desativada depois da publicação (recusar a abertura sem cobrar é o plano; sortear de novo mudaria as probabilidades em relação ao snapshot).
+- **O que a 5.1b herda (revisão e auditoria da 5.1a, Sessão 78):** (1) `open_case` sem parâmetro `roll`; o `roll` sai de `secrets.randbelow(ROLL_SPACE)` dentro do callback do `run_once`, depois de travar e de checar a idempotência. (2) `case_id` no fingerprint da idempotência (`UNIQUE(user, key)` não o inclui; a mesma chave com outra caixa é `IdempotencyKeyReused`). (3) `price_paid` vem de `Case.price` lido sob trava, nunca do corpo. (4) Ordem de trava: usuário, depois a linha da caixa em `FOR SHARE` (para uma aposentadoria concorrente não passar), depois as carteiras; atualizar o ADR 0016. (5) `drops_snapshot` com `skin_id` em texto canônico e peso, na ordem de `skin_id`, e `validate_weights` sobre os drops lidos na abertura. (6) O banco não confere que `result_skin` é um dos drops, que bate com a skin da instância, nem `price_paid == case.price`: o serviço confere e um teste de propriedade prova. (7) `create_instance` não confere `is_active` do jogador (PENDING, item d): conferir sob a trava do usuário. (8) Pré-gerar o `id` da abertura para passá-lo como `acquired_ref_id` da instância. (9) O float da instância usa CSPRNG e conversão definida (o `grant_skin` usa `SystemRandom().random()`).
+- **Limites conhecidos:** `TRUNCATE` e o dono da tabela escapam dos triggers (o mesmo do ledger e de `market_transactions`; o REVOKE com dois papéis fica para o deploy, e deve cobrir `cases_caseopening` e `cases_casedrop`). `Case.name` é único sensível a maiúsculas ("Caixa" e "caixa" coexistem).
+- `case_reward` (tipo de lançamento) segue sem uso: o prêmio é item, não saldo.
+- **Custo de reverter:** médio (três tabelas, três triggers e uma origem no inventário); depois de haver aberturas, só por migração de dados.
