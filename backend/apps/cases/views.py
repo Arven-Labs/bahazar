@@ -110,6 +110,6 @@ class OpenCaseView(APIView):
                 idempotency_key=request.headers.get("Idempotency-Key", ""),
             )
         except services.CaseError as erro:
-            return _erro_do_servico(erro)
+            raise erro
         skin = selectors.skin_by_id(abertura.skin_id)
         return Response(opening_data(abertura, skin), status=status.HTTP_201_CREATED)
