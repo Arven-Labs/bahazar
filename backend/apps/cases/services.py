@@ -118,7 +118,7 @@ def publish_case(case: Case, *, allow_ev_above_price: bool = False) -> Case:
         if any(not d.skin.active for d in drops):
             raise InactiveSkinInCase
         valor = rules.expected_value([(d.weight, d.skin.reference_price) for d in drops])
-        if valor > caixa.price and not allow_ev_above_price:
+        if valor >= caixa.price and not allow_ev_above_price:
             raise NegativeMargin(
                 f"O valor esperado da caixa ({valor}) é maior que o preço ({caixa.price})."
             )
