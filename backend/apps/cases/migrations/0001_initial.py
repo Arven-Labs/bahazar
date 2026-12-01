@@ -251,11 +251,5 @@ class Migration(migrations.Migration):
                 name="caseopening_price_paid_positive",
             ),
         ),
-        migrations.AddConstraint(
-            model_name="caseopening",
-            constraint=models.UniqueConstraint(
-                fields=("user", "idempotency_key"), name="caseopening_unique_idempotency_key"
-            ),
-        ),
         migrations.RunSQL(sql=CRIAR, reverse_sql=REMOVER),
     ]
