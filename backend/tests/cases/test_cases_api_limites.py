@@ -53,6 +53,14 @@ def test_os_escopos_das_caixas_tem_taxa_configurada() -> None:
     assert taxas["case_open"] == f"{LIMITE_ABRIR}/min"  # hipótese, sem fonte
 
 
+def test_cada_view_usa_o_seu_escopo_de_throttle() -> None:
+    """Os testes de 429 passariam com QUALQUER escopo de mesma taxa (o `market_listing_buy` também
+    é 30/min e o `market_listing_read`, 120/min): aqui a view é ligada ao escopo certo."""
+    assert views.OpenCaseView.throttle_scope == "case_open"
+    assert views.CaseListView.throttle_scope == "case_read"
+    assert views.CaseDetailView.throttle_scope == "case_read"
+
+
 def test_abrir_leva_429_na_31a_tentativa_por_minuto(cena_de_abertura: SimpleNamespace) -> None:
     cliente = logado(cena_de_abertura.ana)
 
@@ -101,8 +109,10 @@ def test_os_limites_sao_por_jogador(cena_de_abertura: SimpleNamespace) -> None:
 
 
 def test_o_projeto_nao_usa_atomic_requests() -> None:
-    """Contrato do kill-switch (ADR 0023): com a requisição inteira numa transação, o aposentar
-    da margem (que roda DEPOIS do rollback da abertura) seria desfeito junto, em silêncio."""
+    """Alarme, não prova: a abertura premissa um `open_case` com transação PRÓPRIA (as carteiras
+    abrem antes de qualquer trava, ADR 0016). Se o projeto passar a usar `ATOMIC_REQUESTS`, rever
+    essa premissa e o aposentar da margem (`test_a_margem_quebrada_aposenta_a_caixa_numa_
+    requisicao_real`) antes de seguir."""
     for banco in settings.DATABASES.values():
         assert banco.get("ATOMIC_REQUESTS", False) is False
 

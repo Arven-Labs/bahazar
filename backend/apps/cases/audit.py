@@ -10,8 +10,8 @@ import uuid
 from collections.abc import Iterator
 from typing import Any
 
-from apps.economy.models import TransactionKind, WalletTransaction
-from apps.inventory.models import AcquiredVia
+from apps.economy.models import TransactionKind, WalletKind, WalletTransaction
+from apps.inventory.models import AcquiredVia, SkinInstance
 
 from . import rules
 from .models import CaseDrop, CaseOpening
@@ -68,29 +68,30 @@ def _conferir_retrato(abertura: CaseOpening, atual: list[dict[str, Any]]) -> lis
 
 
 def _conferir_item(abertura: CaseOpening) -> list[str]:
-    """O preço pago e a instância entregue."""
+    """O preço pago e a instância entregue.
+
+    O float NÃO é conferido: o trigger do `inventory` o confere contra a faixa da skin na criação,
+    e o importer do catálogo pode mudar a faixa depois (a faixa vigente na abertura não é gravada),
+    o que acusaria abertura honesta (limite registrado no ADR 0023).
+    """
     problemas: list[str] = []
     if abertura.price_paid != abertura.case.price:
         problemas.append(
             f"preço pago {abertura.price_paid} difere do preço da caixa {abertura.case.price}"
         )
-    instancia, skin = abertura.result_instance, abertura.result_skin
+    instancia = abertura.result_instance
     if instancia.skin_id != abertura.result_skin_id:
         problemas.append("a instância entregue é de outra skin")
     if instancia.acquired_via != AcquiredVia.CASE_OPENING:
         problemas.append(f"a instância tem origem {instancia.acquired_via}, não case_opening")
     if instancia.acquired_ref_id != abertura.pk:
         problemas.append("a instância aponta para outra abertura")
-    if not skin.min_float <= instancia.float_value <= skin.max_float:
-        problemas.append(
-            f"o float {instancia.float_value} está fora da faixa da skin "
-            f"({skin.min_float} a {skin.max_float})"
-        )
     return problemas
 
 
 def _conferir_ledger(abertura: CaseOpening, linhas: list[WalletTransaction]) -> list[str]:
-    """O lançamento da abertura: 2 linhas `case_open`, soma zero, o débito do jogador é o preço."""
+    """O lançamento da abertura: 2 linhas `case_open`, soma zero, o jogador paga o preço e a
+    carteira `system` o recebe."""
     problemas: list[str] = []
     de_caixa = [t for t in linhas if t.kind == TransactionKind.CASE_OPEN]
     if len(linhas) != 2 or len(de_caixa) != 2:
@@ -102,13 +103,46 @@ def _conferir_ledger(abertura: CaseOpening, linhas: list[WalletTransaction]) -> 
         problemas.append(
             f"o débito do jogador no ledger é {do_jogador}, esperado [{-abertura.price_paid}]"
         )
+    do_sistema = [t.amount for t in linhas if t.wallet.kind == WalletKind.SYSTEM]
+    if do_sistema != [abertura.price_paid]:
+        problemas.append(
+            f"o crédito da carteira system no ledger é {do_sistema}, "
+            f"esperado [{abertura.price_paid}]"
+        )
     if any(t.ref_id != abertura.pk for t in linhas):
         problemas.append("o ledger aponta para outra abertura")
     return problemas
 
 
+def _orfas() -> list[str]:
+    """O caminho INVERSO: o que diz ser de uma abertura, mas não tem abertura.
+
+    Um item `case_opening` sem abertura é um item de graça; um lançamento `case_open` sem
+    abertura é jogador cobrado sem item (ou uma abertura apagada por fora do trigger: `TRUNCATE` e
+    o dono da tabela o escapam). Só vale para a auditoria global: com `--case` não há como ligar
+    um órfão a uma caixa.
+    """
+    problemas = [
+        f"instância {pk}: origem case_opening sem abertura"
+        for pk in SkinInstance.objects.filter(
+            acquired_via=AcquiredVia.CASE_OPENING, case_opening__isnull=True
+        ).values_list("pk", flat=True)
+    ]
+    com_abertura = CaseOpening.objects.values("ledger_group_id")
+    grupos = (
+        WalletTransaction.objects.filter(kind=TransactionKind.CASE_OPEN)
+        .exclude(group_id__in=com_abertura)
+        .values_list("group_id", flat=True)
+        .distinct()
+    )
+    problemas += [f"ledger {grupo}: lançamento case_open sem abertura" for grupo in grupos]
+    return problemas
+
+
 def check_openings(case_id: uuid.UUID | None = None) -> list[str]:
-    """Os problemas achados nas aberturas (todas, ou só as da caixa `case_id`). Vazio = íntegro."""
+    """Os problemas achados nas aberturas (todas, ou só as da caixa `case_id`). Vazio = íntegro.
+
+    Sem `case_id` confere também o sentido inverso (`_orfas`)."""
     aberturas = CaseOpening.objects.select_related(
         "case", "result_instance", "result_skin"
     ).order_by("created_at", "id")
@@ -132,4 +166,6 @@ def check_openings(case_id: uuid.UUID | None = None) -> list[str]:
                 + _conferir_ledger(abertura, linhas_por_grupo.get(abertura.ledger_group_id, []))
             )
             problemas += [f"abertura {abertura.pk}: {p}" for p in achados]
+    if case_id is None:
+        problemas += _orfas()
     return problemas

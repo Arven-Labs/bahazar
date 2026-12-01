@@ -7,10 +7,13 @@ da lista e do detalhe (404), como o mercado esconde o anúncio que não dá para
 """
 
 import uuid
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 
 from apps.cases.models import Case, CaseOpening, CaseStatus
 from apps.catalog.models import Skin
@@ -80,7 +83,8 @@ def test_os_drops_saem_por_peso_decrescente_e_empatam_por_skin_id(
     cena_de_abertura: SimpleNamespace,
 ) -> None:
     """A é a skin de id menor. Peso 400k em A e 600k em B: o peso manda (B antes de A). Com 500k
-    em cada, o desempate é o `skin_id` (A antes de B)."""
+    em cada, o desempate é o `skin_id` (A antes de B), MESMO inserindo B primeiro: sem o `skin_id`
+    na chave, a ordem de inserção (a do heap) deixaria B na frente."""
     cena = cena_de_abertura
     invertida = caixa_com_drops(
         [(cena.skin_a, 400_000), (cena.skin_b, 600_000)],
@@ -89,7 +93,7 @@ def test_os_drops_saem_por_peso_decrescente_e_empatam_por_skin_id(
         name="Invertida",
     )
     empatada = caixa_com_drops(
-        [(cena.skin_a, 500_000), (cena.skin_b, 500_000)],
+        [(cena.skin_b, 500_000), (cena.skin_a, 500_000)],
         price=2000,
         status=CaseStatus.PUBLISHED,
         name="Empatada",
@@ -112,6 +116,41 @@ def test_a_lista_vem_da_mais_nova_para_a_mais_antiga(cena_de_abertura: SimpleNam
     nomes = [c["name"] for c in logado(cena.ana).get(CASES_URL).json()["results"]]
 
     assert nomes == ["Terceira", "Segunda", "Caixa Teste"]
+
+
+def test_caixas_publicadas_no_mesmo_instante_desempatam_por_id_decrescente_sem_repetir_nem_pular(
+    cena_de_abertura: SimpleNamespace,
+) -> None:
+    """Com `published_at` igual, só o `-id` mantém a ordem estável entre as páginas."""
+    cena = cena_de_abertura
+    mesmo = datetime(2099, 1, 1, 12, 0, tzinfo=UTC)  # depois de qualquer "agora": as 3 vêm primeiro
+    caixas = [_outra(cena, f"Empatada {i}", publicado_em=mesmo) for i in range(3)]
+    cliente = logado(cena.ana)
+
+    paginas = [
+        cliente.get(CASES_URL, {"page_size": 1, "page": n}).json()["results"][0]["id"]
+        for n in (1, 2, 3)
+    ]
+
+    assert paginas == [str(c.pk) for c in sorted(caixas, key=lambda c: c.pk, reverse=True)]
+
+
+def test_a_lista_faz_o_mesmo_numero_de_consultas_com_1_ou_com_3_caixas(
+    cena_de_abertura: SimpleNamespace,
+) -> None:
+    """Sem o `prefetch_related`, cada caixa e cada drop custaria consultas a mais (N+1)."""
+    cena = cena_de_abertura
+    cliente = logado(cena.ana)
+    with CaptureQueriesContext(connection) as uma:
+        cliente.get(CASES_URL)
+    _outra(cena, "Segunda")
+    _outra(cena, "Terceira")
+
+    with CaptureQueriesContext(connection) as tres:
+        resposta = cliente.get(CASES_URL)
+
+    assert len(resposta.json()["results"]) == 3
+    assert len(tres) == len(uma)
 
 
 def test_a_lista_e_paginada(cena_de_abertura: SimpleNamespace) -> None:

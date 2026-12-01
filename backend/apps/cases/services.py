@@ -380,9 +380,10 @@ def open_case(user: User, case_id: uuid.UUID, *, idempotency_key: str) -> Openin
     último caso a caixa é aposentada) e `InsufficientFunds`. Nenhum deles cobra nem entrega.
     `CaseNotFound` cobre também o rascunho: o jogador nunca o viu.
 
-    NÃO chamar de dentro de um `transaction.atomic()` do chamador (nem com `ATOMIC_REQUESTS`): o
-    aposentar roda DEPOIS do rollback da abertura e, numa transação de fora, o erro o desfaria
-    junto. Hoje o projeto não usa `ATOMIC_REQUESTS`; a rota da 5.1b2 precisa manter assim.
+    Chamar FORA de um `transaction.atomic()` do chamador: as carteiras abrem antes de qualquer
+    trava (ADR 0016) e o aposentar roda DEPOIS do rollback da abertura, então uma exceção que
+    atravesse um bloco externo o desfaria junto. Quem chama captura o `CaseUnavailable` (a view
+    responde 409, e o aposentar persiste). O projeto não usa `ATOMIC_REQUESTS`.
     """
     try:
         chave = normalize_idempotency_key(idempotency_key)

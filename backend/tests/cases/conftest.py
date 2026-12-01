@@ -41,15 +41,22 @@ def criar_skin_de_caixa(
     )
 
 
-def publicar_direto(caixa: Case, *, aposentar: bool = False, ev_override: bool = False) -> Case:
+def publicar_direto(
+    caixa: Case,
+    *,
+    aposentar: bool = False,
+    ev_override: bool = False,
+    publicado_em: datetime | None = None,
+) -> Case:
     """Publica pelo ORM, sem passar pelo serviço (que tem testes próprios).
 
     O banco exige data, valor esperado gravado e pesos somando 1.000.000 (migração 0001).
-    `ev_override` marca a caixa como publicada com `--allow-ev-above-price`.
+    `ev_override` marca a caixa como publicada com `--allow-ev-above-price`; `publicado_em` fixa a
+    data (o banco a congela depois), para testar empate de `published_at`.
     """
     Case.objects.filter(pk=caixa.pk).update(
         status=CaseStatus.PUBLISHED,
-        published_at=datetime.now(UTC),
+        published_at=publicado_em or datetime.now(UTC),
         ev_at_publish=0,
         ev_override=ev_override,
     )
@@ -66,16 +73,23 @@ def caixa_com_drops(
     status: str = CaseStatus.DRAFT,
     name: str = "Caixa Teste",
     ev_override: bool = False,
+    publicado_em: datetime | None = None,
 ) -> Case:
     """Grava direto pelo ORM, só para montar cenário (o serviço de criar tem testes próprios).
 
-    O status entra depois dos drops: com a caixa já publicada o banco recusa novos drops.
+    O status entra depois dos drops: com a caixa já publicada o banco recusa novos drops. Os drops
+    entram NA ORDEM dada (útil para provar desempate que não dependa da ordem de inserção).
     """
     caixa = Case.objects.create(name=name, price=price)
     for skin, peso in drops:
         CaseDrop.objects.create(case=caixa, skin=skin, weight=peso)
     if status != CaseStatus.DRAFT:
-        publicar_direto(caixa, aposentar=status == CaseStatus.RETIRED, ev_override=ev_override)
+        publicar_direto(
+            caixa,
+            aposentar=status == CaseStatus.RETIRED,
+            ev_override=ev_override,
+            publicado_em=publicado_em,
+        )
     return caixa
 
 
