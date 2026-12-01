@@ -42,7 +42,7 @@ class CaseSerializer(serializers.ModelSerializer):
 
     def get_drops(self, caixa: Case) -> list[dict[str, Any]]:
         """Do mais provável ao menos provável; o `skin_id` desempata (ordem estável)."""
-        drops = sorted(caixa.drops.all(), key=lambda d: (-d.weight, d.skin_id))
+        drops = sorted(caixa.drops.all(), key=lambda d: (-d.weight,))
         return [dict(DropSerializer(d).data) for d in drops]
 
 
