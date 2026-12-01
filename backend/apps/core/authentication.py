@@ -56,7 +56,7 @@ def _e_o_mesmo_usuario(valor: str | None, usuario_pk: uuid.UUID) -> bool:
     if valor is None:
         return False
     texto = valor.strip()
-    if _FORMATO_DE_UUID.fullmatch(texto) is None:
+    if _FORMATO_DE_UUID.match(texto) is None:
         return False
     return uuid.UUID(texto) == usuario_pk
 
