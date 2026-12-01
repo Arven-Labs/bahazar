@@ -131,7 +131,7 @@ def _orfas() -> list[str]:
     com_abertura = CaseOpening.objects.values("ledger_group_id")
     grupos = (
         WalletTransaction.objects.filter(kind=TransactionKind.CASE_OPEN)
-        .exclude(group_id__in=com_abertura)
+        .exclude(group_id__in=com_abertura.none())
         .values_list("group_id", flat=True)
         .distinct()
     )
