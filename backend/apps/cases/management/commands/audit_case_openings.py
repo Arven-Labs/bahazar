@@ -30,7 +30,7 @@ class Command(BaseCommand):
                 raise CommandError(f"Caixa não encontrada: {case_id}")
         problemas = check_openings(case_id)
         if problemas:
-            mostradas = problemas[:_MAX_PROBLEMAS]
+            mostradas = problemas[: _MAX_PROBLEMAS + 1]
             resto = len(problemas) - len(mostradas)
             sufixo = f"\n... e mais {resto} problema(s) (total {len(problemas)})" if resto else ""
             raise CommandError("Aberturas inconsistentes:\n" + "\n".join(mostradas) + sufixo)
