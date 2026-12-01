@@ -15,7 +15,7 @@ class DropSkinSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Skin
-        fields = ("id", "name", "weapon", "rarity")
+        fields = ("id", "name", "weapon", "rarity", "reference_price")
         read_only_fields = fields
 
 
