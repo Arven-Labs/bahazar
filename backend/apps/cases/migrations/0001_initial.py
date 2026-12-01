@@ -240,13 +240,6 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="caseopening",
             constraint=models.CheckConstraint(
-                condition=models.Q(("roll__gte", 0), ("roll__lt", 1000000)),
-                name="caseopening_roll_range",
-            ),
-        ),
-        migrations.AddConstraint(
-            model_name="caseopening",
-            constraint=models.CheckConstraint(
                 condition=models.Q(("price_paid__gt", 0)),
                 name="caseopening_price_paid_positive",
             ),
