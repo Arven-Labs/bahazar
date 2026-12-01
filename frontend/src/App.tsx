@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from "react-router";
 
 import Header from "./components/layout/Header";
+import CaixasPage from "./features/cases/CaixasPage";
 import LoginPage from "./features/auth/LoginPage";
 import RequireAuth from "./features/auth/RequireAuth";
 import SignupPage from "./features/auth/SignupPage";
@@ -110,6 +111,14 @@ export default function App() {
           element={
             <RequireAuth>
               <VenderPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/caixas"
+          element={
+            <RequireAuth>
+              <CaixasPage />
             </RequireAuth>
           }
         />

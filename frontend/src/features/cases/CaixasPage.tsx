@@ -1,0 +1,212 @@
+import { useState } from "react";
+import { Link } from "react-router";
+
+import { Button } from "../../components/ui/button";
+import { ConfirmButton } from "../../components/ui/ConfirmButton";
+import { formatUsd } from "../../lib/money";
+import { ApiError } from "../../services/http";
+import type { GameCase, OpeningResult } from "../../types/api";
+import { formatarChance } from "./chances";
+import { useCases } from "./useCases";
+import { useOpenCase } from "./useOpenCase";
+
+const CARGA = "Não foi possível carregar as caixas. Tente novamente.";
+const PAGINA_SUMIU = "Essa página não existe mais.";
+const MUITAS = "Muitas ações seguidas. Espere um pouco.";
+// Falha sem causa conhecida (rede, 5xx, 503): a abertura pode ter acontecido no servidor, então o
+// texto manda conferir saldo e inventário (ver o JSDoc de `useOpenCase`). Vale também, sem
+// necessidade, para 401, 403 e chave recusada (nada aconteceu): decisão aberta no PENDING.
+const FALHOU =
+  "Não foi possível concluir a ação. Confira seu saldo e seu inventário antes de tentar de novo.";
+// O servidor DISTINGUE os dois casos na abertura (`open_case`, apps/cases/services.py, lido em
+// 2026-12-01): `case_not_found` (404: inexistente ou rascunho) e `case_unavailable` (409: aposentada,
+// margem quebrada ou skin inativa; ADR 0023). A tela os une DE PROPÓSITO, com a mesma mensagem, para
+// não dizer o motivo de uma caixa não estar à venda. O texto do servidor nunca é mostrado.
+const INDISPONIVEL = "Essa caixa não está disponível.";
+
+// `Map` e não objeto: o `code` vem do servidor, e `{}["constructor"]` não é `undefined`.
+const POR_CODIGO = new Map([
+  ["insufficient_funds", "Saldo insuficiente para abrir essa caixa."],
+  ["case_not_found", INDISPONIVEL],
+  ["case_unavailable", INDISPONIVEL],
+  ["player_unavailable", "Esse jogador não está disponível para esta ação."],
+]);
+
+function mensagemDoErro(erro: unknown): string {
+  if (!(erro instanceof ApiError)) return FALHOU;
+  const doCodigo = erro.code ? POR_CODIGO.get(erro.code) : undefined;
+  if (doCodigo) return doCodigo;
+  if (erro.status === 429) return MUITAS;
+  return FALHOU;
+}
+
+interface Aberta {
+  /** O nome da caixa que o jogador abriu, lido no clique (a vitrine pode mudar depois). */
+  caixa: string;
+  abertura: OpeningResult;
+}
+
+function Cartao({
+  caixa,
+  ocupado,
+  onAbrir,
+}: {
+  caixa: GameCase;
+  ocupado: boolean;
+  onAbrir: () => void;
+}) {
+  return (
+    <article
+      aria-label={caixa.name}
+      className="flex flex-col gap-3 rounded-lg border border-border bg-card p-6"
+    >
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="font-semibold">{caixa.name}</span>
+        <span className="text-lg font-semibold">{formatUsd(caixa.price)}</span>
+      </div>
+      {/* Do mais provável ao menos provável: a ordem é do servidor. A chance é exibição do peso. */}
+      <ul aria-label="Chances" className="flex flex-col gap-0.5 text-sm">
+        {caixa.drops.map((drop) => (
+          <li key={drop.skin.id}>
+            {`${drop.skin.weapon} ${drop.skin.name} (${drop.skin.rarity}): ${formatarChance(drop.weight)}`}
+          </li>
+        ))}
+      </ul>
+      <div className="flex gap-2">
+        <ConfirmButton label="Abrir caixa" name={caixa.name} disabled={ocupado} onConfirm={onAbrir} />
+      </div>
+    </article>
+  );
+}
+
+function Resultado({ aberta }: { aberta: Aberta }) {
+  const { skin, float_value, price_paid, roll } = aberta.abertura;
+  return (
+    <section
+      role="status"
+      aria-label="Resultado da abertura"
+      className="flex flex-col gap-1 rounded-lg border border-border bg-card p-6"
+    >
+      <p className="font-semibold">{`Você abriu a ${aberta.caixa}`}</p>
+      <span className="text-lg font-semibold">{`${skin.weapon} ${skin.name}`}</span>
+      <span className="text-sm text-muted-foreground">{skin.rarity}</span>
+      <span className="text-sm">{`Float: ${float_value}`}</span>
+      <span className="text-sm">{`Preço pago: ${formatUsd(price_paid)}`}</span>
+      <span className="text-sm">{`Sorteio: ${roll} de 1.000.000`}</span>
+      <Link to="/inventario" className="text-sm underline">
+        Ver no inventário
+      </Link>
+    </section>
+  );
+}
+
+export default function CaixasPage() {
+  const [pagina, setPagina] = useState(1);
+  const caixas = useCases(pagina);
+  // O hook vive aqui, no componente que fica montado: a chave de idempotência da abertura dura
+  // enquanto ele estiver (ver o JSDoc de `useOpenCase`).
+  const abrir = useOpenCase();
+  const [aberta, setAberta] = useState<Aberta | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+
+  // Um clique por vez: enquanto a abertura corre, todos os botões de abrir ficam travados.
+  const ocupado = abrir.isPending;
+
+  // Só um sucesso mostra caixas. Um refetch que falha (ex.: a página 2 passou a dar 404) MANTÉM
+  // `data` no TanStack Query; usar `caixas.data` aqui deixaria na tela a lista velha junto com o
+  // aviso de erro.
+  const dados = caixas.isSuccess ? caixas.data : null;
+  const status = caixas.error instanceof ApiError ? caixas.error.status : null;
+  const paginaSumiu = status === 404 && pagina > 1;
+
+  function abrirCaixa(caixa: GameCase) {
+    setAberta(null);
+    setErro(null);
+    abrir.mutate(caixa.id, {
+      onSuccess: (abertura) => setAberta({ caixa: caixa.name, abertura }),
+      onError: (e) => setErro(mensagemDoErro(e)),
+    });
+  }
+
+  return (
+    <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-12">
+      <h1 className="text-2xl font-bold tracking-tight">Caixas</h1>
+      {caixas.isError && (
+        <div className="flex flex-col items-start gap-3">
+          <p role="alert" className="text-sm text-primary">
+            {paginaSumiu ? PAGINA_SUMIU : CARGA}
+          </p>
+          <div className="flex gap-2">
+            {/* Retentar uma página que sumiu (404 depois da 1) não ajuda: só voltar à primeira. */}
+            {!paginaSumiu && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={caixas.isFetching}
+                onClick={() => void caixas.refetch()}
+              >
+                Tentar novamente
+              </Button>
+            )}
+            {pagina > 1 && (
+              <Button variant="outline" size="sm" onClick={() => setPagina(1)}>
+                Voltar à primeira página
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+      {erro && (
+        <p role="alert" className="text-sm text-primary">
+          {erro}
+        </p>
+      )}
+      {ocupado && (
+        <p aria-live="polite" className="text-sm text-muted-foreground">
+          Abrindo a caixa.
+        </p>
+      )}
+      {aberta && <Resultado aberta={aberta} />}
+
+      {caixas.isPending && <p className="text-sm text-muted-foreground">Carregando caixas.</p>}
+      {dados?.results.length === 0 && (
+        <p className="text-sm text-muted-foreground">Nenhuma caixa à venda.</p>
+      )}
+      {dados && dados.results.length > 0 && (
+        <section aria-label="Lista de caixas" className="flex flex-col gap-4">
+          {dados.results.map((caixa) => (
+            <Cartao
+              key={caixa.id}
+              caixa={caixa}
+              ocupado={ocupado}
+              onAbrir={() => abrirCaixa(caixa)}
+            />
+          ))}
+        </section>
+      )}
+
+      {/* Enquanto a página pedida carrega, `keepPreviousData` deixa a anterior na tela com o
+          `next` e o `previous` DELA: sem travar, dois cliques pulariam uma página. */}
+      {dados && (dados.next || dados.previous) && (
+        <nav aria-label="Páginas" className="flex gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!dados.previous || caixas.isPlaceholderData}
+            onClick={() => setPagina((p) => p - 1)}
+          >
+            Anterior
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!dados.next || caixas.isPlaceholderData}
+            onClick={() => setPagina((p) => p + 1)}
+          >
+            Próxima
+          </Button>
+        </nav>
+      )}
+    </main>
+  );
+}

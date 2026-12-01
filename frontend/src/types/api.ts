@@ -269,6 +269,56 @@ export interface PurchaseResult {
   ledger_group_id: string;
 }
 
+/**
+ * A skin de um drop: `DropSkinSerializer` (apps/cases/serializers.py, lido em 2026-12-01). Sem
+ * preço de referência nem faixa de float.
+ */
+export interface CaseDropSkin {
+  id: string;
+  name: string;
+  weapon: string;
+  rarity: string;
+}
+
+/**
+ * Um drop: `DropSerializer` (apps/cases/serializers.py, lido em 2026-12-01). `weight` é inteiro em
+ * partes por milhão (600000 = 60%); os pesos de uma caixa somam 1.000.000.
+ */
+export interface CaseDrop {
+  skin: CaseDropSkin;
+  weight: number;
+}
+
+/**
+ * Uma caixa da vitrine: `CaseSerializer` (apps/cases/serializers.py, lido em 2026-12-01). `price`
+ * é inteiro em centavos de USD. Os drops vêm do mais provável ao menos provável. `ev_at_publish` e
+ * `ev_override` são internos e não saem. O cliente não calcula chance nem dinheiro (GUIDELINES 11).
+ */
+export interface GameCase {
+  id: string;
+  name: string;
+  price: number;
+  published_at: string;
+  drops: CaseDrop[];
+}
+
+/**
+ * Resposta (201) de `POST /api/v1/cases/<id>/open/`: `opening_data` (apps/cases/serializers.py,
+ * lido em 2026-12-01). `float_value` é TEXTO (sem notação científica); `price_paid` em centavos de
+ * USD; `roll` é o número sorteado, de 0 a 999999, e só aparece depois do fato. Repetir a chave
+ * devolve a abertura original, também com 201.
+ */
+export interface OpeningResult {
+  id: string;
+  case_id: string;
+  skin: CaseDropSkin;
+  instance_id: string;
+  float_value: string;
+  price_paid: number;
+  roll: number;
+  ledger_group_id: string;
+}
+
 /** O que o frontend guarda do usuário da sessão (o allauth devolve mais campos). */
 export interface SessionUser {
   id: string;

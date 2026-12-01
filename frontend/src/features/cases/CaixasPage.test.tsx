@@ -1,0 +1,626 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { MemoryRouter } from "react-router";
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { ABERTURA, ABRIR, C1, C2, CAIXA_FENIX, CAIXA_GELO, CASES, UUID } from "../../test/caixas";
+import { mockFetch, type MockHandler, type MockReply } from "../../test/fetchMock";
+import { pagina } from "../../test/fixtures";
+import CaixasPage from "./CaixasPage";
+import { CASES_ROOT_KEY } from "./useCases";
+
+beforeEach(() => {
+  document.cookie = "csrftoken=tok";
+});
+
+/**
+ * Como `renderComponent` (test/renderApp.tsx), mas com `retryDelay: 0`: `useCases` tem `retry`
+ * próprio (4xx não repete, 5xx repete até 3 vezes). Uma leitura da lista que dá 5xx faz, portanto,
+ * 4 requisições antes de virar erro.
+ */
+function renderizar(ui: ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } });
+  const resultado = render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={["/"]}>{ui}</MemoryRouter>
+    </QueryClientProvider>,
+  );
+  return { ...resultado, client };
+}
+
+const FALHAS_DA_LISTA = 4;
+
+const MENSAGEM_DO_SERVIDOR = "MENSAGEM CRUA DO SERVIDOR";
+const CARGA = "Não foi possível carregar as caixas. Tente novamente.";
+const FALHOU =
+  "Não foi possível concluir a ação. Confira seu saldo e seu inventário antes de tentar de novo.";
+/** Uma terceira caixa, para a 3ª página. */
+const CAIXA_FINAL = { ...CAIXA_GELO, id: "9c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f", name: "Caixa Final" };
+
+const OK = (): MockReply => ({ status: 201, body: ABERTURA });
+const ERRO = (status: number, code: string): (() => MockReply) => {
+  return () => ({ status, body: { code, message: MENSAGEM_DO_SERVIDOR } });
+};
+
+function sequencia(...passos: Array<() => MockReply>): MockHandler {
+  let i = 0;
+  return () => {
+    const passo = passos[i++];
+    if (!passo) throw new Error("chamada a mais do que o teste previu");
+    return passo();
+  };
+}
+
+const card = (nome: string) => screen.findByRole("article", { name: nome });
+const botaoAbrir = (nome: string) => screen.getByRole("button", { name: `Abrir caixa ${nome}` });
+const botaoConfirmar = (nome: string) =>
+  screen.getByRole("button", { name: `Confirmar Abrir caixa ${nome}` });
+
+/** Os dois cliques: "Abrir caixa" pede a confirmação e "Confirmar?" dispara a abertura. */
+function abrir(nome: string) {
+  fireEvent.click(botaoAbrir(nome));
+  fireEvent.click(botaoConfirmar(nome));
+}
+
+const PAINEL = { name: "Resultado da abertura" };
+
+describe("CaixasPage: a vitrine", () => {
+  it("mostra cada caixa, na ordem da API, com nome e preço em dólares", async () => {
+    mockFetch({ [CASES(1)]: { status: 200, body: pagina([CAIXA_FENIX, CAIXA_GELO]) } });
+
+    renderizar(<CaixasPage />);
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Caixas" })).toBeInTheDocument();
+    const lista = within(await screen.findByRole("region", { name: "Lista de caixas" }));
+    expect(lista.getAllByRole("article").map((a) => a.getAttribute("aria-label"))).toEqual([
+      "Caixa Fênix",
+      "Caixa Gelo",
+    ]);
+    expect(within(await card("Caixa Fênix")).getByText("US$ 20,00")).toBeInTheDocument();
+    // 5 centavos: tratar como dólar inteiro ou dividir errado apareceria aqui.
+    expect(within(await card("Caixa Gelo")).getByText("US$ 0,05")).toBeInTheDocument();
+  });
+
+  it("mostra a chance de cada skin (peso em ppm → porcentagem exata), do mais ao menos provável", async () => {
+    mockFetch({ [CASES(1)]: { status: 200, body: pagina([CAIXA_FENIX, CAIXA_GELO]) } });
+
+    renderizar(<CaixasPage />);
+
+    const fenix = within(await card("Caixa Fênix"));
+    expect(fenix.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "AK-47 Redline (Classified): 60%",
+      "AWP Asiimov (Covert): 39,9999%",
+      "P250 Sand Dune (Consumer Grade): 0,0001%",
+    ]);
+    const gelo = within(await card("Caixa Gelo"));
+    expect(gelo.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "Glock-18 Fade (Restricted): 75%",
+      "MAC-10 Neon Rider (Mil-Spec): 25%",
+    ]);
+  });
+
+  it("nunca mostra campo interno (valor esperado, override) nem o preço de referência", async () => {
+    // 7777 centavos apareceria como "US$ 77,77" se alguém passasse o campo por `formatUsd`.
+    const comInternos = { ...CAIXA_FENIX, ev_at_publish: 7777, ev_override: true };
+    mockFetch({ [CASES(1)]: { status: 200, body: pagina([comInternos]) } });
+
+    renderizar(<CaixasPage />);
+
+    await card("Caixa Fênix");
+    expect(screen.queryByText(/77,77|7777|7\.777|override/i)).toBeNull();
+    expect(screen.queryByText(/Skinport/)).toBeNull();
+  });
+
+  it("enquanto carrega, avisa; sem caixas, diz que não há nenhuma", async () => {
+    let liberar: () => void = () => {};
+    const segurada = new Promise<void>((resolve) => {
+      liberar = resolve;
+    });
+    mockFetch({ [CASES(1)]: { status: 200, body: pagina([]), wait: segurada } });
+
+    renderizar(<CaixasPage />);
+
+    expect(screen.getByText("Carregando caixas.")).toBeInTheDocument();
+    liberar();
+    expect(await screen.findByText("Nenhuma caixa à venda.")).toBeInTheDocument();
+    expect(screen.queryByText("Carregando caixas.")).toBeNull();
+  });
+
+  it("se a leitura falha (403, sem repetir), avisa com texto fixo e deixa tentar de novo", async () => {
+    const m = mockFetch({
+      [CASES(1)]: sequencia(ERRO(403, "forbidden"), () => ({ status: 200, body: pagina([CAIXA_GELO]) })),
+    });
+
+    renderizar(<CaixasPage />);
+
+    const alerta = await screen.findByRole("alert");
+    expect(alerta).toHaveTextContent(CARGA);
+    expect(screen.queryByText(MENSAGEM_DO_SERVIDOR)).toBeNull();
+    expect(m.callsTo(CASES(1))).toHaveLength(1);
+    // Na página 1 não há para onde voltar.
+    expect(screen.queryByRole("button", { name: "Voltar à primeira página" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+
+    expect(await card("Caixa Gelo")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("404 na PÁGINA 1 não é 'a página sumiu': dá o erro de carga e deixa tentar de novo", async () => {
+    mockFetch({ [CASES(1)]: ERRO(404, "not_found") });
+
+    renderizar(<CaixasPage />);
+
+    const alerta = await screen.findByRole("alert");
+    expect(alerta).toHaveTextContent(CARGA);
+    expect(alerta).not.toHaveTextContent("Essa página não existe mais.");
+    expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeInTheDocument();
+  });
+
+  it("5xx repete a leitura e depois mostra o erro", async () => {
+    const m = mockFetch({ [CASES(1)]: { status: 500 } });
+
+    renderizar(<CaixasPage />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Não foi possível carregar as caixas. Tente novamente.",
+    );
+    expect(m.callsTo(CASES(1))).toHaveLength(FALHAS_DA_LISTA);
+  });
+});
+
+describe("CaixasPage: as páginas", () => {
+  const P1 = pagina([CAIXA_FENIX], { count: 2, next: "http://x/api/v1/cases/?page=2" });
+  const P2 = pagina([CAIXA_GELO], { count: 2, previous: "http://x/api/v1/cases/?page=1" });
+
+  it("com uma página só, não há navegação", async () => {
+    mockFetch({ [CASES(1)]: { status: 200, body: pagina([CAIXA_FENIX]) } });
+
+    renderizar(<CaixasPage />);
+
+    await card("Caixa Fênix");
+    expect(screen.queryByRole("navigation", { name: "Páginas" })).toBeNull();
+  });
+
+  it("Próxima abre a página 2 e Anterior volta; na 1ª, Anterior fica desabilitado; na última, Próxima", async () => {
+    const m = mockFetch({
+      [CASES(1)]: { status: 200, body: P1 },
+      [CASES(2)]: { status: 200, body: P2 },
+    });
+
+    renderizar(<CaixasPage />);
+    await card("Caixa Fênix");
+    expect(screen.getByRole("button", { name: "Anterior" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Próxima" })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await card("Caixa Gelo");
+    expect(screen.queryByRole("article", { name: "Caixa Fênix" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Próxima" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Anterior" })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Anterior" }));
+    await card("Caixa Fênix");
+    expect(m.callsTo(CASES(1)).length).toBeGreaterThanOrEqual(1);
+    expect(m.callsTo(CASES(2))).toHaveLength(1);
+  });
+
+  it("enquanto a página pedida carrega, os dois botões ficam travados (dois cliques não pulam uma página)", async () => {
+    let liberar: () => void = () => {};
+    const segurada = new Promise<void>((resolve) => {
+      liberar = resolve;
+    });
+    const meio = pagina([CAIXA_GELO], {
+      count: 3,
+      previous: "http://x/api/v1/cases/?page=1",
+      next: "http://x/api/v1/cases/?page=3",
+    });
+    mockFetch({
+      [CASES(1)]: { status: 200, body: P1 },
+      [CASES(2)]: { status: 200, body: meio, wait: segurada },
+    });
+
+    renderizar(<CaixasPage />);
+    await card("Caixa Fênix");
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+
+    // A página 1 segue na tela, com o `next` e o `previous` DELA; sem travar, dois cliques pulariam.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Próxima" })).toBeDisabled());
+    expect(screen.getByRole("button", { name: "Anterior" })).toBeDisabled();
+    liberar();
+    await card("Caixa Gelo");
+    expect(screen.getByRole("button", { name: "Anterior" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Próxima" })).toBeEnabled();
+  });
+
+  it("na página do meio, os dois botões ficam travados enquanto a seguinte carrega (o Anterior só pelo placeholder)", async () => {
+    let liberar: () => void = () => {};
+    const segurada = new Promise<void>((resolve) => {
+      liberar = resolve;
+    });
+    const meio = pagina([CAIXA_GELO], {
+      count: 3,
+      previous: "http://x/api/v1/cases/?page=1",
+      next: "http://x/api/v1/cases/?page=3",
+    });
+    mockFetch({
+      [CASES(1)]: { status: 200, body: P1 },
+      [CASES(2)]: { status: 200, body: meio },
+      [CASES(3)]: {
+        status: 200,
+        body: pagina([CAIXA_FINAL], { count: 3, previous: "http://x/api/v1/cases/?page=2" }),
+        wait: segurada,
+      },
+    });
+
+    renderizar(<CaixasPage />);
+    await card("Caixa Fênix");
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await card("Caixa Gelo");
+    // Aqui a página tem `previous` e `next`: só o carregamento da 3ª pode travar os dois botões.
+    expect(screen.getByRole("button", { name: "Anterior" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Próxima" })).toBeDisabled());
+    expect(screen.getByRole("button", { name: "Anterior" })).toBeDisabled();
+    liberar();
+    await card("Caixa Final");
+  });
+
+  it("se a releitura depois de abrir falha: avisa, esconde a lista velha e trava 'Tentar novamente' enquanto relê", async () => {
+    let liberar: () => void = () => {};
+    const segurada = new Promise<void>((resolve) => {
+      liberar = resolve;
+    });
+    let leituras = 0;
+    const m = mockFetch({
+      [ABRIR(C1)]: OK,
+      [CASES(1)]: () => {
+        leituras += 1;
+        if (leituras === 1) return { status: 200, body: pagina([CAIXA_FENIX]) };
+        if (leituras === 2) return { status: 403, body: { code: "forbidden", message: MENSAGEM_DO_SERVIDOR } };
+        return { status: 200, body: pagina([CAIXA_GELO]), wait: segurada };
+      },
+    });
+    renderizar(<CaixasPage />);
+    await card("Caixa Fênix");
+
+    abrir("Caixa Fênix");
+
+    // O erro veio da releitura e o TanStack reteve o dado antigo: a lista velha NÃO pode ficar.
+    expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
+    expect(screen.queryByRole("article")).toBeNull();
+    expect(await screen.findByRole("status", PAINEL)).toBeInTheDocument();
+    const tentar = screen.getByRole("button", { name: "Tentar novamente" });
+    expect(tentar).toBeEnabled();
+
+    fireEvent.click(tentar);
+
+    await waitFor(() => expect(tentar).toBeDisabled());
+    expect(m.callsTo(CASES(1))).toHaveLength(3);
+    liberar();
+    expect(await card("Caixa Gelo")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).toBeNull();
+  });
+
+  it("se a página 2 deixa de existir (404), avisa, não oferece tentar de novo e volta à primeira", async () => {
+    mockFetch({
+      [CASES(1)]: { status: 200, body: P1 },
+      [CASES(2)]: { status: 404, body: { code: "not_found", message: MENSAGEM_DO_SERVIDOR } },
+    });
+
+    renderizar(<CaixasPage />);
+    await card("Caixa Fênix");
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Essa página não existe mais.");
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).toBeNull();
+    // A página 2 nunca teve dado: aqui só a ausência da lista é conferida. O `data` RETIDO de um
+    // refetch que falha é provado no teste da releitura depois de abrir.
+    expect(screen.queryByRole("article")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Voltar à primeira página" }));
+
+    expect(await card("Caixa Fênix")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("CaixasPage: abrir uma caixa", () => {
+  function servidor(abertura: MockHandler, extras: Record<string, MockHandler> = {}) {
+    return mockFetch({
+      [CASES(1)]: { status: 200, body: pagina([CAIXA_FENIX, CAIXA_GELO]) },
+      [ABRIR(C1)]: abertura,
+      ...extras,
+    });
+  }
+
+  it("o 1º clique só pede confirmação: nada sai pela rede; Cancelar desiste", async () => {
+    const m = servidor(OK);
+    renderizar(<CaixasPage />);
+    await card("Caixa Fênix");
+
+    fireEvent.click(botaoAbrir("Caixa Fênix"));
+
+    expect(botaoConfirmar("Caixa Fênix")).toBeInTheDocument();
+    expect(m.callsTo(ABRIR(C1))).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar Abrir caixa Caixa Fênix" }));
+    expect(botaoAbrir("Caixa Fênix")).toBeInTheDocument();
+    expect(m.callsTo(ABRIR(C1))).toHaveLength(0);
+  });
+
+  it("confirmar manda POST /cases/<id>/open/ sem corpo, com Idempotency-Key UUID, e mostra o item que saiu", async () => {
+    const m = servidor(OK);
+    renderizar(<CaixasPage />);
+    await card("Caixa Fênix");
+
+    abrir("Caixa Fênix");
+
+    const painel = within(await screen.findByRole("status", PAINEL));
+    expect(m.callsTo(ABRIR(C1))).toHaveLength(1);
+    const chamada = m.callsTo(ABRIR(C1))[0]!;
+    expect(chamada.body).toBeUndefined();
+    expect(chamada.headers["Idempotency-Key"]).toMatch(UUID);
+    expect(painel.getByText("Você abriu a Caixa Fênix")).toBeInTheDocument();
+    expect(painel.getByText("AK-47 Redline")).toBeInTheDocument();
+    expect(painel.getByText("Classified")).toBeInTheDocument();
+    // O float é texto e vai como veio (9 casas); preço e sorteio vêm da resposta, não da lista.
+    expect(painel.getByText("Float: 0.073400000")).toBeInTheDocument();
+    expect(painel.getByText("Preço pago: US$ 20,00")).toBeInTheDocument();
+    expect(painel.getByText("Sorteio: 123456 de 1.000.000")).toBeInTheDocument();
+    expect(painel.getByRole("link", { name: "Ver no inventário" })).toHaveAttribute(
+      "href",
+      "/inventario",
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    // Depois do sucesso o botão volta ao estado inicial (a confirmação fechou).
+    expect(botaoAbrir("Caixa Fênix")).toBeInTheDocument();
+  });
+
+  it("o preço pago e o painel vêm da RESPOSTA: uma resposta com outro preço e outra skin aparece como veio", async () => {
+    servidor(() => ({
+      status: 201,
+      body: {
+        ...ABERTURA,
+        skin: { id: "k9", name: "Dragon Lore", weapon: "AWP", rarity: "Contraband" },
+        price_paid: 1999,
+        float_value: "0.440000000",
+        roll: 7,
+      },
+    }));
+    renderizar(<CaixasPage />);
+    await card("Caixa Fênix");
+
+    abrir("Caixa Fênix");
+
+    const painel = within(await screen.findByRole("status", PAINEL));
+    expect(painel.getByText("AWP Dragon Lore")).toBeInTheDocument();
+    expect(painel.getByText("Preço pago: US$ 19,99")).toBeInTheDocument();
+    expect(painel.getByText("Float: 0.440000000")).toBeInTheDocument();
+    expect(painel.getByText("Sorteio: 7 de 1.000.000")).toBeInTheDocument();
+  });
+
+  it("depois de abrir, relê a vitrine", async () => {
+    const m = servidor(OK);
+    renderizar(<CaixasPage />);
+    await card("Caixa Fênix");
+    expect(m.callsTo(CASES(1))).toHaveLength(1);
+
+    abrir("Caixa Fênix");
+
+    await screen.findByRole("status", PAINEL);
+    await waitFor(() => expect(m.callsTo(CASES(1))).toHaveLength(2));
+  });
+
+  it("o painel do item aparece mesmo com a releitura da vitrine presa (o jogador já pagou)", async () => {
+    let liberar: () => void = () => {};
+    const segurada = new Promise<void>((resolve) => {
+      liberar = resolve;
+    });
+    let leituras = 0;
+    servidor(OK, {
+      [CASES(1)]: () => {
+        leituras += 1;
+        const corpo = pagina([CAIXA_FENIX, CAIXA_GELO]);
+        // A 2ª leitura (a do `onSettled`, depois de abrir) fica presa até o teste soltá-la.
+        return leituras === 1 ? { status: 200, body: corpo } : { status: 200, body: corpo, wait: segurada };
+      },
+    });
+    renderizar(<CaixasPage />);
+    await card("Caixa Fênix");
+
+    abrir("Caixa Fênix");
+
+    await waitFor(() => expect(leituras).toBe(2));
+    // O POST já respondeu 201: o item não pode esperar leitura nenhuma para aparecer.
+    expect(await screen.findByRole("status", PAINEL)).toBeInTheDocument();
+    expect(botaoAbrir("Caixa Gelo")).toBeEnabled();
+    liberar();
+  });
+
+  it("enquanto a abertura corre, avisa que está abrindo e TODOS os botões de abrir ficam travados", async () => {
+    let liberar: () => void = () => {};
+    const segurada = new Promise<void>((resolve) => {
+      liberar = resolve;
+    });
+    const m = servidor(() => ({ status: 201, body: ABERTURA, wait: segurada }));
+    renderizar(<CaixasPage />);
+    await card("Caixa Fênix");
+    await card("Caixa Gelo");
+
+    abrir("Caixa Fênix");
+
+    await waitFor(() => expect(botaoAbrir("Caixa Gelo")).toBeDisabled());
+    expect(botaoAbrir("Caixa Fênix")).toBeDisabled();
+    expect(m.callsTo(ABRIR(C1))).toHaveLength(1);
+    expect(screen.getByText("Abrindo a caixa.")).toBeInTheDocument();
+    await act(async () => {
+      liberar();
+    });
+    await screen.findByRole("status", PAINEL);
+    expect(screen.queryByText("Abrindo a caixa.")).toBeNull();
+    expect(botaoAbrir("Caixa Gelo")).toBeEnabled();
+  });
+
+  it("abrir outra caixa troca o painel pelo da nova abertura", async () => {
+    const outra = {
+      ...ABERTURA,
+      id: "e1e2e3e4-5b6c-4d7e-8f9a-0b1c2d3e4f5a",
+      case_id: C2,
+      skin: { id: "k4", name: "Fade", weapon: "Glock-18", rarity: "Restricted" },
+      price_paid: 5,
+      roll: 900_000,
+    };
+    servidor(OK, { [ABRIR(C2)]: { status: 201, body: outra } });
+    renderizar(<CaixasPage />);
+    await card("Caixa Fênix");
+    abrir("Caixa Fênix");
+    await screen.findByText("Você abriu a Caixa Fênix");
+
+    abrir("Caixa Gelo");
+
+    const painel = within(await screen.findByRole("status", PAINEL));
+    expect(await painel.findByText("Você abriu a Caixa Gelo")).toBeInTheDocument();
+    expect(painel.getByText("Glock-18 Fade")).toBeInTheDocument();
+    expect(painel.getByText("Preço pago: US$ 0,05")).toBeInTheDocument();
+    expect(screen.queryByText("Você abriu a Caixa Fênix")).toBeNull();
+    expect(screen.getAllByRole("status", PAINEL)).toHaveLength(1);
+  });
+
+  it.each<[string, number, string, string]>([
+    ["saldo insuficiente", 422, "insufficient_funds", "Saldo insuficiente para abrir essa caixa."],
+    ["caixa indisponível", 409, "case_unavailable", "Essa caixa não está disponível."],
+    ["caixa inexistente (mesmo texto: o servidor não diz o motivo)", 404, "case_not_found", "Essa caixa não está disponível."],
+    ["jogador indisponível", 409, "player_unavailable", "Esse jogador não está disponível para esta ação."],
+    ["limite de ações (429)", 429, "throttled", "Muitas ações seguidas. Espere um pouco."],
+    ["serviço de idempotência fora (503)", 503, "idempotency_unavailable", "Não foi possível concluir a ação. Confira seu saldo e seu inventário antes de tentar de novo."],
+    ["chave recusada (422)", 422, "idempotency_key_reused", "Não foi possível concluir a ação. Confira seu saldo e seu inventário antes de tentar de novo."],
+    ["erro qualquer (500)", 500, "server_error", "Não foi possível concluir a ação. Confira seu saldo e seu inventário antes de tentar de novo."],
+  ])("%s: mostra o texto fixo do app e nunca o do servidor", async (_nome, status, code, texto) => {
+    servidor(ERRO(status, code));
+    renderizar(<CaixasPage />);
+    await card("Caixa Fênix");
+
+    abrir("Caixa Fênix");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(texto);
+    expect(screen.queryByText(MENSAGEM_DO_SERVIDOR)).toBeNull();
+    expect(screen.queryByRole("status", PAINEL)).toBeNull();
+  });
+
+  it.each(["constructor", "__proto__", "toString"])(
+    "o code '%s' vindo do servidor cai no aviso fixo (não é chave do mapa)",
+    async (code) => {
+      servidor(ERRO(400, code));
+      renderizar(<CaixasPage />);
+      await card("Caixa Fênix");
+
+      abrir("Caixa Fênix");
+
+      expect((await screen.findByRole("alert")).textContent).toBe(FALHOU);
+    },
+  );
+
+  it("erro de rede também dá o aviso fixo (não derruba a tela)", async () => {
+    servidor(() => {
+      throw new TypeError("Failed to fetch");
+    });
+    renderizar(<CaixasPage />);
+    await card("Caixa Fênix");
+
+    abrir("Caixa Fênix");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Não foi possível concluir a ação. Confira seu saldo e seu inventário antes de tentar de novo.",
+    );
+  });
+
+  it("um erro depois de um sucesso tira o painel antigo e mostra só o aviso", async () => {
+    servidor(sequencia(OK, ERRO(422, "insufficient_funds")));
+    renderizar(<CaixasPage />);
+    await card("Caixa Fênix");
+    abrir("Caixa Fênix");
+    await screen.findByRole("status", PAINEL);
+
+    abrir("Caixa Fênix");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Saldo insuficiente");
+    expect(screen.queryByRole("status", PAINEL)).toBeNull();
+  });
+
+  it("um sucesso depois de um erro tira o aviso", async () => {
+    servidor(sequencia(ERRO(503, "idempotency_unavailable"), OK));
+    renderizar(<CaixasPage />);
+    await card("Caixa Fênix");
+    abrir("Caixa Fênix");
+    await screen.findByRole("alert");
+
+    abrir("Caixa Fênix");
+
+    await screen.findByRole("status", PAINEL);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("se a falha foi incerta (503), abrir de novo reutiliza a Idempotency-Key; depois do sucesso, a próxima é nova", async () => {
+    const m = servidor(sequencia(ERRO(503, "idempotency_unavailable"), OK, OK));
+    renderizar(<CaixasPage />);
+    await card("Caixa Fênix");
+
+    abrir("Caixa Fênix");
+    await screen.findByRole("alert");
+    abrir("Caixa Fênix");
+    await screen.findByRole("status", PAINEL);
+    abrir("Caixa Fênix");
+    await waitFor(() => expect(m.callsTo(ABRIR(C1))).toHaveLength(3));
+
+    const [k1, k2, k3] = m.callsTo(ABRIR(C1)).map((c) => c.headers["Idempotency-Key"]);
+    expect(k1).toMatch(UUID);
+    expect(k2).toBe(k1);
+    expect(k3).toMatch(UUID);
+    expect(k3).not.toBe(k1);
+  });
+
+  it("saldo insuficiente não renova a chave: depois de recarregar, a mesma chave vai de novo", async () => {
+    const m = servidor(sequencia(ERRO(422, "insufficient_funds"), OK));
+    renderizar(<CaixasPage />);
+    await card("Caixa Fênix");
+
+    abrir("Caixa Fênix");
+    await screen.findByRole("alert");
+    abrir("Caixa Fênix");
+    await screen.findByRole("status", PAINEL);
+
+    const [k1, k2] = m.callsTo(ABRIR(C1)).map((c) => c.headers["Idempotency-Key"]);
+    expect(k1).toMatch(UUID);
+    expect(k2).toBe(k1);
+  });
+
+  it("se a caixa deixou de estar à venda (409), a vitrine relida não a mostra mais", async () => {
+    servidor(ERRO(409, "case_unavailable"), {
+      [CASES(1)]: sequencia(
+        () => ({ status: 200, body: pagina([CAIXA_FENIX, CAIXA_GELO]) }),
+        () => ({ status: 200, body: pagina([CAIXA_GELO]) }),
+      ),
+    });
+    renderizar(<CaixasPage />);
+    await card("Caixa Fênix");
+
+    abrir("Caixa Fênix");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Essa caixa não está disponível.");
+    await waitFor(() => expect(screen.queryByRole("article", { name: "Caixa Fênix" })).toBeNull());
+    expect(screen.getByRole("article", { name: "Caixa Gelo" })).toBeInTheDocument();
+  });
+});
+
+describe("CaixasPage: o cache", () => {
+  it("a vitrine fica sob a raiz que a limpeza de logout apaga", async () => {
+    mockFetch({ [CASES(1)]: { status: 200, body: pagina([CAIXA_FENIX]) } });
+
+    const { client } = renderizar(<CaixasPage />);
+    await card("Caixa Fênix");
+
+    expect(client.getQueryCache().find({ queryKey: [...CASES_ROOT_KEY, "list", 1] })).toBeDefined();
+  });
+});
