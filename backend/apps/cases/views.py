@@ -30,7 +30,7 @@ _STATUS_DO_ERRO: dict[type[services.CaseError], int] = {
     services.CaseNotFound: status.HTTP_404_NOT_FOUND,
     services.CaseUnavailable: status.HTTP_409_CONFLICT,
     services.PlayerUnavailable: status.HTTP_409_CONFLICT,
-    services.InsufficientFunds: status.HTTP_422_UNPROCESSABLE_ENTITY,
+    services.InsufficientFunds: status.HTTP_409_CONFLICT,
     services.IdempotencyKeyReused: status.HTTP_422_UNPROCESSABLE_ENTITY,
     services.InvalidIdempotencyKey: status.HTTP_400_BAD_REQUEST,
     services.IdempotencyUnavailable: status.HTTP_503_SERVICE_UNAVAILABLE,
