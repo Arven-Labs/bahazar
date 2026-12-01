@@ -20,7 +20,7 @@ def open_cases() -> QuerySet[Case]:
     ou pular caixas publicadas no mesmo instante). Os drops e as skins vêm carregados.
     """
     return (
-        Case.objects.filter(status=CaseStatus.PUBLISHED)
+        Case.objects.exclude(status=CaseStatus.DRAFT)
         .exclude(drops__skin__active=False)
         .prefetch_related("drops__skin")
         .order_by("-published_at", "-id")
