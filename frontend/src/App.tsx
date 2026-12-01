@@ -115,7 +115,7 @@ export default function App() {
           }
         />
         <Route
-          path="/caixas"
+          path="/caixa"
           element={
             <RequireAuth>
               <CaixasPage />
