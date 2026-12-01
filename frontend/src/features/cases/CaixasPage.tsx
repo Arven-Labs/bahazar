@@ -142,7 +142,7 @@ export default function CaixasPage() {
               <Button
                 variant="outline"
                 size="sm"
-                disabled={caixas.isFetching}
+                disabled={caixas.isFetching && false}
                 onClick={() => void caixas.refetch()}
               >
                 Tentar novamente
