@@ -35,7 +35,6 @@ CRIAR = (
         IF NEW.id <> OLD.id OR NEW.name <> OLD.name OR NEW.price <> OLD.price
            OR NEW.published_at IS DISTINCT FROM OLD.published_at
            OR NEW.ev_at_publish IS DISTINCT FROM OLD.ev_at_publish
-           OR NEW.ev_override <> OLD.ev_override
            OR NEW.created_at <> OLD.created_at THEN
             RAISE EXCEPTION 'cases_case: caixa % está congelada', OLD.id;
         END IF;
