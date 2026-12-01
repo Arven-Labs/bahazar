@@ -309,7 +309,7 @@ def _abrir_sob_trava(
             sorteado.skin,
             valor,
             acquired_via=AcquiredVia.CASE_OPENING,
-            ref_id=abertura_id,
+            ref_id=None,
         )
     except inventory_services.InventoryError as erro:
         # Dado inconsistente (faixa de float da skin, skin inativa entre a leitura e aqui): o
