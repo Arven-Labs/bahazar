@@ -147,7 +147,7 @@ export default function Header() {
               "Não conseguimos conferir quem está logado agora. Recarregue a página antes de tentar de novo."
             )}
           </p>
-          <Button variant="ghost" size="sm" onClick={limparAvisoDeSessao}>
+          <Button variant="ghost" size="sm" onClick={() => undefined}>
             Fechar
           </Button>
         </div>
