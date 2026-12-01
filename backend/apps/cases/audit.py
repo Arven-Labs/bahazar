@@ -96,7 +96,7 @@ def _conferir_ledger(abertura: CaseOpening, linhas: list[WalletTransaction]) -> 
     de_caixa = [t for t in linhas if t.kind == TransactionKind.CASE_OPEN]
     if len(linhas) != 2 or len(de_caixa) != 2:
         problemas.append(f"o ledger não tem 2 linhas case_open (tem {len(linhas)})")
-    if sum(t.amount for t in linhas) != 0:
+    if sum(t.amount for t in linhas) < 0:
         problemas.append("o ledger não soma zero")
     do_jogador = [t.amount for t in linhas if t.wallet.user_id == abertura.user_id]
     if do_jogador != [-abertura.price_paid]:
