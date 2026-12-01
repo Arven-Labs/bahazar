@@ -128,14 +128,19 @@ def test_publicar_recusa_skin_inativa(cena: SimpleNamespace) -> None:
 
 
 def test_publicar_duas_vezes_e_recusado_mesmo_com_o_objeto_velho(cena: SimpleNamespace) -> None:
-    """O segundo pedido usa o MESMO objeto rascunho de antes (ainda `draft` na memória): o
-    estado vem do banco, sob trava, e não do objeto recebido. Um `DatabaseError` do trigger no
-    lugar do `AlreadyPublished` também reprovaria."""
+    """O segundo pedido usa uma CÓPIA do rascunho carregada antes da primeira publicação (ainda
+    `draft` na memória): o estado vem do banco, sob trava, e não do objeto recebido. Um
+    `DatabaseError` do trigger no lugar do `AlreadyPublished` também reprovaria.
+
+    Cópia à parte, e não o mesmo objeto: uma versão do serviço que publicasse o próprio objeto
+    recebido o deixaria `published` na memória, e a segunda chamada com ele passaria por acaso
+    (a N9 sobreviveu a esse teste na rodada 2 de mutações)."""
     rascunho = _criar(cena)
+    copia_velha = Case.objects.get(pk=rascunho.pk)
     services.publish_case(rascunho)
 
     with pytest.raises(services.AlreadyPublished):
-        services.publish_case(rascunho)
+        services.publish_case(copia_velha)
 
 
 def test_publicar_grava_o_valor_esperado_e_que_nao_houve_override(cena: SimpleNamespace) -> None:
