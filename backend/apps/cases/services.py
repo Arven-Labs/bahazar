@@ -350,7 +350,7 @@ def _aposentar_se_ainda_acima(case_id: uuid.UUID) -> None:
     """
     with transaction.atomic():
         caixa = Case.objects.select_for_update().filter(pk=case_id).first()
-        if caixa is None or caixa.status != CaseStatus.PUBLISHED or caixa.ev_override:
+        if caixa is None or caixa.ev_override:
             return
         pares = [(d.weight, d.skin.reference_price) for d in _ordered_drops(caixa)]
         if rules.expected_value_exceeds(pares, caixa.price):
