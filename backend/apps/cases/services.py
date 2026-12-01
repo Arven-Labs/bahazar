@@ -401,7 +401,7 @@ def open_case(user: User, case_id: uuid.UUID, *, idempotency_key: str) -> Openin
         _aposentar_se_ainda_acima(erro.case_id)
         raise CaseUnavailable from None
     except EconomyInsufficientFunds as erro:
-        raise InsufficientFunds from erro
+        raise erro
     except EconomyKeyReused as erro:
         raise IdempotencyKeyReused from erro
     except EconomyExhausted as erro:
