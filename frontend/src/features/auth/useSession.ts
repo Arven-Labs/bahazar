@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect } from "react";
 import { getSession } from "../../services/auth";
 import { definirAoMudarDeSessao, definirUsuarioEsperado } from "../../services/usuarioEsperado";
 import type { SessionUser } from "../../types/api";
-import { mostrarAvisoDeSessao } from "./avisoDeSessao";
+import { limparAvisoDeSessao, mostrarAvisoDeSessao } from "./avisoDeSessao";
 import { limparCacheDeUsuario } from "./limparCacheDeUsuario";
 import { SESSION_KEY } from "./sessionKey";
 
@@ -53,6 +53,7 @@ export function useSession(): SessionState {
       void queryClient.invalidateQueries({ queryKey: SESSION_KEY }).then(() => {
         const falhou = queryClient.getQueryState(SESSION_KEY)?.status === "error";
         mostrarAvisoDeSessao(!falhou);
+        limparAvisoDeSessao();
       });
     });
     return queryClient.getQueryCache().subscribe((evento) => {
