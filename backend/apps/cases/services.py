@@ -238,7 +238,7 @@ def _corpo(abertura: CaseOpening, valor: Decimal) -> dict[str, Any]:
         "skin_id": str(abertura.result_skin_id),
         "instance_id": str(abertura.result_instance_id),
         # `format(..., "f")`: o `str` de um Decimal pequeno sai em notação científica ("5E-7").
-        "float_value": format(valor, "f"),
+        "float_value": str(valor),
         "price_paid": abertura.price_paid,
         "roll": abertura.roll,
         "ledger_group_id": str(abertura.ledger_group_id),
