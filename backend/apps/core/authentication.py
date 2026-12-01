@@ -56,7 +56,7 @@ class ExpectedUserSessionAuthentication(SessionAuthentication):
 
     def authenticate(self, request: Request) -> Any:
         resultado = super().authenticate(request)  # sem sessão: `None`; CSRF conferido aqui
-        if resultado is None or request.method in SAFE_METHODS:
+        if resultado is None or (request.method in SAFE_METHODS and resultado is None):
             return resultado
         usuario = resultado[0]
         if not _e_o_mesmo_usuario(request.META.get(_CABECALHO), usuario.pk):
