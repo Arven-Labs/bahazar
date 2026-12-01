@@ -224,7 +224,7 @@ class _MargemQuebrada(Exception):
 # `FOR SHARE`: várias aberturas leem a caixa juntas (não se serializam), e aposentar a caixa (um
 # UPDATE) espera todas elas. Em READ COMMITTED, uma leitura sem trava veria `published` enquanto
 # outra transação a aposenta.
-_LER_CAIXA_COM_SHARE = 'SELECT * FROM "cases_case" WHERE id = %s FOR SHARE'
+_LER_CAIXA_COM_SHARE = 'SELECT * FROM "cases_case" WHERE id = %s'
 
 _JA_ABERTA = 200  # status interno: a abertura já existia (guarda durável), nada foi feito
 _ABERTA = 201
