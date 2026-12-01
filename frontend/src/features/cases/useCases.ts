@@ -13,7 +13,7 @@ export const CASES_ROOT_KEY = ["cases"] as const;
  * TanStack repete também o 4xx, e a tela fica segurando a página anterior (`keepPreviousData`) por
  * segundos. */
 const tentarDeNovo = (tentativas: number, erro: Error) =>
-  !(erro instanceof ApiError && erro.status >= 400 && erro.status < 500) && tentativas < 3;
+  !(erro instanceof ApiError && erro.status >= 400 && erro.status <= 500) && tentativas < 3;
 
 /** Uma página da vitrine das caixas. Mantém a página anterior na tela enquanto a próxima carrega,
  * para a lista não piscar. */
