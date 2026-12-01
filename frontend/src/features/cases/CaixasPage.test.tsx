@@ -101,13 +101,14 @@ describe("CaixasPage: a vitrine", () => {
   });
 
   it("nunca mostra campo interno (valor esperado, override) nem o preço de referência", async () => {
-    const comInternos = { ...CAIXA_FENIX, ev_at_publish: 1234, ev_override: true };
+    // 7777 centavos apareceria como "US$ 77,77" se alguém passasse o campo por `formatUsd`.
+    const comInternos = { ...CAIXA_FENIX, ev_at_publish: 7777, ev_override: true };
     mockFetch({ [CASES(1)]: { status: 200, body: pagina([comInternos]) } });
 
     renderizar(<CaixasPage />);
 
     await card("Caixa Fênix");
-    expect(screen.queryByText(/1234|1\.234|override/i)).toBeNull();
+    expect(screen.queryByText(/77,77|7777|7\.777|override/i)).toBeNull();
     expect(screen.queryByText(/Skinport/)).toBeNull();
   });
 
@@ -315,7 +316,8 @@ describe("CaixasPage: as páginas", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Essa página não existe mais.");
     expect(screen.queryByRole("button", { name: "Tentar novamente" })).toBeNull();
-    // Um refetch que falha mantém o `data` antigo no TanStack: a lista não pode ficar na tela.
+    // A página 2 nunca teve dado: aqui só a ausência da lista é conferida. O `data` RETIDO de um
+    // refetch que falha é provado no teste da releitura depois de abrir.
     expect(screen.queryByRole("article")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Voltar à primeira página" }));
@@ -411,7 +413,33 @@ describe("CaixasPage: abrir uma caixa", () => {
     await waitFor(() => expect(m.callsTo(CASES(1))).toHaveLength(2));
   });
 
-  it("enquanto a abertura corre, TODOS os botões de abrir ficam travados (um clique por vez)", async () => {
+  it("o painel do item aparece mesmo com a releitura da vitrine presa (o jogador já pagou)", async () => {
+    let liberar: () => void = () => {};
+    const segurada = new Promise<void>((resolve) => {
+      liberar = resolve;
+    });
+    let leituras = 0;
+    servidor(OK, {
+      [CASES(1)]: () => {
+        leituras += 1;
+        const corpo = pagina([CAIXA_FENIX, CAIXA_GELO]);
+        // A 2ª leitura (a do `onSettled`, depois de abrir) fica presa até o teste soltá-la.
+        return leituras === 1 ? { status: 200, body: corpo } : { status: 200, body: corpo, wait: segurada };
+      },
+    });
+    renderizar(<CaixasPage />);
+    await card("Caixa Fênix");
+
+    abrir("Caixa Fênix");
+
+    await waitFor(() => expect(leituras).toBe(2));
+    // O POST já respondeu 201: o item não pode esperar leitura nenhuma para aparecer.
+    expect(await screen.findByRole("status", PAINEL)).toBeInTheDocument();
+    expect(botaoAbrir("Caixa Gelo")).toBeEnabled();
+    liberar();
+  });
+
+  it("enquanto a abertura corre, avisa que está abrindo e TODOS os botões de abrir ficam travados", async () => {
     let liberar: () => void = () => {};
     const segurada = new Promise<void>((resolve) => {
       liberar = resolve;
@@ -426,10 +454,12 @@ describe("CaixasPage: abrir uma caixa", () => {
     await waitFor(() => expect(botaoAbrir("Caixa Gelo")).toBeDisabled());
     expect(botaoAbrir("Caixa Fênix")).toBeDisabled();
     expect(m.callsTo(ABRIR(C1))).toHaveLength(1);
+    expect(screen.getByText("Abrindo a caixa.")).toBeInTheDocument();
     await act(async () => {
       liberar();
     });
     await screen.findByRole("status", PAINEL);
+    expect(screen.queryByText("Abrindo a caixa.")).toBeNull();
     expect(botaoAbrir("Caixa Gelo")).toBeEnabled();
   });
 

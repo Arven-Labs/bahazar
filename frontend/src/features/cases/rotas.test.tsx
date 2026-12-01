@@ -81,7 +81,7 @@ describe("rota das caixas", () => {
     expect(m.callsTo(ABRIR(C1))).toHaveLength(1);
   });
 
-  it("sair da conta apaga as caixas do cache (a limpeza de logout, login e cadastro)", async () => {
+  it("a limpeza de logout, login e cadastro (`limparCacheDeUsuario`) apaga a vitrine das caixas do cache", async () => {
     logada();
     const { client } = renderApp("/caixas");
     await screen.findByRole("article", { name: "Caixa Fênix" });

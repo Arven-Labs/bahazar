@@ -22,6 +22,20 @@ describe("formatarChance", () => {
     expect(formatarChance(ppm)).toBe(texto);
   });
 
+  it("é exata para TODO peso de 0 a 1.000.000 (confere com uma 2ª conta, por ponto flutuante)", () => {
+    // A 2ª conta usa ponto flutuante e `toFixed(4)` (4 casas = 1 ppm); a implementação usa inteiros.
+    // Se alguma divergir, o teste lista as primeiras.
+    const divergentes: string[] = [];
+    for (let ppm = 0; ppm <= 1_000_000; ppm += 1) {
+      const esperado = `${Number((ppm / 10_000).toFixed(4)).toString().replace(".", ",")}%`;
+      const obtido = formatarChance(ppm);
+      if (obtido !== esperado && divergentes.length < 5) {
+        divergentes.push(`${ppm}: obtido ${obtido}, esperado ${esperado}`);
+      }
+    }
+    expect(divergentes).toEqual([]);
+  });
+
   it.each([-1, 1_000_001, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(
     "recusa %s (não é um peso de 0 a 1.000.000 inteiro)",
     (ppm) => {
