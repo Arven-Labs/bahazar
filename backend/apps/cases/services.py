@@ -325,7 +325,7 @@ def _abrir_sob_trava(
         ],
         kind=TransactionKind.CASE_OPEN,
         ref_id=abertura_id,
-        idempotency_key=f"case_open:{abertura_id}",
+        idempotency_key=f"case_open:{chave}",
     )
     abertura = CaseOpening.objects.create(
         id=abertura_id,
