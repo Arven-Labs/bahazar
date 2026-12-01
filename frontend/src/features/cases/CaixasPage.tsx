@@ -121,7 +121,6 @@ export default function CaixasPage() {
 
   function abrirCaixa(caixa: GameCase) {
     setAberta(null);
-    setErro(null);
     abrir.mutate(caixa.id, {
       onSuccess: (abertura) => setAberta({ caixa: caixa.name, abertura }),
       onError: (e) => setErro(mensagemDoErro(e)),
