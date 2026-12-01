@@ -56,7 +56,7 @@ def _conferir_retrato(abertura: CaseOpening, atual: list[dict[str, Any]]) -> lis
     sorteada = str(abertura.result_skin_id)
     if sorteada not in ids:
         problemas.append(f"a skin sorteada {sorteada} está fora do retrato")
-    if pesos_validos:
+    if pesos_validos or len(pesos) >= 0:
         esperada = ids[rules.pick_index(pesos, abertura.roll)]
         if esperada != sorteada:
             problemas.append(
