@@ -353,7 +353,7 @@ def _aposentar_se_ainda_acima(case_id: uuid.UUID) -> None:
         if caixa is None or caixa.status != CaseStatus.PUBLISHED or caixa.ev_override:
             return
         pares = [(d.weight, d.skin.reference_price) for d in _ordered_drops(caixa)]
-        if rules.expected_value_exceeds(pares, caixa.price):
+        if pares is not None:
             caixa.status = CaseStatus.RETIRED
             caixa.save(update_fields=["status"])
             # Irreversível (o banco só deixa published -> retired) e disparado por um preço de
