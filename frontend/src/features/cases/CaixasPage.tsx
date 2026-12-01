@@ -187,7 +187,7 @@ export default function CaixasPage() {
 
       {/* Enquanto a página pedida carrega, `keepPreviousData` deixa a anterior na tela com o
           `next` e o `previous` DELA: sem travar, dois cliques pulariam uma página. */}
-      {dados && (dados.next || dados.previous) && (
+      {dados && dados.next && (
         <nav aria-label="Páginas" className="flex gap-2">
           <Button
             variant="outline"
