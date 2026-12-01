@@ -4,6 +4,9 @@ Os valores vêm do MODELO-DE-DADOS §3.5 (pesos em partes por milhão, soma 1.00
 SEGURANCA §7 (`roll` de 0 a 999.999). Os números dos exemplos são inventados.
 """
 
+import uuid
+from decimal import Decimal
+
 import pytest
 
 from apps.cases import rules
@@ -132,3 +135,42 @@ def test_precos_validos(preco: int) -> None:
 @pytest.mark.parametrize("preco", [0, -1, 2**53, 1.5, "100", True, None])
 def test_precos_invalidos(preco: object) -> None:
     assert rules.price_is_valid(preco) is False
+
+
+# --- float do item -----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("passo", "esperado"),
+    [
+        (0, Decimal("0")),
+        (1, Decimal("0.000000001")),  # um passo do banco (9 casas)
+        (500_000_000, Decimal("0.5")),
+        (10**9, Decimal("1")),
+    ],
+)
+def test_float_unit_converte_o_passo_inteiro_em_posicao_de_0_a_1(
+    passo: int, esperado: Decimal
+) -> None:
+    assert rules.float_unit(passo) == esperado
+
+
+@pytest.mark.parametrize("passo", [-1, 10**9 + 1, 1.5, "1", True, None])
+def test_float_unit_recusa_passo_fora_de_0_a_1_bilhao_ou_nao_inteiro(passo: object) -> None:
+    with pytest.raises(ValueError):
+        rules.float_unit(passo)  # type: ignore[arg-type]
+
+
+# --- retrato dos drops -------------------------------------------------------------------------
+
+
+def test_snapshot_grava_skin_em_texto_e_peso_na_ordem_do_skin_id() -> None:
+    menor, meio, maior = uuid.UUID(int=1), uuid.UUID(int=2), uuid.UUID(int=2**128 - 1)
+
+    retrato = rules.snapshot_of([(maior, 100_000), (menor, 600_000), (meio, 300_000)])
+
+    assert retrato == [
+        {"skin_id": "00000000-0000-0000-0000-000000000001", "weight": 600_000},
+        {"skin_id": "00000000-0000-0000-0000-000000000002", "weight": 300_000},
+        {"skin_id": "ffffffff-ffff-ffff-ffff-ffffffffffff", "weight": 100_000},
+    ]

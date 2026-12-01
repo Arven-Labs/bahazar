@@ -5,9 +5,13 @@ Os pesos são partes por milhão: somam `ROLL_SPACE` (1.000.000) e o `roll` vai 
 para a regra ser testável sem acaso.
 """
 
+import uuid
 from collections.abc import Sequence
+from decimal import Decimal
+from typing import Any
 
 ROLL_SPACE = 1_000_000
+FLOAT_STEPS = 10**9  # o float do item tem 9 casas decimais: 10^9 passos de 0 a 1 (inclusive)
 MIN_PRICE = 1
 # O maior inteiro que o JavaScript do frontend representa sem arredondar (MAX_SAFE_INTEGER);
 # o mesmo teto do mercado (`marketplace.rules.MAX_PRICE`).
@@ -67,6 +71,16 @@ def pick_index(weights: Sequence[int], roll: int) -> int:
         if roll < acumulado:
             return indice
     raise ValueError("os pesos não cobrem o roll (a soma é menor que o espaço do sorteio)")
+
+
+def float_unit(step: int) -> Decimal:
+    """O passo inteiro (0 a `FLOAT_STEPS`) como posição de 0 a 1 na faixa da skin. ESQUELETO."""
+    raise NotImplementedError
+
+
+def snapshot_of(drops: Sequence[tuple[uuid.UUID, int]]) -> list[dict[str, Any]]:
+    """O retrato dos drops gravado na abertura: `skin_id` em texto e peso. ESQUELETO."""
+    raise NotImplementedError
 
 
 def expected_value(drops: Sequence[tuple[int, int]]) -> int:

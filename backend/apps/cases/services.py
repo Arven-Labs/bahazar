@@ -5,7 +5,11 @@ valor esperado contra o preço: uma caixa que paga em média mais do que custa �
 dinheiro (RISCOS R5), então só publica com `allow_ev_above_price` explícito.
 """
 
+import uuid
 from collections.abc import Sequence
+from dataclasses import dataclass
+from decimal import Decimal
+from secrets import randbelow
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -134,3 +138,60 @@ def publish_case(case: Case, *, allow_ev_above_price: bool = False) -> Case:
         caixa.ev_override = acima  # só marca quando a flag foi mesmo necessária
         caixa.save(update_fields=["status", "published_at", "ev_at_publish", "ev_override"])
     return caixa
+
+
+class CaseNotFound(CaseError):
+    code = "case_not_found"
+    message = "Não encontrado."
+
+
+class CaseUnavailable(CaseError):
+    code = "case_unavailable"
+    message = "Esta caixa não está disponível."
+
+
+class PlayerUnavailable(CaseError):
+    code = "player_unavailable"
+    message = "Este jogador não está disponível."
+
+
+class InsufficientFunds(CaseError):
+    code = "insufficient_funds"
+    message = "Saldo insuficiente."
+
+
+class InvalidIdempotencyKey(CaseError):
+    code = "invalid_idempotency_key"
+    message = "Envie o cabeçalho Idempotency-Key com um UUID."
+
+
+class IdempotencyKeyReused(CaseError):
+    code = "idempotency_key_reused"
+    message = "Esta chave de idempotência já foi usada com outro pedido."
+
+
+class IdempotencyUnavailable(CaseError):
+    code = "idempotency_unavailable"
+    message = "Não foi possível registrar a chave de idempotência agora."
+
+
+@dataclass(frozen=True)
+class OpeningResult:
+    """Uma abertura concluída. `replayed` é verdadeiro quando a mesma chave devolveu uma abertura
+    já feita, sem sortear nem cobrar de novo."""
+
+    id: uuid.UUID
+    case_id: uuid.UUID
+    skin_id: uuid.UUID
+    instance_id: uuid.UUID
+    float_value: Decimal
+    price_paid: int
+    roll: int
+    ledger_group_id: uuid.UUID
+    replayed: bool
+
+
+def open_case(user: object, case_id: uuid.UUID, *, idempotency_key: str) -> OpeningResult:
+    """ESQUELETO da 5.1b1: ainda não implementado."""
+    _ = randbelow  # noqa: F841
+    raise NotImplementedError

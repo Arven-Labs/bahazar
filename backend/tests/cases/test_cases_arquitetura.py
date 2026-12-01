@@ -97,6 +97,19 @@ def test_o_espaco_do_sorteio_do_modelo_e_o_das_regras() -> None:
     assert models._ROLL_SPACE == rules.ROLL_SPACE == 1_000_000
 
 
+def test_so_secrets_sorteia_na_caixa() -> None:
+    """SEGURANCA §7: o sorteio do dinheiro é CSPRNG (`secrets`), nunca o `random` do Python."""
+    achados = [
+        f"{nome}: {m}"
+        for nome, fonte in _codigo().items()
+        for m in _modulos_importados(fonte, "apps.cases")
+        if m == "random" or m.startswith("random.")
+    ]
+
+    assert achados == []
+    assert "randbelow" in _codigo()["services.py"]
+
+
 def test_so_inventory_services_cria_instancias() -> None:
     """GUIDELINES 2: a caixa entrega o item por `inventory.services`, nunca pelo ORM."""
     achados = [
