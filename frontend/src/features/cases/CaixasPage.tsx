@@ -68,7 +68,7 @@ function Cartao({
       <ul aria-label="Chances" className="flex flex-col gap-0.5 text-sm">
         {caixa.drops.map((drop) => (
           <li key={drop.skin.id}>
-            {`${drop.skin.weapon} ${drop.skin.name} (${drop.skin.rarity}): ${formatarChance(drop.weight)}`}
+            {`${drop.skin.weapon} ${drop.skin.name} (${drop.skin.rarity}): ${formatarChance(drop.weight - 1)}`}
           </li>
         ))}
       </ul>
