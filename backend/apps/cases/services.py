@@ -295,7 +295,8 @@ def _abrir_sob_trava(
         raise CaseUnavailable
     pares = [(d.weight, d.skin.reference_price) for d in drops]
     if not caixa.ev_override and rules.expected_value_exceeds(pares, caixa.price):
-        raise _MargemQuebrada(caixa.pk)
+        _aposentar_se_ainda_acima(caixa.pk)
+        raise CaseUnavailable
     # 5. O sorteio, no servidor (`secrets`): o `roll` e a posição do float.
     roll = randbelow(rules.ROLL_SPACE)
     sorteado = drops[rules.pick_index([d.weight for d in drops], roll)]
