@@ -26,6 +26,7 @@ from .conftest import (
     SALDO_INICIAL,
     abrir_pela_api,
     caixa_com_drops,
+    criar_skin_de_caixa,
     fixar_sorteio,
     nada_mudou,
     saldo,
@@ -153,6 +154,21 @@ def test_a_lista_faz_o_mesmo_numero_de_consultas_com_1_ou_com_3_caixas(
     assert len(tres) == len(uma)
 
 
+def test_a_lista_traz_20_por_pagina_por_padrao_e_nunca_mais_de_50(
+    cena_de_abertura: SimpleNamespace,
+) -> None:
+    cena = cena_de_abertura
+    for i in range(55):  # mais a da cena: 56 no total
+        _outra(cena, f"Caixa {i}")
+    cliente = logado(cena.ana)
+
+    padrao = cliente.get(CASES_URL).json()
+    pedida = cliente.get(CASES_URL, {"page_size": 1000}).json()
+
+    assert (padrao["count"], len(padrao["results"]), padrao["next"] is not None) == (56, 20, True)
+    assert (len(pedida["results"]), pedida["next"] is not None) == (50, True)
+
+
 def test_a_lista_e_paginada(cena_de_abertura: SimpleNamespace) -> None:
     cena = cena_de_abertura
     _outra(cena, "Segunda")
@@ -266,6 +282,25 @@ def test_abrir_da_201_com_a_abertura_completa_e_debita_o_preco(
     assert (corpo["float_value"], corpo["price_paid"], corpo["roll"]) == ("0.500000000", 2000, 0)
     assert corpo["ledger_group_id"] == str(abertura.ledger_group_id)
     assert saldo(cena.ana) == SALDO_INICIAL - 2000
+
+
+@pytest.mark.parametrize(("passo", "esperado"), [(0, "0.000000000"), (500, "0.000000500")])
+def test_o_float_da_resposta_nao_usa_notacao_cientifica(
+    cena_de_abertura: SimpleNamespace,
+    monkeypatch: pytest.MonkeyPatch,
+    passo: int,
+    esperado: str,
+) -> None:
+    """O `str` de um Decimal pequeno sai "0E-9" ou "5.00E-7": o JSON da API leva texto fixo."""
+    pequena = criar_skin_de_caixa("skin-pequena", 500, minimo="0", maximo="1")
+    caixa = caixa_com_drops(
+        [(pequena, 1_000_000)], price=500, status=CaseStatus.PUBLISHED, name="Caixa Pequena"
+    )
+    fixar_sorteio(monkeypatch, roll=0, passo=passo)
+
+    resposta = abrir_pela_api(logado(cena_de_abertura.ana), caixa.pk)
+
+    assert resposta.json()["float_value"] == esperado
 
 
 def test_repetir_a_chave_da_201_com_o_mesmo_corpo_e_cobra_uma_vez(
