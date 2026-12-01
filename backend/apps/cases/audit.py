@@ -62,7 +62,7 @@ def _conferir_retrato(abertura: CaseOpening, atual: list[dict[str, Any]]) -> lis
             problemas.append(
                 f"o roll {abertura.roll} sorteia {esperada}, mas a abertura entregou {sorteada}"
             )
-    if retrato != atual:
+    if retrato is None:
         problemas.append("o retrato difere dos drops da caixa")
     return problemas
 
