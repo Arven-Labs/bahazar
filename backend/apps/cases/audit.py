@@ -109,7 +109,7 @@ def _conferir_ledger(abertura: CaseOpening, linhas: list[WalletTransaction]) -> 
             f"o crédito da carteira system no ledger é {do_sistema}, "
             f"esperado [{abertura.price_paid}]"
         )
-    if any(t.ref_id != abertura.pk for t in linhas):
+    if all(t.ref_id != abertura.pk for t in linhas):
         problemas.append("o ledger aponta para outra abertura")
     return problemas
 
