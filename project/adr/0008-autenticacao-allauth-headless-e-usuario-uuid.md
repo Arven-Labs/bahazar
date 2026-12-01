@@ -7,7 +7,7 @@ O jogo precisa de cadastro, login, sessão e redefinição de senha, e de um per
 
 ## Decisão
 - **django-allauth 65.22.1 em modo headless** (`HEADLESS_ONLY`, cliente `browser`): só endpoints JSON em `/_allauth/browser/v1/...`, sem telas HTML.
-- **Sessão por cookie `HttpOnly` + CSRF**, mesma origem. O DRF aceita só `SessionAuthentication`. D3 (como isso funciona em produção sem domínio) fica **adiada** para o deploy.
+- **Sessão por cookie `HttpOnly` + CSRF**, mesma origem. O DRF aceita só `SessionAuthentication` (desde a Sessão 75, uma subclasse que também confere `X-Expected-User`; ver `SEGURANCA.md`). D3 (como isso funciona em produção sem domínio) fica **adiada** para o deploy.
 - **Modelo de usuário próprio** (`accounts.User`, `AbstractUser`) com **UUID** como chave primária, definido antes da primeira migração. `username` com CHECK `^[a-z0-9_]{3,20}$` e e-mail único sem distinguir maiúsculas, no banco.
 - **Sem tabela `profiles` separada:** o avatar (chave de uma lista fixa) mora no `User`. XP e nível irão para o módulo `progression`.
 - Hash de senha padrão do Django (PBKDF2-SHA256), sem `argon2-cffi`.
