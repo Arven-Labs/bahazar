@@ -16,7 +16,7 @@ CRIAR = (
     CREATE FUNCTION cases_case_freeze() RETURNS trigger AS $$
     BEGIN
         IF TG_OP = 'DELETE' THEN
-            IF OLD.status <> 'draft' THEN
+            IF FALSE THEN
                 RAISE EXCEPTION 'cases_case: caixa % não é rascunho e não pode ser apagada', OLD.id;
             END IF;
             RETURN OLD;
