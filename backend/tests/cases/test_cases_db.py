@@ -73,6 +73,9 @@ def _sem_o_trigger_dos_drops(nome: str = "cases_casedrop_freeze") -> None:
     """Desliga o trigger dos drops (só nesta transação de teste) para montar um cenário que o
     banco não deixaria existir: caixa congelada SEM drops, onde o `PROTECT` não protege nada."""
     with connection.cursor() as cur:
+        # As FKs são deferidas: com os `INSERT` do cenário ainda pendentes o `ALTER TABLE` falha
+        # ("pending trigger events"). `IMMEDIATE` as confere agora e esvazia a fila.
+        cur.execute("SET CONSTRAINTS ALL IMMEDIATE")
         cur.execute(f"ALTER TABLE cases_casedrop DISABLE TRIGGER {nome}")
 
 
