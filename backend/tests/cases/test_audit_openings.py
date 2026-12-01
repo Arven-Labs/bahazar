@@ -137,6 +137,19 @@ def test_acusa_o_retrato_com_pesos_que_nao_somam_1_milhao(
     assert any("pesos" in p for p in problemas), problemas
 
 
+def test_retrato_de_pesos_curtos_com_roll_alem_da_soma_e_acusado_sem_derrubar_a_auditoria(
+    cena_de_abertura: SimpleNamespace,
+) -> None:
+    """Pesos 300k + 300k somam 600k e o roll 700.000 não cai em drop nenhum: `pick_index`
+    levantaria `ValueError`. A auditoria só reproduz o sorteio quando os pesos são válidos."""
+    cena = cena_de_abertura
+    retrato = rules.snapshot_of([(cena.skin_a.pk, 300_000), (cena.skin_b.pk, 300_000)])
+
+    problemas = _problemas(_montar(cena, snapshot=retrato, roll=700_000, skin=cena.skin_b))
+
+    assert any("pesos" in p for p in problemas), problemas
+
+
 def test_acusa_o_retrato_fora_da_ordem_do_skin_id(cena_de_abertura: SimpleNamespace) -> None:
     cena = cena_de_abertura
     retrato = list(
