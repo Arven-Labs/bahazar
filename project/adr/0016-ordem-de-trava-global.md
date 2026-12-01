@@ -11,7 +11,7 @@ O deadlock já aconteceu, e foi medido: na Sessão 31, `create_listing` travava 
 Toda transação que trava mais de uma linha segue esta ordem, e só pega um trecho dela, sem voltar atrás:
 
 1. **jogadores**, por `pk` crescente;
-2. **anúncio ou oferta** (`marketplace_marketlisting` ou `trades_tradeoffer`; nenhuma operação trava os dois);
+2. **anúncio, oferta ou caixa** (`marketplace_marketlisting`, `trades_tradeoffer` ou `cases_case`; nenhuma operação trava mais de um deles). A caixa é lida em `FOR SHARE` pela abertura (5.1b1, ADR 0023): várias aberturas leem juntas, e aposentar a caixa (um `UPDATE`) espera todas elas;
 3. **instâncias**, por `pk` crescente;
 4. **carteiras**, por `id` crescente (`economy.post_entries` já faz).
 
