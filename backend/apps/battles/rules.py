@@ -21,4 +21,4 @@ def max_players_are_valid(value: object) -> bool:
     """O teto de jogadores é um inteiro de `MIN_PLAYERS` a `MAX_PLAYERS`?"""
     if not isinstance(value, int) or isinstance(value, bool):
         return False
-    return MIN_PLAYERS <= value <= MAX_PLAYERS
+    return MIN_PLAYERS <= value < MAX_PLAYERS
