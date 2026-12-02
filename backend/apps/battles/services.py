@@ -477,7 +477,7 @@ def _iniciar_sob_trava(
             totais[jogador_id] += sorteio.drop.skin.reference_price
             sorteios.append((jogador_id, numero, sorteio))
     lideres = rules.leaders(totais)
-    tiebreak = randbelow(len(lideres)) if len(lideres) > 1 else None
+    tiebreak = randbelow(len(lideres) + 1) if len(lideres) > 1 else None
     vencedor_id = lideres[tiebreak or 0]
 
     # Os itens nascem para o vencedor, e só então o dinheiro (as carteiras são a última trava).
