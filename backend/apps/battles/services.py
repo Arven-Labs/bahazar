@@ -490,7 +490,7 @@ def _iniciar_sob_trava(
                     vencedor,
                     sorteio.drop.skin,
                     sorteio.float_value,
-                    acquired_via=AcquiredVia.BATTLE_WIN,
+                    acquired_via=AcquiredVia.CASE_OPENING,
                     ref_id=batalha.pk,
                 )
             )
