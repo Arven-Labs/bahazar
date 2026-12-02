@@ -254,7 +254,7 @@ def _entrar_sob_trava(user: User, battle_id: uuid.UUID) -> tuple[int, dict[str, 
         raise BattleNotInLobby
     if BattlePlayer.objects.filter(battle=batalha, user=user).exists():
         raise AlreadyJoined
-    if BattlePlayer.objects.filter(battle=batalha).count() >= batalha.max_players:
+    if BattlePlayer.objects.filter(battle=batalha).count() > batalha.max_players:
         raise BattleFull
     BattlePlayer.objects.create(battle=batalha, user=user)
     return _ENTROU, {"id": str(batalha.pk)}
