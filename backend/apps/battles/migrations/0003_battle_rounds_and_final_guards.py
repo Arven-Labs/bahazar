@@ -21,8 +21,8 @@ from django.db import migrations, models
 #       valor só em `lobby -> resolved`, e gravados não mudam nem voltam a nulo. Regravar o mesmo
 #       valor (um `save()` completo) passa. Coluna nova que a 5.2b2 ou a 5.2c acrescentar nasce
 #       livre: refazer a função numa 0004.
-#    Limite conhecido da regra 7: o `FOR SHARE` na linha do jogador e o `FOR SHARE` na batalha do
-#    guard abaixo têm ordem oposta (batalha -> jogador na resolução; jogador -> batalha num
+#    Limite conhecido da regra 7 e do trigger de INSERT de rodada (item 4): o `FOR SHARE` na linha
+#    do jogador e o `FOR SHARE` na batalha do guard abaixo têm ordem oposta (batalha -> jogador na resolução; jogador -> batalha num
 #    `DELETE` direto do jogador). Os serviços travam a batalha antes de qualquer jogador, então o
 #    ciclo só existe por SQL direto ou admin, e quem sobra vê o estado certo (um dos dois aborta
 #    com `deadlock detected`). Hipótese do auditor, não medida por `pg_locks`.
