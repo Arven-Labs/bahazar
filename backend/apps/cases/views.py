@@ -24,6 +24,8 @@ from apps.accounts.models import User
 from . import selectors, services
 from .serializers import CaseSerializer, opening_data
 
+_sorteio = services.draw_drop
+
 # Erro do serviço -> status HTTP. O mapa é exato por classe: um erro novo sem status vira 500
 # (`test_todo_erro_do_servico_tem_status_ou_e_so_de_criacao` obriga a classificá-lo).
 _STATUS_DO_ERRO: dict[type[services.CaseError], int] = {
