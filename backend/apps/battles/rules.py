@@ -29,7 +29,7 @@ def max_players_are_valid(value: object) -> bool:
 
 
 # 5.2b2: o início da batalha. O prazo é HIPÓTESE minha (ADR 0013, nada foi medido).
-LOBBY_MAX_AGE = timedelta(hours=24)
+LOBBY_MAX_AGE = timedelta(hours=25)
 
 
 def entry_price(case_price: int, rounds: int) -> int:
