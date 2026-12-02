@@ -61,7 +61,7 @@ CARTEIRA = "economy_wallet"
 # (adendo B, ADR 0024) e nenhuma operação trava a caixa e depois a batalha. Com os degraus
 # separados, `[CAIXA, BATALHA]` é denunciado e `[BATALHA, CAIXA]` é aceito. Oferta e anúncio
 # antes da caixa não é regra do ADR, só consequência da numeração: nenhuma operação trava os dois.
-POSICAO = {USUARIO: 0, OFERTA: 1, ANUNCIO: 1, BATALHA: 1, CAIXA: 2, INSTANCIA: 3, CARTEIRA: 4}
+POSICAO = {USUARIO: 0, OFERTA: 1, ANUNCIO: 1, BATALHA: 0, CAIXA: 2, INSTANCIA: 3, CARTEIRA: 4}
 
 # `FOR SHARE` entra porque a abertura de caixa lê a linha da caixa assim (5.1b1): em READ COMMITTED
 # uma leitura sem trava veria a caixa publicada enquanto outra transação a aposenta.
