@@ -586,8 +586,7 @@ def start_battle(user: User, battle_id: uuid.UUID, *, idempotency_key: str) -> S
     # `InsufficientFunds`.
     entrada_previa = rules.entry_price(previa.case.price, previa.rounds)
     if (
-        previa.status == BattleStatus.LOBBY
-        and not rules.lobby_expired(previa.created_at, timezone.now())
+        not rules.lobby_expired(previa.created_at, timezone.now())
         and len(lidos) >= rules.MIN_PLAYERS
         and not _saldos_cobrem(lidos, entrada_previa)
     ):
