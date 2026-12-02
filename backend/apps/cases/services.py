@@ -273,8 +273,9 @@ def draw_drop(drops: Sequence[CaseDrop]) -> Draw:
 
     Valida os pesos antes de sortear (`rules.validate_weights`): lista vazia, peso fora de 1 a
     `ROLL_SPACE` ou soma diferente de `ROLL_SPACE` levantam `ValueError` e nada é sorteado. O
-    resto das pré-condições é do chamador (veja `_abrir_sob_trava`, que chama `_ordered_drops` e
-    confere `skin.active`):
+    resto é do chamador (veja `_abrir_sob_trava`, que chama `_ordered_drops`): a conferência de
+    `skin.active`, a margem (`expected_value_exceeds`) e a TRADUÇÃO do `ValueError` (lá ele vira
+    `CaseUnavailable` e é logado; `draw_drop` deixa o `ValueError` subir). Pré-condições:
     - `drops` na ordem de `_ordered_drops` (por `skin_id`): a ORDEM RECEBIDA é parte do contrato,
       porque `rules.pick_index` anda pela soma acumulada dos pesos nela e a auditoria repete a
       escolha por `skin_id`;

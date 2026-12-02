@@ -1,10 +1,11 @@
 """`draw_drop` (ADR 0024, decisão C): o sorteio roll -> drop -> float, extraído de `open_case`.
 
-São testes de CARACTERIZAÇÃO: `draw_drop` saiu de `_abrir_sob_trava` sem mudar o comportamento
-(a batalha 5.2b vai reaproveitá-la), então estes casos fixam o que o trecho já fazia, e os de
-`test_open_case.py` seguem provando o mesmo pela abertura (vários destes casos os duplicam). A
-exceção são os de pesos inválidos no fim do arquivo: `draw_drop` passou a validar os pesos sozinha.
-O `randbelow` é trocado por `fixar_sorteio`, como nos vizinhos.
+Dois grupos. Os de sorteio são de CARACTERIZAÇÃO: `draw_drop` saiu de `_abrir_sob_trava` sem mudar
+o comportamento do sorteio (a batalha 5.2b vai reaproveitá-la), então eles fixam o que o trecho já
+fazia, e os de `test_open_case.py` seguem provando o mesmo pela abertura (vários destes casos os
+duplicam). Os de pesos inválidos, no fim do arquivo, são de COMPORTAMENTO NOVO: `draw_drop` passou a
+validar os pesos sozinha, e esses casos falham sem a validação. O `randbelow` é trocado por
+`fixar_sorteio`, como nos vizinhos.
 
 O que faria estes testes falharem (conferido contra `apps/cases/services.py`):
 - trocar a ordem das duas chamadas a `randbelow` (primeiro o float, depois o `roll`):
