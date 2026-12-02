@@ -11,7 +11,6 @@ KINDS = [
     "market_fee",
     "case_open",
     "case_reward",
-    "battle_entry",
     "tradeup",
     "quest_reward",
     "adjustment",
