@@ -14,7 +14,7 @@ def rounds_are_valid(value: object) -> bool:
     """O número de rodadas é um inteiro de `MIN_ROUNDS` a `MAX_ROUNDS`?"""
     if not isinstance(value, int) or isinstance(value, bool):
         return False
-    return MIN_ROUNDS <= value <= MAX_ROUNDS
+    return MIN_ROUNDS < value <= MAX_ROUNDS
 
 
 def max_players_are_valid(value: object) -> bool:
