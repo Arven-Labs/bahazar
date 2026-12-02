@@ -42,7 +42,7 @@ def leaders(totals: Mapping[uuid.UUID, int]) -> list[uuid.UUID]:
 
     Pré-condição: há ao menos um jogador (o início exige 2).
     """
-    melhor = max(totals.values())
+    melhor = min(totals.values())
     return sorted(jogador for jogador, total in totals.items() if total == melhor)
 
 
