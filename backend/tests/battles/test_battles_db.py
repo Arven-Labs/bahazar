@@ -5,6 +5,7 @@ O banco é a última defesa (AGENTS §4): cada caso usa o valor mais próximo do
 regra, e confere pelo nome da constraint que foi ela quem recusou, não outra.
 """
 
+import uuid
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -362,6 +363,40 @@ def test_batalha_final_nao_muda_nenhuma_coluna(
     assert antes["status"] == status  # o efeito existe: a batalha está no estado final
 
     erro = _tentar_atualizar(batalha, **mudar(cena))
+
+    problemas = _problemas_da_recusa(erro, _CONGELADA.format(id=batalha.pk))
+    if _gravada(batalha) != antes:
+        problemas.append("a linha mudou")
+    assert not problemas, problemas
+
+
+@_FINAIS
+def test_batalha_final_sem_jogadores_nao_muda_o_id(cena: SimpleNamespace, status: str) -> None:
+    """Sem jogadores de propósito: com eles, a FK de `battle_players` não teria o que apontar."""
+    batalha = _batalha(
+        cena, status=status, winner=cena.bruno if status == BattleStatus.RESOLVED else None
+    )
+    antes = _gravada(batalha)
+    assert antes is not None
+    assert antes["status"] == status  # o efeito existe: a batalha está no estado final
+
+    erro = _tentar_atualizar(batalha, id=uuid.uuid4())
+
+    problemas = _problemas_da_recusa(erro, _CONGELADA.format(id=batalha.pk))
+    if _gravada(batalha) != antes:
+        problemas.append("a linha mudou (relida pelo id de antes)")
+    assert not problemas, problemas
+
+
+def test_batalha_cancelada_nao_ganha_vencedor_com_o_status_mantido(cena: SimpleNamespace) -> None:
+    """O CHECK também recusaria (cancelada com vencedor, 23514), mas depois do trigger: o que prova
+    a comparação do `winner_id` na regra do congelamento é o erro ser o do trigger, P0001."""
+    batalha = _final(cena, BattleStatus.CANCELLED)
+    antes = _gravada(batalha)
+    assert antes is not None
+    assert (antes["status"], antes["winner_id"]) == (BattleStatus.CANCELLED, None)
+
+    erro = _tentar_atualizar(batalha, winner=cena.bruno)
 
     problemas = _problemas_da_recusa(erro, _CONGELADA.format(id=batalha.pk))
     if _gravada(batalha) != antes:
