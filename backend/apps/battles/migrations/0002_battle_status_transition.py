@@ -52,8 +52,7 @@ CRIAR = (
             RAISE EXCEPTION 'battles_battle: as colunas da batalha % são fixas e não mudam', OLD.id;
         END IF;
         IF OLD.status IN ('resolved', 'cancelled')
-           AND (NEW.status IS DISTINCT FROM OLD.status
-                OR NEW.winner_id IS DISTINCT FROM OLD.winner_id) THEN
+           AND (NEW.status IS DISTINCT FROM OLD.status) THEN
             RAISE EXCEPTION 'battles_battle: batalha % está congelada', OLD.id;
         END IF;
         RETURN NEW;
