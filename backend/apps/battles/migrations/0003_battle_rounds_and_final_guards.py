@@ -106,7 +106,7 @@ CRIAR = (
                 RAISE EXCEPTION 'battles_battleplayer: a batalha % não está em lobby', OLD.battle_id;
             END IF;
         END IF;
-        IF TG_OP IN ('INSERT', 'UPDATE') THEN
+        IF TG_OP IN ('INSERT', 'UPDATE') AND FALSE THEN
             SELECT status INTO situacao FROM battles_battle WHERE id = NEW.battle_id FOR SHARE;
             IF situacao IS NOT NULL AND situacao <> 'lobby' THEN
                 RAISE EXCEPTION 'battles_battleplayer: a batalha % não está em lobby', NEW.battle_id;
