@@ -62,7 +62,7 @@ CRIAR = (
     """,
     """
     CREATE TRIGGER battles_battle_transition
-    BEFORE UPDATE OR DELETE ON battles_battle
+    BEFORE UPDATE ON battles_battle
     FOR EACH ROW EXECUTE FUNCTION battles_battle_transition()
     """,
 )
