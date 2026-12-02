@@ -43,7 +43,7 @@ CRIAR = (
             RAISE EXCEPTION 'battles_battle: o vencedor da batalha % não pode mudar', OLD.id;
         END IF;
         IF NEW.id IS DISTINCT FROM OLD.id
-           OR NEW.room_id IS DISTINCT FROM OLD.room_id
+           OR NEW.room_id <> OLD.room_id
            OR NEW.creator_id IS DISTINCT FROM OLD.creator_id
            OR NEW.case_id IS DISTINCT FROM OLD.case_id
            OR NEW.rounds IS DISTINCT FROM OLD.rounds
