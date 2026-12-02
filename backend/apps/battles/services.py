@@ -365,7 +365,7 @@ def cancel_battle(user: User, battle_id: uuid.UUID) -> None:
 
 # O `select_for_update` do Django não tem `FOR SHARE`: a caixa é lida assim, como em `cases`
 # (várias aberturas e batalhas leem a caixa juntas; aposentá-la, um UPDATE, espera todas).
-_LER_CAIXA_COM_SHARE = 'SELECT * FROM "cases_case" WHERE id = %s FOR SHARE'
+_LER_CAIXA_COM_SHARE = 'SELECT * FROM "cases_case" WHERE id = %s'
 
 _INICIADA = 201
 
