@@ -16,6 +16,7 @@ from apps.battles import services
 from apps.battles.models import Battle, BattlePlayer, BattleStatus
 from apps.cases.models import Case, CaseStatus
 from apps.economy.models import IdempotencyRecord
+from apps.economy.services import ensure_wallet
 from apps.rooms.models import MemberStatus, Role, Room, RoomMember
 
 from ..cases.conftest import caixa_com_drops, criar_skin_de_caixa
@@ -87,6 +88,83 @@ def estado() -> dict[str, Any]:
 
 def chave() -> str:
     return str(uuid.uuid4())
+
+
+# --- o início da batalha (5.2b2) ---------------------------------------------------------------
+CARA, BARATA = 0, 999_999  # rolls que sorteiam a skin cara (800) e a barata (100) da caixa abaixo
+ENTRADA = 1_000  # caixa de 500 x 2 rodadas
+
+
+def caixa_de_duas_skins() -> SimpleNamespace:
+    """500 de preço, a skin `cara` (800) nos rolls 0 a 499.999 e a `barata` (100) nos demais. Os
+    ids são fixos para a ORDEM do sorteio (por `skin_id`) não depender do acaso. O valor esperado é
+    450, dentro do preço: não precisa de `ev_override`."""
+    cara = criar_skin_de_caixa("cara", 800, pk=uuid.UUID(int=1))
+    barata = criar_skin_de_caixa("barata", 100, pk=uuid.UUID(int=2))
+    caixa = caixa_com_drops(
+        [(cara, 500_000), (barata, 500_000)],
+        price=500,
+        status=CaseStatus.PUBLISHED,
+        name="Caixa de batalha",
+    )
+    return SimpleNamespace(caixa=caixa, cara=cara, barata=barata)
+
+
+def rolls_por_jogador(por_jogador: dict[User, list[int]]) -> list[int]:
+    """Os rolls na ORDEM em que o serviço sorteia: jogador por `pk`, depois rodada."""
+    return [r for u in sorted(por_jogador, key=lambda u: u.pk) for r in por_jogador[u]]
+
+
+def fixar_sorteios(
+    monkeypatch: pytest.MonkeyPatch, rolls: Sequence[int], *, passo: int = 0, desempate: int = 0
+) -> SimpleNamespace:
+    """Troca os dois `randbelow`: o das caixas (roll e float) e o do desempate da batalha.
+
+    Devolve as chamadas: `roll` (limite 1.000.000), `float` (10^9 + 1) e `desempate` (o limite
+    é o número de empatados), para o teste provar que o servidor sorteou e quantas vezes.
+    """
+    fila = iter(rolls)
+    chamadas = SimpleNamespace(roll=[], float=[], desempate=[])
+
+    def sorteio_das_caixas(limite: int) -> int:
+        if limite == 1_000_000:
+            chamadas.roll.append(limite)
+            return next(fila)
+        chamadas.float.append(limite)
+        return passo
+
+    def sorteio_do_desempate(limite: int) -> int:
+        chamadas.desempate.append(limite)
+        return desempate
+
+    monkeypatch.setattr("apps.cases.services.randbelow", sorteio_das_caixas)
+    monkeypatch.setattr("apps.battles.services.randbelow", sorteio_do_desempate)
+    return chamadas
+
+
+def montar_inicio(
+    cena: SimpleNamespace,
+    monkeypatch: pytest.MonkeyPatch,
+    por_jogador: dict[User, list[int]],
+    *,
+    rounds: int = 2,
+    desempate: int = 0,
+) -> SimpleNamespace:
+    """Um lobby da ana com os jogadores dados (a ana tem de estar entre eles), as carteiras já
+    abertas e os sorteios fixados. `batalha`, `c` (a caixa) e `chamadas` voltam no resultado."""
+    c = caixa_de_duas_skins()
+    batalha = lobby_direto(
+        cena.sala,
+        cena.ana,
+        c.caixa,
+        jogadores=[u for u in por_jogador if u != cena.ana],
+        rounds=rounds,
+        max_players=4,
+    )
+    for jogador in por_jogador:
+        ensure_wallet(jogador)
+    chamadas = fixar_sorteios(monkeypatch, rolls_por_jogador(por_jogador), desempate=desempate)
+    return SimpleNamespace(batalha=batalha, c=c, chamadas=chamadas)
 
 
 def recusa(erro: type[services.BattleError], codigo: str, operacao: Callable[[], Any]) -> None:

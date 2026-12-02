@@ -23,16 +23,20 @@ não guarda a chave).
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
+from secrets import randbelow  # noqa: F401 (esqueleto: a implementação usa)
 from typing import Any
 
 from django.db import transaction
+from django.utils import timezone  # noqa: F401 (esqueleto)
 
 from apps.accounts.models import User
 from apps.cases.models import Case, CaseStatus
+from apps.cases.services import draw_drop  # noqa: F401 (esqueleto)
 from apps.economy.idempotency import IdempotencyExhausted as EconomyExhausted
 from apps.economy.idempotency import IdempotencyKeyReused as EconomyKeyReused
 from apps.economy.idempotency import run_once
 from apps.economy.rules import normalize_idempotency_key, request_fingerprint
+from apps.inventory import services as inventory_services  # noqa: F401 (esqueleto)
 from apps.rooms.models import MemberStatus, RoomMember
 
 from . import rules
@@ -124,12 +128,49 @@ class IdempotencyUnavailable(BattleError):
     message = "Não foi possível registrar a chave de idempotência agora."
 
 
+class BattleExpired(BattleError):
+    code = "battle_expired"
+    message = "Este lobby passou de 24 horas. Cancele a batalha e crie outra."
+
+
+class BattleChanged(BattleError):
+    code = "battle_changed"
+    message = "A batalha mudou enquanto começava. Tente de novo."
+
+
+class NotEnoughPlayers(BattleError):
+    code = "not_enough_players"
+    message = "A batalha precisa de pelo menos 2 jogadores."
+
+
+class PlayerNotEligible(BattleError):
+    code = "player_not_eligible"
+    message = "Um dos jogadores não pode participar agora. Cancele a batalha e crie outra."
+
+
+class InsufficientFunds(BattleError):
+    code = "insufficient_funds"
+    message = "Algum jogador não tem saldo para a entrada."
+
+
 @dataclass(frozen=True)
 class BattleResult:
     """Uma batalha criada ou entrada. `replayed` é verdadeiro quando a mesma chave devolveu a
     resposta já gravada, sem criar nem entrar de novo."""
 
     id: uuid.UUID
+    replayed: bool
+
+
+@dataclass(frozen=True)
+class StartResult:
+    """Uma batalha iniciada e resolvida. `replayed` é verdadeiro quando a mesma chave devolveu a
+    resposta já gravada, sem cobrar nem sortear de novo."""
+
+    id: uuid.UUID
+    winner_id: uuid.UUID
+    tiebreak_roll: int | None
+    pot: int
     replayed: bool
 
 
@@ -311,3 +352,8 @@ def cancel_battle(user: User, battle_id: uuid.UUID) -> None:
         if batalha.status != BattleStatus.LOBBY:
             raise BattleNotInLobby
         _cancelar(batalha)
+
+
+def start_battle(user: User, battle_id: uuid.UUID, *, idempotency_key: str) -> StartResult:
+    """Inicia e resolve a batalha: cobra, sorteia, entrega os itens ao vencedor, tudo ou nada."""
+    raise NotImplementedError

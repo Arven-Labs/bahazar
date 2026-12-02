@@ -4,6 +4,10 @@ Os números abaixo são ASSUMIDOS no ADR 0024 (nada foi medido com batalhas): de
 de 1 a 5 rodadas. O banco os repete em CHECKs (`battles/models.py`, migração 0001).
 """
 
+import uuid
+from collections.abc import Mapping
+from datetime import datetime, timedelta
+
 MIN_ROUNDS = 1
 MAX_ROUNDS = 5
 MIN_PLAYERS = 2
@@ -22,3 +26,22 @@ def max_players_are_valid(value: object) -> bool:
     if not isinstance(value, int) or isinstance(value, bool):
         return False
     return MIN_PLAYERS <= value <= MAX_PLAYERS
+
+
+# 5.2b2: o início da batalha. O prazo é HIPÓTESE minha (ADR 0013, nada foi medido).
+LOBBY_MAX_AGE = timedelta(hours=24)
+
+
+def entry_price(case_price: int, rounds: int) -> int:
+    """O que cada jogador paga para entrar: o preço da caixa vezes o número de rodadas."""
+    raise NotImplementedError
+
+
+def leaders(totals: Mapping[uuid.UUID, int]) -> list[uuid.UUID]:
+    """Os jogadores de maior total, ordenados por id (a ordem do desempate). Mais de um = empate."""
+    raise NotImplementedError
+
+
+def lobby_expired(created_at: datetime, now: datetime) -> bool:
+    """O lobby passou de `LOBBY_MAX_AGE`? Exatamente no limite ainda vale."""
+    raise NotImplementedError
