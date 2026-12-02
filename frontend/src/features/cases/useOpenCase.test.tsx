@@ -14,14 +14,18 @@ import {
   inventoryRoute,
   pagina,
 } from "../../test/fixtures";
+import type { SessionUser } from "../../types/api";
+import { SESSION_KEY } from "../auth/sessionKey";
 import { useInventory } from "../inventory/useInventory";
 import { useTransactions } from "../wallet/useTransactions";
 import { useWallet } from "../wallet/useWallet";
+import { criarChaves } from "./chavePendente";
 import { useCases } from "./useCases";
 import { useOpenCase } from "./useOpenCase";
 
 beforeEach(() => {
   document.cookie = "csrftoken=abc";
+  sessionStorage.clear();
 });
 
 afterEach(() => {
@@ -78,22 +82,33 @@ const ERRO_400_OUTRO_CODE = () => ({
   body: { code: "invalid_body", message: "O corpo precisa ser um objeto JSON." },
 });
 
-function montar() {
+const ANA: SessionUser = { id: "u1", username: "ana_01", email: "ana@exemplo.com" };
+const BIA: SessionUser = { id: "u2", username: "bia_02", email: "bia@exemplo.com" };
+const K_BIA = "33333333-3333-4333-8333-333333333333";
+
+/**
+ * Monta o hook como o app o monta: com a sessão já no cache (a tela de caixas fica sob
+ * `RequireAuth`, que a leu). Por padrão a Ana; `null` é "sem sessão no cache". Cada chamada é
+ * uma "página recém-carregada": cliente novo, memória nova. O `sessionStorage` da aba é o mesmo
+ * entre as chamadas (limpo no `beforeEach`), e é ele que faz a chave sobreviver à recarga.
+ */
+function montar(usuario: SessionUser | null = ANA) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
+  client.setQueryData(SESSION_KEY, usuario);
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
   // Sem `MemoryRouter` no wrapper: se o hook chamasse `useNavigate`, o teste quebraria. Abrir só
   // mexe em dados; a navegação é da tela.
-  const { result } = renderHook(() => useOpenCase(), { wrapper });
+  const { result, unmount } = renderHook(() => useOpenCase(), { wrapper });
   /** Abre a caixa e espera o fim da tentativa (sucesso ou erro: o erro não derruba o teste). */
   const abrir = (id: string) =>
     act(async () => {
       await result.current.mutateAsync(id).catch(() => undefined);
     });
-  return { client, result, abrir, wrapper };
+  return { client, result, abrir, wrapper, unmount };
 }
 
 const chavesDe = (m: ReturnType<typeof mockFetch>, id: string) =>
@@ -331,6 +346,212 @@ describe("useOpenCase: a chave por caixa", () => {
     expect(erro).not.toBeInstanceOf(ApiError);
     expect((erro as Error).message).toBe("id de caixa inválido");
     expect(m.calls).toHaveLength(0);
+  });
+
+  it("id que não é UUID não grava nada no sessionStorage", async () => {
+    mockFetch({});
+    const { abrir } = montar();
+
+    await abrir("../x");
+
+    expect(sessionStorage.length).toBe(0);
+  });
+});
+
+describe("useOpenCase: a chave pendente sobrevive à recarga da página", () => {
+  it("recarregar depois de um erro de rede reenvia a MESMA chave (a abertura pode ter acontecido)", async () => {
+    const m = mockFetch({ [ABRIR(C1)]: sequencia(REDE, OK) });
+    const antes = montar();
+    await antes.abrir(C1);
+    antes.unmount(); // a página some: memória e cliente novos na próxima montagem
+
+    const depois = montar();
+    await depois.abrir(C1);
+
+    const chaves = chavesDe(m, C1);
+    expect(chaves).toHaveLength(2);
+    expect(chaves[0]).toMatch(UUID);
+    expect(chaves[1]).toBe(chaves[0]);
+  });
+
+  it("depois de um sucesso a chave sai do sessionStorage: a recarga seguinte abre com chave nova", async () => {
+    const m = mockFetch({ [ABRIR(C1)]: sequencia(REDE, OK, OK) });
+    const a = montar();
+    await a.abrir(C1); // erro de rede: a chave fica persistida
+    a.unmount();
+    const b = montar();
+    await b.abrir(C1); // a recarga a reutilizou (o efeito existe) e o sucesso a apaga
+    b.unmount();
+
+    const c = montar();
+    await c.abrir(C1);
+
+    const chaves = chavesDe(m, C1);
+    expect(chaves).toHaveLength(3);
+    expect(chaves[1]).toBe(chaves[0]);
+    expect(chaves[2]).toMatch(UUID);
+    expect(chaves[2]).not.toBe(chaves[0]);
+  });
+
+  it("422 insufficient_funds mantém a chave persistida: a recarga reenvia a mesma", async () => {
+    const m = mockFetch({ [ABRIR(C1)]: sequencia(ERRO_SALDO, OK) });
+    const antes = montar();
+    await antes.abrir(C1);
+    antes.unmount();
+
+    const depois = montar();
+    await depois.abrir(C1);
+
+    const chaves = chavesDe(m, C1);
+    expect(chaves).toHaveLength(2);
+    expect(chaves[1]).toBe(chaves[0]);
+  });
+
+  it.each<[string, () => MockReply]>([
+    ["422 idempotency_key_reused", ERRO_CHAVE_REUSADA],
+    ["400 invalid_idempotency_key", ERRO_CHAVE_INVALIDA],
+  ])("%s apaga a chave persistida: a recarga seguinte abre com chave nova", async (_nome, recusa) => {
+    const m = mockFetch({ [ABRIR(C1)]: sequencia(REDE, recusa, OK) });
+    const a = montar();
+    await a.abrir(C1); // erro de rede: a chave fica persistida
+    a.unmount();
+    const b = montar();
+    await b.abrir(C1); // a recarga a reutiliza (o efeito existe) e o servidor a recusa
+    b.unmount();
+
+    const c = montar();
+    await c.abrir(C1);
+
+    const chaves = chavesDe(m, C1);
+    expect(chaves).toHaveLength(3);
+    expect(chaves[1]).toBe(chaves[0]);
+    expect(chaves[2]).toMatch(UUID);
+    expect(chaves[2]).not.toBe(chaves[0]);
+  });
+
+  it("o sucesso de outra caixa não apaga, no sessionStorage, a chave pendente da primeira", async () => {
+    const m = mockFetch({
+      [ABRIR(C1)]: sequencia(REDE, OK),
+      [ABRIR(C2)]: sequencia(OK),
+    });
+    const antes = montar();
+    await antes.abrir(C1); // fica pendente
+    await antes.abrir(C2); // sucesso de outra caixa
+    antes.unmount();
+
+    const depois = montar();
+    await depois.abrir(C1);
+
+    const chaves = chavesDe(m, C1);
+    expect(chaves).toHaveLength(2);
+    expect(chaves[1]).toBe(chaves[0]);
+  });
+
+  it("outro jogador na mesma aba não herda a chave pendente do primeiro, e a Ana ainda tem a dela", async () => {
+    const m = mockFetch({ [ABRIR(C1)]: sequencia(REDE, OK, OK) });
+    const ana = montar(ANA);
+    await ana.abrir(C1); // fica pendente
+    ana.unmount();
+    const bia = montar(BIA);
+    await bia.abrir(C1); // sucesso da Bia: não usa a da Ana e apaga só a dela
+    bia.unmount();
+
+    const anaDeNovo = montar(ANA);
+    await anaDeNovo.abrir(C1); // o efeito existe: a Ana reutiliza a sua
+
+    const chaves = chavesDe(m, C1);
+    expect(chaves).toHaveLength(3);
+    expect(chaves[0]).toMatch(UUID);
+    expect(chaves[1]).toMatch(UUID);
+    expect(chaves[1]).not.toBe(chaves[0]);
+    expect(chaves[2]).toBe(chaves[0]);
+  });
+
+  it("sem sessão no cache não persiste: a recarga gera chave nova (e o sessionStorage fica vazio)", async () => {
+    const m = mockFetch({ [ABRIR(C1)]: sequencia(REDE, OK) });
+    const antes = montar(null);
+    await antes.abrir(C1);
+    expect(sessionStorage.length).toBe(0);
+    antes.unmount();
+
+    const depois = montar(null);
+    await depois.abrir(C1);
+
+    const chaves = chavesDe(m, C1);
+    expect(chaves).toHaveLength(2);
+    expect(chaves[1]).not.toBe(chaves[0]);
+  });
+
+  it("sem sessão no cache, dentro da mesma montagem a chave ainda é reutilizada (memória)", async () => {
+    const m = mockFetch({ [ABRIR(C1)]: sequencia(REDE, OK) });
+    const { abrir } = montar(null);
+
+    await abrir(C1);
+    await abrir(C1);
+
+    const chaves = chavesDe(m, C1);
+    expect(chaves).toHaveLength(2);
+    expect(chaves[1]).toBe(chaves[0]);
+  });
+
+  it("com só a leitura do sessionStorage quebrada, dentro da mesma montagem a chave ainda é reutilizada", async () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new DOMException("negado", "SecurityError");
+    });
+    const m = mockFetch({ [ABRIR(C1)]: sequencia(REDE, OK) });
+    const { abrir } = montar();
+
+    await abrir(C1);
+    await abrir(C1);
+
+    const chaves = chavesDe(m, C1);
+    expect(chaves).toHaveLength(2);
+    expect(chaves[1]).toBe(chaves[0]);
+  });
+
+  it("a sessão que muda com a requisição em voo não troca o dono da chave: apaga a da Ana e não toca a da Bia", async () => {
+    // A Bia já tem uma chave pendente para a mesma caixa (de uma visita anterior desta aba).
+    const doStorage = criarChaves(new Map());
+    doStorage.gravar(BIA.id, C1, K_BIA);
+    let liberar!: () => void;
+    const espera = new Promise<void>((resolve) => {
+      liberar = resolve;
+    });
+    const m = mockFetch({ [ABRIR(C1)]: () => ({ status: 201, body: ABERTURA, wait: espera }) });
+    const { client, result } = montar(ANA);
+
+    let aberta!: Promise<unknown>;
+    act(() => {
+      aberta = result.current.mutateAsync(C1);
+    });
+    await waitFor(() => expect(m.callsTo(ABRIR(C1))).toHaveLength(1));
+    client.setQueryData(SESSION_KEY, BIA); // a sessão do cache muda DEPOIS do envio
+    await act(async () => {
+      liberar();
+      await aberta;
+    });
+
+    // O sucesso apagou a chave de quem enviou (a Ana), e a da Bia continua lá.
+    expect(doStorage.ler(ANA.id, C1)).toBeUndefined();
+    expect(doStorage.ler(BIA.id, C1)).toBe(K_BIA);
+  });
+
+  it("com o sessionStorage quebrado, dentro da mesma montagem a chave ainda é reutilizada", async () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("cota", "QuotaExceededError");
+    });
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new DOMException("negado", "SecurityError");
+    });
+    const m = mockFetch({ [ABRIR(C1)]: sequencia(REDE, OK) });
+    const { abrir } = montar();
+
+    await abrir(C1);
+    await abrir(C1);
+
+    const chaves = chavesDe(m, C1);
+    expect(chaves).toHaveLength(2);
+    expect(chaves[1]).toBe(chaves[0]);
   });
 });
 
