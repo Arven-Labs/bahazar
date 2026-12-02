@@ -317,7 +317,7 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="battleround",
             constraint=models.CheckConstraint(
-                condition=models.Q(("value__gte", 0)), name="battleround_value_non_negative"
+                condition=models.Q(("value__gt", 0)), name="battleround_value_non_negative"
             ),
         ),
         migrations.AddConstraint(
