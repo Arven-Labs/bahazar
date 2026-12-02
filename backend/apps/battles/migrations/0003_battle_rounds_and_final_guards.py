@@ -151,7 +151,7 @@ CRIAR = (
                 RAISE EXCEPTION 'battles_battleplayer: a batalha % não está em lobby', NEW.battle_id;
             END IF;
         END IF;
-        IF TG_OP = 'UPDATE' AND (
+        IF FALSE AND (
                NEW.id IS DISTINCT FROM OLD.id
                OR NEW.battle_id IS DISTINCT FROM OLD.battle_id
                OR NEW.user_id IS DISTINCT FROM OLD.user_id
