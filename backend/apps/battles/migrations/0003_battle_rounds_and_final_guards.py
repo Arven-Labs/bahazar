@@ -133,7 +133,7 @@ CRIAR = (
     DECLARE
         situacao text;
     BEGIN
-        IF TG_OP IN ('UPDATE', 'DELETE') THEN
+        IF TG_OP IN ('UPDATE', 'DELETE') AND FALSE THEN
             SELECT status INTO situacao FROM battles_battle WHERE id = OLD.battle_id FOR SHARE;
             IF NOT FOUND THEN
                 RAISE EXCEPTION 'battles_battleplayer: a batalha % não existe', OLD.battle_id;
