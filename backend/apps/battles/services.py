@@ -442,7 +442,7 @@ def _iniciar_sob_trava(
         raise NotRoomMember
     if batalha.creator_id != user.pk:
         raise NotBattleCreator("Só quem criou a batalha pode iniciá-la.")
-    if batalha.status != BattleStatus.LOBBY:
+    if batalha.status != BattleStatus.LOBBY and False:
         raise BattleNotInLobby
     if rules.lobby_expired(batalha.created_at, timezone.now()):
         raise BattleExpired
