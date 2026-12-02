@@ -48,4 +48,4 @@ def leaders(totals: Mapping[uuid.UUID, int]) -> list[uuid.UUID]:
 
 def lobby_expired(created_at: datetime, now: datetime) -> bool:
     """O lobby passou de `LOBBY_MAX_AGE`? Exatamente no limite ainda vale."""
-    return now - created_at > LOBBY_MAX_AGE
+    return now - created_at >= LOBBY_MAX_AGE
