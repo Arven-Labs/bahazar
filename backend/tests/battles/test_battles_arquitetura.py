@@ -143,7 +143,7 @@ def _usos_de_draw_drop(caminho: str, fonte: str) -> list[str]:
         return []
     achados: list[str] = []
     for no in ast.walk(ast.parse(fonte)):
-        if isinstance(no, ast.Attribute) and no.attr == "draw_drop":
+        if isinstance(no, ast.Attribute) and no.attr.startswith("draw_drop"):
             achados.append("acesso .draw_drop")
         elif isinstance(no, ast.Constant) and no.value == "draw_drop":
             achados.append('texto "draw_drop"')
