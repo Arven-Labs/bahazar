@@ -2,6 +2,7 @@
 
 A fronteira `battles -> cases` (só `models` e `rules`) é imposta em
 `tests/cases/test_cases_arquitetura.py`, junto com a regra inversa (`cases` não importa `battles`).
+Ao fim: quem pode usar `cases.services.draw_drop` (o sorteio), no `apps/` inteiro.
 """
 
 import ast
@@ -10,6 +11,7 @@ from pathlib import Path, PurePosixPath
 import pytest
 
 APP = Path(__file__).resolve().parents[2] / "apps" / "battles"
+APPS = APP.parent
 
 # `battles` fala com as caixas (por modelo), os grupos (`rooms`) e a idempotência (`economy`);
 # não conhece trocas, mercado nem amizades.
@@ -84,3 +86,253 @@ def test_a_regra_de_fronteira_de_battles_pega_o_que_deve(fonte: str, deve_recusa
     """A regra não passa vazia: o classificador denuncia o absoluto e o relativo (`..` resolvido
     pelo `level`) e deixa passar `cases.models` e o relativo do próprio pacote."""
     assert bool(_proibidos_em_battles("battles/services.py", fonte)) is deve_recusar
+
+
+# ADR 0024, bloqueio 6 (`project/adr/0024-batalha-de-caixa.md`, linha dos "Bloqueios da 5.2b"):
+# `cases.services.draw_drop` é quem sorteia (`secrets`, `cases/services.py:271`), e só dois
+# arquivos podem usá-la: o que a define e a usa em `_abrir_sob_trava` (`cases/services.py:334`) e
+# `battles/services.py`, que a 5.2b ainda vai fazer chamá-la. Nenhum outro arquivo de `apps/` (nem
+# `battles/rules.py` ou `battles/models.py`): um 2º lugar que sorteia sem a trava e sem o `roll`
+# gravado deixa a auditoria sem como repetir o sorteio.
+PODEM_USAR_DRAW_DROP = frozenset({"battles/services.py", "cases/services.py"})
+
+
+def _codigo_de_apps() -> dict[str, str]:
+    """Todo `.py` de `apps/` (menos migrations), pelo caminho relativo a `apps/`."""
+    return {
+        a.relative_to(APPS).as_posix(): a.read_text(encoding="utf-8")
+        for a in APPS.rglob("*.py")
+        if "migrations" not in a.relative_to(APPS).parts
+    }
+
+
+def _usos_de_draw_drop(caminho: str, fonte: str) -> list[str]:
+    """Os usos de `draw_drop` num arquivo que não está na lista dos que podem (`[]` se não há).
+
+    Pega, em qualquer ponto do arquivo (também dentro de função):
+    - import cujo último nome é `draw_drop`, absoluto ou relativo, com ou sem apelido
+      (`from apps.cases.services import draw_drop`, `from ..cases.services import draw_drop as s`),
+      inclusive pelo caminho de outro módulo que a reexporte (`from apps.battles.services import
+      draw_drop`);
+    - `import *` de `apps.cases.services`, que traz `draw_drop` sem citá-la;
+    - qualquer acesso `x.draw_drop` (`services.draw_drop(...)` depois de `from apps.cases import
+      services`, `import apps.cases.services as s` e `s.draw_drop(...)`), seja qual for o `x`;
+    - o texto exato `"draw_drop"` (`getattr(services, "draw_drop")`).
+    Importar `apps.cases.services` ou outra função dele (`open_case`) NÃO é recusado: só o
+    sorteio é restrito, e a view de `cases` importa `services` por outro motivo.
+
+    NÃO pega (é rede contra o erro ACIDENTAL, não fronteira de segurança): `importlib` e
+    `__import__` com o nome montado em tempo de execução; `getattr(m, "draw_" + "drop")`;
+    `import *` de um módulo que reexporte `draw_drop` (só o de `apps.cases.services` é visto);
+    `globals()`/`vars()`; copiar as linhas do sorteio (`secrets.randbelow`) em vez de importar;
+    e arquivos fora de `apps/` (testes, scripts). Quem quiser contornar, contorna.
+    """
+    if caminho in PODEM_USAR_DRAW_DROP:
+        return []
+    achados: list[str] = []
+    for no in ast.walk(ast.parse(fonte)):
+        if isinstance(no, ast.Attribute) and no.attr == "draw_drop":
+            achados.append("acesso .draw_drop")
+        elif isinstance(no, ast.Constant) and no.value == "draw_drop":
+            achados.append('texto "draw_drop"')
+    for alvo in _alvos_de_import(fonte, _pacote_de(caminho)):
+        if alvo.rsplit(".", 1)[-1] == "draw_drop" or alvo == "apps.cases.services.*":
+            achados.append(f"import {alvo}")
+    return achados
+
+
+def test_so_battles_services_e_cases_services_usam_draw_drop() -> None:
+    """Falha se um arquivo de `apps/` que não seja `cases/services.py` nem `battles/services.py`
+    passar a importar ou acessar `draw_drop` (por exemplo `from ..cases.services import draw_drop`
+    em `battles/rules.py`, lido em `_usos_de_draw_drop`), ou se `draw_drop` for renomeada ou
+    movida: sem a definição em `cases/services.py` a regra passaria vazia."""
+    codigo = _codigo_de_apps()
+    assert {"battles/services.py", "cases/services.py", "rooms/services.py"} <= set(codigo), (
+        "a varredura não achou os arquivos esperados de apps/"
+    )
+    definicoes = [
+        no
+        for no in ast.walk(ast.parse(codigo["cases/services.py"]))
+        if isinstance(no, ast.FunctionDef) and no.name == "draw_drop"
+    ]
+    assert len(definicoes) == 1, "`draw_drop` mudou de lugar ou de nome: ajuste esta regra"
+
+    achados = [
+        f"{caminho}: {uso}"
+        for caminho, fonte in sorted(codigo.items())
+        for uso in _usos_de_draw_drop(caminho, fonte)
+    ]
+
+    assert achados == []
+
+
+_IMPORTA = "from apps.cases.services import draw_drop"
+_ALVO = "import apps.cases.services.draw_drop"
+_ACESSO = "acesso .draw_drop"
+
+
+@pytest.mark.parametrize(
+    ("caminho", "fonte", "esperado"),
+    [
+        # O mesmo import por nome: passa em quem pode e recusa em quem não pode.
+        pytest.param("battles/services.py", _IMPORTA, [], id="battles-services-importa"),
+        pytest.param("cases/services.py", _IMPORTA, [], id="cases-services-importa"),
+        pytest.param("battles/rules.py", _IMPORTA, [_ALVO], id="battles-rules-importa"),
+        pytest.param("battles/models.py", _IMPORTA, [_ALVO], id="battles-models-importa"),
+        pytest.param("cases/views.py", _IMPORTA, [_ALVO], id="cases-views-importa"),
+        pytest.param("rooms/services.py", _IMPORTA, [_ALVO], id="rooms-services-importa"),
+        pytest.param("trades/services.py", _IMPORTA, [_ALVO], id="trades-services-importa"),
+        pytest.param("marketplace/views.py", _IMPORTA, [_ALVO], id="marketplace-views-importa"),
+        # Relativo (resolvido pelo `level`) e com apelido.
+        pytest.param(
+            "battles/services.py",
+            "from ..cases.services import draw_drop",
+            [],
+            id="battles-services-relativo",
+        ),
+        pytest.param(
+            "battles/rules.py",
+            "from ..cases.services import draw_drop",
+            [_ALVO],
+            id="battles-rules-relativo",
+        ),
+        pytest.param(
+            "cases/views.py",
+            "from .services import draw_drop",
+            [_ALVO],
+            id="cases-views-relativo-do-proprio-pacote",
+        ),
+        pytest.param(
+            "battles/services.py",
+            "from apps.cases.services import draw_drop as sortear",
+            [],
+            id="battles-services-apelido",
+        ),
+        pytest.param(
+            "battles/rules.py",
+            "from apps.cases.services import draw_drop as sortear",
+            [_ALVO],
+            id="battles-rules-apelido",
+        ),
+        # Import dentro de função (o jeito acidental de fugir de ciclo de import).
+        pytest.param(
+            "battles/services.py",
+            "def f() -> None:\n    from apps.cases.services import draw_drop",
+            [],
+            id="battles-services-dentro-de-funcao",
+        ),
+        pytest.param(
+            "rooms/services.py",
+            "def f() -> None:\n    from apps.cases.services import draw_drop",
+            [_ALVO],
+            id="rooms-services-dentro-de-funcao",
+        ),
+        # O módulo inteiro, com o acesso `.draw_drop` depois.
+        pytest.param(
+            "battles/services.py",
+            "from apps.cases import services\n\nservices.draw_drop(drops)",
+            [],
+            id="battles-services-modulo",
+        ),
+        pytest.param(
+            "rooms/services.py",
+            "from apps.cases import services\n\nservices.draw_drop(drops)",
+            [_ACESSO],
+            id="rooms-services-modulo",
+        ),
+        pytest.param(
+            "cases/views.py",
+            "from . import services\n\nservices.draw_drop(drops)",
+            [_ACESSO],
+            id="cases-views-modulo-relativo",
+        ),
+        pytest.param(
+            "rooms/services.py",
+            "import apps.cases.services as s\n\ns.draw_drop(drops)",
+            [_ACESSO],
+            id="rooms-services-modulo-com-apelido",
+        ),
+        pytest.param(
+            "rooms/services.py",
+            "import apps.cases.services\n\napps.cases.services.draw_drop(drops)",
+            [_ACESSO],
+            id="rooms-services-modulo-pelo-caminho-todo",
+        ),
+        # `import *` de cases.services e reexportação por outro módulo.
+        pytest.param(
+            "battles/services.py",
+            "from apps.cases.services import *",
+            [],
+            id="battles-services-estrela",
+        ),
+        pytest.param(
+            "rooms/services.py",
+            "from apps.cases.services import *",
+            ["import apps.cases.services.*"],
+            id="rooms-services-estrela",
+        ),
+        pytest.param(
+            "rooms/services.py",
+            "from apps.battles.services import draw_drop",
+            ["import apps.battles.services.draw_drop"],
+            id="rooms-services-reexportada-por-battles",
+        ),
+        # Pelo nome em texto.
+        pytest.param(
+            "battles/services.py",
+            'getattr(services, "draw_drop")',
+            [],
+            id="battles-services-getattr",
+        ),
+        pytest.param(
+            "rooms/services.py",
+            'getattr(services, "draw_drop")',
+            ['texto "draw_drop"'],
+            id="rooms-services-getattr",
+        ),
+        # Perto do limite, mas permitido: só o sorteio é restrito.
+        pytest.param(
+            "rooms/services.py",
+            "from apps.cases import services\n\nservices.open_case(caixa)",
+            [],
+            id="rooms-services-modulo-sem-draw_drop",
+        ),
+        pytest.param(
+            "rooms/services.py",
+            "from apps.cases.services import open_case",
+            [],
+            id="rooms-services-outra-funcao-de-cases-services",
+        ),
+        pytest.param(
+            "rooms/services.py",
+            "from apps.cases.models import Case",
+            [],
+            id="rooms-services-cases-models",
+        ),
+        pytest.param(
+            "rooms/services.py",
+            "from apps.cases.models import *",
+            [],
+            id="rooms-services-estrela-de-outro-modulo",
+        ),
+        pytest.param(
+            "rooms/services.py",
+            "from apps.cases.services import draw_drop_extra",
+            [],
+            id="rooms-services-nome-parecido",
+        ),
+        pytest.param(
+            "rooms/services.py",
+            '"""Não chama draw_drop: quem sorteia é cases."""',
+            [],
+            id="rooms-services-docstring-que-cita-o-nome",
+        ),
+    ],
+)
+def test_a_regra_do_draw_drop_pega_o_que_deve(
+    caminho: str, fonte: str, esperado: list[str]
+) -> None:
+    """A regra não passa vazia: cada recusa tem o par permitido (o mesmo código, vindo de
+    `battles/services.py`), e o que se recusa é conferido pelo que o classificador diz, não só
+    por haver algum achado (um erro de outra causa não passaria por este caso)."""
+    assert sorted(_usos_de_draw_drop(caminho, fonte)) == sorted(esperado)
