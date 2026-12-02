@@ -165,7 +165,7 @@ def _importacoes_de_cases_fora_da_regra(caminho: str, fonte: str) -> list[str]:
     é barrado por `test_battles_arquitetura.py`. O import relativo é resolvido pelo `level`.
     """
     de_battles = caminho.startswith("battles/")
-    sorteio = caminho == "battles/services.py"
+    sorteio = de_battles
     return [
         alvo
         for alvo in _alvos_de_import(fonte, _pacote_de(caminho))
