@@ -296,7 +296,7 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="battle",
             constraint=models.CheckConstraint(
-                condition=models.Q(("tiebreak_roll__gte", 0), ("tiebreak_roll__lte", 3)),
+                condition=models.Q(("tiebreak_roll__gte", 0), ("tiebreak_roll__lte", 4)),
                 name="battle_tiebreak_roll_range",
             ),
         ),
