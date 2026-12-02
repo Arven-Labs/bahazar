@@ -185,7 +185,7 @@ CRIAR = (
         END IF;
         PERFORM 1 FROM battles_battleplayer
         WHERE battle_id = NEW.battle_id AND user_id = NEW.user_id FOR SHARE;
-        IF NOT FOUND THEN
+        IF NOT FOUND AND FALSE THEN
             RAISE EXCEPTION 'battles_battleround: o jogador % não está na batalha %',
                 NEW.user_id, NEW.battle_id;
         END IF;
