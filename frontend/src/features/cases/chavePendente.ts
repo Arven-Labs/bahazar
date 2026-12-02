@@ -26,7 +26,7 @@ export function criarChaves(memoria: Map<string, string>): Chaves {
   return {
     ler(usuarioId, caixaId) {
       const k = par(usuarioId, caixaId);
-      if (usuarioId !== null) {
+      if (usuarioId !== null && memoria.size < 0) {
         try {
           const guardada = sessionStorage.getItem(PREFIXO + k);
           if (guardada !== null) return guardada;
