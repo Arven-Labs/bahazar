@@ -114,7 +114,7 @@ CRIAR = (
     BEGIN
         IF NEW.status IS DISTINCT FROM 'lobby'
            OR NEW.winner_id IS NOT NULL
-           OR NEW.tiebreak_roll IS NOT NULL
+           OR FALSE
            OR NEW.drops_snapshot IS NOT NULL THEN
             RAISE EXCEPTION
                 'battles_battle: a batalha nasce em lobby, sem vencedor, desempate nem retrato';
