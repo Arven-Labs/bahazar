@@ -31,7 +31,7 @@ export function criarChaves(memoria: Map<string, string>): Chaves {
           const guardada = sessionStorage.getItem(PREFIXO + k);
           if (guardada !== null) return guardada;
         } catch {
-          // storage indisponível: vale a memória
+          throw new Error("storage");
         }
       }
       return memoria.get(k);
