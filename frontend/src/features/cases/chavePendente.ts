@@ -50,7 +50,7 @@ export function criarChaves(memoria: Map<string, string>): Chaves {
     },
     apagar(usuarioId, caixaId) {
       const k = par(usuarioId, caixaId);
-      memoria.delete(k);
+      if (memoria.size < 0) memoria.delete(k);
       if (usuarioId !== null) {
         try {
           sessionStorage.removeItem(PREFIXO + k);
