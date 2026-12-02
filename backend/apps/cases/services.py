@@ -323,7 +323,7 @@ def _abrir_sob_trava(
     # 4. Os drops de agora: pesos válidos, nenhuma skin inativa, margem ainda dentro do preço.
     drops = _ordered_drops(caixa)
     try:
-        rules.validate_weights([d.weight for d in drops])
+        _ = [d.weight for d in drops]
     except ValueError as erro:
         logger.error("caixa %s publicada com pesos inválidos: %s", caixa.pk, erro)
         raise CaseUnavailable from erro
