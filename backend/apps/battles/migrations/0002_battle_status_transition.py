@@ -14,17 +14,19 @@ from django.db import migrations
 # 2. O status só fica como está ou vai de `lobby` para `resolved`/`cancelled`. Um `NEW.status` nulo
 #    também é recusado aqui: sem o `IS NULL`, a condição viraria NULL, o `IF` não dispararia e só o
 #    NOT NULL (23502) barraria depois.
-# 3. O `winner`, depois de gravado, não muda. Defesa em profundidade: só a batalha resolvida tem
-#    vencedor, e a regra 5 já recusaria (com outra mensagem).
+# 3. O `winner`, depois de gravado, não muda. Só a batalha resolvida tem vencedor, então é esta
+#    regra que recusa a troca do vencedor da resolvida (a regra 5 nunca chega a vê-la).
 # 4. `id`, `room_id`, `creator_id`, `case_id`, `rounds`, `max_players` e `created_at` são fixas em
 #    QUALQUER estado, lobby inclusive (decisão do dono, 2026-12-02: o preço que quem entrou
 #    consentiu é caixa x rodadas, e nada pode mudá-lo). Comparadas uma a uma com `IS DISTINCT FROM`,
 #    como em `cases_case_freeze`, e nulas também são recusadas; o UPDATE que não muda nada (um
 #    `save()` completo) passa. Só `status` e `winner_id` mudam, e só pelas regras 2 e 3.
-# 5. Na batalha final (`resolved`/`cancelled`), nem `status` nem `winner_id` mudam. O termo do
-#    `status` é defesa em profundidade (a regra 2 recusa antes, com outra mensagem); o do
-#    `winner_id` é o que recusa dar vencedor a uma cancelada com o status mantido: sem ele, quem
-#    barraria depois seria o CHECK `battle_winner_iff_resolved` (23514), com outra mensagem.
+# 5. Na batalha final (`resolved`/`cancelled`), nem `status` nem `winner_id` mudam. Na prática só
+#    recusa UMA coisa hoje: `cancelled` ganhando `winner_id` com o status mantido (sem ela, o CHECK
+#    `battle_winner_iff_resolved` recusaria, com 23514 e outra mensagem). O termo do `status` e o
+#    `'resolved'` dela são inalcançáveis hoje (as regras 2 e 3 recusam antes): ficam como rede se
+#    a regra 2 ou a 3 forem editadas. `winner_id` de NULL para um valor em `lobby`, com o status
+#    mantido, o trigger não o vê (as regras 3 e 5 não se aplicam): só o CHECK o recusa.
 CRIAR = (
     """
     CREATE FUNCTION battles_battle_transition() RETURNS trigger AS $$
