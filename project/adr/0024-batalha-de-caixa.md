@@ -1,6 +1,6 @@
 # 0024: Batalha de caixa (5.2): regras do dinheiro, formato e fronteiras do módulo `battles`
 
-**Data:** 2026-12-02 (rascunho: **decisões 1 a 4 aprovadas pelo dono**; os itens marcados **ASSUMIDA** e **DECISÃO NOVA** esperam a sua confirmação no PR)
+**Data:** 2026-12-02. **Aprovado pelo dono em 2026-12-02:** as decisões 1 a 4 e, com "siga a recomendação", as **ASSUMIDAS** e as **DECISÕES NOVAS** A, B e C, como escritas abaixo. Os números continuam hipóteses (ADR 0013). A mudança no teste de arquitetura (A), o adendo ao ADR 0016 (B) e a extração de `draw_drop` (C) ainda **não foram feitos**: entram nos PRs de código.
 
 ## Contexto
 O `PLANO.md:52` define a 5.2 numa linha: lobby que reaproveita grupos, entrada paga, abertura simultânea, pagamento do vencedor, "pagamento soma zero". Nenhum documento dizia o que o vencedor recebe, quando se cobra ou como se desempata. É dinheiro e aleatoriedade (AGENTS §4), na mesma família do ADR 0023 (caixas). A moeda é virtual (ADR 0011); batalha com dinheiro real é jogo de azar (RISCOS J2) e fica fora.
