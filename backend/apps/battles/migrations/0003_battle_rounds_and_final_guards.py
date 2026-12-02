@@ -168,7 +168,7 @@ CRIAR = (
     """,
     """
     CREATE TRIGGER battles_battleplayer_guard
-    BEFORE INSERT OR UPDATE OR DELETE ON battles_battleplayer
+    BEFORE UPDATE OR DELETE ON battles_battleplayer
     FOR EACH ROW EXECUTE FUNCTION battles_battleplayer_guard()
     """,
     """
