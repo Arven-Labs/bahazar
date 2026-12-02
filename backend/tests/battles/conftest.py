@@ -95,17 +95,18 @@ CARA, BARATA = 0, 999_999  # rolls que sorteiam a skin cara (800) e a barata (10
 ENTRADA = 1_000  # caixa de 500 x 2 rodadas
 
 
-def caixa_de_duas_skins() -> SimpleNamespace:
+def caixa_de_duas_skins(*, preco_cara: int = 800, ev_override: bool = False) -> SimpleNamespace:
     """500 de preço, a skin `cara` (800) nos rolls 0 a 499.999 e a `barata` (100) nos demais. Os
     ids são fixos para a ORDEM do sorteio (por `skin_id`) não depender do acaso. O valor esperado é
-    450, dentro do preço: não precisa de `ev_override`."""
-    cara = criar_skin_de_caixa("cara", 800, pk=uuid.UUID(int=1))
+    450, dentro do preço: não precisa de `ev_override` (só com `preco_cara` alto, de propósito)."""
+    cara = criar_skin_de_caixa("cara", preco_cara, pk=uuid.UUID(int=1))
     barata = criar_skin_de_caixa("barata", 100, pk=uuid.UUID(int=2))
     caixa = caixa_com_drops(
         [(cara, 500_000), (barata, 500_000)],
         price=500,
         status=CaseStatus.PUBLISHED,
         name="Caixa de batalha",
+        ev_override=ev_override,
     )
     return SimpleNamespace(caixa=caixa, cara=cara, barata=barata)
 
@@ -149,10 +150,12 @@ def montar_inicio(
     *,
     rounds: int = 2,
     desempate: int = 0,
+    preco_cara: int = 800,
+    ev_override: bool = False,
 ) -> SimpleNamespace:
     """Um lobby da ana com os jogadores dados (a ana tem de estar entre eles), as carteiras já
     abertas e os sorteios fixados. `batalha`, `c` (a caixa) e `chamadas` voltam no resultado."""
-    c = caixa_de_duas_skins()
+    c = caixa_de_duas_skins(preco_cara=preco_cara, ev_override=ev_override)
     batalha = lobby_direto(
         cena.sala,
         cena.ana,

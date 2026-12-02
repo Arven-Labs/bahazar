@@ -90,6 +90,7 @@ def test_o_inicio_cobra_cada_jogador_paga_o_sistema_e_resolve(
     assert sorted(linha.amount for linha in linhas) == [-ENTRADA, -ENTRADA, 2 * ENTRADA]
     assert len({linha.group_id for linha in linhas}) == 1  # um lançamento de partida dobrada
     assert {linha.ref_id for linha in linhas} == {m.batalha.pk}
+    assert {linha.idempotency_key for linha in linhas} == {f"battle_start:{m.batalha.pk}"}
     batalha = Battle.objects.get(pk=m.batalha.pk)
     assert (batalha.status, batalha.winner_id) == (BattleStatus.RESOLVED, cena.ana.pk)
     assert resultado == services.StartResult(
@@ -429,7 +430,9 @@ def test_o_saldo_baixo_nao_esconde_o_erro_mais_especifico(
         )
         esperado = (services.BattleExpired, "battle_expired")
     else:
+        # Só a criadora, e é ELA quem não tem saldo: a pré-checagem só olha quem está no lobby.
         services.leave_battle(cena.bruno, m.batalha.pk)
+        Wallet.objects.filter(user=cena.ana).update(balance=ENTRADA - 100)
         esperado = (services.NotEnoughPlayers, "not_enough_players")
 
     recusa(esperado[0], esperado[1], lambda: _iniciar(m.batalha, cena.ana))
@@ -499,6 +502,25 @@ def test_caixa_fora_do_ar_nao_inicia_e_a_margem_quebrada_nao_aposenta(
 
     if estrago == "margem quebrada":
         assert Case.objects.get(pk=m.c.caixa.pk).status == CaseStatus.PUBLISHED
+
+
+def test_caixa_publicada_com_ev_override_inicia_mesmo_com_a_margem_quebrada(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`ev_override` marca a caixa publicada com `--allow-ev-above-price`: a margem não a recusa
+    (o valor esperado é 2.550 contra o preço 500)."""
+    m = montar_inicio(
+        cena,
+        monkeypatch,
+        {cena.ana: [CARA, BARATA], cena.bruno: [BARATA, BARATA]},
+        preco_cara=5_000,
+        ev_override=True,
+    )
+
+    resultado = _iniciar(m.batalha, cena.ana)
+
+    assert resultado.winner_id == cena.ana.pk
+    assert Case.objects.get(pk=m.c.caixa.pk).status == CaseStatus.PUBLISHED
 
 
 def test_pesos_invalidos_no_sorteio_viram_caixa_indisponivel_e_vao_para_o_log(
