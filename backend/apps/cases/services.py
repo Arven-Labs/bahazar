@@ -259,6 +259,30 @@ def _resultado(corpo: dict[str, Any], *, replayed: bool) -> OpeningResult:
     )
 
 
+@dataclass(frozen=True)
+class Draw:
+    """Um sorteio: o `roll`, o drop que ele escolheu e o float dentro da faixa da skin dele."""
+
+    roll: int
+    drop: CaseDrop
+    float_value: Decimal
+
+
+def draw_drop(drops: Sequence[CaseDrop]) -> Draw:
+    """Sorteia no servidor (`secrets`): o `roll`, o drop e o float, nesta ordem.
+
+    `drops` vem de `_ordered_drops` (por `skin_id`) e já validado (`rules.validate_weights`): a
+    ordem é parte do contrato, porque `rules.pick_index` anda pela soma acumulada dos pesos nela
+    e a auditoria a repete. Não há parâmetro `roll` nem passo do float: o sorteio nasce aqui. A
+    ordem das chamadas a `randbelow` também é contrato (primeiro o `roll`, depois o float).
+    """
+    roll = randbelow(rules.ROLL_SPACE)
+    sorteado = drops[rules.pick_index([d.weight for d in drops], roll)]
+    unidade = rules.float_unit(randbelow(rules.FLOAT_STEPS + 1))
+    valor = inventory_rules.draw_float(sorteado.skin.min_float, sorteado.skin.max_float, unidade)
+    return Draw(roll=roll, drop=sorteado, float_value=valor)
+
+
 def _abrir_sob_trava(
     user: User, case_id: uuid.UUID, chave: str, origem_id: uuid.UUID, sistema_id: uuid.UUID
 ) -> tuple[int, dict[str, Any]]:
@@ -297,10 +321,8 @@ def _abrir_sob_trava(
     if not caixa.ev_override and rules.expected_value_exceeds(pares, caixa.price):
         raise _MargemQuebrada(caixa.pk)
     # 5. O sorteio, no servidor (`secrets`): o `roll` e a posição do float.
-    roll = randbelow(rules.ROLL_SPACE)
-    sorteado = drops[rules.pick_index([d.weight for d in drops], roll)]
-    unidade = rules.float_unit(randbelow(rules.FLOAT_STEPS + 1))
-    valor = inventory_rules.draw_float(sorteado.skin.min_float, sorteado.skin.max_float, unidade)
+    sorteio = draw_drop(drops)
+    roll, sorteado, valor = sorteio.roll, sorteio.drop, sorteio.float_value
     # 6. O item (com o id da abertura como origem) e o dinheiro, na mesma transação.
     abertura_id = uuid.uuid4()
     try:
