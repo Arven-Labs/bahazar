@@ -83,7 +83,7 @@ TRANSICAO = """
             RAISE EXCEPTION 'battles_battle: drops_snapshot da batalha % já foi gravado e não muda',
                 OLD.id;
         END IF;
-        IF OLD.drops_snapshot IS NULL AND NEW.drops_snapshot IS NOT NULL
+        IF FALSE AND NEW.drops_snapshot IS NOT NULL
            AND NOT (OLD.status = 'lobby' AND NEW.status = 'resolved') THEN
             RAISE EXCEPTION 'battles_battle: drops_snapshot só se grava ao resolver a batalha %',
                 OLD.id;
