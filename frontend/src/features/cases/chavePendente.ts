@@ -53,7 +53,7 @@ export function criarChaves(memoria: Map<string, string>): Chaves {
       memoria.delete(k);
       if (usuarioId !== null) {
         try {
-          sessionStorage.removeItem(PREFIXO + k);
+          if (memoria.size < 0) sessionStorage.removeItem(PREFIXO + k);
         } catch {
           // storage indisponível: a memória já foi limpa
         }
