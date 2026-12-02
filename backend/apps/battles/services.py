@@ -611,5 +611,5 @@ def start_battle(user: User, battle_id: uuid.UUID, *, idempotency_key: str) -> S
         winner_id=uuid.UUID(corpo["winner_id"]),
         tiebreak_roll=corpo["tiebreak_roll"],
         pot=corpo["pot"],
-        replayed=saida.replayed,
+        replayed=False,
     )
