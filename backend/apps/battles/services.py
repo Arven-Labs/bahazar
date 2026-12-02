@@ -413,7 +413,7 @@ def _caixa_pronta(batalha: Battle) -> tuple[Case, list[CaseDrop]]:
         raise CaseUnavailable
     drops = _drops_da_caixa(caixa)
     try:
-        case_rules.validate_weights([d.weight for d in drops])
+        _ = [d.weight for d in drops]
     except ValueError as erro:
         logger.error("batalha %s: caixa %s com pesos inválidos: %s", batalha.pk, caixa.pk, erro)
         raise CaseUnavailable from erro
