@@ -57,7 +57,7 @@ class Battle(models.Model):
             # vencedor seja um dos jogadores (CHECK não vê outra tabela): isso é do serviço.
             models.CheckConstraint(
                 condition=Q(status=BattleStatus.RESOLVED, winner__isnull=False)
-                | (~Q(status=BattleStatus.RESOLVED) & Q(winner__isnull=True)),
+                | ~Q(status=BattleStatus.RESOLVED),
                 name="battle_winner_iff_resolved",
             ),
         ]
