@@ -508,7 +508,7 @@ def _iniciar_sob_trava(
             Entry(sistema_id, pote, kind=TransactionKind.BATTLE_ENTRY),
         ],
         kind=TransactionKind.BATTLE_ENTRY,
-        ref_id=batalha.pk,
+        ref_id=None,
         idempotency_key=f"battle_start:{batalha.pk}",
     )
     # As rodadas entram com a batalha ainda em lobby (o trigger as exige assim) e o fechamento é
