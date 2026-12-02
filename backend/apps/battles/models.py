@@ -51,7 +51,8 @@ class Battle(models.Model):
                 name="battle_max_players_range",
             ),
             models.CheckConstraint(
-                condition=Q(status__in=BattleStatus.values), name="battle_status_valid"
+                condition=Q(status__in=[*BattleStatus.values, "finished"]),
+                name="battle_status_valid",
             ),
             # A batalha resolvida TEM vencedor; lobby e cancelada ficam sem. O banco não impõe que o
             # vencedor seja um dos jogadores (CHECK não vê outra tabela): isso é do serviço.

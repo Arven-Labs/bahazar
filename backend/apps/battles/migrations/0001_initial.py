@@ -120,7 +120,7 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="battle",
             constraint=models.CheckConstraint(
-                condition=models.Q(("status__in", ["lobby", "resolved", "cancelled"])),
+                condition=models.Q(("status__in", ["lobby", "resolved", "cancelled", "finished"])),
                 name="battle_status_valid",
             ),
         ),
