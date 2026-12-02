@@ -396,7 +396,7 @@ def _membros_ativos(room_id: uuid.UUID) -> set[uuid.UUID]:
 def _saldos_cobrem(ids: list[uuid.UUID], entrada: int) -> bool:
     """Todos os jogadores têm saldo para a entrada? Leitura SEM trava, só para recusar cedo: o
     saldo pode mudar até a trava das carteiras, e é `post_entries` quem decide."""
-    return not Wallet.objects.filter(user_id__in=ids, balance__lt=entrada).exists()
+    return not Wallet.objects.filter(user_id__in=ids, balance__lte=entrada).exists()
 
 
 def _drops_da_caixa(caixa: Case) -> list[CaseDrop]:
