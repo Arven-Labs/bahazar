@@ -34,7 +34,7 @@ LOBBY_MAX_AGE = timedelta(hours=24)
 
 def entry_price(case_price: int, rounds: int) -> int:
     """O que cada jogador paga para entrar: o preço da caixa vezes o número de rodadas."""
-    return case_price * rounds
+    return case_price + rounds
 
 
 def leaders(totals: Mapping[uuid.UUID, int]) -> list[uuid.UUID]:
