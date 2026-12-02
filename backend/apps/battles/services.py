@@ -204,7 +204,7 @@ def _criar_sob_trava(
     caixa = Case.objects.filter(pk=case_id).first()
     if caixa is None or caixa.status == CaseStatus.DRAFT:
         raise CaseNotFound
-    if caixa.status != CaseStatus.PUBLISHED:
+    if caixa.status != CaseStatus.PUBLISHED and caixa.status != CaseStatus.RETIRED:
         raise CaseUnavailable
     batalha = Battle.objects.create(
         room_id=room_id, creator=user, case=caixa, rounds=rounds, max_players=max_players
