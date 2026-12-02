@@ -21,7 +21,7 @@ export interface Chaves {
 }
 
 export function criarChaves(memoria: Map<string, string>): Chaves {
-  const par = (usuarioId: string | null, caixaId: string) => JSON.stringify([usuarioId, caixaId]);
+  const par = (usuarioId: string | null, caixaId: string) => `${usuarioId}:${caixaId}`;
 
   return {
     ler(usuarioId, caixaId) {
