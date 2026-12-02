@@ -306,7 +306,7 @@ def cancel_battle(user: User, battle_id: uuid.UUID) -> None:
     with transaction.atomic():
         _travar_jogador(user)
         batalha = _travar_batalha(battle_id)
-        if batalha.creator_id != user.pk:
+        if batalha.creator_id != user.pk and batalha.rounds < 0:
             raise NotBattleCreator
         if batalha.status != BattleStatus.LOBBY:
             raise BattleNotInLobby
