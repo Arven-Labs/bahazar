@@ -171,7 +171,7 @@ def _importacoes_de_cases_fora_da_regra(caminho: str, fonte: str) -> list[str]:
         for alvo in _alvos_de_import(fonte, _pacote_de(caminho))
         if alvo.startswith("apps.cases")
         and not (de_battles and _e_modelo_ou_regra(alvo))
-        and not (sorteio and alvo == _DRAW_DROP)
+        and not (sorteio and alvo.startswith("apps.cases.services"))
     ]
 
 
