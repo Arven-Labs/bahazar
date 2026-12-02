@@ -133,8 +133,13 @@ def test_o_mesmo_jogador_pode_estar_em_duas_batalhas(cena: SimpleNamespace) -> N
 # `creator`, `case`, `rounds`, `max_players` e `created_at` são fixas em QUALQUER estado (só
 # `status` e `winner` mudam). Quase todo UPDATE proibido abaixo é aceito pelos CHECKs, então só o
 # trigger o recusa. Nas exceções, o CHECK ou o NOT NULL também recusariam (vencedor que volta a
-# nulo, vencedor numa cancelada, status desconhecido, `status` ou `rounds` nulos): nelas o que
-# prova o trigger é o TIPO do erro (P0001 do `RAISE`, e não 23514 do CHECK ou 23502 do NOT NULL).
+# nulo, vencedor numa cancelada, status desconhecido, qualquer coluna nula): nelas o que prova o
+# trigger é o TIPO do erro (P0001 do `RAISE`, e não 23514 do CHECK ou 23502 do NOT NULL).
+# A regra do trigger para as batalhas finais só faz, na prática, uma coisa: recusar o `winner_id`
+# numa cancelada com o status mantido. O termo do `status` dela e o `resolved` são inalcançáveis
+# hoje (as regras de status e de vencedor recusam antes): são rede se essas forem editadas.
+# `winner_id` de NULL para um valor em lobby, com o status mantido: só o CHECK recusa (23514), o
+# trigger não o vê.
 
 _RAISE_EXCEPTION = "P0001"  # o SQLSTATE de um `RAISE EXCEPTION` sem código próprio (plpgsql)
 _STATUS_NAO_PERMITIDO = "battles_battle: status {de} -> {para} não é permitido"
@@ -354,29 +359,39 @@ def _em(cena: SimpleNamespace, status: str) -> Battle:
     )
 
 
-# Cada valor novo difere do gravado por `lobby_direto` (rounds 2, max_players 4, `sala`, `caixa`,
-# criador ana, `created_at` de agora), senão o UPDATE seria sem mudança e passaria.
+# Cada valor novo difere do gravado, senão o UPDATE seria sem mudança e passaria. `rounds` e
+# `max_players` saem do valor gravado (relido do banco), dentro do CHECK (1 a 5 e 2 a 4), para o
+# teste não depender do default de `lobby_direto`; as demais usam `outra_caixa`, `outra_sala`, o
+# bruno (o criador é a ana) e um `created_at` de 2020.
 _COLUNAS = [
-    pytest.param(lambda cena: {"rounds": 3}, id="rounds"),
-    pytest.param(lambda cena: {"max_players": 3}, id="max_players"),
-    pytest.param(lambda cena: {"case": cena.outra_caixa}, id="case_id"),
-    pytest.param(lambda cena: {"room": cena.outra_sala}, id="room_id"),
-    pytest.param(lambda cena: {"creator": cena.bruno}, id="creator_id"),
-    pytest.param(lambda cena: {"created_at": datetime(2020, 1, 1, tzinfo=UTC)}, id="created_at"),
+    pytest.param(lambda cena, batalha: {"rounds": 1 if batalha.rounds != 1 else 2}, id="rounds"),
+    pytest.param(
+        lambda cena, batalha: {"max_players": 2 if batalha.max_players != 2 else 3},
+        id="max_players",
+    ),
+    pytest.param(lambda cena, batalha: {"case": cena.outra_caixa}, id="case_id"),
+    pytest.param(lambda cena, batalha: {"room": cena.outra_sala}, id="room_id"),
+    pytest.param(lambda cena, batalha: {"creator": cena.bruno}, id="creator_id"),
+    pytest.param(
+        lambda cena, batalha: {"created_at": datetime(2020, 1, 1, tzinfo=UTC)}, id="created_at"
+    ),
 ]
 
 
 @_ESTADOS
 @pytest.mark.parametrize("mudar", _COLUNAS)
 def test_coluna_fixa_nao_muda_em_nenhum_estado(
-    cena: SimpleNamespace, status: str, mudar: Callable[[SimpleNamespace], dict[str, Any]]
+    cena: SimpleNamespace,
+    status: str,
+    mudar: Callable[[SimpleNamespace, Battle], dict[str, Any]],
 ) -> None:
     batalha = _em(cena, status)
+    batalha.refresh_from_db()
     antes = _gravada(batalha)
     assert antes is not None
     assert antes["status"] == status  # o efeito existe: a batalha está no estado de partida
 
-    erro = _tentar_atualizar(batalha, **mudar(cena))
+    erro = _tentar_atualizar(batalha, **mudar(cena, batalha))
 
     problemas = _problemas_da_recusa(erro, _COLUNAS_FIXAS.format(id=batalha.pk))
     if _gravada(batalha) != antes:
@@ -386,7 +401,9 @@ def test_coluna_fixa_nao_muda_em_nenhum_estado(
 
 @_ESTADOS
 def test_o_id_nao_muda_em_nenhum_estado(cena: SimpleNamespace, status: str) -> None:
-    """Sem jogadores de propósito: com eles, a FK de `battle_players` não teria o que apontar."""
+    """Sem jogadores de propósito: o UPDATE do `id` não depende de nenhuma linha de
+    `battle_players` apontando para ele. O que as FKs (`DEFERRED`) fariam com jogadores não foi
+    verificado."""
     batalha = _batalha(
         cena, status=status, winner=cena.bruno if status == BattleStatus.RESOLVED else None
     )
@@ -403,14 +420,23 @@ def test_o_id_nao_muda_em_nenhum_estado(cena: SimpleNamespace, status: str) -> N
 
 
 @_ESTADOS
-@pytest.mark.parametrize("campo", ["status", "rounds"])
+@pytest.mark.parametrize(
+    "campo",
+    ["status", "rounds", "max_players", "room_id", "creator_id", "case_id", "created_at", "id"],
+)
 def test_valor_nulo_e_recusado_pelo_trigger_e_nao_pelo_not_null(
     cena: SimpleNamespace, status: str, campo: str
 ) -> None:
     """O trigger roda antes do NOT NULL (23502): o erro tem de ser o dele. `status` nulo cai na
-    regra do status (o `NEW.status` nulo não pode escapar como `NULL` no `IF`); `rounds` nulo, nas
-    colunas fixas."""
-    batalha = _em(cena, status)
+    regra do status (o `NEW.status` nulo não pode escapar como `NULL` no `IF`); as demais colunas,
+    nas fixas (com `<>` no lugar de `IS DISTINCT FROM`, o nulo escaparia). O `id` nulo vai pelo
+    ORM (`update(id=None)`) e o cenário é sem jogadores, como no teste do `id`."""
+    if campo == "id":
+        batalha = _batalha(
+            cena, status=status, winner=cena.bruno if status == BattleStatus.RESOLVED else None
+        )
+    else:
+        batalha = _em(cena, status)
     antes = _gravada(batalha)
     assert antes is not None
     assert antes["status"] == status  # o efeito existe: a batalha está no estado de partida
