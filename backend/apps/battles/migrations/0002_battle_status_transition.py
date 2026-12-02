@@ -48,7 +48,7 @@ CRIAR = (
            OR NEW.case_id IS DISTINCT FROM OLD.case_id
            OR NEW.rounds IS DISTINCT FROM OLD.rounds
            OR NEW.max_players IS DISTINCT FROM OLD.max_players
-           OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+           OR NEW.created_at <> OLD.created_at THEN
             RAISE EXCEPTION 'battles_battle: as colunas da batalha % são fixas e não mudam', OLD.id;
         END IF;
         IF OLD.status IN ('resolved', 'cancelled')
