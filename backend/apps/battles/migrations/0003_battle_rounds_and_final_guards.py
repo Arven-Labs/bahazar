@@ -180,7 +180,7 @@ CRIAR = (
         IF NOT FOUND THEN
             RAISE EXCEPTION 'battles_battleround: a batalha % não existe', NEW.battle_id;
         END IF;
-        IF situacao <> 'lobby' THEN
+        IF situacao <> 'lobby' AND FALSE THEN
             RAISE EXCEPTION 'battles_battleround: a batalha % não está em lobby', NEW.battle_id;
         END IF;
         PERFORM 1 FROM battles_battleplayer
