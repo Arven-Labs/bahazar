@@ -2,8 +2,9 @@
 
 São testes de CARACTERIZAÇÃO: `draw_drop` saiu de `_abrir_sob_trava` sem mudar o comportamento
 (a batalha 5.2b vai reaproveitá-la), então estes casos fixam o que o trecho já fazia, e os de
-`test_open_case.py` seguem provando o mesmo pela abertura (vários destes casos os duplicam). O
-`randbelow` é trocado por `fixar_sorteio`, como nos vizinhos.
+`test_open_case.py` seguem provando o mesmo pela abertura (vários destes casos os duplicam). A
+exceção são os de pesos inválidos no fim do arquivo: `draw_drop` passou a validar os pesos sozinha.
+O `randbelow` é trocado por `fixar_sorteio`, como nos vizinhos.
 
 O que faria estes testes falharem (conferido contra `apps/cases/services.py`):
 - trocar a ordem das duas chamadas a `randbelow` (primeiro o float, depois o `roll`):
@@ -19,7 +20,9 @@ O que faria estes testes falharem (conferido contra `apps/cases/services.py`):
   999.999 de `test_o_float_fica_na_faixa_da_skin_sorteada` caem;
 - devolver outro `roll` que não o sorteado: o `draw.roll == roll` dos casos de roll cai;
 - aceitar um `roll` do chamador (parâmetro novo na assinatura):
-  `test_draw_drop_nao_aceita_roll_nem_float_do_chamador`.
+  `test_draw_drop_nao_aceita_roll_nem_float_do_chamador`;
+- tirar a validação dos pesos de `draw_drop` (ou validar depois do sorteio):
+  `test_draw_drop_recusa_pesos_invalidos_antes_de_sortear` cai nos 4 casos.
 """
 
 import inspect
@@ -158,3 +161,51 @@ def test_o_roll_e_sorteado_antes_do_float(
 def test_draw_drop_nao_aceita_roll_nem_float_do_chamador() -> None:
     """O `roll` nasce no servidor (SEGURANCA §7): só os drops entram, nada de `roll` ou passo."""
     assert list(inspect.signature(services.draw_drop).parameters) == ["drops"]
+
+
+def _drops_sem_gravar(pesos: list[int]) -> list[CaseDrop]:
+    """Drops só em memória, com a skin de cada um gravada: o banco recusaria estes pesos."""
+    return [
+        CaseDrop(skin=criar_skin_de_caixa(f"skin-{i}", 500, pk=uuid.UUID(int=i + 1)), weight=peso)
+        for i, peso in enumerate(pesos)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("pesos", "mensagem"),
+    [
+        # a soma passa 1 do ROLL_SPACE: o último drop ficaria com 1 roll a menos do que o peso
+        ([100_000, 250_000, 650_001], "os pesos somam 1000001, esperado 1000000"),
+        # a soma falta 1: o roll 999.999 não cairia em drop nenhum
+        ([100_000, 250_000, 649_999], "os pesos somam 999999, esperado 1000000"),
+        # peso 0 com a soma exata: só a regra do peso o recusa
+        ([0, 400_000, 600_000], "peso fora de 1 a 1000000: 0"),
+        ([], "a caixa precisa de pelo menos um drop"),
+    ],
+)
+def test_draw_drop_recusa_pesos_invalidos_antes_de_sortear(
+    monkeypatch: pytest.MonkeyPatch, pesos: list[int], mensagem: str
+) -> None:
+    """ADR 0024: `draw_drop` valida sozinha, sem depender de o chamador (a 5.2b a chama de fora).
+    O erro é o `ValueError` de `rules.validate_weights`, e nada é sorteado antes dele."""
+    drops = _drops_sem_gravar(pesos)
+    chamadas = fixar_sorteio(monkeypatch, roll=0)
+
+    with pytest.raises(ValueError, match=mensagem):
+        services.draw_drop(drops)
+
+    assert chamadas == []
+
+
+def test_draw_drop_com_um_unico_drop_de_soma_exata_sorteia(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A soma exata (1.000.000, o `ROLL_SPACE`) passa na validação e sorteia, até no último roll."""
+    (unico,) = drops = _drops_sem_gravar([rules.ROLL_SPACE])
+    chamadas = fixar_sorteio(monkeypatch, roll=999_999)
+
+    draw = services.draw_drop(drops)
+
+    assert draw.roll == 999_999
+    assert draw.drop is unico
+    assert chamadas == [rules.ROLL_SPACE, 10**9 + 1]
