@@ -562,7 +562,7 @@ def start_battle(user: User, battle_id: uuid.UUID, *, idempotency_key: str) -> S
     trava (ADR 0016), como em `open_case`.
     """
     chave = _chave_valida(idempotency_key)
-    pedido = request_fingerprint("battle_start", str(user.pk), str(battle_id))
+    pedido = request_fingerprint("battle_start", str(user.pk))
     # Antes de travar quem quer que seja, e SEM trava, recusa quem não pode iniciar e quem não tem
     # saldo: sem isto, qualquer membro com o id da batalha seguraria os usuários dos jogadores a
     # cada tentativa (e uma batalha com um jogador sem saldo faria até 20 sorteios para falhar no
