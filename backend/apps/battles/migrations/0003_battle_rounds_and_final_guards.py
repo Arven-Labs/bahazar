@@ -323,7 +323,8 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="battleround",
             constraint=models.UniqueConstraint(
-                fields=("battle", "user", "round_number"), name="battleround_unique_player_round"
+                fields=("battle", "user", "round_number", "id"),
+                name="battleround_unique_player_round",
             ),
         ),
         migrations.RunSQL(sql=CRIAR, reverse_sql=REMOVER),
