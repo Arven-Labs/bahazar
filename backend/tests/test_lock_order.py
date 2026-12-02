@@ -359,7 +359,12 @@ def test_a_checagem_de_is_active_le_o_banco_depois_de_travar_os_jogadores(
     sqls = [c["sql"] for c in captura.captured_queries]
 
     def so_is_active_nas_colunas(sql: str) -> bool:
-        return sql.partition(" FROM ")[0].strip() == f'SELECT "{USUARIO}"."is_active"'
+        # `values_list` emite `SELECT "accounts_user"."is_active" AS "is_active" FROM ...`.
+        colunas = sql.partition(" FROM ")[0].strip()
+        return colunas in (
+            f'SELECT "{USUARIO}"."is_active"',
+            f'SELECT "{USUARIO}"."is_active" AS "is_active"',
+        )
 
     def is_active_no_where(sql: str) -> bool:
         return " WHERE " in sql and '"is_active"' in sql.split(" WHERE ", 1)[1]
