@@ -376,10 +376,7 @@ def _travar_jogadores(ids: list[uuid.UUID]) -> dict[uuid.UUID, bool]:
     if not ids:
         return {}
     ativos = list(
-        User.objects.select_for_update()
-        .filter(pk__in=ids)
-        .order_by("pk")
-        .values_list("is_active", flat=True)
+        User.objects.select_for_update().filter(pk__in=ids).values_list("is_active", flat=True)
     )
     return dict(zip(ids, ativos, strict=True))
 
