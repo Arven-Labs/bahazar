@@ -2,14 +2,17 @@
 
 São testes de CARACTERIZAÇÃO: `draw_drop` saiu de `_abrir_sob_trava` sem mudar o comportamento
 (a batalha 5.2b vai reaproveitá-la), então estes casos fixam o que o trecho já fazia, e os de
-`test_open_case.py` seguem provando o mesmo pela abertura. O `randbelow` é trocado por
-`fixar_sorteio`, como nos vizinhos.
+`test_open_case.py` seguem provando o mesmo pela abertura (vários destes casos os duplicam). O
+`randbelow` é trocado por `fixar_sorteio`, como nos vizinhos.
 
 O que faria estes testes falharem (conferido contra `apps/cases/services.py`):
 - trocar a ordem das duas chamadas a `randbelow` (primeiro o float, depois o `roll`):
-  `test_o_roll_e_sorteado_antes_do_float` cai, porque `chamadas` fica `[10**9 + 1, 1_000_000]`.
-  Só ele pega: o `falso` de `fixar_sorteio` responde pelo limite, então `roll`, drop e float
-  saem iguais nos outros casos;
+  `test_o_roll_e_sorteado_antes_do_float` cai, porque `chamadas` fica `[10**9 + 1, 1_000_000]`
+  (o `falso` de `fixar_sorteio` responde pelo limite, então `roll`, drop e float saem iguais).
+  Mas `test_o_servidor_sorteia_o_roll_e_o_float_uma_vez_cada` (`test_open_case.py`) já prende
+  essa mesma lista pela abertura: este teste é duplicado;
+- reordenar os drops dentro de `draw_drop` (por exemplo `sorted` por `skin_id`):
+  `test_draw_drop_usa_a_ordem_recebida_e_nao_reordena_por_skin_id` cai;
 - escolher o drop por outro índice (por exemplo sempre `drops[0]`) ou tirar a soma acumulada dos
   pesos: os casos de fronteira de `test_o_roll_escolhe_o_drop_pela_soma_acumulada_dos_pesos` caem;
 - tirar o float da faixa da skin SORTEADA (usar a do 1º drop): os casos com `roll` 600.000 e
@@ -115,10 +118,36 @@ def test_o_float_fica_na_faixa_da_skin_sorteada(
     assert draw.float_value == Decimal(float_esperado)
 
 
+@pytest.mark.parametrize(
+    ("roll", "skin"),
+    [
+        (0, "skin-b"),  # com a lista invertida o 1º drop é o de 40%
+        (399_999, "skin-b"),  # o último roll dele
+        (400_000, "skin-a"),  # o primeiro roll do de 60%
+        (999_999, "skin-a"),
+    ],
+)
+def test_draw_drop_usa_a_ordem_recebida_e_nao_reordena_por_skin_id(
+    cena_de_abertura: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, roll: int, skin: str
+) -> None:
+    """Os mesmos drops 60/40 (A, com 60%, vem antes de B por `skin_id`) passados ao contrário: a
+    soma acumulada anda na ordem recebida (B 40%, depois A 60%). Falha se `draw_drop` reordenar."""
+    fixar_sorteio(monkeypatch, roll=roll)
+    invertidos = list(reversed(_drops_de(cena_de_abertura.caixa)))
+    assert [d.weight for d in invertidos] == [400_000, 600_000]  # a premissa: B vem primeiro
+
+    draw = services.draw_drop(invertidos)
+
+    assert draw.roll == roll
+    assert draw.drop.skin.external_id == skin
+
+
 def test_o_roll_e_sorteado_antes_do_float(
     cena_de_abertura: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A ordem das chamadas a `randbelow` é contrato: o `roll` (1.000.000), depois o float."""
+    """Caracterização: o `roll` (1.000.000) sai antes do float (10^9 + 1). Duplica o que
+    `test_o_servidor_sorteia_o_roll_e_o_float_uma_vez_cada` (`test_open_case.py`) já prende pela
+    abertura; a ordem foi mantida como estava, sem efeito observável com o `secrets` de verdade."""
     chamadas = fixar_sorteio(monkeypatch, roll=0)
 
     services.draw_drop(_drops_de(cena_de_abertura.caixa))
