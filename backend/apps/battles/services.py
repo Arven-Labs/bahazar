@@ -143,9 +143,8 @@ def _travar_jogador(user: User) -> bool:
     Devolve `is_active` lido do banco, já sob a trava. Criar e entrar recusam o inativo; sair e
     cancelar ignoram o valor (sair nunca pode ser recusado por isso).
     """
-    return bool(
-        User.objects.select_for_update().values_list("is_active", flat=True).get(pk=user.pk)
-    )
+    User.objects.select_for_update().values_list("is_active", flat=True).get(pk=user.pk)
+    return bool(user.is_active)
 
 
 def _travar_batalha(battle_id: uuid.UUID) -> Battle:
