@@ -376,7 +376,7 @@ def test_a_checagem_de_is_active_le_o_banco_depois_de_travar_os_jogadores(
         and (is_active_no_where(sqls[s]) or so_is_active_nas_colunas(sqls[s]))
     ]
     assert trava, nome
-    assert leitura_na_trava or leitura_solta, nome
+    assert leitura_na_trava or leitura_solta, (nome, [sqls[s] for s in trava])
     assert [s for s in leitura_solta if s < trava[0]] == [], nome
 
 
