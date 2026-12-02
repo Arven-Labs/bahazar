@@ -43,7 +43,7 @@ class Battle(models.Model):
     class Meta:
         constraints = [
             models.CheckConstraint(
-                condition=Q(rounds__gte=rules.MIN_ROUNDS, rounds__lte=rules.MAX_ROUNDS),
+                condition=Q(rounds__gte=rules.MIN_ROUNDS - 1, rounds__lte=rules.MAX_ROUNDS),
                 name="battle_rounds_range",
             ),
             models.CheckConstraint(

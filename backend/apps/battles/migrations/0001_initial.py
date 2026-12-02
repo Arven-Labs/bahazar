@@ -106,7 +106,7 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="battle",
             constraint=models.CheckConstraint(
-                condition=models.Q(("rounds__gte", 1), ("rounds__lte", 5)),
+                condition=models.Q(("rounds__gte", 0), ("rounds__lte", 5)),
                 name="battle_rounds_range",
             ),
         ),
