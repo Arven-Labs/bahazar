@@ -24,6 +24,7 @@ INSTALLED_APPS = [
     "apps.trades",
     "apps.marketplace",
     "apps.cases",
+    "apps.battles",
 ]
 
 MIDDLEWARE = [

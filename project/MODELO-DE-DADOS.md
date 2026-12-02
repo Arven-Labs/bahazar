@@ -83,6 +83,12 @@ O **desgaste** (FN/MW/FT/WW/BS) não é coluna: é derivado de `float_value` por
 ### 3.5.1 Trade-up: consumo de itens
 As instâncias consumidas **não são apagadas**: recebem `skin_instances.consumed_at` (e `consumed_ref_id`). Elas somem do inventário, do mercado e do ranking pelo filtro `consumed_at IS NULL`, mas permanecem para auditoria. Vale para qualquer "destruição" futura. Alternativa descartada: `DELETE` (perde histórico e quebra FK de `tradeup_inputs`).
 
+### 3.5.2 Batalhas de caixa (módulo `battles`; **5.2a: só o lobby**, ADR 0024)
+| Tabela | Campos principais | Constraints e índices |
+|---|---|---|
+| `battles` (**5.2a**) | `id`, `room_id` → rooms, `creator_id` → users, `case_id` → cases, `rounds` smallint, `max_players` smallint, `status` (`lobby`\|`resolved`\|`cancelled`, padrão `lobby`), `winner_id` → users (nulo), `created_at` | todas as FKs `PROTECT`; `rounds` de 1 a 5 (`battle_rounds_range`); `max_players` de 2 a 4 (`battle_max_players_range`); `status` válido (`battle_status_valid`); `winner_id` nulo se e só se `status <> 'resolved'` (`battle_winner_iff_resolved`; o banco não impõe que o vencedor seja jogador da batalha). Os limites (2 a 4 jogadores, 1 a 5 rodadas) são **assumidos** no ADR 0024, não medidos. Sem `idempotency_key` na linha: criar e entrar usam só o `run_once` (a guarda durável por `UNIQUE` é do início, 5.2b) |
+| `battle_players` (**5.2a**) | `id`, `battle_id` → battles, `user_id` → users, `joined_at` | `UNIQUE(battle_id, user_id)` (`battleplayer_unique_user`); FKs `PROTECT`; quem sai do lobby tem a linha apagada (a vaga volta), e o cancelamento mantém as linhas. `battle_rounds` (rodadas sorteadas) chega com a 5.2b |
+
 ### 3.6 Progressão e competição
 | Tabela | Campos principais | Constraints e índices |
 |---|---|---|
