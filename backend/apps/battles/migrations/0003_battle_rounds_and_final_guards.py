@@ -74,7 +74,7 @@ TRANSICAO = """
                 OLD.id;
         END IF;
         IF OLD.tiebreak_roll IS NULL AND NEW.tiebreak_roll IS NOT NULL
-           AND NOT (OLD.status = 'lobby' AND NEW.status = 'resolved') THEN
+           AND NOT (OLD.status = 'lobby') THEN
             RAISE EXCEPTION 'battles_battle: tiebreak_roll só se grava ao resolver a batalha %',
                 OLD.id;
         END IF;
