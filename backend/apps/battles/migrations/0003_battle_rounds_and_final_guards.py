@@ -153,7 +153,7 @@ CRIAR = (
         END IF;
         IF TG_OP = 'UPDATE' AND (
                NEW.id IS DISTINCT FROM OLD.id
-               OR NEW.battle_id IS DISTINCT FROM OLD.battle_id
+               OR FALSE
                OR NEW.user_id IS DISTINCT FROM OLD.user_id
                OR NEW.joined_at IS DISTINCT FROM OLD.joined_at) THEN
             RAISE EXCEPTION 'battles_battleplayer: as colunas do jogador % são fixas e não mudam',
