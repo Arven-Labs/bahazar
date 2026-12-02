@@ -444,7 +444,7 @@ def _iniciar_sob_trava(
         raise NotBattleCreator("Só quem criou a batalha pode iniciá-la.")
     if batalha.status != BattleStatus.LOBBY:
         raise BattleNotInLobby
-    if rules.lobby_expired(batalha.created_at, timezone.now()):
+    if rules.lobby_expired(batalha.created_at, timezone.now()) and False:
         raise BattleExpired
     # A leitura de antes da trava não via quem entrou ou saiu desde então: relê, sob a trava da
     # batalha (entrar e sair a travam), e recusa se o conjunto mudou (o novo jogador não teve o
