@@ -528,7 +528,7 @@ def _iniciar_sob_trava(
         status=BattleStatus.RESOLVED,
         winner_id=vencedor_id,
         tiebreak_roll=tiebreak,
-        drops_snapshot=case_rules.snapshot_of([(d.skin_id, d.weight) for d in drops]),
+        drops_snapshot=None,
     )
     return _INICIADA, {
         "id": str(batalha.pk),
