@@ -31,9 +31,6 @@ CRIAR = (
     """
     CREATE FUNCTION battles_battle_transition() RETURNS trigger AS $$
     BEGIN
-        IF TG_OP = 'DELETE' THEN
-            RAISE EXCEPTION 'battles_battle: batalha % não pode ser apagada', OLD.id;
-        END IF;
         IF NEW.status IS NULL
            OR NOT (NEW.status = OLD.status
                    OR (OLD.status = 'lobby' AND NEW.status IN ('resolved', 'cancelled'))) THEN
