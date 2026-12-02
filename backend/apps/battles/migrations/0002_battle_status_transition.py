@@ -39,9 +39,6 @@ CRIAR = (
                    OR (OLD.status = 'lobby' AND NEW.status IN ('resolved', 'cancelled'))) THEN
             RAISE EXCEPTION 'battles_battle: status % -> % não é permitido', OLD.status, NEW.status;
         END IF;
-        IF OLD.winner_id IS NOT NULL AND NEW.winner_id IS DISTINCT FROM OLD.winner_id THEN
-            RAISE EXCEPTION 'battles_battle: o vencedor da batalha % não pode mudar', OLD.id;
-        END IF;
         IF NEW.id IS DISTINCT FROM OLD.id
            OR NEW.room_id IS DISTINCT FROM OLD.room_id
            OR NEW.creator_id IS DISTINCT FROM OLD.creator_id
