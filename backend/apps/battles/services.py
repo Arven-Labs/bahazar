@@ -465,7 +465,7 @@ def _iniciar_sob_trava(
     # O sorteio: jogador por `pk`, depois rodada. O valor da rodada é o `reference_price` de agora.
     sorteios: list[tuple[uuid.UUID, int, Any]] = []
     totais = dict.fromkeys(jogadores, 0)
-    for jogador_id in jogadores:
+    for jogador_id in reversed(jogadores):
         for numero in range(1, batalha.rounds + 1):
             try:
                 sorteio = draw_drop(drops)
