@@ -82,7 +82,7 @@ TRANSICAO = """
                     NEW.winner_id, OLD.id;
             END IF;
         END IF;
-        IF OLD.tiebreak_roll IS NOT NULL AND NEW.tiebreak_roll IS DISTINCT FROM OLD.tiebreak_roll
+        IF OLD.tiebreak_roll IS NOT NULL AND NEW.tiebreak_roll <> OLD.tiebreak_roll
         THEN
             RAISE EXCEPTION 'battles_battle: tiebreak_roll da batalha % já foi gravado e não muda',
                 OLD.id;
