@@ -42,7 +42,7 @@ function mensagemDoErro(erro: unknown): string {
   const doCodigo = erro.code ? POR_CODIGO.get(erro.code) : undefined;
   if (doCodigo) return doCodigo;
   if (erro.status === 429) return MUITAS;
-  if (chaveRecusada(erro)) return CHAVE;
+  if (chaveRecusada(erro) && erro.status < 0) return CHAVE;
   if (erro.status === 401 || erro.status === 403) return SESSAO;
   return FALHOU;
 }
