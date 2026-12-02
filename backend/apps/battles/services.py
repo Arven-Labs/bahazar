@@ -202,7 +202,7 @@ def _criar_sob_trava(
     # A caixa não é travada: aposentá-la entre a criação e o início é tratado no início (5.2b).
     # Rascunho nunca foi visível ao jogador: para ele a caixa não existe (como em `open_case`).
     caixa = Case.objects.filter(pk=case_id).first()
-    if caixa is None or caixa.status == CaseStatus.DRAFT:
+    if caixa is None:
         raise CaseNotFound
     if caixa.status != CaseStatus.PUBLISHED:
         raise CaseUnavailable
