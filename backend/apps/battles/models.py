@@ -61,8 +61,8 @@ class Battle(models.Model):
             models.CheckConstraint(
                 condition=Q(status__in=BattleStatus.values), name="battle_status_valid"
             ),
-            # A batalha resolvida TEM vencedor; lobby e cancelada ficam sem. O banco não impõe que o
-            # vencedor seja um dos jogadores (CHECK não vê outra tabela): isso é do serviço.
+            # A batalha resolvida TEM vencedor; lobby e cancelada ficam sem. Que o vencedor seja um
+            # dos jogadores o CHECK não vê (outra tabela): quem impõe é o trigger da migração 0003.
             models.CheckConstraint(
                 condition=Q(status=BattleStatus.RESOLVED, winner__isnull=False)
                 | (~Q(status=BattleStatus.RESOLVED) & Q(winner__isnull=True)),

@@ -35,6 +35,11 @@ _VENCEDOR_FORA = "battles_battle: o vencedor {winner} não é jogador da batalha
 _VENCEDOR_SO_AO_RESOLVER = "battles_battle: a batalha {id} só ganha vencedor ao ser resolvida"
 _FORA_DO_LOBBY = "battles_battleplayer: a batalha {id} não está em lobby"
 _JOGADOR_FIXO = "battles_battleplayer: as colunas do jogador {id} são fixas e não mudam"
+_JOGADOR_SEM_BATALHA = "battles_battleplayer: a batalha {id} não existe"
+_NASCE_EM_LOBBY = "battles_battle: a batalha nasce em lobby, sem vencedor, desempate nem retrato"
+_RODADA_SEM_BATALHA = "battles_battleround: a batalha {id} não existe"
+_RODADA_FORA_DO_LOBBY = "battles_battleround: a batalha {id} não está em lobby"
+_RODADA_DE_QUEM_NAO_JOGA = "battles_battleround: o jogador {user} não está na batalha {id}"
 
 _SNAPSHOT = [["skin-a", 600_000], ["skin-b", 400_000]]
 _OUTRO_SNAPSHOT = [["skin-a", 500_000], ["skin-b", 500_000]]
@@ -52,7 +57,7 @@ def _rodada(batalha: Battle, jogador: Any, numero: int = 1, **mudancas: Any) -> 
         owner=jogador, skin=skin, float_value=Decimal("0.5"), acquired_via=AcquiredVia.CASE_OPENING
     )
     dados: dict[str, Any] = {
-        "battle": batalha,
+        "battle_id": batalha.pk,
         "user": jogador,
         "round_number": numero,
         "roll": 123_456,
@@ -281,19 +286,11 @@ def test_coluna_so_se_grava_na_transicao_para_resolvida(
     ids=["-1", "0", "3", "4"],
 )
 def test_o_desempate_e_um_indice_de_0_a_3(cena: SimpleNamespace, valor: int, aceito: bool) -> None:
-    """O desempate é o índice sorteado entre 2 a 4 empatados: `MAX_PLAYERS - 1` no máximo."""
-    erro = _tentar(
-        lambda: Battle.objects.create(
-            room=cena.sala,
-            creator=cena.ana,
-            case=cena.caixa,
-            rounds=2,
-            max_players=3,
-            status=BattleStatus.RESOLVED,
-            winner=cena.bruno,
-            tiebreak_roll=valor,
-        )
-    )
+    """O desempate é o índice sorteado entre 2 a 4 empatados: `MAX_PLAYERS - 1` no máximo. Chega
+    pela resolução (o INSERT já final é recusado pelo trigger)."""
+    batalha = _lobby(cena)
+
+    erro = _resolver(batalha, cena.bruno, tiebreak_roll=valor)
 
     if aceito:
         assert erro is None, erro
@@ -473,6 +470,109 @@ def test_nao_se_move_jogador_de_um_lobby_para_uma_batalha_final(
     problemas = _problemas_da_recusa(erro, _FORA_DO_LOBBY.format(id=destino.pk))
     if BattlePlayer.objects.get(pk=bruno.pk).battle_id != origem.pk:
         problemas.append("o jogador foi movido")
+    assert not problemas, problemas
+
+
+# --- o INSERT (achados 1 e 2 do auditor) --------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "mudancas",
+    [
+        pytest.param({"status": BattleStatus.RESOLVED, "winner": "bruno"}, id="resolvida"),
+        pytest.param({"status": BattleStatus.CANCELLED}, id="cancelada"),
+        pytest.param({"status": "finished"}, id="status desconhecido"),
+        pytest.param({"winner": "bruno"}, id="lobby com vencedor"),
+        pytest.param({"tiebreak_roll": 1}, id="lobby com desempate"),
+        pytest.param({"drops_snapshot": _SNAPSHOT}, id="lobby com retrato"),
+    ],
+)
+def test_a_batalha_so_nasce_em_lobby_sem_vencedor_nem_gravacoes(
+    cena: SimpleNamespace, mudancas: dict[str, Any]
+) -> None:
+    dados: dict[str, Any] = {
+        "room": cena.sala,
+        "creator": cena.ana,
+        "case": cena.caixa,
+        "rounds": 2,
+        "max_players": 3,
+    }
+    assert _tentar(lambda: Battle.objects.create(**dados)) is None  # o efeito existe
+    antes = Battle.objects.count()
+    dados.update({k: cena.bruno if v == "bruno" else v for k, v in mudancas.items()})
+
+    erro = _tentar(lambda: Battle.objects.create(**dados))
+
+    problemas = _problemas_da_recusa(erro, _NASCE_EM_LOBBY)
+    if Battle.objects.count() != antes:
+        problemas.append("a batalha foi gravada")
+    assert not problemas, problemas
+
+
+def test_jogador_nao_entra_antes_da_batalha_existir(cena: SimpleNamespace) -> None:
+    """As FKs do Django são `DEFERRED`: sem o trigger, o jogador entraria numa batalha que nasceria
+    depois já final. O trigger recusa na hora (falha fechada, sem batalha não há `lobby`)."""
+    inexistente = uuid.uuid4()
+
+    erro = _tentar(lambda: BattlePlayer.objects.create(battle_id=inexistente, user=cena.bruno))
+
+    problemas = _problemas_da_recusa(erro, _JOGADOR_SEM_BATALHA.format(id=inexistente))
+    if BattlePlayer.objects.filter(user=cena.bruno).exists():
+        problemas.append("o jogador foi gravado")
+    assert not problemas, problemas
+
+
+def test_a_rodada_so_entra_com_a_batalha_em_lobby_e_de_quem_joga_nela(
+    cena: SimpleNamespace,
+) -> None:
+    batalha = _lobby(cena)
+    assert _tentar(lambda: _rodada(batalha, cena.bruno)) is None  # o efeito existe: o válido passa
+
+    erro = _tentar(lambda: _rodada(batalha, cena.dora))
+
+    assert not _problemas_da_recusa(
+        erro, _RODADA_DE_QUEM_NAO_JOGA.format(user=cena.dora.pk, id=batalha.pk)
+    )
+    assert BattleRound.objects.count() == 1
+
+
+def test_a_rodada_de_quem_joga_so_em_outra_batalha_e_recusada(cena: SimpleNamespace) -> None:
+    """A dora joga numa OUTRA batalha: ser jogador em qualquer lugar não basta."""
+    batalha = _lobby(cena)
+    lobby_direto(cena.sala, cena.dora, cena.outra_caixa)
+    assert BattlePlayer.objects.filter(user=cena.dora).exists()  # o efeito existe
+
+    erro = _tentar(lambda: _rodada(batalha, cena.dora))
+
+    assert not _problemas_da_recusa(
+        erro, _RODADA_DE_QUEM_NAO_JOGA.format(user=cena.dora.pk, id=batalha.pk)
+    )
+    assert BattleRound.objects.count() == 0
+
+
+@_FINAIS
+def test_a_rodada_nao_entra_em_batalha_final(cena: SimpleNamespace, status: str) -> None:
+    batalha = _final(cena, status)
+    assert BattlePlayer.objects.filter(battle=batalha, user=cena.bruno).exists()
+
+    erro = _tentar(lambda: _rodada(batalha, cena.bruno))
+
+    problemas = _problemas_da_recusa(erro, _RODADA_FORA_DO_LOBBY.format(id=batalha.pk))
+    if BattleRound.objects.count() != 0:
+        problemas.append("a rodada foi gravada")
+    assert not problemas, problemas
+
+
+def test_a_rodada_nao_entra_em_batalha_que_nao_existe(cena: SimpleNamespace) -> None:
+    batalha = _lobby(cena)
+    inexistente = uuid.uuid4()
+    rodada_valida = _rodada(batalha, cena.bruno)  # o efeito existe: o válido passa
+
+    erro = _tentar(lambda: _rodada(batalha, cena.bruno, 2, battle_id=inexistente))
+
+    problemas = _problemas_da_recusa(erro, _RODADA_SEM_BATALHA.format(id=inexistente))
+    if BattleRound.objects.count() != 1 or not BattleRound.objects.filter(pk=rodada_valida.pk):
+        problemas.append("a contagem de rodadas mudou")
     assert not problemas, problemas
 
 

@@ -21,11 +21,25 @@ from django.db import migrations, models
 #       valor só em `lobby -> resolved`, e gravados não mudam nem voltam a nulo. Regravar o mesmo
 #       valor (um `save()` completo) passa. Coluna nova que a 5.2b2 ou a 5.2c acrescentar nasce
 #       livre: refazer a função numa 0004.
-# 2. `battles_battleplayer_guard`: jogador só entra, sai ou muda com a batalha em `lobby` (os dois
-#    lados do UPDATE), e `id`, `battle_id`, `user_id` e `joined_at` nunca mudam. O `FOR SHARE` na
-#    batalha é o de `cases_casedrop_freeze`: sem ele o trigger lê o status SEM esperar uma resolução
-#    em curso (a versão não comitada é invisível).
-# 3. `battles_battleround_append_only`: rodada só se insere.
+#    Limite conhecido da regra 7: o `FOR SHARE` na linha do jogador e o `FOR SHARE` na batalha do
+#    guard abaixo têm ordem oposta (batalha -> jogador na resolução; jogador -> batalha num
+#    `DELETE` direto do jogador). Os serviços travam a batalha antes de qualquer jogador, então o
+#    ciclo só existe por SQL direto ou admin, e quem sobra vê o estado certo (um dos dois aborta
+#    com `deadlock detected`). Hipótese do auditor, não medida por `pg_locks`.
+# 2. `battles_battle_insert_guard`: a batalha só NASCE em `lobby`, sem vencedor, `tiebreak_roll` nem
+#    `drops_snapshot` (decisão do dono, 2026-12-02, que revogou o "INSERT livre" da 0002: sem ele
+#    um INSERT já `resolved` contornava as regras 7 e 8).
+# 3. `battles_battleplayer_guard`: jogador só entra, sai ou muda com a batalha em `lobby` (os dois
+#    lados do UPDATE), e `id`, `battle_id`, `user_id` e `joined_at` nunca mudam. Batalha que não
+#    existe também recusa (as FKs do Django são `DEFERRED`: sem isto o jogador entraria antes da
+#    batalha, que nasceria depois já final). O `FOR SHARE` na batalha é o de
+#    `cases_casedrop_freeze`: sem ele o trigger lê o status SEM esperar uma resolução em curso (a
+#    versão não comitada é invisível).
+# 4. `battles_battleround_insert_guard`: rodada só entra com a batalha em `lobby` e de quem é jogador
+#    dela (mudança do coordenador, fora do plano, a pedido do achado 2 do auditor e aprovada pelo
+#    dono em 2026-12-02): a 5.2b2 insere as rodadas antes do UPDATE final. `FOR SHARE` na batalha e
+#    depois na linha do jogador, a mesma ordem da regra 7.
+# 5. `battles_battleround_append_only`: rodada nunca muda nem é apagada.
 
 _ANTIGA = import_module("apps.battles.migrations.0002_battle_status_transition")
 
@@ -96,19 +110,44 @@ TRANSICAO = """
 CRIAR = (
     TRANSICAO,
     """
+    CREATE FUNCTION battles_battle_insert_guard() RETURNS trigger AS $$
+    BEGIN
+        IF NEW.status IS DISTINCT FROM 'lobby'
+           OR NEW.winner_id IS NOT NULL
+           OR NEW.tiebreak_roll IS NOT NULL
+           OR NEW.drops_snapshot IS NOT NULL THEN
+            RAISE EXCEPTION
+                'battles_battle: a batalha nasce em lobby, sem vencedor, desempate nem retrato';
+        END IF;
+        RETURN NEW;
+    END;
+    $$ LANGUAGE plpgsql
+    """,
+    """
+    CREATE TRIGGER battles_battle_insert_guard
+    BEFORE INSERT ON battles_battle
+    FOR EACH ROW EXECUTE FUNCTION battles_battle_insert_guard()
+    """,
+    """
     CREATE FUNCTION battles_battleplayer_guard() RETURNS trigger AS $$
     DECLARE
         situacao text;
     BEGIN
         IF TG_OP IN ('UPDATE', 'DELETE') THEN
             SELECT status INTO situacao FROM battles_battle WHERE id = OLD.battle_id FOR SHARE;
-            IF situacao IS NOT NULL AND situacao <> 'lobby' THEN
+            IF NOT FOUND THEN
+                RAISE EXCEPTION 'battles_battleplayer: a batalha % não existe', OLD.battle_id;
+            END IF;
+            IF situacao <> 'lobby' THEN
                 RAISE EXCEPTION 'battles_battleplayer: a batalha % não está em lobby', OLD.battle_id;
             END IF;
         END IF;
         IF TG_OP IN ('INSERT', 'UPDATE') THEN
             SELECT status INTO situacao FROM battles_battle WHERE id = NEW.battle_id FOR SHARE;
-            IF situacao IS NOT NULL AND situacao <> 'lobby' THEN
+            IF NOT FOUND THEN
+                RAISE EXCEPTION 'battles_battleplayer: a batalha % não existe', NEW.battle_id;
+            END IF;
+            IF situacao <> 'lobby' THEN
                 RAISE EXCEPTION 'battles_battleplayer: a batalha % não está em lobby', NEW.battle_id;
             END IF;
         END IF;
@@ -133,6 +172,33 @@ CRIAR = (
     FOR EACH ROW EXECUTE FUNCTION battles_battleplayer_guard()
     """,
     """
+    CREATE FUNCTION battles_battleround_insert_guard() RETURNS trigger AS $$
+    DECLARE
+        situacao text;
+    BEGIN
+        SELECT status INTO situacao FROM battles_battle WHERE id = NEW.battle_id FOR SHARE;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'battles_battleround: a batalha % não existe', NEW.battle_id;
+        END IF;
+        IF situacao <> 'lobby' THEN
+            RAISE EXCEPTION 'battles_battleround: a batalha % não está em lobby', NEW.battle_id;
+        END IF;
+        PERFORM 1 FROM battles_battleplayer
+        WHERE battle_id = NEW.battle_id AND user_id = NEW.user_id FOR SHARE;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'battles_battleround: o jogador % não está na batalha %',
+                NEW.user_id, NEW.battle_id;
+        END IF;
+        RETURN NEW;
+    END;
+    $$ LANGUAGE plpgsql
+    """,
+    """
+    CREATE TRIGGER battles_battleround_insert_guard
+    BEFORE INSERT ON battles_battleround
+    FOR EACH ROW EXECUTE FUNCTION battles_battleround_insert_guard()
+    """,
+    """
     CREATE FUNCTION battles_battleround_append_only() RETURNS trigger AS $$
     BEGIN
         RAISE EXCEPTION 'battles_battleround é append-only: % bloqueado', TG_OP;
@@ -149,6 +215,10 @@ CRIAR = (
 REMOVER = (
     "DROP TRIGGER battles_battleround_append_only ON battles_battleround",
     "DROP FUNCTION battles_battleround_append_only()",
+    "DROP TRIGGER battles_battleround_insert_guard ON battles_battleround",
+    "DROP FUNCTION battles_battleround_insert_guard()",
+    "DROP TRIGGER battles_battle_insert_guard ON battles_battle",
+    "DROP FUNCTION battles_battle_insert_guard()",
     "DROP TRIGGER battles_battleplayer_guard ON battles_battleplayer",
     "DROP FUNCTION battles_battleplayer_guard()",
     # Volta a função da 0002 (o trigger dela continua ligado).
