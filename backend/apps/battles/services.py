@@ -569,7 +569,7 @@ def start_battle(user: User, battle_id: uuid.UUID, *, idempotency_key: str) -> S
     # fim). A conferência sob trava, dentro da transação, continua sendo a verdade.
     previa = Battle.objects.select_related("case").filter(pk=battle_id).first()
     if previa is None:
-        raise BattleNotFound
+        raise NotRoomMember
     if user.pk not in _membros_ativos(previa.room_id):
         raise NotRoomMember
     if previa.creator_id != user.pk:
