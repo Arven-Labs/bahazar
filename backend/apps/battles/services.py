@@ -5,13 +5,19 @@ batalha só lê a caixa (`cases.models`) para saber se está publicada. A cobran
 com o início da batalha (5.2b).
 
 Ordem de trava (ADR 0016): o jogador primeiro, depois a linha da batalha, nunca o contrário. A
-caixa não é travada no lobby. Travar a batalha em entrar, sair e cancelar é o que serializa a
-checagem de vaga (duas entradas simultâneas não passam do `max_players`) e o cancelamento.
+caixa não leva `SELECT ... FOR UPDATE` no lobby, mas o INSERT de `Battle` toma `KEY SHARE` nas
+linhas de `cases_case`, `rooms_room` e do criador, pelas FKs (o PostgreSQL o faz sozinho). Sem
+ciclo conhecido, mas NÃO verificado por `pg_locks`: o que o CI prova é a ordem dos `FOR UPDATE`
+emitidos (`tests/test_lock_order.py`). Travar a batalha em entrar, sair e cancelar é o que
+serializa a checagem de vaga (duas entradas simultâneas não passam do `max_players`) e o
+cancelamento.
 
 `Idempotency-Key` em criar e entrar vai só pelo `run_once` (ADR 0014): a guarda durável por
 `UNIQUE` do ADR 0024 é do início da batalha. Depois que o registro do `run_once` expira, repetir
-a chave ao entrar dá `AlreadyJoined` (o `UNIQUE(battle, user)` impede a duplicata), e repetir ao
-criar cria outra batalha (a linha não guarda a chave).
+a chave ao entrar: se a pessoa continua na batalha, o `exists()` explícito levanta `AlreadyJoined`
+(o `UNIQUE(battle, user)` é só a última rede e daria `IntegrityError`); se ela saiu no
+meio-tempo, a repetição entra de novo em silêncio. Repetir ao criar cria outra batalha (a linha
+não guarda a chave).
 """
 
 import uuid
@@ -274,7 +280,9 @@ def leave_battle(user: User, battle_id: uuid.UUID) -> None:
     """Sai do lobby sem custo (a vaga volta). Se quem sai é o criador, a batalha é cancelada.
 
     Erros: `BattleNotFound`, `NotAPlayer` e `BattleNotInLobby`. Sem `Idempotency-Key`: sair duas
-    vezes dá `NotAPlayer` na segunda, e nada é cobrado nem entregue.
+    vezes dá `NotAPlayer` na segunda para o jogador comum (a linha dele some); para o criador a
+    linha é mantida e a batalha fica `cancelled`, então a segunda dá `BattleNotInLobby`. Nada é
+    cobrado nem entregue.
     """
     with transaction.atomic():
         _travar_jogador(user)

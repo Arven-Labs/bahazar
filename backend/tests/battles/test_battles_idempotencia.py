@@ -1,8 +1,9 @@
 """`Idempotency-Key` ao criar e ao entrar na batalha (ADR 0014 e 0024).
 
 A repetição devolve a resposta já gravada, sem criar nem entrar de novo. A mesma chave com outro
-pedido é recusada. No lobby só há o `run_once` (ADR 0024): criar não tem coluna de chave, e entrar
-tem o `UNIQUE(battle, user)` como rede.
+pedido é recusada. No lobby só há o `run_once` (ADR 0024): criar não tem coluna de chave. Entrar
+tem o `exists()` explícito (`AlreadyJoined`) e, por trás dele, o `UNIQUE(battle, user)`. Repetir a
+chave DEPOIS de o registro expirar não é testado aqui.
 """
 
 from collections.abc import Callable

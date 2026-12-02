@@ -53,9 +53,12 @@ INSTANCIA = "inventory_skininstance"
 CARTEIRA = "economy_wallet"
 
 # Posição de cada tabela na ordem global. Oferta e anúncio dividem o degrau: nenhuma operação
-# trava os dois, e a compra trava só o anúncio. A batalha do lobby (5.2a) também mora nele: ela
-# trava só a própria linha, depois do jogador, e nunca a caixa. (O início da batalha, que trava
-# batalha e depois caixa, é da 5.2b.)
+# trava os dois, e a compra trava só o anúncio. A batalha do lobby (5.2a) e a caixa também estão
+# nesse degrau: como `respeita_a_ordem` aceita posições iguais em qualquer ordem, a posição não
+# distingue "batalha depois da caixa" de "caixa depois da batalha". A proteção real vem das listas
+# EXATAS de `CASOS` (cada operação trava estas tabelas, nesta ordem). O lobby trava só o jogador e
+# a própria batalha, nunca a caixa; o adendo B do ADR 0024 (batalha, depois caixa, no início da
+# batalha) fica para a 5.2b.
 POSICAO = {USUARIO: 0, OFERTA: 1, ANUNCIO: 1, CAIXA: 1, BATALHA: 1, INSTANCIA: 2, CARTEIRA: 3}
 
 # `FOR SHARE` entra porque a abertura de caixa lê a linha da caixa assim (5.1b1): em READ COMMITTED
