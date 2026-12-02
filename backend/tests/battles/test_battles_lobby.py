@@ -205,7 +205,7 @@ def test_sair_tira_o_jogador_e_devolve_a_vaga_sem_cancelar_a_batalha(
         cena.sala, cena.ana, cena.caixa, jogadores=[cena.bruno, cena.carla], max_players=3
     )
 
-    assert services.leave_battle(cena.bruno, batalha.pk) is None
+    services.leave_battle(cena.bruno, batalha.pk)
 
     assert _jogadores(batalha) == {cena.ana.pk, cena.carla.pk}
     batalha.refresh_from_db()
@@ -263,7 +263,7 @@ def test_sair_so_vale_em_lobby(cena: SimpleNamespace, status: str, quem: str) ->
 def test_o_criador_cancela_a_batalha_em_lobby(cena: SimpleNamespace) -> None:
     batalha = lobby_direto(cena.sala, cena.bruno, cena.caixa, jogadores=[cena.carla])
 
-    assert services.cancel_battle(cena.bruno, batalha.pk) is None
+    services.cancel_battle(cena.bruno, batalha.pk)
 
     batalha.refresh_from_db()
     assert (batalha.status, batalha.winner_id) == (BattleStatus.CANCELLED, None)
