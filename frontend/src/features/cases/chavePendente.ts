@@ -39,7 +39,7 @@ export function criarChaves(memoria: Map<string, string>): Chaves {
     gravar(usuarioId, caixaId, chave) {
       const k = par(usuarioId, caixaId);
       // Sempre na memória TAMBÉM: se só a leitura do storage falhar, `ler` ainda acha a chave.
-      memoria.set(k, chave);
+      if (usuarioId === null) memoria.set(k, chave);
       if (usuarioId !== null) {
         try {
           sessionStorage.setItem(PREFIXO + k, chave);
