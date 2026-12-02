@@ -23,8 +23,9 @@ from django.test.utils import CaptureQueriesContext
 
 from apps.accounts.models import User
 from apps.battles import services as battles
+from apps.battles.models import Battle
 from apps.cases import services as cases
-from apps.cases.models import CaseStatus
+from apps.cases.models import Case, CaseStatus
 from apps.economy import services as economy
 from apps.economy.models import Wallet
 from apps.friends import services as friends
@@ -52,14 +53,14 @@ BATALHA = "battles_battle"
 INSTANCIA = "inventory_skininstance"
 CARTEIRA = "economy_wallet"
 
-# Posição de cada tabela na ordem global. Oferta e anúncio dividem o degrau: nenhuma operação
-# trava os dois, e a compra trava só o anúncio. A batalha do lobby (5.2a) e a caixa também estão
-# nesse degrau: como `respeita_a_ordem` aceita posições iguais em qualquer ordem, a posição não
-# distingue "batalha depois da caixa" de "caixa depois da batalha". A proteção real vem das listas
-# EXATAS de `CASOS` (cada operação trava estas tabelas, nesta ordem). O lobby trava só o jogador e
-# a própria batalha, nunca a caixa; o adendo B do ADR 0024 (batalha, depois caixa, no início da
-# batalha) fica para a 5.2b.
-POSICAO = {USUARIO: 0, OFERTA: 1, ANUNCIO: 1, CAIXA: 1, BATALHA: 1, INSTANCIA: 2, CARTEIRA: 3}
+# Posição de cada tabela na ordem global. Oferta, anúncio e batalha dividem o degrau 1: nenhuma
+# operação trava duas delas, e como `respeita_a_ordem` aceita posições iguais em qualquer ordem,
+# a posição não as distingue entre si (a proteção contra isso vem das listas EXATAS de `CASOS`).
+# A caixa fica um degrau ABAIXO da batalha: o nível 2 do ADR 0016 admite "batalha, depois caixa"
+# (adendo B, ADR 0024) e nenhuma operação trava a caixa e depois a batalha. Com os degraus
+# separados, `[CAIXA, BATALHA]` é denunciado e `[BATALHA, CAIXA]` é aceito. Oferta e anúncio
+# antes da caixa não é regra do ADR, só consequência da numeração: nenhuma operação trava os dois.
+POSICAO = {USUARIO: 0, OFERTA: 1, ANUNCIO: 1, BATALHA: 1, CAIXA: 2, INSTANCIA: 3, CARTEIRA: 4}
 
 # `FOR SHARE` entra porque a abertura de caixa lê a linha da caixa assim (5.1b1): em READ COMMITTED
 # uma leitura sem trava veria a caixa publicada enquanto outra transação a aposenta.
@@ -129,6 +130,33 @@ def test_o_detector_ve_a_ordem_invertida_e_a_repetida(cena: SimpleNamespace) -> 
     assert achadas == [CARTEIRA, USUARIO]
     assert not respeita_a_ordem(achadas)
     assert respeita_a_ordem([USUARIO, INSTANCIA, INSTANCIA, CARTEIRA])
+
+
+def test_o_detector_aceita_batalha_depois_da_caixa_e_denuncia_o_contrario(
+    cena: SimpleNamespace,
+) -> None:
+    """Adendo B (ADR 0016): o nível 2 admite batalha e depois caixa. Travas reais, plantadas nas
+    duas ordens, para provar que o detector lê `battles_battle` e `cases_case` e que a posição as
+    separa."""
+    batalha = _lobby(cena)
+
+    def batalha_e_depois_caixa() -> None:
+        with transaction.atomic():
+            list(Battle.objects.select_for_update().filter(pk=batalha.pk))
+            list(Case.objects.select_for_update().filter(pk=batalha.case_id))
+
+    def caixa_e_depois_batalha() -> None:
+        with transaction.atomic():
+            list(Case.objects.select_for_update().filter(pk=batalha.case_id))
+            list(Battle.objects.select_for_update().filter(pk=batalha.pk))
+
+    aceita = tabelas_travadas(batalha_e_depois_caixa)
+    denunciada = tabelas_travadas(caixa_e_depois_batalha)
+
+    assert aceita == [BATALHA, CAIXA]
+    assert respeita_a_ordem(aceita)
+    assert denunciada == [CAIXA, BATALHA]
+    assert not respeita_a_ordem(denunciada)
 
 
 def _criar_oferta(cena: SimpleNamespace) -> Callable[[], Any]:
@@ -308,13 +336,20 @@ def test_a_trava_de_varios_jogadores_ou_carteiras_sai_ordenada_por_id(
         "aceitar oferta de troca",
         "comprar anúncio",
         "transferir entre jogadores",
+        "criar batalha",
+        "entrar na batalha",
     ],
 )
 def test_a_checagem_de_is_active_le_o_banco_depois_de_travar_os_jogadores(
     cena: SimpleNamespace, nome: str
 ) -> None:
     """J4: a leitura de `is_active` vem DEPOIS do `FOR UPDATE` dos jogadores. Antes dele, uma
-    desativação que confirma no meio deixaria a operação agir sobre um estado velho."""
+    desativação que confirma no meio deixaria a operação agir sobre um estado velho.
+
+    Há duas formas válidas de ler: num SELECT solto depois da trava (trocas, mercado, transferência)
+    ou na própria consulta que trava, com `is_active` como única coluna (`_travar_jogador` da
+    batalha, `values_list("is_active")` com `select_for_update`). Falha se não há leitura nenhuma
+    ou se algum SELECT solto de `is_active` vem antes da trava."""
     montar = next(m for n, m, _ in CASOS if n == nome)
     operacao = montar(cena)
 
@@ -322,18 +357,27 @@ def test_a_checagem_de_is_active_le_o_banco_depois_de_travar_os_jogadores(
         operacao()
 
     sqls = [c["sql"] for c in captura.captured_queries]
+
+    def so_is_active_nas_colunas(sql: str) -> bool:
+        return sql.partition(" FROM ")[0].strip() == f'SELECT "{USUARIO}"."is_active"'
+
+    def is_active_no_where(sql: str) -> bool:
+        return " WHERE " in sql and '"is_active"' in sql.split(" WHERE ", 1)[1]
+
     de_jogadores = [s for s in range(len(sqls)) if f'FROM "{USUARIO}"' in sqls[s]]
     trava = [s for s in de_jogadores if _FOR_UPDATE.search(sqls[s])]
-    # `is_active` no WHERE: um SELECT de objeto inteiro também traz a coluna, e não é checagem.
-    leitura = [
+    # Lê `is_active` na própria trava: a coluna é a única da lista. Um SELECT de objeto inteiro
+    # também traz a coluna, e não é checagem.
+    leitura_na_trava = [s for s in trava if so_is_active_nas_colunas(sqls[s])]
+    leitura_solta = [
         s
         for s in de_jogadores
         if not _FOR_UPDATE.search(sqls[s])
-        and " WHERE " in sqls[s]
-        and '"is_active"' in sqls[s].split(" WHERE ", 1)[1]
+        and (is_active_no_where(sqls[s]) or so_is_active_nas_colunas(sqls[s]))
     ]
-    assert trava and leitura, nome
-    assert trava[0] < leitura[0], nome
+    assert trava, nome
+    assert leitura_na_trava or leitura_solta, nome
+    assert [s for s in leitura_solta if s < trava[0]] == [], nome
 
 
 @pytest.mark.parametrize(
