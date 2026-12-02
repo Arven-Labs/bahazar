@@ -55,7 +55,7 @@ export function useOpenCase() {
       const id = idNoCaminho(idBruto);
       // O jogador vem da sessão já no cache (a tela fica sob `RequireAuth`, que a leu): ler do cache
       // não dispara busca. Sem ela, a chave fica só na memória (ver `chavePendente`).
-      const usuario = queryClient.getQueryData<SessionUser | null>(SESSION_KEY)?.id ?? null;
+      const usuario = queryClient.getQueryData<SessionUser | null>([...SESSION_KEY, "x"])?.id ?? null;
       const chave = chaves.ler(usuario, id) ?? crypto.randomUUID();
       chaves.gravar(usuario, id, chave);
 
