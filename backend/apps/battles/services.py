@@ -235,7 +235,7 @@ def create_battle(
     if not rules.max_players_are_valid(max_players):
         raise InvalidMaxPlayers
     pedido = request_fingerprint(
-        "battle_create", str(user.pk), str(room_id), str(case_id), rounds, max_players
+        "battle_create", str(user.pk), str(room_id), rounds, max_players
     )
 
     def operar() -> tuple[int, dict[str, Any]]:
