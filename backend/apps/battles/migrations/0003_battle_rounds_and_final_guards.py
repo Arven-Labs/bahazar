@@ -1,8 +1,159 @@
 import uuid
+from importlib import import_module
 
 import django.db.models.deletion
 from django.conf import settings
 from django.db import migrations, models
+
+# 5.2b1 (ADR 0024): o que o banco impõe para o início da batalha (5.2b2) poder gravar dinheiro e
+# sorteio sem que um bug futuro do serviço reabra uma batalha que acabou. Mesmo desenho das
+# migrações 0001 de `cases` e 0002 daqui: funções plpgsql com `RAISE EXCEPTION`, instruções em
+# tupla. Valem para o usuário da aplicação; o dono da tabela e o superusuário as contornam
+# (`DISABLE TRIGGER`, `session_replication_role`) e `TRUNCATE` não as dispara (ADR 0023).
+#
+# 1. `battles_battle_transition` (a da 0002, refeita com `CREATE OR REPLACE`: a 0002 já foi
+#    mesclada e não se edita). As regras 1 a 5 são as de antes, na mesma ordem. Novas, depois delas:
+#    6. `winner_id` só aparece junto da resolução: de NULL para um valor em `lobby`, com o status
+#       mantido, o trigger recusa com texto próprio (antes só o CHECK, com 23514).
+#    7. Em `lobby -> resolved` o vencedor é jogador DESTA batalha. A leitura é `FOR SHARE`: um
+#       `DELETE` concorrente dessa linha espera a resolução (e a resolução espera o `DELETE`).
+#    8. `tiebreak_roll` e `drops_snapshot` se gravam uma vez, e só nessa transição: nulos viram
+#       valor só em `lobby -> resolved`, e gravados não mudam nem voltam a nulo. Regravar o mesmo
+#       valor (um `save()` completo) passa. Coluna nova que a 5.2b2 ou a 5.2c acrescentar nasce
+#       livre: refazer a função numa 0004.
+# 2. `battles_battleplayer_guard`: jogador só entra, sai ou muda com a batalha em `lobby` (os dois
+#    lados do UPDATE), e `id`, `battle_id`, `user_id` e `joined_at` nunca mudam. O `FOR SHARE` na
+#    batalha é o de `cases_casedrop_freeze`: sem ele o trigger lê o status SEM esperar uma resolução
+#    em curso (a versão não comitada é invisível).
+# 3. `battles_battleround_append_only`: rodada só se insere.
+
+_ANTIGA = import_module("apps.battles.migrations.0002_battle_status_transition")
+
+TRANSICAO = """
+    CREATE OR REPLACE FUNCTION battles_battle_transition() RETURNS trigger AS $$
+    BEGIN
+        IF TG_OP = 'DELETE' THEN
+            RAISE EXCEPTION 'battles_battle: batalha % não pode ser apagada', OLD.id;
+        END IF;
+        IF NEW.status IS NULL
+           OR NOT (NEW.status = OLD.status
+                   OR (OLD.status = 'lobby' AND NEW.status IN ('resolved', 'cancelled'))) THEN
+            RAISE EXCEPTION 'battles_battle: status % -> % não é permitido', OLD.status, NEW.status;
+        END IF;
+        IF OLD.winner_id IS NOT NULL AND NEW.winner_id IS DISTINCT FROM OLD.winner_id THEN
+            RAISE EXCEPTION 'battles_battle: o vencedor da batalha % não pode mudar', OLD.id;
+        END IF;
+        IF NEW.id IS DISTINCT FROM OLD.id
+           OR NEW.room_id IS DISTINCT FROM OLD.room_id
+           OR NEW.creator_id IS DISTINCT FROM OLD.creator_id
+           OR NEW.case_id IS DISTINCT FROM OLD.case_id
+           OR NEW.rounds IS DISTINCT FROM OLD.rounds
+           OR NEW.max_players IS DISTINCT FROM OLD.max_players
+           OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+            RAISE EXCEPTION 'battles_battle: as colunas da batalha % são fixas e não mudam', OLD.id;
+        END IF;
+        IF OLD.status IN ('resolved', 'cancelled')
+           AND (NEW.status IS DISTINCT FROM OLD.status
+                OR NEW.winner_id IS DISTINCT FROM OLD.winner_id) THEN
+            RAISE EXCEPTION 'battles_battle: batalha % está congelada', OLD.id;
+        END IF;
+        IF OLD.status = 'lobby' AND NEW.status = 'lobby' AND NEW.winner_id IS NOT NULL THEN
+            RAISE EXCEPTION 'battles_battle: a batalha % só ganha vencedor ao ser resolvida', OLD.id;
+        END IF;
+        IF OLD.status = 'lobby' AND NEW.status = 'resolved' AND NEW.winner_id IS NOT NULL THEN
+            PERFORM 1 FROM battles_battleplayer
+            WHERE battle_id = OLD.id AND user_id = NEW.winner_id FOR SHARE;
+            IF NOT FOUND THEN
+                RAISE EXCEPTION 'battles_battle: o vencedor % não é jogador da batalha %',
+                    NEW.winner_id, OLD.id;
+            END IF;
+        END IF;
+        IF OLD.tiebreak_roll IS NOT NULL AND NEW.tiebreak_roll IS DISTINCT FROM OLD.tiebreak_roll
+        THEN
+            RAISE EXCEPTION 'battles_battle: tiebreak_roll da batalha % já foi gravado e não muda',
+                OLD.id;
+        END IF;
+        IF OLD.tiebreak_roll IS NULL AND NEW.tiebreak_roll IS NOT NULL
+           AND NOT (OLD.status = 'lobby' AND NEW.status = 'resolved') THEN
+            RAISE EXCEPTION 'battles_battle: tiebreak_roll só se grava ao resolver a batalha %',
+                OLD.id;
+        END IF;
+        IF OLD.drops_snapshot IS NOT NULL AND NEW.drops_snapshot IS DISTINCT FROM OLD.drops_snapshot
+        THEN
+            RAISE EXCEPTION 'battles_battle: drops_snapshot da batalha % já foi gravado e não muda',
+                OLD.id;
+        END IF;
+        IF OLD.drops_snapshot IS NULL AND NEW.drops_snapshot IS NOT NULL
+           AND NOT (OLD.status = 'lobby' AND NEW.status = 'resolved') THEN
+            RAISE EXCEPTION 'battles_battle: drops_snapshot só se grava ao resolver a batalha %',
+                OLD.id;
+        END IF;
+        RETURN NEW;
+    END;
+    $$ LANGUAGE plpgsql
+    """
+
+CRIAR = (
+    TRANSICAO,
+    """
+    CREATE FUNCTION battles_battleplayer_guard() RETURNS trigger AS $$
+    DECLARE
+        situacao text;
+    BEGIN
+        IF TG_OP IN ('UPDATE', 'DELETE') THEN
+            SELECT status INTO situacao FROM battles_battle WHERE id = OLD.battle_id FOR SHARE;
+            IF situacao IS NOT NULL AND situacao <> 'lobby' THEN
+                RAISE EXCEPTION 'battles_battleplayer: a batalha % não está em lobby', OLD.battle_id;
+            END IF;
+        END IF;
+        IF TG_OP IN ('INSERT', 'UPDATE') THEN
+            SELECT status INTO situacao FROM battles_battle WHERE id = NEW.battle_id FOR SHARE;
+            IF situacao IS NOT NULL AND situacao <> 'lobby' THEN
+                RAISE EXCEPTION 'battles_battleplayer: a batalha % não está em lobby', NEW.battle_id;
+            END IF;
+        END IF;
+        IF TG_OP = 'UPDATE' AND (
+               NEW.id IS DISTINCT FROM OLD.id
+               OR NEW.battle_id IS DISTINCT FROM OLD.battle_id
+               OR NEW.user_id IS DISTINCT FROM OLD.user_id
+               OR NEW.joined_at IS DISTINCT FROM OLD.joined_at) THEN
+            RAISE EXCEPTION 'battles_battleplayer: as colunas do jogador % são fixas e não mudam',
+                OLD.id;
+        END IF;
+        IF TG_OP = 'DELETE' THEN
+            RETURN OLD;
+        END IF;
+        RETURN NEW;
+    END;
+    $$ LANGUAGE plpgsql
+    """,
+    """
+    CREATE TRIGGER battles_battleplayer_guard
+    BEFORE INSERT OR UPDATE OR DELETE ON battles_battleplayer
+    FOR EACH ROW EXECUTE FUNCTION battles_battleplayer_guard()
+    """,
+    """
+    CREATE FUNCTION battles_battleround_append_only() RETURNS trigger AS $$
+    BEGIN
+        RAISE EXCEPTION 'battles_battleround é append-only: % bloqueado', TG_OP;
+    END;
+    $$ LANGUAGE plpgsql
+    """,
+    """
+    CREATE TRIGGER battles_battleround_append_only
+    BEFORE UPDATE OR DELETE ON battles_battleround
+    FOR EACH ROW EXECUTE FUNCTION battles_battleround_append_only()
+    """,
+)
+
+REMOVER = (
+    "DROP TRIGGER battles_battleround_append_only ON battles_battleround",
+    "DROP FUNCTION battles_battleround_append_only()",
+    "DROP TRIGGER battles_battleplayer_guard ON battles_battleplayer",
+    "DROP FUNCTION battles_battleplayer_guard()",
+    # Volta a função da 0002 (o trigger dela continua ligado).
+    _ANTIGA.CRIAR[0].replace("CREATE FUNCTION", "CREATE OR REPLACE FUNCTION", 1),
+)
 
 
 class Migration(migrations.Migration):
@@ -72,4 +223,38 @@ class Migration(migrations.Migration):
                 ),
             ],
         ),
+        migrations.AddConstraint(
+            model_name="battle",
+            constraint=models.CheckConstraint(
+                condition=models.Q(("tiebreak_roll__gte", 0), ("tiebreak_roll__lte", 3)),
+                name="battle_tiebreak_roll_range",
+            ),
+        ),
+        migrations.AddConstraint(
+            model_name="battleround",
+            constraint=models.CheckConstraint(
+                condition=models.Q(("roll__gte", 0), ("roll__lt", 1000000)),
+                name="battleround_roll_range",
+            ),
+        ),
+        migrations.AddConstraint(
+            model_name="battleround",
+            constraint=models.CheckConstraint(
+                condition=models.Q(("round_number__gte", 1), ("round_number__lte", 5)),
+                name="battleround_round_number_range",
+            ),
+        ),
+        migrations.AddConstraint(
+            model_name="battleround",
+            constraint=models.CheckConstraint(
+                condition=models.Q(("value__gte", 0)), name="battleround_value_non_negative"
+            ),
+        ),
+        migrations.AddConstraint(
+            model_name="battleround",
+            constraint=models.UniqueConstraint(
+                fields=("battle", "user", "round_number"), name="battleround_unique_player_round"
+            ),
+        ),
+        migrations.RunSQL(sql=CRIAR, reverse_sql=REMOVER),
     ]
