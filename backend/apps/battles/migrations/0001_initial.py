@@ -113,7 +113,7 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="battle",
             constraint=models.CheckConstraint(
-                condition=models.Q(("max_players__gte", 2), ("max_players__lte", 4)),
+                condition=models.Q(("max_players__gte", 1), ("max_players__lte", 4)),
                 name="battle_max_players_range",
             ),
         ),

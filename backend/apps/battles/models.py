@@ -47,7 +47,9 @@ class Battle(models.Model):
                 name="battle_rounds_range",
             ),
             models.CheckConstraint(
-                condition=Q(max_players__gte=rules.MIN_PLAYERS, max_players__lte=rules.MAX_PLAYERS),
+                condition=Q(
+                    max_players__gte=rules.MIN_PLAYERS - 1, max_players__lte=rules.MAX_PLAYERS
+                ),
                 name="battle_max_players_range",
             ),
             models.CheckConstraint(
