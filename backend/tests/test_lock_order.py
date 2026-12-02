@@ -22,6 +22,7 @@ from django.db import connection, transaction
 from django.test.utils import CaptureQueriesContext
 
 from apps.accounts.models import User
+from apps.battles import services as battles
 from apps.cases import services as cases
 from apps.cases.models import CaseStatus
 from apps.economy import services as economy
@@ -30,6 +31,7 @@ from apps.friends import services as friends
 from apps.marketplace import services as market
 from apps.trades import services as trades
 
+from .battles.conftest import caixa_publicada, criar_sala, lobby_direto
 from .cases.conftest import caixa_com_drops, criar_skin_de_caixa
 from .economy.conftest import jogador_sem_saldo_inicial
 from .marketplace.conftest import (
@@ -46,12 +48,15 @@ USUARIO = "accounts_user"
 OFERTA = "trades_tradeoffer"
 ANUNCIO = "marketplace_marketlisting"
 CAIXA = "cases_case"
+BATALHA = "battles_battle"
 INSTANCIA = "inventory_skininstance"
 CARTEIRA = "economy_wallet"
 
 # Posição de cada tabela na ordem global. Oferta e anúncio dividem o degrau: nenhuma operação
-# trava os dois, e a compra trava só o anúncio.
-POSICAO = {USUARIO: 0, OFERTA: 1, ANUNCIO: 1, CAIXA: 1, INSTANCIA: 2, CARTEIRA: 3}
+# trava os dois, e a compra trava só o anúncio. A batalha do lobby (5.2a) também mora nele: ela
+# trava só a própria linha, depois do jogador, e nunca a caixa. (O início da batalha, que trava
+# batalha e depois caixa, é da 5.2b.)
+POSICAO = {USUARIO: 0, OFERTA: 1, ANUNCIO: 1, CAIXA: 1, BATALHA: 1, INSTANCIA: 2, CARTEIRA: 3}
 
 # `FOR SHARE` entra porque a abertura de caixa lê a linha da caixa assim (5.1b1): em READ COMMITTED
 # uma leitura sem trava veria a caixa publicada enquanto outra transação a aposenta.
@@ -193,6 +198,36 @@ def _abrir_caixa(cena: SimpleNamespace) -> Callable[[], Any]:
     return lambda: cases.open_case(cena.ana, caixa.pk, idempotency_key=chave)
 
 
+def _lobby(cena: SimpleNamespace, **mudancas: Any) -> Any:
+    """Uma batalha em lobby, da ana, num grupo onde o bruno também é membro. O cenário entra
+    pelo ORM: aqui só conta o SQL da operação medida."""
+    sala = criar_sala("Grupo de batalha", cena.ana, [cena.bruno])
+    return lobby_direto(sala, cena.ana, caixa_publicada("Caixa de batalha"), **mudancas)
+
+
+def _criar_batalha(cena: SimpleNamespace) -> Callable[[], Any]:
+    sala = criar_sala("Grupo de batalha", cena.ana, [cena.bruno])
+    caixa = caixa_publicada("Caixa de batalha")
+    chave = str(uuid.uuid4())
+    return lambda: battles.create_battle(cena.bruno, sala.pk, caixa.pk, 2, 3, idempotency_key=chave)
+
+
+def _entrar_na_batalha(cena: SimpleNamespace) -> Callable[[], Any]:
+    batalha = _lobby(cena)
+    chave = str(uuid.uuid4())
+    return lambda: battles.join_battle(cena.bruno, batalha.pk, idempotency_key=chave)
+
+
+def _sair_da_batalha(cena: SimpleNamespace) -> Callable[[], Any]:
+    batalha = _lobby(cena, jogadores=[cena.bruno])
+    return lambda: battles.leave_battle(cena.bruno, batalha.pk)
+
+
+def _cancelar_batalha(cena: SimpleNamespace) -> Callable[[], Any]:
+    batalha = _lobby(cena, jogadores=[cena.bruno])
+    return lambda: battles.cancel_battle(cena.ana, batalha.pk)
+
+
 # Cada linha: "se o jogador faz X, o banco trava estas tabelas, nesta ordem".
 CASOS: list[tuple[str, Callable[[SimpleNamespace], Callable[[], Any]], list[str]]] = [
     ("criar oferta de troca", _criar_oferta, [USUARIO, INSTANCIA]),
@@ -210,6 +245,10 @@ CASOS: list[tuple[str, Callable[[SimpleNamespace], Callable[[], Any]], list[str]
     ("comprar anúncio", _comprar_anuncio, [USUARIO, ANUNCIO, INSTANCIA, CARTEIRA]),
     ("transferir entre jogadores", _transferir, [USUARIO, CARTEIRA]),
     ("abrir caixa", _abrir_caixa, [USUARIO, CAIXA, CARTEIRA]),
+    ("criar batalha", _criar_batalha, [USUARIO]),
+    ("entrar na batalha", _entrar_na_batalha, [USUARIO, BATALHA]),
+    ("sair da batalha", _sair_da_batalha, [USUARIO, BATALHA]),
+    ("cancelar batalha", _cancelar_batalha, [USUARIO, BATALHA]),
     ("resgatar diária", _resgatar_diaria, [USUARIO, CARTEIRA]),
     ("abrir carteira", _abrir_carteira, [USUARIO, CARTEIRA]),
     ("lançar no ledger", _lancamento, [CARTEIRA]),

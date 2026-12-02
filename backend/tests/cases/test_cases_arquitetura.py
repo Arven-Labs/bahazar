@@ -3,12 +3,15 @@
 import ast
 from pathlib import Path
 
+import pytest
+
 APPS = Path(__file__).resolve().parents[2] / "apps"
 APP = APPS / "cases"
 
 # Quem `cases` pode conhecer: o dinheiro e a posse por `services` (a exceção do ADR 0023),
-# o catálogo e os jogadores por modelo. Nada de trades, mercado, amigos nem grupos.
-PROIBIDOS = ("apps.trades", "apps.marketplace", "apps.friends", "apps.rooms")
+# o catálogo e os jogadores por modelo. Nada de trades, mercado, amigos, grupos nem batalhas (a
+# batalha depende da caixa, e a caixa não sabe dela: ADR 0024, decisão A).
+PROIBIDOS = ("apps.trades", "apps.marketplace", "apps.friends", "apps.rooms", "apps.battles")
 
 
 def _codigo() -> dict[str, str]:
@@ -64,15 +67,31 @@ def test_rules_nao_importa_django_nem_outros_apps() -> None:
     assert achados == []
 
 
-def test_cases_nao_importa_trades_mercado_amigos_nem_grupos() -> None:
+def _proibidos_em_cases(fonte: str) -> list[str]:
+    return [m for m in _modulos_importados(fonte, "apps.cases") if m.startswith(PROIBIDOS)]
+
+
+def test_cases_nao_importa_trades_mercado_amigos_grupos_nem_batalhas() -> None:
     achados = [
-        f"{nome}: {m}"
-        for nome, fonte in _codigo().items()
-        for m in _modulos_importados(fonte, "apps.cases")
-        if m.startswith(PROIBIDOS)
+        f"{nome}: {m}" for nome, fonte in _codigo().items() for m in _proibidos_em_cases(fonte)
     ]
 
     assert achados == []
+
+
+@pytest.mark.parametrize(
+    ("fonte", "deve_recusar"),
+    [
+        ("from apps.battles.models import Battle", True),
+        ("from apps.battles import services", True),
+        ("import apps.battles", True),
+        ("from apps.rooms.models import Room", True),
+        ("from apps.catalog.models import Skin", False),
+    ],
+)
+def test_a_regra_dos_proibidos_em_cases_pega_batalhas(fonte: str, deve_recusar: bool) -> None:
+    """A regra não passa vazia: um import de `battles` em `cases` é denunciado."""
+    assert bool(_proibidos_em_cases(fonte)) is deve_recusar
 
 
 def test_so_services_e_selectors_falam_com_economy_e_inventory() -> None:
@@ -90,20 +109,66 @@ def test_so_services_e_selectors_falam_com_economy_e_inventory() -> None:
     assert achados == []
 
 
-def test_ninguem_fora_de_cases_importa_cases() -> None:
-    """Dependência de mão única: o núcleo e os outros módulos não conhecem as caixas."""
+def _e_modelo_ou_regra(modulo: str) -> bool:
+    """`apps.cases` (o pacote, que `from apps.cases import x` também cita), `cases.models` ou
+    `cases.rules`, e o que está dentro deles. `cases.modelsx` não conta."""
+    return modulo == "apps.cases" or any(
+        modulo == base or modulo.startswith(f"{base}.")
+        for base in ("apps.cases.models", "apps.cases.rules")
+    )
+
+
+def _importacoes_de_cases_fora_da_regra(caminho: str, fonte: str) -> list[str]:
+    """Os imports de `apps.cases` que o arquivo `caminho` (dentro de `apps/`) não pode fazer.
+
+    Só `battles` conhece as caixas, e só pelos modelos e pelas regras (ADR 0024, decisão A): a
+    batalha lê a caixa e seus drops, mas não chama `cases.services` (o serviço de abrir caixa tem
+    a sua própria ponte com o dinheiro e a posse).
+    """
+    de_battles = caminho.startswith("battles/")
+    return [
+        m
+        for m in _modulos_importados(fonte, "")
+        if m.startswith("apps.cases") and not (de_battles and _e_modelo_ou_regra(m))
+    ]
+
+
+def test_so_battles_importa_cases_e_so_os_modelos_e_as_regras() -> None:
+    """Dependência de mão única: o núcleo e os outros módulos não conhecem as caixas, salvo
+    `battles` (ADR 0024, decisão A), que as lê por `cases.models` e `cases.rules`."""
     achados = [
-        str(arquivo.relative_to(APPS))
+        f"{arquivo.relative_to(APPS)}: {m}"
         for arquivo in APPS.rglob("*.py")
-        if "migrations" not in arquivo.parts
-        and APP not in arquivo.parents
-        and any(
-            m.startswith("apps.cases")
-            for m in _modulos_importados(arquivo.read_text(encoding="utf-8"), "")
+        if "migrations" not in arquivo.parts and APP not in arquivo.parents
+        for m in _importacoes_de_cases_fora_da_regra(
+            str(arquivo.relative_to(APPS)), arquivo.read_text(encoding="utf-8")
         )
     ]
 
     assert achados == []
+
+
+@pytest.mark.parametrize(
+    ("caminho", "fonte", "deve_recusar"),
+    [
+        ("battles/services.py", "from apps.cases.models import Case", False),
+        ("battles/services.py", "from apps.cases import models", False),
+        ("battles/rules.py", "from apps.cases.rules import ROLL_SPACE", False),
+        ("battles/services.py", "from apps.cases.services import open_case", True),
+        ("battles/services.py", "from apps.cases import services", True),
+        ("battles/services.py", "import apps.cases.services", True),
+        ("battles/services.py", "from apps.cases.selectors import caixas", True),
+        ("battles/services.py", "from apps.cases.modelsx import Case", True),
+        ("rooms/services.py", "from apps.cases.models import Case", True),
+        ("economy/services.py", "from apps.cases.rules import ROLL_SPACE", True),
+    ],
+)
+def test_a_regra_da_fronteira_battles_cases_pega_o_que_deve(
+    caminho: str, fonte: str, deve_recusar: bool
+) -> None:
+    """A regra não passa vazia: `battles -> cases.services` e qualquer outro módulo -> `cases`
+    são denunciados; `battles -> cases.models` e `cases.rules` passam."""
+    assert bool(_importacoes_de_cases_fora_da_regra(caminho, fonte)) is deve_recusar
 
 
 def test_o_espaco_do_sorteio_do_modelo_e_o_das_regras() -> None:

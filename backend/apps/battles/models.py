@@ -1,0 +1,83 @@
+"""Batalhas de caixa e os jogadores de cada uma (MODELO-DE-DADOS §3.5, ADR 0024).
+
+Esta fatia (5.2a) só tem o lobby: criar, entrar, sair e cancelar. Nada aqui paga nem sorteia, e
+não há rodadas ainda. Uma batalha nasce `lobby`; `resolved` e `cancelled` são finais.
+"""
+
+import uuid
+
+from django.conf import settings
+from django.db import models
+from django.db.models import Q
+
+from . import rules
+
+
+class BattleStatus(models.TextChoices):
+    LOBBY = "lobby", "Aberta"
+    RESOLVED = "resolved", "Resolvida"
+    CANCELLED = "cancelled", "Cancelada"
+
+
+class Battle(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    room = models.ForeignKey("rooms.Room", on_delete=models.PROTECT, related_name="battles")
+    creator = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="battles_created"
+    )
+    case = models.ForeignKey("cases.Case", on_delete=models.PROTECT, related_name="battles")
+    rounds = models.SmallIntegerField()
+    max_players = models.SmallIntegerField()
+    status = models.CharField(
+        max_length=10, choices=BattleStatus.choices, default=BattleStatus.LOBBY
+    )
+    winner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="battles_won",
+        null=True,
+        blank=True,
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(rounds__gte=rules.MIN_ROUNDS, rounds__lte=rules.MAX_ROUNDS),
+                name="battle_rounds_range",
+            ),
+            models.CheckConstraint(
+                condition=Q(max_players__gte=rules.MIN_PLAYERS, max_players__lte=rules.MAX_PLAYERS),
+                name="battle_max_players_range",
+            ),
+            models.CheckConstraint(
+                condition=Q(status__in=BattleStatus.values), name="battle_status_valid"
+            ),
+            # Só uma batalha resolvida tem vencedor: lobby e cancelada ficam sem.
+            models.CheckConstraint(
+                condition=Q(winner__isnull=True) | Q(status=BattleStatus.RESOLVED),
+                name="battle_winner_only_when_resolved",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"batalha {self.id} ({self.status})"
+
+
+class BattlePlayer(models.Model):
+    """Quem está na batalha. Quem sai do lobby deixa de ter linha (a vaga volta)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    battle = models.ForeignKey(Battle, on_delete=models.PROTECT, related_name="players")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="battle_participations"
+    )
+    joined_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["battle", "user"], name="battleplayer_unique_user"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.user_id} em {self.battle_id}"
