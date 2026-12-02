@@ -38,6 +38,9 @@ class Battle(models.Model):
         null=True,
         blank=True,
     )
+    # Gravados uma vez só, na transição `lobby -> resolved` (trigger da migração 0003).
+    tiebreak_roll = models.SmallIntegerField(null=True, blank=True)
+    drops_snapshot = models.JSONField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -83,3 +86,26 @@ class BattlePlayer(models.Model):
 
     def __str__(self) -> str:
         return f"{self.user_id} em {self.battle_id}"
+
+
+class BattleRound(models.Model):
+    """Uma rodada sorteada de um jogador. Só se escreve (append-only, trigger da 0003)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    battle = models.ForeignKey(Battle, on_delete=models.PROTECT, related_name="round_results")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="battle_rounds"
+    )
+    round_number = models.SmallIntegerField()
+    roll = models.IntegerField()
+    skin = models.ForeignKey("catalog.Skin", on_delete=models.PROTECT, related_name="battle_rounds")
+    float_value = models.DecimalField(max_digits=10, decimal_places=9)
+    instance = models.OneToOneField(
+        "inventory.SkinInstance", on_delete=models.PROTECT, related_name="battle_round"
+    )
+    # `reference_price` da skin na hora do sorteio: é o que soma no valor total do jogador.
+    value = models.BigIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        return f"{self.user_id} rodada {self.round_number} de {self.battle_id}"

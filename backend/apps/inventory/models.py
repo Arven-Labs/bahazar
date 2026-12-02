@@ -8,6 +8,7 @@ from django.db.models import Q
 class AcquiredVia(models.TextChoices):
     ADMIN_GRANT = "admin_grant", "Concedida pelo administrador"
     CASE_OPENING = "case_opening", "Aberta de uma caixa"
+    BATTLE_WIN = "battle_win", "Prêmio de uma batalha"
 
 
 class SkinInstance(models.Model):
