@@ -62,7 +62,7 @@ TRANSICAO = """
         END IF;
         IF OLD.status = 'lobby' AND NEW.status = 'resolved' AND NEW.winner_id IS NOT NULL THEN
             PERFORM 1 FROM battles_battleplayer
-            WHERE battle_id = OLD.id AND user_id = NEW.winner_id FOR SHARE;
+            WHERE battle_id = OLD.id AND user_id = NEW.winner_id;
             IF NOT FOUND THEN
                 RAISE EXCEPTION 'battles_battle: o vencedor % não é jogador da batalha %',
                     NEW.winner_id, OLD.id;
