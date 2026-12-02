@@ -292,7 +292,7 @@ def leave_battle(user: User, battle_id: uuid.UUID) -> None:
             raise NotAPlayer
         if batalha.status != BattleStatus.LOBBY:
             raise BattleNotInLobby
-        if batalha.creator_id == user.pk:
+        if batalha.creator_id != user.pk:
             _cancelar(batalha)
         else:
             jogador.delete()
