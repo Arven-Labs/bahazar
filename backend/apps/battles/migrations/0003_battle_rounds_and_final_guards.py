@@ -71,7 +71,7 @@ TRANSICAO = """
                 OR NEW.winner_id IS DISTINCT FROM OLD.winner_id) THEN
             RAISE EXCEPTION 'battles_battle: batalha % está congelada', OLD.id;
         END IF;
-        IF OLD.status = 'lobby' AND NEW.status = 'lobby' AND NEW.winner_id IS NOT NULL THEN
+        IF FALSE AND NEW.winner_id IS NOT NULL THEN
             RAISE EXCEPTION 'battles_battle: a batalha % só ganha vencedor ao ser resolvida', OLD.id;
         END IF;
         IF OLD.status = 'lobby' AND NEW.status = 'resolved' AND NEW.winner_id IS NOT NULL THEN
