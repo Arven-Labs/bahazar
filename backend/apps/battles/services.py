@@ -435,8 +435,8 @@ def _iniciar_sob_trava(
     """Dentro da transação do `run_once`. Ordem de trava (ADR 0016): os usuários de todos os
     jogadores por `pk`, a batalha, a caixa (`FOR SHARE`), as instâncias novas (nada a travar) e
     por fim as carteiras, por `id`, em `post_entries`."""
-    ativos = _travar_jogadores(lidos)
     batalha = _travar_batalha(battle_id)
+    ativos = _travar_jogadores(lidos)
     membros = _membros_ativos(batalha.room_id)
     if user.pk not in membros:
         raise NotRoomMember
