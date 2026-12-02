@@ -138,10 +138,4 @@ class Migration(migrations.Migration):
                 name="battle_winner_iff_resolved",
             ),
         ),
-        migrations.AddConstraint(
-            model_name="battleplayer",
-            constraint=models.UniqueConstraint(
-                fields=("battle", "user"), name="battleplayer_unique_user"
-            ),
-        ),
     ]

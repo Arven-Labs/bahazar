@@ -77,9 +77,7 @@ class BattlePlayer(models.Model):
     joined_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        constraints = [
-            models.UniqueConstraint(fields=["battle", "user"], name="battleplayer_unique_user"),
-        ]
+        constraints = []
 
     def __str__(self) -> str:
         return f"{self.user_id} em {self.battle_id}"
