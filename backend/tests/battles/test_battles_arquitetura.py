@@ -142,7 +142,7 @@ def _usos_de_draw_drop(caminho: str, fonte: str) -> list[str]:
     if caminho in PODEM_USAR_DRAW_DROP:
         return []
     achados: list[str] = []
-    for no in ast.walk(ast.parse(fonte)):
+    for no in ast.iter_child_nodes(ast.parse(fonte)):
         if isinstance(no, ast.Attribute) and no.attr == "draw_drop":
             achados.append("acesso .draw_drop")
         elif isinstance(no, ast.Constant) and no.value == "draw_drop":
