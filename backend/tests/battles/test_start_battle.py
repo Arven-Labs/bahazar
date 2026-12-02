@@ -504,6 +504,20 @@ def test_caixa_fora_do_ar_nao_inicia_e_a_margem_quebrada_nao_aposenta(
         assert Case.objects.get(pk=m.c.caixa.pk).status == CaseStatus.PUBLISHED
 
 
+def test_skin_inativa_que_ninguem_sorteou_tambem_derruba_o_inicio(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Todos sorteiam a `cara` e a `barata` (inativa) não sai: sem a checagem da caixa o início
+    passaria, porque a entrega só recusa a skin inativa que foi mesmo sorteada. A checagem olha a
+    caixa inteira, como `open_case`."""
+    m = montar_inicio(cena, monkeypatch, {cena.ana: [CARA, CARA], cena.bruno: [CARA, CARA]})
+    Skin.objects.filter(pk=m.c.barata.pk).update(active=False)
+
+    _recusado(m.batalha, services.CaseUnavailable, "case_unavailable", cena.ana)
+
+    assert m.chamadas.roll == []  # recusada antes de sortear: a caixa foi lida e rejeitada
+
+
 def test_caixa_publicada_com_ev_override_inicia_mesmo_com_a_margem_quebrada(
     cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
