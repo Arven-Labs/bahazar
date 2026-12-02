@@ -505,7 +505,7 @@ def _iniciar_sob_trava(
                 Entry(carteiras[uid], -entrada, kind=TransactionKind.BATTLE_ENTRY)
                 for uid in jogadores
             ),
-            Entry(sistema_id, pote, kind=TransactionKind.BATTLE_ENTRY),
+            Entry(sistema_id, pote, kind=TransactionKind.ADJUSTMENT),
         ],
         kind=TransactionKind.BATTLE_ENTRY,
         ref_id=batalha.pk,
