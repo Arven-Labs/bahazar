@@ -7,11 +7,13 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { ABERTURA, ABRIR, C1, C2, CAIXA_FENIX, CAIXA_GELO, CASES, UUID } from "../../test/caixas";
 import { mockFetch, type MockHandler, type MockReply } from "../../test/fetchMock";
 import { pagina } from "../../test/fixtures";
+import { SESSION_KEY } from "../auth/sessionKey";
 import CaixasPage from "./CaixasPage";
 import { CASES_ROOT_KEY } from "./useCases";
 
 beforeEach(() => {
   document.cookie = "csrftoken=tok";
+  sessionStorage.clear();
 });
 
 /**
@@ -35,6 +37,9 @@ const MENSAGEM_DO_SERVIDOR = "MENSAGEM CRUA DO SERVIDOR";
 const CARGA = "Não foi possível carregar as caixas. Tente novamente.";
 const FALHOU =
   "Não foi possível concluir a ação. Confira seu saldo e seu inventário antes de tentar de novo.";
+// Erros em que NADA foi cobrado (o servidor recusou antes): o texto não manda conferir saldo.
+const SESSAO = "Sua sessão expirou. Entre de novo e confira seu inventário.";
+const CHAVE = "Não foi possível registrar a ação. Tente de novo.";
 /** Uma terceira caixa, para a 3ª página. */
 const CAIXA_FINAL = { ...CAIXA_GELO, id: "9c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f", name: "Caixa Final" };
 
@@ -495,7 +500,10 @@ describe("CaixasPage: abrir uma caixa", () => {
     ["jogador indisponível", 409, "player_unavailable", "Esse jogador não está disponível para esta ação."],
     ["limite de ações (429)", 429, "throttled", "Muitas ações seguidas. Espere um pouco."],
     ["serviço de idempotência fora (503)", 503, "idempotency_unavailable", "Não foi possível concluir a ação. Confira seu saldo e seu inventário antes de tentar de novo."],
-    ["chave recusada (422)", 422, "idempotency_key_reused", "Não foi possível concluir a ação. Confira seu saldo e seu inventário antes de tentar de novo."],
+    ["chave recusada (422): nada foi cobrado, o texto não manda conferir saldo", 422, "idempotency_key_reused", CHAVE],
+    ["chave inválida (400): idem", 400, "invalid_idempotency_key", CHAVE],
+    ["sessão expirada (401): nada aconteceu", 401, "not_authenticated", SESSAO],
+    ["sem permissão (403): nada aconteceu", 403, "forbidden", SESSAO],
     ["erro qualquer (500)", 500, "server_error", "Não foi possível concluir a ação. Confira seu saldo e seu inventário antes de tentar de novo."],
   ])("%s: mostra o texto fixo do app e nunca o do servidor", async (_nome, status, code, texto) => {
     servidor(ERRO(status, code));
@@ -579,6 +587,35 @@ describe("CaixasPage: abrir uma caixa", () => {
     expect(k2).toBe(k1);
     expect(k3).toMatch(UUID);
     expect(k3).not.toBe(k1);
+  });
+
+  it("recarregar a página depois de um timeout reenvia a MESMA chave e mostra a abertura que já tinha acontecido", async () => {
+    const m = servidor(
+      sequencia(
+        () => {
+          throw new TypeError("Failed to fetch");
+        },
+        OK,
+      ),
+    );
+    const sessao = { id: "u1", username: "ana_01", email: "ana@exemplo.com" };
+    const antes = renderizar(<CaixasPage />);
+    antes.client.setQueryData(SESSION_KEY, sessao);
+    await card("Caixa Fênix");
+    abrir("Caixa Fênix");
+    await screen.findByRole("alert");
+    antes.unmount(); // recarregar: a tela e o cliente somem, o sessionStorage da aba fica
+
+    const depois = renderizar(<CaixasPage />);
+    depois.client.setQueryData(SESSION_KEY, sessao);
+    await card("Caixa Fênix");
+    abrir("Caixa Fênix");
+    await screen.findByRole("status", PAINEL);
+
+    const [k1, k2] = m.callsTo(ABRIR(C1)).map((c) => c.headers["Idempotency-Key"]);
+    expect(m.callsTo(ABRIR(C1))).toHaveLength(2);
+    expect(k1).toMatch(UUID);
+    expect(k2).toBe(k1);
   });
 
   it("saldo insuficiente não renova a chave: depois de recarregar, a mesma chave vai de novo", async () => {
