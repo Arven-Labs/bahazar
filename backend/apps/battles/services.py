@@ -602,7 +602,7 @@ def start_battle(user: User, battle_id: uuid.UUID, *, idempotency_key: str) -> S
     except EconomyInsufficientFunds as erro:
         raise InsufficientFunds from erro
     except EconomyKeyReused as erro:
-        raise IdempotencyKeyReused from erro
+        raise erro
     except EconomyExhausted as erro:
         raise IdempotencyUnavailable from erro
     corpo = saida.body
