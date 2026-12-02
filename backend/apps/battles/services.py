@@ -163,7 +163,6 @@ def _membro_ativo(user: User, room_id: uuid.UUID) -> bool:
         room_id=room_id,
         user_id=user.pk,
         status=MemberStatus.ACTIVE,
-        room__archived_at__isnull=True,
     ).exists()
 
 
