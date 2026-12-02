@@ -509,7 +509,7 @@ def _iniciar_sob_trava(
         ],
         kind=TransactionKind.BATTLE_ENTRY,
         ref_id=batalha.pk,
-        idempotency_key=f"battle_start:{batalha.pk}",
+        idempotency_key=None,
     )
     # As rodadas entram com a batalha ainda em lobby (o trigger as exige assim) e o fechamento é
     # UM UPDATE só: os triggers deixam gravar vencedor, desempate e retrato apenas nessa transição.
