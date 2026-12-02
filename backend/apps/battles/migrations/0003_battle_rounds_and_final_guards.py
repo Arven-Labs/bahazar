@@ -207,7 +207,7 @@ CRIAR = (
     """,
     """
     CREATE TRIGGER battles_battleround_append_only
-    BEFORE UPDATE OR DELETE ON battles_battleround
+    BEFORE DELETE ON battles_battleround
     FOR EACH ROW EXECUTE FUNCTION battles_battleround_append_only()
     """,
 )
