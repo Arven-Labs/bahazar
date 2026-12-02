@@ -7,6 +7,7 @@ confere que NADA foi cobrado, entregue ou gravado (`_nada_cobrado`), não só o 
 """
 
 import logging
+import re
 import uuid
 from collections import Counter
 from datetime import timedelta
@@ -39,13 +40,13 @@ pytestmark = pytest.mark.django_db
 _SO_O_CRIADOR = "Só quem criou a batalha pode iniciá-la."
 
 
+_TRAVA = re.compile(r"\bFOR (?:(?:NO KEY )?UPDATE|(?:KEY )?SHARE)\b")
+
+
 def _travas(captura: CaptureQueriesContext) -> list[str]:
-    """Os SELECT ... FOR UPDATE/SHARE que a operação emitiu (nenhum = nada foi travado)."""
-    return [
-        c["sql"]
-        for c in captura.captured_queries
-        if " FOR UPDATE" in c["sql"] or " FOR SHARE" in c["sql"]
-    ]
+    """Os SELECT ... FOR UPDATE/SHARE (inclusive NO KEY e KEY) que a operação emitiu (nenhum =
+    nada foi travado)."""
+    return [c["sql"] for c in captura.captured_queries if _TRAVA.search(c["sql"])]
 
 
 def _iniciar(batalha: Battle, quem: User, k: str | None = None) -> services.StartResult:
@@ -394,6 +395,48 @@ def test_saldo_insuficiente_de_um_jogador_nao_cobra_ninguem_e_o_lobby_se_cancela
     assert Battle.objects.get(pk=m.batalha.pk).status == BattleStatus.CANCELLED
 
 
+def test_o_saldo_exatamente_igual_a_entrada_paga_e_fica_zerado(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    m = montar_inicio(cena, monkeypatch, {cena.ana: [CARA, BARATA], cena.bruno: [BARATA, BARATA]})
+    Wallet.objects.filter(user=cena.bruno).update(balance=ENTRADA)
+
+    resultado = _iniciar(m.batalha, cena.ana)
+
+    assert resultado.winner_id == cena.ana.pk
+    assert saldo(cena.bruno) == 0
+
+
+@pytest.mark.parametrize("estado", ["cancelada", "expirada", "so a criadora"])
+def test_o_saldo_baixo_nao_esconde_o_erro_mais_especifico(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, estado: str
+) -> None:
+    """Com um jogador sem saldo, a batalha cancelada continua `BattleNotInLobby`, a expirada
+    `BattleExpired` e a de um jogador só `NotEnoughPlayers`: `InsufficientFunds` é o último."""
+    m = montar_inicio(cena, monkeypatch, {cena.ana: [CARA, BARATA], cena.bruno: [BARATA, BARATA]})
+    Wallet.objects.filter(user=cena.bruno).update(balance=ENTRADA - 100)
+    if estado == "cancelada":
+        services.cancel_battle(cena.ana, m.batalha.pk)
+        esperado: tuple[type[services.BattleError], str] = (
+            services.BattleNotInLobby,
+            "battle_not_in_lobby",
+        )
+    elif estado == "expirada":
+        criada = Battle.objects.get(pk=m.batalha.pk).created_at
+        monkeypatch.setattr(
+            "apps.battles.services.timezone",
+            SimpleNamespace(now=lambda: criada + timedelta(hours=25)),
+        )
+        esperado = (services.BattleExpired, "battle_expired")
+    else:
+        services.leave_battle(cena.bruno, m.batalha.pk)
+        esperado = (services.NotEnoughPlayers, "not_enough_players")
+
+    recusa(esperado[0], esperado[1], lambda: _iniciar(m.batalha, cena.ana))
+
+    assert not WalletTransaction.objects.filter(kind="battle_entry").exists()
+
+
 def test_o_saldo_que_cai_depois_da_leitura_ainda_e_recusado_sob_trava(
     cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -511,6 +554,22 @@ def test_repetir_a_chave_devolve_o_resultado_mesmo_com_o_saldo_ja_abaixo_da_entr
 
     assert (primeira.replayed, repetida.replayed) == (False, True)
     assert repetida.winner_id == primeira.winner_id
+
+
+def test_o_replay_de_quem_saiu_do_grupo_e_recusado_limite_aceito(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A checagem de membro vem antes do `run_once`: o criador que saiu do grupo depois de
+    iniciar não recebe mais o resultado pela mesma chave. Limite conhecido (B-1 do auditor)."""
+    m = montar_inicio(cena, monkeypatch, {cena.ana: [CARA, BARATA], cena.bruno: [BARATA, BARATA]})
+    k = chave()
+    _iniciar(m.batalha, cena.ana, k)
+    RoomMember.objects.filter(room=cena.sala, user=cena.ana).update(status=MemberStatus.LEFT)
+
+    with pytest.raises(services.NotRoomMember):
+        _iniciar(m.batalha, cena.ana, k)
+
+    assert WalletTransaction.objects.filter(kind="battle_entry").count() == 3
 
 
 def test_a_mesma_chave_depois_de_expirar_o_registro_nao_cobra_de_novo(

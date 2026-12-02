@@ -545,9 +545,11 @@ def start_battle(user: User, battle_id: uuid.UUID, *, idempotency_key: str) -> S
     total de `reference_price` (empate: sorteio entre os líderes, gravado em `tiebreak_roll`) e
     leva os itens de TODAS as rodadas. Só o criador inicia, e só uma batalha em `lobby` de até 24 h.
 
-    Uma única vez por `(jogador, chave)`; repetida a chave devolve o resultado (`replayed=True`).
-    Depois que o registro do `run_once` expira, a guarda durável é o próprio `status`: a batalha
-    resolvida levanta `BattleNotInLobby`, e nada é cobrado de novo.
+    Uma única vez por `(jogador, chave)`; repetida a chave devolve o resultado (`replayed=True`),
+    SALVO se quem repete deixou de ser membro ativo do grupo (a checagem de membro vem antes do
+    `run_once`: `NotRoomMember`, limite aceito e testado). Depois que o registro do `run_once`
+    expira, a guarda durável é o próprio `status`: a batalha resolvida levanta `BattleNotInLobby`,
+    e nada é cobrado de novo.
 
     Erros, todos sem cobrar nem entregar: `InvalidIdempotencyKey`, `IdempotencyKeyReused`,
     `BattleNotFound`, `NotRoomMember`, `NotBattleCreator`, `BattleNotInLobby`, `BattleExpired`,
@@ -578,10 +580,17 @@ def start_battle(user: User, battle_id: uuid.UUID, *, idempotency_key: str) -> S
         BattlePlayer.objects.filter(battle_id=battle_id).values_list("user_id", flat=True)
     )
     carteiras = {u.pk: ensure_wallet(u).id for u in User.objects.filter(pk__in=lidos)}
-    # Só em `lobby`: a batalha já resolvida passa direto para o `run_once`, que devolve o resultado
-    # gravado (replay) ou `BattleNotInLobby`, mesmo que o saldo dos jogadores já tenha caído.
+    # Só em `lobby`, e só se o lobby ainda vale e tem jogadores: a batalha já resolvida ou
+    # cancelada passa direto para o `run_once` (replay ou `BattleNotInLobby`, mesmo com o saldo já
+    # caído), e o erro mais específico (`BattleExpired`, `NotEnoughPlayers`) não pode virar
+    # `InsufficientFunds`.
     entrada_previa = rules.entry_price(previa.case.price, previa.rounds)
-    if previa.status == BattleStatus.LOBBY and not _saldos_cobrem(lidos, entrada_previa):
+    if (
+        previa.status == BattleStatus.LOBBY
+        and not rules.lobby_expired(previa.created_at, timezone.now())
+        and len(lidos) >= rules.MIN_PLAYERS
+        and not _saldos_cobrem(lidos, entrada_previa)
+    ):
         raise InsufficientFunds
     sistema = get_system_wallet()
 
