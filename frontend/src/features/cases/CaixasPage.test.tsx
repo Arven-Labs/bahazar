@@ -503,7 +503,7 @@ describe("CaixasPage: abrir uma caixa", () => {
     ["chave recusada (422): nada foi cobrado, o texto não manda conferir saldo", 422, "idempotency_key_reused", CHAVE],
     ["chave inválida (400): idem", 400, "invalid_idempotency_key", CHAVE],
     ["sessão expirada (401): nada aconteceu", 401, "not_authenticated", SESSAO],
-    ["sem permissão (403): nada aconteceu", 403, "forbidden", SESSAO],
+    ["sem permissão (403): nada aconteceu", 403, "permission_denied", SESSAO],
     ["erro qualquer (500)", 500, "server_error", "Não foi possível concluir a ação. Confira seu saldo e seu inventário antes de tentar de novo."],
   ])("%s: mostra o texto fixo do app e nunca o do servidor", async (_nome, status, code, texto) => {
     servidor(ERRO(status, code));
@@ -516,6 +516,19 @@ describe("CaixasPage: abrir uma caixa", () => {
     expect(screen.queryByText(MENSAGEM_DO_SERVIDOR)).toBeNull();
     expect(screen.queryByRole("status", PAINEL)).toBeNull();
   });
+
+  it.each([401, 403])(
+    "%i sem corpo (proxy ou middleware, sem code): só o status decide e o texto é o da sessão",
+    async (status) => {
+      servidor(() => ({ status }));
+      renderizar(<CaixasPage />);
+      await card("Caixa Fênix");
+
+      abrir("Caixa Fênix");
+
+      expect((await screen.findByRole("alert")).textContent).toBe(SESSAO);
+    },
+  );
 
   it.each(["constructor", "__proto__", "toString"])(
     "o code '%s' vindo do servidor cai no aviso fixo (não é chave do mapa)",

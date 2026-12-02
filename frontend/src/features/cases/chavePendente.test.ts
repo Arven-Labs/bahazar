@@ -89,6 +89,19 @@ describe("chavePendente: sem jogador ou sem storage, só na memória", () => {
     expect(chaves.ler(null, C1)).toBeUndefined();
   });
 
+  it("só a LEITURA do storage falha (a escrita funciona): a chave gravada ainda é lida e some ao apagar", () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new DOMException("negado", "SecurityError");
+    });
+    const chaves = criarChaves(new Map());
+
+    chaves.gravar("u1", C1, K1);
+    expect(chaves.ler("u1", C1)).toBe(K1);
+
+    chaves.apagar("u1", C1);
+    expect(chaves.ler("u1", C1)).toBeUndefined();
+  });
+
   it("storage que lança (modo privado, cota): grava e lê pela memória da instância", () => {
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new DOMException("cota", "QuotaExceededError");

@@ -19,6 +19,7 @@ import { SESSION_KEY } from "../auth/sessionKey";
 import { useInventory } from "../inventory/useInventory";
 import { useTransactions } from "../wallet/useTransactions";
 import { useWallet } from "../wallet/useWallet";
+import { criarChaves } from "./chavePendente";
 import { useCases } from "./useCases";
 import { useOpenCase } from "./useOpenCase";
 
@@ -83,6 +84,7 @@ const ERRO_400_OUTRO_CODE = () => ({
 
 const ANA: SessionUser = { id: "u1", username: "ana_01", email: "ana@exemplo.com" };
 const BIA: SessionUser = { id: "u2", username: "bia_02", email: "bia@exemplo.com" };
+const K_BIA = "33333333-3333-4333-8333-333333333333";
 
 /**
  * Monta o hook como o app o monta: com a sessão já no cache (a tela de caixas fica sob
@@ -490,6 +492,48 @@ describe("useOpenCase: a chave pendente sobrevive à recarga da página", () => 
     const chaves = chavesDe(m, C1);
     expect(chaves).toHaveLength(2);
     expect(chaves[1]).toBe(chaves[0]);
+  });
+
+  it("com só a leitura do sessionStorage quebrada, dentro da mesma montagem a chave ainda é reutilizada", async () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new DOMException("negado", "SecurityError");
+    });
+    const m = mockFetch({ [ABRIR(C1)]: sequencia(REDE, OK) });
+    const { abrir } = montar();
+
+    await abrir(C1);
+    await abrir(C1);
+
+    const chaves = chavesDe(m, C1);
+    expect(chaves).toHaveLength(2);
+    expect(chaves[1]).toBe(chaves[0]);
+  });
+
+  it("a sessão que muda com a requisição em voo não troca o dono da chave: apaga a da Ana e não toca a da Bia", async () => {
+    // A Bia já tem uma chave pendente para a mesma caixa (de uma visita anterior desta aba).
+    const doStorage = criarChaves(new Map());
+    doStorage.gravar(BIA.id, C1, K_BIA);
+    let liberar!: () => void;
+    const espera = new Promise<void>((resolve) => {
+      liberar = resolve;
+    });
+    const m = mockFetch({ [ABRIR(C1)]: () => ({ status: 201, body: ABERTURA, wait: espera }) });
+    const { client, result } = montar(ANA);
+
+    let aberta!: Promise<unknown>;
+    act(() => {
+      aberta = result.current.mutateAsync(C1);
+    });
+    await waitFor(() => expect(m.callsTo(ABRIR(C1))).toHaveLength(1));
+    client.setQueryData(SESSION_KEY, BIA); // a sessão do cache muda DEPOIS do envio
+    await act(async () => {
+      liberar();
+      await aberta;
+    });
+
+    // O sucesso apagou a chave de quem enviou (a Ana), e a da Bia continua lá.
+    expect(doStorage.ler(ANA.id, C1)).toBeUndefined();
+    expect(doStorage.ler(BIA.id, C1)).toBe(K_BIA);
   });
 
   it("com o sessionStorage quebrado, dentro da mesma montagem a chave ainda é reutilizada", async () => {
