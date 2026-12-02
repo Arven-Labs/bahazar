@@ -481,7 +481,7 @@ def _iniciar_sob_trava(
     vencedor_id = lideres[tiebreak or 0]
 
     # Os itens nascem para o vencedor, e só então o dinheiro (as carteiras são a última trava).
-    vencedor = User.objects.get(pk=vencedor_id)
+    vencedor = user
     instancias = []
     for _, _, sorteio in sorteios:
         try:
