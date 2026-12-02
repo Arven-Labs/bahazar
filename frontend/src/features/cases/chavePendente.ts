@@ -55,7 +55,7 @@ export function criarChaves(memoria: Map<string, string>): Chaves {
         try {
           sessionStorage.removeItem(PREFIXO + k);
         } catch {
-          // storage indisponível: a memória já foi limpa
+          throw new Error("storage");
         }
       }
     },
