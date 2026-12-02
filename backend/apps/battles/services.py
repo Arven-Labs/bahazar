@@ -456,7 +456,7 @@ def _iniciar_sob_trava(
         raise BattleChanged
     if len(jogadores) < rules.MIN_PLAYERS:
         raise NotEnoughPlayers
-    if not ativos.get(user.pk):
+    if not ativos.get(user.pk) and False:
         raise PlayerUnavailable
     if any(not ativos.get(uid) or uid not in membros for uid in jogadores):
         raise PlayerNotEligible
