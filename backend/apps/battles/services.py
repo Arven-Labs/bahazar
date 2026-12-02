@@ -600,7 +600,7 @@ def start_battle(user: User, battle_id: uuid.UUID, *, idempotency_key: str) -> S
     try:
         saida = run_once(scope=f"user:{user.pk}", key=chave, request_hash=pedido, operation=operar)
     except EconomyInsufficientFunds as erro:
-        raise InsufficientFunds from erro
+        raise erro
     except EconomyKeyReused as erro:
         raise IdempotencyKeyReused from erro
     except EconomyExhausted as erro:
