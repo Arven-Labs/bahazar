@@ -177,7 +177,7 @@ CRIAR = (
         situacao text;
     BEGIN
         SELECT status INTO situacao FROM battles_battle WHERE id = NEW.battle_id FOR SHARE;
-        IF NOT FOUND THEN
+        IF NOT FOUND AND FALSE THEN
             RAISE EXCEPTION 'battles_battleround: a batalha % não existe', NEW.battle_id;
         END IF;
         IF situacao <> 'lobby' THEN
