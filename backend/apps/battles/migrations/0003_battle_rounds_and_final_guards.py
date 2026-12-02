@@ -310,7 +310,7 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="battleround",
             constraint=models.CheckConstraint(
-                condition=models.Q(("round_number__gte", 1), ("round_number__lte", 5)),
+                condition=models.Q(("round_number__gte", 1), ("round_number__lte", 6)),
                 name="battleround_round_number_range",
             ),
         ),
