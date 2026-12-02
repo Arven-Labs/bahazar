@@ -89,11 +89,11 @@ def test_a_regra_de_fronteira_de_battles_pega_o_que_deve(fonte: str, deve_recusa
 
 
 # ADR 0024, bloqueio 6 (`project/adr/0024-batalha-de-caixa.md`, linha dos "Bloqueios da 5.2b"):
-# `cases.services.draw_drop` é quem sorteia (`secrets`, `cases/services.py:271`), e só dois
-# arquivos podem usá-la: o que a define e a usa em `_abrir_sob_trava` (`cases/services.py:334`) e
-# `battles/services.py`, que a 5.2b ainda vai fazer chamá-la. Nenhum outro arquivo de `apps/` (nem
-# `battles/rules.py` ou `battles/models.py`): um 2º lugar que sorteia sem a trava e sem o `roll`
-# gravado deixa a auditoria sem como repetir o sorteio.
+# `cases.services.draw_drop` é quem sorteia (`secrets`), e só dois arquivos podem usá-la: o que a
+# define e a usa em `_abrir_sob_trava` (`cases/services.py`) e `battles/services.py`, que a 5.2b
+# ainda vai fazer chamá-la. Nenhum outro arquivo de `apps/` (nem `battles/rules.py` ou
+# `battles/models.py`): um 2º lugar que sorteia sem a trava e sem o `roll` gravado deixa a
+# auditoria sem como repetir o sorteio.
 PODEM_USAR_DRAW_DROP = frozenset({"battles/services.py", "cases/services.py"})
 
 
@@ -122,10 +122,22 @@ def _usos_de_draw_drop(caminho: str, fonte: str) -> list[str]:
     sorteio é restrito, e a view de `cases` importa `services` por outro motivo.
 
     NÃO pega (é rede contra o erro ACIDENTAL, não fronteira de segurança): `importlib` e
-    `__import__` com o nome montado em tempo de execução; `getattr(m, "draw_" + "drop")`;
-    `import *` de um módulo que reexporte `draw_drop` (só o de `apps.cases.services` é visto);
-    `globals()`/`vars()`; copiar as linhas do sorteio (`secrets.randbelow`) em vez de importar;
-    e arquivos fora de `apps/` (testes, scripts). Quem quiser contornar, contorna.
+    `__import__` com o nome montado em tempo de execução; a string pontilhada inteira
+    (`import_string("apps.cases.services.draw_drop")`,
+    `mock.patch("apps.cases.services.draw_drop")`: o texto não é exatamente
+    `"draw_drop"`); `getattr(m, "draw_" + "drop")`; `vars(m)[nome]` e `globals()[nome]` com o nome
+    numa variável (`vars(m)["draw_drop"]` É pego, pela string exata); `import *` de um módulo que
+    reexporte `draw_drop` (só o de `apps.cases.services` é visto); copiar as linhas do sorteio
+    (`secrets.randbelow`) em vez de importar; e arquivos fora de `apps/` (testes, scripts). Quem
+    quiser contornar, contorna.
+
+    Convivência com a outra regra: a exceção de `battles/services.py` daqui NÃO convive com
+    `tests/cases/test_cases_arquitetura.py`, no teste
+    `test_so_battles_importa_cases_e_so_os_modelos_e_as_regras`, que recusa em `battles/services.py`
+    qualquer `apps.cases` que não seja `models` ou `rules` (`from apps.cases.services import
+    open_case` está entre os casos recusados da tabela de lá). A 5.2b terá de alterar aquela
+    regra no mesmo PR em que `battles/services.py` passar a importar `draw_drop`; este teste não
+    a altera.
     """
     if caminho in PODEM_USAR_DRAW_DROP:
         return []
@@ -163,7 +175,11 @@ def test_so_battles_services_e_cases_services_usam_draw_drop() -> None:
         for uso in _usos_de_draw_drop(caminho, fonte)
     ]
 
-    assert achados == []
+    assert achados == [], (
+        "`draw_drop` só pode ser usada em PODEM_USAR_DRAW_DROP. Se o sorteio passar a viver em "
+        "outro arquivo (ex.: `battles/engine.py`), a saída é editar PODEM_USAR_DRAW_DROP neste "
+        "arquivo, com decisão do dono (ADR 0024, bloqueio 6)."
+    )
 
 
 _IMPORTA = "from apps.cases.services import draw_drop"
@@ -290,7 +306,34 @@ _ACESSO = "acesso .draw_drop"
             ['texto "draw_drop"'],
             id="rooms-services-getattr",
         ),
+        # Acesso dentro de função (o `ast.walk` desce até lá), não só no topo do módulo.
+        pytest.param(
+            "rooms/services.py",
+            "from apps.cases import services\n\n\ndef f(d: object) -> None:\n"
+            "    services.draw_drop(d)",
+            [_ACESSO],
+            id="rooms-services-acesso-dentro-de-funcao",
+        ),
+        pytest.param(
+            "battles/rules.py",
+            "from apps.cases import services\n\n\ndef f(d: object) -> None:\n"
+            "    services.draw_drop(d)",
+            [_ACESSO],
+            id="battles-rules-acesso-dentro-de-funcao",
+        ),
         # Perto do limite, mas permitido: só o sorteio é restrito.
+        pytest.param(
+            "rooms/services.py",
+            "from apps.cases import services\n\nservices.draw_drop_extra(x)",
+            [],
+            id="rooms-services-acesso-de-nome-parecido",
+        ),
+        pytest.param(
+            "rooms/services.py",
+            "import my_draw_drop",
+            [],
+            id="rooms-services-import-de-modulo-com-sufixo-parecido",
+        ),
         pytest.param(
             "rooms/services.py",
             "from apps.cases import services\n\nservices.open_case(caixa)",
