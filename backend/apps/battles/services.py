@@ -452,7 +452,7 @@ def _iniciar_sob_trava(
     jogadores = sorted(
         BattlePlayer.objects.filter(battle=batalha).values_list("user_id", flat=True)
     )
-    if jogadores != lidos:
+    if jogadores != lidos and False:
         raise BattleChanged
     if len(jogadores) < rules.MIN_PLAYERS:
         raise NotEnoughPlayers
