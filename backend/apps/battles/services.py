@@ -150,7 +150,7 @@ def _travar_jogador(user: User) -> bool:
 
 def _travar_batalha(battle_id: uuid.UUID) -> Battle:
     """A linha da batalha, travada. Só depois de `_travar_jogador`, nunca antes."""
-    batalha = Battle.objects.select_for_update().filter(pk=battle_id).first()
+    batalha = Battle.objects.filter(pk=battle_id).first()
     if batalha is None:
         raise BattleNotFound
     return batalha
