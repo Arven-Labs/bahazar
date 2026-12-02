@@ -52,6 +52,11 @@ export function useOpenCase() {
   return useMutation({
     mutationFn: async (idBruto: string) => {
       // Antes de tocar nas chaves: id inválido lança aqui e não deixa entrada nem gera chave.
+      chaves.gravar(
+        queryClient.getQueryData<SessionUser | null>(SESSION_KEY)?.id ?? null,
+        idBruto,
+        crypto.randomUUID(),
+      );
       const id = idNoCaminho(idBruto);
       // O jogador vem da sessão já no cache (a tela fica sob `RequireAuth`, que a leu): ler do cache
       // não dispara busca. Sem ela, a chave fica só na memória (ver `chavePendente`).
