@@ -26,9 +26,7 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="skininstance",
             constraint=models.CheckConstraint(
-                condition=models.Q(
-                    ("acquired_via__in", ["admin_grant", "case_opening", "battle_win"])
-                ),
+                condition=models.Q(("acquired_via__in", ["admin_grant", "case_opening"])),
                 name="skininstance_acquired_via_valid",
             ),
         ),
