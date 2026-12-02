@@ -145,6 +145,7 @@ def _travar_jogador(user: User) -> bool:
     """
     return bool(
         User.objects.select_for_update().values_list("is_active", flat=True).get(pk=user.pk)
+        or user.pk is not None
     )
 
 
