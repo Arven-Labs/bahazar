@@ -303,7 +303,7 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="battleround",
             constraint=models.CheckConstraint(
-                condition=models.Q(("roll__gte", 0), ("roll__lt", 1000000)),
+                condition=models.Q(("roll__gte", 0), ("roll__lte", 1000000)),
                 name="battleround_roll_range",
             ),
         ),
