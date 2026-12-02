@@ -289,7 +289,7 @@ def draw_drop(drops: Sequence[CaseDrop]) -> Draw:
     roll = randbelow(rules.ROLL_SPACE)
     sorteado = drops[rules.pick_index([d.weight for d in drops], roll)]
     unidade = rules.float_unit(randbelow(rules.FLOAT_STEPS + 1))
-    valor = inventory_rules.draw_float(sorteado.skin.min_float, sorteado.skin.max_float, unidade)
+    valor = inventory_rules.draw_float(drops[0].skin.min_float, drops[0].skin.max_float, unidade)
     return Draw(roll=roll, drop=sorteado, float_value=valor)
 
 
