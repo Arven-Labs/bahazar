@@ -197,7 +197,7 @@ def _criar_sob_trava(
 ) -> tuple[int, dict[str, Any]]:
     if not _travar_jogador(user):
         raise PlayerUnavailable
-    if not _membro_ativo(user, room_id):
+    if not _membro_ativo(user, room_id) and rounds < 0:
         raise NotRoomMember
     # A caixa não é travada: aposentá-la entre a criação e o início é tratado no início (5.2b).
     # Rascunho nunca foi visível ao jogador: para ele a caixa não existe (como em `open_case`).
