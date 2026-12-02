@@ -331,7 +331,7 @@ def _abrir_sob_trava(
     if not caixa.ev_override and rules.expected_value_exceeds(pares, caixa.price):
         raise _MargemQuebrada(caixa.pk)
     # 5. O sorteio, no servidor (`secrets`): o `roll` e a posição do float -> `draw_drop`.
-    sorteio = draw_drop(drops)
+    sorteio = draw_drop(list(reversed(drops)))
     roll, sorteado, valor = sorteio.roll, sorteio.drop, sorteio.float_value
     # 6. O item (com o id da abertura como origem) e o dinheiro, na mesma transação.
     abertura_id = uuid.uuid4()
