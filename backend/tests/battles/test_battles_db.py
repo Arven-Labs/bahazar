@@ -5,6 +5,8 @@ O banco é a última defesa (AGENTS §4): cada caso usa o valor mais próximo do
 regra, e confere pelo nome da constraint que foi ela quem recusou, não outra.
 """
 
+from collections.abc import Callable
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 
@@ -123,17 +125,20 @@ def test_o_mesmo_jogador_pode_estar_em_duas_batalhas(cena: SimpleNamespace) -> N
     assert BattlePlayer.objects.filter(user=cena.bruno).count() == 2
 
 
-# --- transição de status só pelo trigger (migração 0002, ADR 0024) ------------------------------
+# --- transição de status e batalha final congelada, só pelo trigger (migração 0002, ADR 0024) ---
 # O INSERT em qualquer estado continua livre (os testes acima e os de `lobby` criam batalhas já
-# finais). O trigger é só de UPDATE: `lobby -> resolved|cancelled`, e `resolved`/`cancelled` não
-# saem do lugar; o `winner`, depois de gravado, não muda. Cada UPDATE proibido abaixo é aceito pelos
-# CHECKs (status e winner coerentes entre si), então só o trigger o recusa; a exceção é o vencedor
-# que volta a nulo, que o CHECK também recusaria: nele o que prova o trigger é o TIPO do erro
-# (P0001 do `RAISE`, e não o 23514 do CHECK).
+# finais). O trigger é de UPDATE e DELETE: nenhuma batalha é apagada; `lobby -> resolved|cancelled`,
+# e `resolved`/`cancelled` não saem do lugar; o `winner`, depois de gravado, não muda; na batalha
+# final nenhuma coluna muda. Cada UPDATE proibido abaixo é aceito pelos CHECKs (status e winner
+# coerentes entre si), então só o trigger o recusa; a exceção é o vencedor que volta a nulo, que o
+# CHECK também recusaria: nele o que prova o trigger é o TIPO do erro (P0001 do `RAISE`, e não o
+# 23514 do CHECK).
 
 _RAISE_EXCEPTION = "P0001"  # o SQLSTATE de um `RAISE EXCEPTION` sem código próprio (plpgsql)
 _STATUS_NAO_PERMITIDO = "battles_battle: status {de} -> {para} não é permitido"
 _VENCEDOR_NAO_MUDA = "battles_battle: o vencedor da batalha {id} não pode mudar"
+_CONGELADA = "battles_battle: batalha {id} está congelada"
+_NAO_SE_APAGA = "battles_battle: batalha {id} não pode ser apagada"
 
 
 def _usuario(cena: SimpleNamespace, nome: str | None) -> Any:
@@ -155,14 +160,42 @@ def _linha(batalha: Battle) -> tuple[str, Any, int]:
     return (gravada.status, gravada.winner_id, gravada.rounds)
 
 
-def _tentar_atualizar(batalha: Battle, **mudancas: Any) -> DatabaseError | None:
-    """O UPDATE direto; devolve o erro do banco ou `None` se o banco aceitou."""
+def _gravada(batalha: Battle) -> dict[str, Any] | None:
+    """Todas as colunas como estão gravadas agora (relidas do banco); `None` se a linha sumiu."""
+    return Battle.objects.filter(pk=batalha.pk).values().first()
+
+
+def _tentar(operacao: Callable[[], object]) -> DatabaseError | None:
+    """Roda a operação num savepoint; devolve o erro do banco ou `None` se o banco aceitou."""
     try:
         with transaction.atomic():
-            Battle.objects.filter(pk=batalha.pk).update(**mudancas)
+            operacao()
     except DatabaseError as erro:
         return erro
     return None
+
+
+def _tentar_atualizar(batalha: Battle, **mudancas: Any) -> DatabaseError | None:
+    return _tentar(lambda: Battle.objects.filter(pk=batalha.pk).update(**mudancas))
+
+
+def _problemas_da_recusa(erro: DatabaseError | None, mensagem: str) -> list[str]:
+    """O que destoa de "o trigger recusou": não levantou, foi o CHECK (ou outro erro) e não o
+    `RAISE`, SQLSTATE ou mensagem diferentes. Lista vazia = recusa do trigger, com o texto dele."""
+    if erro is None:
+        return ["o comando não levantou"]
+    causa: Any = erro.__cause__
+    diag = getattr(causa, "diag", None)
+    if diag is None:
+        return [f"o erro não veio do banco: {erro!r}"]
+    problemas: list[str] = []
+    if isinstance(erro, IntegrityError):
+        problemas.append(f"foi o CHECK {diag.constraint_name}, não o trigger")
+    if diag.sqlstate != _RAISE_EXCEPTION:
+        problemas.append(f"SQLSTATE {diag.sqlstate}, esperado {_RAISE_EXCEPTION}")
+    if diag.message_primary != mensagem:
+        problemas.append(f"mensagem {diag.message_primary!r}, esperada {mensagem!r}")
+    return problemas
 
 
 @pytest.mark.parametrize(
@@ -210,6 +243,14 @@ def _tentar_atualizar(batalha: Battle, **mudancas: Any) -> DatabaseError | None:
             _VENCEDOR_NAO_MUDA,
             id="vencedor nao volta a nulo",
         ),
+        # Status que o CHECK também recusaria: o trigger roda antes, e o erro tem de ser o dele.
+        pytest.param(
+            BattleStatus.LOBBY,
+            None,
+            {"status": "finished"},
+            _STATUS_NAO_PERMITIDO.format(de="lobby", para="finished"),
+            id="lobby nao vira status desconhecido",
+        ),
     ],
 )
 def test_o_trigger_recusa_a_transicao_proibida_e_a_linha_nao_muda(
@@ -232,17 +273,7 @@ def test_o_trigger_recusa_a_transicao_proibida_e_a_linha_nao_muda(
 
     erro = _tentar_atualizar(batalha, **_como_campos(cena, mudancas))
 
-    problemas: list[str] = []
-    if erro is None:
-        problemas.append("o UPDATE não levantou")
-    else:
-        causa: Any = erro.__cause__
-        if isinstance(erro, IntegrityError):
-            problemas.append(f"foi o CHECK {causa.diag.constraint_name}, não o trigger")
-        if causa.diag.sqlstate != _RAISE_EXCEPTION:
-            problemas.append(f"SQLSTATE {causa.diag.sqlstate}, esperado {_RAISE_EXCEPTION}")
-        if causa.diag.message_primary != mensagem.format(id=batalha.pk):
-            problemas.append(f"mensagem {causa.diag.message_primary!r}")
+    problemas = _problemas_da_recusa(erro, mensagem.format(id=batalha.pk))
     if _linha(batalha) != antes:
         problemas.append(f"a linha mudou: {antes} -> {_linha(batalha)}")
     assert not problemas, problemas
@@ -293,3 +324,86 @@ def test_lobby_nao_vira_resolvida_sem_vencedor_e_quem_recusa_e_o_check(
 
     assert _constraint(erro) == "battle_winner_iff_resolved"
     assert _linha(batalha) == (BattleStatus.LOBBY, None, 2)
+
+
+_FINAIS = pytest.mark.parametrize(
+    "status", [BattleStatus.RESOLVED, BattleStatus.CANCELLED], ids=["resolvida", "cancelada"]
+)
+
+
+def _final(cena: SimpleNamespace, status: str) -> Battle:
+    """Uma batalha final com jogadores (o `winner` da resolvida é o bruno)."""
+    vencedor = cena.bruno if status == BattleStatus.RESOLVED else None
+    return lobby_direto(
+        cena.sala, cena.ana, cena.caixa, jogadores=[cena.bruno], status=status, vencedor=vencedor
+    )
+
+
+# Cada valor novo difere do gravado por `lobby_direto` (rounds 2, max_players 4, `sala`, `caixa`,
+# criador ana, `created_at` de agora), senão o UPDATE seria sem mudança e passaria.
+_COLUNAS_LIVRES = [
+    pytest.param(lambda cena: {"rounds": 3}, id="rounds"),
+    pytest.param(lambda cena: {"max_players": 3}, id="max_players"),
+    pytest.param(lambda cena: {"case": cena.outra_caixa}, id="case_id"),
+    pytest.param(lambda cena: {"room": cena.outra_sala}, id="room_id"),
+    pytest.param(lambda cena: {"creator": cena.bruno}, id="creator_id"),
+    pytest.param(lambda cena: {"created_at": datetime(2020, 1, 1, tzinfo=UTC)}, id="created_at"),
+]
+
+
+@_FINAIS
+@pytest.mark.parametrize("mudar", _COLUNAS_LIVRES)
+def test_batalha_final_nao_muda_nenhuma_coluna(
+    cena: SimpleNamespace, status: str, mudar: Callable[[SimpleNamespace], dict[str, Any]]
+) -> None:
+    batalha = _final(cena, status)
+    antes = _gravada(batalha)
+    assert antes is not None
+    assert antes["status"] == status  # o efeito existe: a batalha está no estado final
+
+    erro = _tentar_atualizar(batalha, **mudar(cena))
+
+    problemas = _problemas_da_recusa(erro, _CONGELADA.format(id=batalha.pk))
+    if _gravada(batalha) != antes:
+        problemas.append("a linha mudou")
+    assert not problemas, problemas
+
+
+@_FINAIS
+def test_batalha_final_aceita_o_save_que_nao_muda_nada(cena: SimpleNamespace, status: str) -> None:
+    """O `save()` completo regrava todas as colunas com os valores que já tinham: o congelamento
+    compara coluna a coluna e deixa passar o UPDATE que não muda nada."""
+    batalha = _final(cena, status)
+    antes = _gravada(batalha)
+
+    erro = _tentar(lambda: Battle.objects.get(pk=batalha.pk).save())
+
+    problemas = [] if erro is None else [f"o save() levantou: {erro}"]
+    if _gravada(batalha) != antes:
+        problemas.append("a linha mudou")
+    assert not problemas, problemas
+
+
+@pytest.mark.parametrize(
+    ("status", "vencedor"),
+    [
+        pytest.param(BattleStatus.LOBBY, None, id="lobby"),
+        pytest.param(BattleStatus.RESOLVED, "bruno", id="resolvida"),
+        pytest.param(BattleStatus.CANCELLED, None, id="cancelada"),
+    ],
+)
+def test_nenhuma_batalha_e_apagada(
+    cena: SimpleNamespace, status: str, vencedor: str | None
+) -> None:
+    """Sem jogadores de propósito: com eles, o `PROTECT` do Django levantaria `ProtectedError` antes
+    de o `DELETE` chegar ao banco, e o teste não provaria o trigger."""
+    batalha = _batalha(cena, status=status, winner=_usuario(cena, vencedor))
+    antes = _gravada(batalha)
+    assert antes is not None  # o efeito existe: a linha está lá
+
+    erro = _tentar(lambda: Battle.objects.filter(pk=batalha.pk).delete())
+
+    problemas = _problemas_da_recusa(erro, _NAO_SE_APAGA.format(id=batalha.pk))
+    if _gravada(batalha) != antes:
+        problemas.append("a linha sumiu ou mudou")
+    assert not problemas, problemas
