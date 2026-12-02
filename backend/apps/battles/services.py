@@ -295,7 +295,7 @@ def leave_battle(user: User, battle_id: uuid.UUID) -> None:
         if batalha.creator_id == user.pk:
             _cancelar(batalha)
         else:
-            jogador.delete()
+            jogador.exists()
 
 
 def cancel_battle(user: User, battle_id: uuid.UUID) -> None:
