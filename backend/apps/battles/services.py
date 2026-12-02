@@ -420,7 +420,7 @@ def _caixa_pronta(batalha: Battle) -> tuple[Case, list[CaseDrop]]:
     if any(not d.skin.active for d in drops):
         raise CaseUnavailable
     pares = [(d.weight, d.skin.reference_price) for d in drops]
-    if not caixa.ev_override and case_rules.expected_value_exceeds(pares, caixa.price):
+    if case_rules.expected_value_exceeds(pares, caixa.price):
         raise CaseUnavailable
     return caixa, drops
 
