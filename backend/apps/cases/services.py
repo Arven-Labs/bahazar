@@ -286,9 +286,9 @@ def draw_drop(drops: Sequence[CaseDrop]) -> Draw:
     `randbelow` (primeiro o `roll`, depois o float) foi mantida como estava; é fixada por
     `test_o_servidor_sorteia_o_roll_e_o_float_uma_vez_cada`, sem efeito observável.
     """
+    unidade = rules.float_unit(randbelow(rules.FLOAT_STEPS + 1))
     roll = randbelow(rules.ROLL_SPACE)
     sorteado = drops[rules.pick_index([d.weight for d in drops], roll)]
-    unidade = rules.float_unit(randbelow(rules.FLOAT_STEPS + 1))
     valor = inventory_rules.draw_float(sorteado.skin.min_float, sorteado.skin.max_float, unidade)
     return Draw(roll=roll, drop=sorteado, float_value=valor)
 
