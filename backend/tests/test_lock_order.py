@@ -1,7 +1,8 @@
 """Contrato da ordem de trava global (ADR 0016), lido do SQL que cada serviço emite.
 
-A ordem é: jogadores, depois anúncio ou oferta, depois instâncias, depois carteiras. Uma operação
-pega só um trecho dessa lista e nunca volta atrás. Ordem trocada entre duas operações é deadlock
+A ordem é: jogadores, depois anúncio, oferta ou batalha, depois caixa, depois instâncias, depois
+carteiras (`POSICAO`; adendo B do ADR 0016: batalha e depois caixa). Uma operação pega só um
+trecho dessa lista e nunca volta atrás. Ordem trocada entre duas operações é deadlock
 (provado no PostgreSQL 17 do CI na Sessão 31); por isso o teste olha o `FOR UPDATE` que sai, e
 não o texto do serviço: um helper pode esconder o `select_for_update`.
 
@@ -132,12 +133,13 @@ def test_o_detector_ve_a_ordem_invertida_e_a_repetida(cena: SimpleNamespace) -> 
     assert respeita_a_ordem([USUARIO, INSTANCIA, INSTANCIA, CARTEIRA])
 
 
-def test_o_detector_aceita_batalha_depois_da_caixa_e_denuncia_o_contrario(
+def test_o_detector_aceita_batalha_e_depois_caixa_e_denuncia_caixa_e_depois_batalha(
     cena: SimpleNamespace,
 ) -> None:
     """Adendo B (ADR 0016): o nível 2 admite batalha e depois caixa. Travas reais, plantadas nas
     duas ordens, para provar que o detector lê `battles_battle` e `cases_case` e que a posição as
-    separa."""
+    separa. A batalha também vem DEPOIS do usuário (docstring de `_travar_batalha`): sem a
+    inversão `[BATALHA, USUARIO]` denunciada, `POSICAO[BATALHA] = 0` passaria."""
     batalha = _lobby(cena)
 
     def batalha_e_depois_caixa() -> None:
@@ -150,13 +152,29 @@ def test_o_detector_aceita_batalha_depois_da_caixa_e_denuncia_o_contrario(
             list(Case.objects.select_for_update().filter(pk=batalha.case_id))
             list(Battle.objects.select_for_update().filter(pk=batalha.pk))
 
+    def usuario_e_depois_batalha() -> None:
+        with transaction.atomic():
+            list(User.objects.select_for_update().filter(pk=cena.ana.pk))
+            list(Battle.objects.select_for_update().filter(pk=batalha.pk))
+
+    def batalha_e_depois_usuario() -> None:
+        with transaction.atomic():
+            list(Battle.objects.select_for_update().filter(pk=batalha.pk))
+            list(User.objects.select_for_update().filter(pk=cena.ana.pk))
+
     aceita = tabelas_travadas(batalha_e_depois_caixa)
     denunciada = tabelas_travadas(caixa_e_depois_batalha)
+    usuario_primeiro = tabelas_travadas(usuario_e_depois_batalha)
+    batalha_primeiro = tabelas_travadas(batalha_e_depois_usuario)
 
     assert aceita == [BATALHA, CAIXA]
     assert respeita_a_ordem(aceita)
     assert denunciada == [CAIXA, BATALHA]
     assert not respeita_a_ordem(denunciada)
+    assert usuario_primeiro == [USUARIO, BATALHA]
+    assert respeita_a_ordem(usuario_primeiro)
+    assert batalha_primeiro == [BATALHA, USUARIO]
+    assert not respeita_a_ordem(batalha_primeiro)
 
 
 def _criar_oferta(cena: SimpleNamespace) -> Callable[[], Any]:
@@ -349,7 +367,12 @@ def test_a_checagem_de_is_active_le_o_banco_depois_de_travar_os_jogadores(
     Há duas formas válidas de ler: num SELECT solto depois da trava (trocas, mercado, transferência)
     ou na própria consulta que trava, com `is_active` como única coluna (`_travar_jogador` da
     batalha, `values_list("is_active")` com `select_for_update`). Falha se não há leitura nenhuma
-    ou se algum SELECT solto de `is_active` vem antes da trava."""
+    ou se algum SELECT solto de `is_active` vem antes da trava.
+
+    Para criar e entrar na batalha isto prova só a FORMA do SQL (a leitura na própria trava ou
+    depois dela, nunca solta antes). Que o valor lido do banco seja de fato USADO para recusar é
+    provado por `tests/battles/test_battles_lobby.py::test_jogador_inativo_recusa_criar_e_entrar`,
+    que desativa por `UPDATE` e chama com o objeto em memória ainda ativo."""
     montar = next(m for n, m, _ in CASOS if n == nome)
     operacao = montar(cena)
 
