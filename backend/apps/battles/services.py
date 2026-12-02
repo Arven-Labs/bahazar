@@ -5,13 +5,32 @@ batalha só lê a caixa (`cases.models`) para saber se está publicada. A cobran
 com o início da batalha (5.2b).
 
 Ordem de trava (ADR 0016): o jogador primeiro, depois a linha da batalha, nunca o contrário. A
-caixa não é travada no lobby.
+caixa não é travada no lobby. Travar a batalha em entrar, sair e cancelar é o que serializa a
+checagem de vaga (duas entradas simultâneas não passam do `max_players`) e o cancelamento.
+
+`Idempotency-Key` em criar e entrar vai só pelo `run_once` (ADR 0014): a guarda durável por
+`UNIQUE` do ADR 0024 é do início da batalha. Depois que o registro do `run_once` expira, repetir
+a chave ao entrar dá `AlreadyJoined` (o `UNIQUE(battle, user)` impede a duplicata), e repetir ao
+criar cria outra batalha (a linha não guarda a chave).
 """
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
+
+from django.db import transaction
 
 from apps.accounts.models import User
+from apps.cases.models import Case, CaseStatus
+from apps.economy.idempotency import IdempotencyExhausted as EconomyExhausted
+from apps.economy.idempotency import IdempotencyKeyReused as EconomyKeyReused
+from apps.economy.idempotency import run_once
+from apps.economy.rules import normalize_idempotency_key, request_fingerprint
+from apps.rooms.models import MemberStatus, RoomMember
+
+from . import rules
+from .models import Battle, BattlePlayer, BattleStatus
 
 
 class BattleError(Exception):
@@ -103,6 +122,74 @@ class BattleResult:
     replayed: bool
 
 
+_CRIADA = 201
+_ENTROU = 200
+
+
+def _travar_jogador(user: User) -> None:
+    """O jogador primeiro (ADR 0016): serializa as operações do mesmo jogador."""
+    User.objects.select_for_update().get(pk=user.pk)
+
+
+def _travar_batalha(battle_id: uuid.UUID) -> Battle:
+    """A linha da batalha, travada. Só depois de `_travar_jogador`, nunca antes."""
+    batalha = Battle.objects.select_for_update().filter(pk=battle_id).first()
+    if batalha is None:
+        raise BattleNotFound
+    return batalha
+
+
+def _membro_ativo(user: User, room_id: uuid.UUID) -> bool:
+    return RoomMember.objects.filter(
+        room_id=room_id, user_id=user.pk, status=MemberStatus.ACTIVE
+    ).exists()
+
+
+def _cancelar(batalha: Battle) -> None:
+    batalha.status = BattleStatus.CANCELLED
+    batalha.save(update_fields=["status"])
+
+
+def _chave_valida(idempotency_key: str) -> str:
+    try:
+        return normalize_idempotency_key(idempotency_key)
+    except ValueError as erro:
+        raise InvalidIdempotencyKey from erro
+
+
+def _uma_vez(
+    user: User, chave: str, pedido: str, operar: Callable[[], tuple[int, dict[str, Any]]]
+) -> BattleResult:
+    """Roda `operar` uma única vez por `(jogador, chave)` e devolve a batalha da resposta."""
+    try:
+        saida = run_once(scope=f"user:{user.pk}", key=chave, request_hash=pedido, operation=operar)
+    except EconomyKeyReused as erro:
+        raise IdempotencyKeyReused from erro
+    except EconomyExhausted as erro:
+        raise IdempotencyUnavailable from erro
+    return BattleResult(id=uuid.UUID(saida.body["id"]), replayed=saida.replayed)
+
+
+def _criar_sob_trava(
+    user: User, room_id: uuid.UUID, case_id: uuid.UUID, rounds: int, max_players: int
+) -> tuple[int, dict[str, Any]]:
+    _travar_jogador(user)
+    if not _membro_ativo(user, room_id):
+        raise NotRoomMember
+    # A caixa não é travada: aposentá-la entre a criação e o início é tratado no início (5.2b).
+    # Rascunho nunca foi visível ao jogador: para ele a caixa não existe (como em `open_case`).
+    caixa = Case.objects.filter(pk=case_id).first()
+    if caixa is None or caixa.status == CaseStatus.DRAFT:
+        raise CaseNotFound
+    if caixa.status != CaseStatus.PUBLISHED:
+        raise CaseUnavailable
+    batalha = Battle.objects.create(
+        room_id=room_id, creator=user, case=caixa, rounds=rounds, max_players=max_players
+    )
+    BattlePlayer.objects.create(battle=batalha, user=user)
+    return _CRIADA, {"id": str(batalha.pk)}
+
+
 def create_battle(
     user: User,
     room_id: uuid.UUID,
@@ -112,20 +199,87 @@ def create_battle(
     *,
     idempotency_key: str,
 ) -> BattleResult:
-    """Cria a batalha em lobby e já põe o criador como jogador."""
-    raise NotImplementedError
+    """Cria a batalha em lobby e já põe o criador como jogador, tudo ou nada.
+
+    Erros: `InvalidIdempotencyKey`, `InvalidRounds`, `InvalidMaxPlayers`, `IdempotencyKeyReused`,
+    `NotRoomMember` (também quando o grupo não existe: não se revela), `CaseNotFound` (inexistente
+    ou rascunho) e `CaseUnavailable` (aposentada). Nenhum deles grava nada nem queima a chave.
+    """
+    chave = _chave_valida(idempotency_key)
+    if not rules.rounds_are_valid(rounds):
+        raise InvalidRounds
+    if not rules.max_players_are_valid(max_players):
+        raise InvalidMaxPlayers
+    pedido = request_fingerprint(
+        "battle_create", str(user.pk), str(room_id), str(case_id), rounds, max_players
+    )
+
+    def operar() -> tuple[int, dict[str, Any]]:
+        return _criar_sob_trava(user, room_id, case_id, rounds, max_players)
+
+    return _uma_vez(user, chave, pedido, operar)
+
+
+def _entrar_sob_trava(user: User, battle_id: uuid.UUID) -> tuple[int, dict[str, Any]]:
+    _travar_jogador(user)
+    batalha = _travar_batalha(battle_id)
+    if not _membro_ativo(user, batalha.room_id):
+        raise NotRoomMember
+    if batalha.status != BattleStatus.LOBBY:
+        raise BattleNotInLobby
+    if BattlePlayer.objects.filter(battle=batalha, user=user).exists():
+        raise AlreadyJoined
+    if BattlePlayer.objects.filter(battle=batalha).count() >= batalha.max_players:
+        raise BattleFull
+    BattlePlayer.objects.create(battle=batalha, user=user)
+    return _ENTROU, {"id": str(batalha.pk)}
 
 
 def join_battle(user: User, battle_id: uuid.UUID, *, idempotency_key: str) -> BattleResult:
-    """Entra numa batalha em lobby do grupo, se houver vaga."""
-    raise NotImplementedError
+    """Entra numa batalha em lobby do grupo, se houver vaga.
+
+    Erros: `InvalidIdempotencyKey`, `IdempotencyKeyReused`, `BattleNotFound`, `NotRoomMember`,
+    `BattleNotInLobby`, `AlreadyJoined` e `BattleFull`. Nenhum deles grava nada.
+    """
+    chave = _chave_valida(idempotency_key)
+    pedido = request_fingerprint("battle_join", str(user.pk), str(battle_id))
+
+    def operar() -> tuple[int, dict[str, Any]]:
+        return _entrar_sob_trava(user, battle_id)
+
+    return _uma_vez(user, chave, pedido, operar)
 
 
 def leave_battle(user: User, battle_id: uuid.UUID) -> None:
-    """Sai do lobby sem custo. Se quem sai é o criador, a batalha é cancelada."""
-    raise NotImplementedError
+    """Sai do lobby sem custo (a vaga volta). Se quem sai é o criador, a batalha é cancelada.
+
+    Erros: `BattleNotFound`, `NotAPlayer` e `BattleNotInLobby`. Sem `Idempotency-Key`: sair duas
+    vezes dá `NotAPlayer` na segunda, e nada é cobrado nem entregue.
+    """
+    with transaction.atomic():
+        _travar_jogador(user)
+        batalha = _travar_batalha(battle_id)
+        jogador = BattlePlayer.objects.filter(battle=batalha, user=user)
+        if not jogador.exists():
+            raise NotAPlayer
+        if batalha.status != BattleStatus.LOBBY:
+            raise BattleNotInLobby
+        if batalha.creator_id == user.pk:
+            _cancelar(batalha)
+        else:
+            jogador.delete()
 
 
 def cancel_battle(user: User, battle_id: uuid.UUID) -> None:
-    """O criador cancela a batalha que ainda está em lobby."""
-    raise NotImplementedError
+    """O criador cancela a batalha que ainda está em lobby. Os jogadores continuam gravados.
+
+    Erros: `BattleNotFound`, `NotBattleCreator` (inclui quem é dono do grupo) e `BattleNotInLobby`.
+    """
+    with transaction.atomic():
+        _travar_jogador(user)
+        batalha = _travar_batalha(battle_id)
+        if batalha.creator_id != user.pk:
+            raise NotBattleCreator
+        if batalha.status != BattleStatus.LOBBY:
+            raise BattleNotInLobby
+        _cancelar(batalha)
