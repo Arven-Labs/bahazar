@@ -38,16 +38,15 @@ export function criarChaves(memoria: Map<string, string>): Chaves {
     },
     gravar(usuarioId, caixaId, chave) {
       const k = par(usuarioId, caixaId);
+      // Sempre na memória TAMBÉM: se só a leitura do storage falhar, `ler` ainda acha a chave.
+      memoria.set(k, chave);
       if (usuarioId !== null) {
         try {
           sessionStorage.setItem(PREFIXO + k, chave);
-          memoria.delete(k);
-          return;
         } catch {
-          // storage indisponível: cai na memória
+          // storage indisponível: fica só a memória
         }
       }
-      memoria.set(k, chave);
     },
     apagar(usuarioId, caixaId) {
       const k = par(usuarioId, caixaId);
