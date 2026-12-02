@@ -48,7 +48,7 @@ Regra do fluxo: tarefa grande vira PRs pequenos; **testes primeiro** (AGENTS.md 
 ## Etapa 5 · Progressão e caixas
 | PR | Conteúdo | Pronto quando |
 |---|---|---|
-| 5.1 | Caixas (`cases`, `case_drops`, `case_openings`) + RNG servidor + snapshot | qui-quadrado + atomicidade |
+| 5.1 | Caixas (`cases`, `case_drops`, `case_openings`) + RNG servidor + snapshot | varredura exata dos 1.000.000 de rolls (`tests/cases/test_rules.py`) + o servidor sorteia com `randbelow(ROLL_SPACE)` e o roll escolhe o drop pela soma acumulada (`tests/cases/test_open_case.py`) + atomicidade (`test_open_case_concurrency.py`). Qui-quadrado descartado (2026-12-02): testaria o `secrets` da stdlib, não o código do projeto, e falharia por acaso |
 | 5.2 | **Batalha de caixa** (`battles`, módulo): lobby (reaproveita grupos), entrada paga, abertura simultânea, pagamento do vencedor | pagamento soma zero; sem "roll" vindo do cliente; atomicidade |
 | 5.3 | Trade-ups | validações e float de saída |
 | 5.4 | XP, níveis, missões, conquistas (por evento do núcleo) | sem importação cruzada entre módulos (teste de arquitetura) |
