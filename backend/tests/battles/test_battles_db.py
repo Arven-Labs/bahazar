@@ -57,9 +57,24 @@ def test_status_desconhecido_e_recusado(cena: SimpleNamespace) -> None:
     _recusada_por(cena, "battle_status_valid", status="finished")
 
 
-@pytest.mark.parametrize("status", [BattleStatus.LOBBY, BattleStatus.CANCELLED])
-def test_so_a_batalha_resolvida_tem_vencedor(cena: SimpleNamespace, status: str) -> None:
-    _recusada_por(cena, "battle_winner_only_when_resolved", status=status, winner=cena.bruno)
+@pytest.mark.parametrize(
+    ("status", "com_vencedor"),
+    [
+        (BattleStatus.LOBBY, True),
+        (BattleStatus.CANCELLED, True),
+        (BattleStatus.RESOLVED, False),
+    ],
+    ids=["lobby com vencedor", "cancelada com vencedor", "resolvida sem vencedor"],
+)
+def test_vencedor_so_existe_na_batalha_resolvida_e_ela_sempre_tem(
+    cena: SimpleNamespace, status: str, com_vencedor: bool
+) -> None:
+    _recusada_por(
+        cena,
+        "battle_winner_iff_resolved",
+        status=status,
+        winner=cena.bruno if com_vencedor else None,
+    )
 
 
 @pytest.mark.parametrize(("rounds", "max_players"), [(1, 2), (5, 4)])
@@ -72,8 +87,15 @@ def test_os_limites_exatos_sao_aceitos(
     assert (batalha.rounds, batalha.max_players) == (rounds, max_players)
 
 
-def test_a_batalha_resolvida_aceita_vencedor(cena: SimpleNamespace) -> None:
-    batalha = _batalha(cena, status=BattleStatus.RESOLVED, winner=cena.bruno)
+def test_a_batalha_resolvida_aceita_vencedor_que_e_jogador(cena: SimpleNamespace) -> None:
+    batalha = lobby_direto(
+        cena.sala,
+        cena.ana,
+        cena.caixa,
+        jogadores=[cena.bruno],
+        status=BattleStatus.RESOLVED,
+        vencedor=cena.bruno,
+    )
 
     batalha.refresh_from_db()
     assert (batalha.status, batalha.winner_id) == (BattleStatus.RESOLVED, cena.bruno.pk)

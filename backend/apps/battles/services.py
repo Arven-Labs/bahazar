@@ -53,9 +53,14 @@ class InvalidMaxPlayers(BattleError):
     message = "O número de jogadores está fora do permitido."
 
 
+class PlayerUnavailable(BattleError):
+    code = "player_unavailable"
+    message = "Este jogador não está disponível."
+
+
 class NotRoomMember(BattleError):
     code = "not_room_member"
-    message = "Você não é membro ativo deste grupo."
+    message = "Você não é membro ativo de um grupo ativo."
 
 
 class CaseNotFound(BattleError):
@@ -126,9 +131,15 @@ _CRIADA = 201
 _ENTROU = 200
 
 
-def _travar_jogador(user: User) -> None:
-    """O jogador primeiro (ADR 0016): serializa as operações do mesmo jogador."""
-    User.objects.select_for_update().get(pk=user.pk)
+def _travar_jogador(user: User) -> bool:
+    """O jogador primeiro (ADR 0016): serializa as operações do mesmo jogador.
+
+    Devolve `is_active` lido do banco, já sob a trava. Criar e entrar recusam o inativo; sair e
+    cancelar ignoram o valor (sair nunca pode travar).
+    """
+    return bool(
+        User.objects.select_for_update().values_list("is_active", flat=True).get(pk=user.pk)
+    )
 
 
 def _travar_batalha(battle_id: uuid.UUID) -> Battle:
@@ -140,8 +151,13 @@ def _travar_batalha(battle_id: uuid.UUID) -> Battle:
 
 
 def _membro_ativo(user: User, room_id: uuid.UUID) -> bool:
+    """Membro ativo de um grupo que não foi arquivado. Só criar e entrar a usam: sair e cancelar
+    seguem possíveis num grupo arquivado."""
     return RoomMember.objects.filter(
-        room_id=room_id, user_id=user.pk, status=MemberStatus.ACTIVE
+        room_id=room_id,
+        user_id=user.pk,
+        status=MemberStatus.ACTIVE,
+        room__archived_at__isnull=True,
     ).exists()
 
 
@@ -173,7 +189,8 @@ def _uma_vez(
 def _criar_sob_trava(
     user: User, room_id: uuid.UUID, case_id: uuid.UUID, rounds: int, max_players: int
 ) -> tuple[int, dict[str, Any]]:
-    _travar_jogador(user)
+    if not _travar_jogador(user):
+        raise PlayerUnavailable
     if not _membro_ativo(user, room_id):
         raise NotRoomMember
     # A caixa não é travada: aposentá-la entre a criação e o início é tratado no início (5.2b).
@@ -202,8 +219,9 @@ def create_battle(
     """Cria a batalha em lobby e já põe o criador como jogador, tudo ou nada.
 
     Erros: `InvalidIdempotencyKey`, `InvalidRounds`, `InvalidMaxPlayers`, `IdempotencyKeyReused`,
-    `NotRoomMember` (também quando o grupo não existe: não se revela), `CaseNotFound` (inexistente
-    ou rascunho) e `CaseUnavailable` (aposentada). Nenhum deles grava nada nem queima a chave.
+    `PlayerUnavailable` (jogador inativo), `NotRoomMember` (também quando o grupo não existe ou
+    está arquivado: não se revela), `CaseNotFound` (inexistente ou rascunho) e `CaseUnavailable`
+    (aposentada). Nenhum deles grava nada nem queima a chave.
     """
     chave = _chave_valida(idempotency_key)
     if not rules.rounds_are_valid(rounds):
@@ -221,7 +239,8 @@ def create_battle(
 
 
 def _entrar_sob_trava(user: User, battle_id: uuid.UUID) -> tuple[int, dict[str, Any]]:
-    _travar_jogador(user)
+    if not _travar_jogador(user):
+        raise PlayerUnavailable
     batalha = _travar_batalha(battle_id)
     if not _membro_ativo(user, batalha.room_id):
         raise NotRoomMember
@@ -238,8 +257,9 @@ def _entrar_sob_trava(user: User, battle_id: uuid.UUID) -> tuple[int, dict[str, 
 def join_battle(user: User, battle_id: uuid.UUID, *, idempotency_key: str) -> BattleResult:
     """Entra numa batalha em lobby do grupo, se houver vaga.
 
-    Erros: `InvalidIdempotencyKey`, `IdempotencyKeyReused`, `BattleNotFound`, `NotRoomMember`,
-    `BattleNotInLobby`, `AlreadyJoined` e `BattleFull`. Nenhum deles grava nada.
+    Erros: `InvalidIdempotencyKey`, `IdempotencyKeyReused`, `PlayerUnavailable`, `BattleNotFound`,
+    `NotRoomMember` (inclui grupo arquivado), `BattleNotInLobby`, `AlreadyJoined` e `BattleFull`.
+    Nenhum deles grava nada.
     """
     chave = _chave_valida(idempotency_key)
     pedido = request_fingerprint("battle_join", str(user.pk), str(battle_id))

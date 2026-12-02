@@ -53,10 +53,12 @@ class Battle(models.Model):
             models.CheckConstraint(
                 condition=Q(status__in=BattleStatus.values), name="battle_status_valid"
             ),
-            # Só uma batalha resolvida tem vencedor: lobby e cancelada ficam sem.
+            # A batalha resolvida TEM vencedor; lobby e cancelada ficam sem. O banco não impõe que o
+            # vencedor seja um dos jogadores (CHECK não vê outra tabela): isso é do serviço.
             models.CheckConstraint(
-                condition=Q(winner__isnull=True) | Q(status=BattleStatus.RESOLVED),
-                name="battle_winner_only_when_resolved",
+                condition=Q(status=BattleStatus.RESOLVED, winner__isnull=False)
+                | (~Q(status=BattleStatus.RESOLVED) & Q(winner__isnull=True)),
+                name="battle_winner_iff_resolved",
             ),
         ]
 
