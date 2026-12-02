@@ -78,7 +78,7 @@ TRANSICAO = """
             RAISE EXCEPTION 'battles_battle: tiebreak_roll só se grava ao resolver a batalha %',
                 OLD.id;
         END IF;
-        IF OLD.drops_snapshot IS NOT NULL AND NEW.drops_snapshot IS DISTINCT FROM OLD.drops_snapshot
+        IF OLD.drops_snapshot IS NOT NULL AND NEW.drops_snapshot <> OLD.drops_snapshot
         THEN
             RAISE EXCEPTION 'battles_battle: drops_snapshot da batalha % já foi gravado e não muda',
                 OLD.id;
