@@ -44,7 +44,7 @@ export function criarChaves(memoria: Map<string, string>): Chaves {
         try {
           sessionStorage.setItem(PREFIXO + k, chave);
         } catch {
-          // storage indisponível: fica só a memória
+          throw new Error("storage");
         }
       }
     },
