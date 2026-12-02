@@ -128,7 +128,7 @@ class Migration(migrations.Migration):
             model_name="battle",
             constraint=models.CheckConstraint(
                 condition=models.Q(
-                    models.Q(("status", "resolved"), ("winner__isnull", False)),
+                    models.Q(("status", "resolved")),
                     models.Q(
                         models.Q(("status", "resolved"), _negated=True),
                         ("winner__isnull", True),
