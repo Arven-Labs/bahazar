@@ -162,7 +162,7 @@ def test_criar_recusa_o_limite_violado_com_o_outro_campo_no_valor_mais_proximo(
     erro: type[services.BattleError],
     codigo: str,
 ) -> None:
-    """Um campo fora do limite e o outro no mínimo válido: só uma regra pode recusar."""
+    """Um campo fora do limite e o outro num valor válido: só uma regra pode recusar."""
     lobby_direto(cena.sala, cena.ana, cena.caixa, jogadores=[cena.bruno])
 
     recusa(
@@ -413,6 +413,50 @@ def test_cancelar_so_vale_em_lobby(cena: SimpleNamespace, status: str) -> None:
         "battle_not_in_lobby",
         lambda: services.cancel_battle(cena.bruno, batalha.pk),
     )
+
+
+# --- sair e cancelar nunca são recusados por conta do jogador ou do grupo -----------------------
+
+
+def test_jogador_desativado_ainda_consegue_sair_da_batalha(cena: SimpleNamespace) -> None:
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, max_players=3)
+    _entrar(cena.bruno, batalha.pk)
+    assert _jogadores(batalha) == {cena.ana.pk, cena.bruno.pk}
+    _desativar(cena.bruno)
+
+    services.leave_battle(cena.bruno, batalha.pk)
+
+    assert _jogadores(batalha) == {cena.ana.pk}
+    batalha.refresh_from_db()
+    assert batalha.status == BattleStatus.LOBBY
+
+
+def test_criador_desativado_ainda_consegue_cancelar_a_batalha(cena: SimpleNamespace) -> None:
+    criada = _criar(cena.bruno, cena.sala.pk, cena.caixa.pk)
+    _desativar(cena.bruno)
+
+    services.cancel_battle(cena.bruno, criada.id)
+
+    batalha = Battle.objects.get(pk=criada.id)
+    assert (batalha.status, batalha.winner_id) == (BattleStatus.CANCELLED, None)
+
+
+def test_grupo_arquivado_ainda_deixa_sair_e_cancelar(cena: SimpleNamespace) -> None:
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, max_players=3)
+    _entrar(cena.bruno, batalha.pk)
+    _entrar(cena.carla, batalha.pk)
+    _arquivar(cena.sala)
+
+    services.leave_battle(cena.bruno, batalha.pk)
+
+    assert _jogadores(batalha) == {cena.ana.pk, cena.carla.pk}
+    batalha.refresh_from_db()
+    assert batalha.status == BattleStatus.LOBBY
+
+    services.cancel_battle(cena.ana, batalha.pk)
+
+    batalha.refresh_from_db()
+    assert batalha.status == BattleStatus.CANCELLED
 
 
 # --- batalha inexistente -----------------------------------------------------------------------

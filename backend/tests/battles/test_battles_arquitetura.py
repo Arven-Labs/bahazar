@@ -5,7 +5,9 @@ A fronteira `battles -> cases` (só `models` e `rules`) é imposta em
 """
 
 import ast
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+
+import pytest
 
 APP = Path(__file__).resolve().parents[2] / "apps" / "battles"
 
@@ -22,14 +24,18 @@ def _codigo() -> dict[str, str]:
     }
 
 
-def _alvos_de_import(fonte: str) -> list[str]:
+def _pacote_de(caminho: str) -> str:
+    """O pacote do arquivo (caminho relativo a `apps/`): `battles/services.py` é `apps.battles`."""
+    return ".".join(["apps", *PurePosixPath(caminho).parent.parts])
+
+
+def _alvos_de_import(fonte: str, pacote: str) -> list[str]:
     """O que cada import do arquivo traz de fato, com o relativo resolvido pelo `level`.
 
-    `from . import x` vira `apps.battles.x` e `from ..cases import y` vira `apps.cases.y`. Cópia do
-    resolvedor de `test_cases_arquitetura.py` (um teste não importa de outro); os arquivos de
-    `battles` ficam todos na raiz do pacote.
+    `from . import x` num arquivo de `apps.battles` vira `apps.battles.x` e `from ..cases import y`
+    vira `apps.cases.y`. Cópia de `test_cases_arquitetura.py` (um teste não importa de outro).
     """
-    partes = ["apps", "battles"]
+    partes = pacote.split(".")
     alvos: list[str] = []
     for no in ast.walk(ast.parse(fonte)):
         if isinstance(no, ast.Import):
@@ -43,19 +49,38 @@ def _alvos_de_import(fonte: str) -> list[str]:
 
 def test_rules_nao_importa_django_nem_outros_apps() -> None:
     """A regra pura roda sem banco e sem framework."""
-    achados = [
-        a for a in _alvos_de_import(_codigo()["rules.py"]) if a.startswith(("django", "apps"))
-    ]
+    alvos = _alvos_de_import(_codigo()["rules.py"], _pacote_de("battles/rules.py"))
 
-    assert achados == []
+    assert [a for a in alvos if a.startswith(("django", "apps"))] == []
+
+
+def _proibidos_em_battles(caminho: str, fonte: str) -> list[str]:
+    """Imports de trades, mercado ou amizades num arquivo de `battles` (caminho dentro de apps/)."""
+    return [a for a in _alvos_de_import(fonte, _pacote_de(caminho)) if a.startswith(PROIBIDOS)]
 
 
 def test_battles_nao_importa_trades_mercado_nem_amigos() -> None:
     achados = [
         f"{nome}: {a}"
         for nome, fonte in _codigo().items()
-        for a in _alvos_de_import(fonte)
-        if a.startswith(PROIBIDOS)
+        for a in _proibidos_em_battles(f"battles/{nome}", fonte)
     ]
 
     assert achados == []
+
+
+@pytest.mark.parametrize(
+    ("fonte", "deve_recusar"),
+    [
+        ("from apps.trades import x", True),
+        ("from ..trades import x", True),
+        ("from apps import friends", True),
+        ("import apps.marketplace.services as m", True),
+        ("from apps.cases import models", False),
+        ("from . import models", False),
+    ],
+)
+def test_a_regra_de_fronteira_de_battles_pega_o_que_deve(fonte: str, deve_recusar: bool) -> None:
+    """A regra não passa vazia: o classificador denuncia o absoluto e o relativo (`..` resolvido
+    pelo `level`) e deixa passar `cases.models` e o relativo do próprio pacote."""
+    assert bool(_proibidos_em_battles("battles/services.py", fonte)) is deve_recusar

@@ -3,17 +3,22 @@
 A repetição devolve a resposta já gravada, sem criar nem entrar de novo. A mesma chave com outro
 pedido é recusada. No lobby só há o `run_once` (ADR 0024): criar não tem coluna de chave. Entrar
 tem o `exists()` explícito (`AlreadyJoined`) e, por trás dele, o `UNIQUE(battle, user)`. Repetir a
-chave DEPOIS de o registro expirar não é testado aqui.
+chave de CRIAR depois de o registro expirar cria outra batalha, e isso é contrato fixado em
+`test_criar_com_a_mesma_chave_depois_de_expirar_o_registro_cria_outra_batalha`. Repetir a chave de
+ENTRAR depois da expiração não é testado.
 """
 
 from collections.abc import Callable
+from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from django.utils import timezone
 
 from apps.battles import services
 from apps.battles.models import Battle, BattlePlayer
+from apps.economy.idempotency_expiry import expire_records
 
 from .conftest import chave, lobby_direto, recusa
 
@@ -73,6 +78,23 @@ def test_criar_com_a_chave_de_outro_pedido_e_recusado(cena: SimpleNamespace, cam
         "idempotency_key_reused",
         lambda: _criar(cena.ana, _pedido_de_criar(cena, **{campo: outro_valor}), k),
     )
+
+
+def test_criar_com_a_mesma_chave_depois_de_expirar_o_registro_cria_outra_batalha(
+    cena: SimpleNamespace,
+) -> None:
+    """Limite conhecido do lobby (ADR 0024): `battles` não guarda a chave na linha, então só o
+    registro do `run_once` protege, e ele expira (`expire_records`). Depois disso a mesma chave
+    vale de novo e cria uma segunda batalha."""
+    k = chave()
+    primeira = _criar(cena.bruno, _pedido_de_criar(cena), k)
+    assert expire_records(days=1, now=timezone.now() + timedelta(days=2)) == 1
+
+    segunda = _criar(cena.bruno, _pedido_de_criar(cena), k)
+
+    assert (segunda.replayed, segunda.id == primeira.id) == (False, False)
+    assert Battle.objects.count() == 2
+    assert BattlePlayer.objects.count() == 2
 
 
 def test_entrar_repetido_com_a_mesma_chave_devolve_a_resposta_sem_entrar_de_novo(

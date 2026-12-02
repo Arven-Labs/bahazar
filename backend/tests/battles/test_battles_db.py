@@ -88,6 +88,8 @@ def test_os_limites_exatos_sao_aceitos(
 
 
 def test_a_batalha_resolvida_aceita_vencedor_que_e_jogador(cena: SimpleNamespace) -> None:
+    """O banco NÃO verifica que o vencedor é jogador da batalha (CHECK não olha outra tabela): isso
+    é do serviço da 5.2b. Aqui o vencedor é jogador só para o cenário ser realista."""
     batalha = lobby_direto(
         cena.sala,
         cena.ana,
