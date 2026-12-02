@@ -34,14 +34,18 @@ LOBBY_MAX_AGE = timedelta(hours=24)
 
 def entry_price(case_price: int, rounds: int) -> int:
     """O que cada jogador paga para entrar: o preço da caixa vezes o número de rodadas."""
-    raise NotImplementedError
+    return case_price * rounds
 
 
 def leaders(totals: Mapping[uuid.UUID, int]) -> list[uuid.UUID]:
-    """Os jogadores de maior total, ordenados por id (a ordem do desempate). Mais de um = empate."""
-    raise NotImplementedError
+    """Os jogadores de maior total, ordenados por id (a ordem do desempate). Mais de um = empate.
+
+    Pré-condição: há ao menos um jogador (o início exige 2).
+    """
+    melhor = max(totals.values())
+    return sorted(jogador for jogador, total in totals.items() if total == melhor)
 
 
 def lobby_expired(created_at: datetime, now: datetime) -> bool:
     """O lobby passou de `LOBBY_MAX_AGE`? Exatamente no limite ainda vale."""
-    raise NotImplementedError
+    return now - created_at > LOBBY_MAX_AGE
