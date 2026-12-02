@@ -6,6 +6,7 @@ import { ConfirmButton } from "../../components/ui/ConfirmButton";
 import { formatUsd } from "../../lib/money";
 import { ApiError } from "../../services/http";
 import type { GameCase, OpeningResult } from "../../types/api";
+import { chaveRecusada } from "../marketplace/idempotencia";
 import { formatarChance } from "./chances";
 import { useCases } from "./useCases";
 import { useOpenCase } from "./useOpenCase";
@@ -14,10 +15,14 @@ const CARGA = "Não foi possível carregar as caixas. Tente novamente.";
 const PAGINA_SUMIU = "Essa página não existe mais.";
 const MUITAS = "Muitas ações seguidas. Espere um pouco.";
 // Falha sem causa conhecida (rede, 5xx, 503): a abertura pode ter acontecido no servidor, então o
-// texto manda conferir saldo e inventário (ver o JSDoc de `useOpenCase`). Vale também, sem
-// necessidade, para 401, 403 e chave recusada (nada aconteceu): decisão aberta no PENDING.
+// texto manda conferir saldo e inventário (ver o JSDoc de `useOpenCase`).
 const FALHOU =
   "Não foi possível concluir a ação. Confira seu saldo e seu inventário antes de tentar de novo.";
+// 401 e 403: o servidor recusou antes de mexer em qualquer coisa. O 403 também cobre falha de CSRF,
+// que o texto atende mal (decisão do dono, 2026-12-02: aceitar assim).
+const SESSAO = "Sua sessão expirou. Entre de novo e confira seu inventário.";
+// Chave de idempotência recusada (422 ou 400): nada foi cobrado; a próxima abertura sai com chave nova.
+const CHAVE = "Não foi possível registrar a ação. Tente de novo.";
 // O servidor DISTINGUE os dois casos na abertura (`open_case`, apps/cases/services.py, lido em
 // 2026-12-01): `case_not_found` (404: inexistente ou rascunho) e `case_unavailable` (409: aposentada,
 // margem quebrada ou skin inativa; ADR 0023). A tela os une DE PROPÓSITO, com a mesma mensagem, para
@@ -37,6 +42,8 @@ function mensagemDoErro(erro: unknown): string {
   const doCodigo = erro.code ? POR_CODIGO.get(erro.code) : undefined;
   if (doCodigo) return doCodigo;
   if (erro.status === 429) return MUITAS;
+  if (chaveRecusada(erro)) return CHAVE;
+  if (erro.status === 401 || erro.status === 403) return SESSAO;
   return FALHOU;
 }
 
@@ -103,8 +110,8 @@ function Resultado({ aberta }: { aberta: Aberta }) {
 export default function CaixasPage() {
   const [pagina, setPagina] = useState(1);
   const caixas = useCases(pagina);
-  // O hook vive aqui, no componente que fica montado: a chave de idempotência da abertura dura
-  // enquanto ele estiver (ver o JSDoc de `useOpenCase`).
+  // A chave de idempotência pendente da abertura sobrevive à recarga (sessionStorage; ver o JSDoc
+  // de `useOpenCase`).
   const abrir = useOpenCase();
   const [aberta, setAberta] = useState<Aberta | null>(null);
   const [erro, setErro] = useState<string | null>(null);
