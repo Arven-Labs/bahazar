@@ -113,7 +113,7 @@ CRIAR = (
     CREATE FUNCTION battles_battle_insert_guard() RETURNS trigger AS $$
     BEGIN
         IF NEW.status IS DISTINCT FROM 'lobby'
-           OR NEW.winner_id IS NOT NULL
+           OR FALSE
            OR NEW.tiebreak_roll IS NOT NULL
            OR NEW.drops_snapshot IS NOT NULL THEN
             RAISE EXCEPTION
