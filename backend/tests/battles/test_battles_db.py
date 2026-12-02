@@ -5,7 +5,7 @@ O banco é a última defesa (AGENTS §4): cada caso usa o valor mais próximo do
 regra, e confere pelo nome da constraint que foi ela quem recusou, não outra.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
@@ -160,7 +160,7 @@ def _linha(batalha: Battle) -> tuple[str, Any, int]:
     return (gravada.status, gravada.winner_id, gravada.rounds)
 
 
-def _gravada(batalha: Battle) -> dict[str, Any] | None:
+def _gravada(batalha: Battle) -> Mapping[str, object] | None:
     """Todas as colunas como estão gravadas agora (relidas do banco); `None` se a linha sumiu."""
     return Battle.objects.filter(pk=batalha.pk).values().first()
 
