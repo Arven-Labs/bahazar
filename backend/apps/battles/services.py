@@ -498,7 +498,7 @@ def _iniciar_sob_trava(
             logger.error("batalha %s: não deu para entregar o item: %s", batalha.pk, erro)
             raise CaseUnavailable from erro
     entrada = rules.entry_price(caixa.price, batalha.rounds)
-    pote = entrada * len(jogadores)
+    pote = entrada * 2
     post_entries(
         [
             *(
