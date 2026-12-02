@@ -10,9 +10,12 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from django.utils import timezone
 
+from apps.accounts.models import User
 from apps.battles import services
 from apps.battles.models import Battle, BattlePlayer, BattleStatus
+from apps.rooms.models import Room
 
 from .conftest import chave, lobby_direto, recusa
 
@@ -130,6 +133,86 @@ def test_criar_recusa_numero_de_jogadores_fora_do_limite(
     )
 
 
+@pytest.mark.parametrize(("rounds", "max_players"), [(1, 2), (5, 4)])
+def test_criar_aceita_os_limites_exatos(
+    cena: SimpleNamespace, rounds: int, max_players: int
+) -> None:
+    resultado = _criar(
+        cena.bruno, cena.sala.pk, cena.caixa.pk, rounds=rounds, max_players=max_players
+    )
+
+    batalha = Battle.objects.get()
+    assert resultado.id == batalha.pk
+    assert (batalha.rounds, batalha.max_players) == (rounds, max_players)
+
+
+@pytest.mark.parametrize(
+    ("rounds", "max_players", "erro", "codigo"),
+    [
+        (0, 2, services.InvalidRounds, "invalid_rounds"),
+        (6, 2, services.InvalidRounds, "invalid_rounds"),
+        (3, 1, services.InvalidMaxPlayers, "invalid_max_players"),
+        (3, 5, services.InvalidMaxPlayers, "invalid_max_players"),
+    ],
+)
+def test_criar_recusa_o_limite_violado_com_o_outro_campo_no_valor_mais_proximo(
+    cena: SimpleNamespace,
+    rounds: int,
+    max_players: int,
+    erro: type[services.BattleError],
+    codigo: str,
+) -> None:
+    """Um campo fora do limite e o outro no mínimo válido: só uma regra pode recusar."""
+    lobby_direto(cena.sala, cena.ana, cena.caixa, jogadores=[cena.bruno])
+
+    recusa(
+        erro,
+        codigo,
+        lambda: _criar(
+            cena.ana, cena.sala.pk, cena.caixa.pk, rounds=rounds, max_players=max_players
+        ),
+    )
+
+
+def _arquivar(sala: Room) -> None:
+    Room.objects.filter(pk=sala.pk).update(archived_at=timezone.now())
+
+
+def _desativar(usuario: User) -> None:
+    User.objects.filter(pk=usuario.pk).update(is_active=False)
+
+
+@pytest.mark.parametrize("operacao", ["criar", "entrar"])
+def test_grupo_arquivado_recusa_criar_e_entrar(cena: SimpleNamespace, operacao: str) -> None:
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, max_players=4)
+    # Antes de arquivar, as duas operações valem e deixam efeito gravado.
+    _criar(cena.bruno, cena.sala.pk, cena.caixa.pk)
+    _entrar(cena.carla, batalha.pk)
+    _arquivar(cena.sala)
+    chamadas: dict[str, Callable[[], Any]] = {
+        "criar": lambda: _criar(cena.bruno, cena.sala.pk, cena.outra_caixa.pk),
+        "entrar": lambda: _entrar(cena.dora, batalha.pk),
+    }
+
+    recusa(services.NotRoomMember, "not_room_member", chamadas[operacao])
+
+
+@pytest.mark.parametrize("operacao", ["criar", "entrar"])
+def test_jogador_inativo_recusa_criar_e_entrar(cena: SimpleNamespace, operacao: str) -> None:
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, max_players=4)
+    # Os dois jogadores são membros ativos e já fizeram a operação com sucesso.
+    _criar(cena.bruno, cena.sala.pk, cena.caixa.pk)
+    _entrar(cena.carla, batalha.pk)
+    _desativar(cena.bruno)
+    _desativar(cena.dora)
+    chamadas: dict[str, Callable[[], Any]] = {
+        "criar": lambda: _criar(cena.bruno, cena.sala.pk, cena.outra_caixa.pk),
+        "entrar": lambda: _entrar(cena.dora, batalha.pk),
+    }
+
+    recusa(services.PlayerUnavailable, "player_unavailable", chamadas[operacao])
+
+
 # --- entrar ------------------------------------------------------------------------------------
 
 
@@ -195,6 +278,30 @@ def test_entrar_recusa_quem_nao_e_membro_ativo_do_grupo_da_batalha(
     assert _jogadores(batalha) == {grupo.owner.pk}
 
 
+def test_quem_ja_esta_na_batalha_lotada_recebe_ja_entrou_e_nao_lotada(
+    cena: SimpleNamespace,
+) -> None:
+    """A duplicata é checada ANTES da lotação: o criador numa batalha cheia já está nela."""
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, jogadores=[cena.bruno], max_players=2)
+
+    recusa(services.AlreadyJoined, "already_joined", lambda: _entrar(cena.ana, batalha.pk))
+
+
+def test_nao_membro_de_outro_grupo_ve_nao_membro_e_nao_o_status_da_batalha(
+    cena: SimpleNamespace,
+) -> None:
+    """A checagem de grupo vem ANTES da de status: quem é de fora não descobre que a batalha de
+    outro grupo já foi cancelada."""
+    batalha = lobby_direto(
+        cena.outra_sala,
+        cena.bruno,
+        cena.caixa,
+        status=BattleStatus.CANCELLED,
+    )
+
+    recusa(services.NotRoomMember, "not_room_member", lambda: _entrar(cena.carla, batalha.pk))
+
+
 # --- sair --------------------------------------------------------------------------------------
 
 
@@ -212,6 +319,19 @@ def test_sair_tira_o_jogador_e_devolve_a_vaga_sem_cancelar_a_batalha(
     assert batalha.status == BattleStatus.LOBBY
     _entrar(cena.dora, batalha.pk)  # a vaga que o bruno deixou
     assert _jogadores(batalha) == {cena.ana.pk, cena.carla.pk, cena.dora.pk}
+
+
+def test_quem_saiu_pode_entrar_de_novo_na_mesma_batalha(cena: SimpleNamespace) -> None:
+    """É por isso que sair APAGA a linha: com o `UNIQUE(battle, user)`, uma linha mantida
+    impediria a volta."""
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, jogadores=[cena.bruno], max_players=3)
+    services.leave_battle(cena.bruno, batalha.pk)
+    assert _jogadores(batalha) == {cena.ana.pk}
+
+    voltou = _entrar(cena.bruno, batalha.pk)
+
+    assert (voltou.id, voltou.replayed) == (batalha.pk, False)
+    assert _jogadores(batalha) == {cena.ana.pk, cena.bruno.pk}
 
 
 def test_quando_o_criador_sai_a_batalha_e_cancelada(cena: SimpleNamespace) -> None:

@@ -1,7 +1,7 @@
 """Arquitetura de `cases`: regra pura, fronteiras e posse pelo inventário (ADR 0023)."""
 
 import ast
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pytest
 
@@ -67,13 +67,41 @@ def test_rules_nao_importa_django_nem_outros_apps() -> None:
     assert achados == []
 
 
-def _proibidos_em_cases(fonte: str) -> list[str]:
-    return [m for m in _modulos_importados(fonte, "apps.cases") if m.startswith(PROIBIDOS)]
+def _pacote_de(caminho: str) -> str:
+    """O pacote do arquivo (caminho relativo a `apps/`): `battles/services.py` é `apps.battles`."""
+    return ".".join(["apps", *PurePosixPath(caminho).parent.parts])
+
+
+def _alvos_de_import(fonte: str, pacote: str) -> list[str]:
+    """O que cada import do arquivo traz de fato, com o import relativo resolvido pelo `level`.
+
+    `import a.b` dá `a.b`; `from x import n` dá `x.n` (um por nome); `from ..y import n` num
+    arquivo do pacote `apps.battles` dá `apps.y.n`. Diferente de `_modulos_importados`, o pacote
+    de origem (`x`) não entra sozinho: `from apps.cases import models` é `apps.cases.models`, e
+    `from apps import cases` é `apps.cases`.
+    """
+    partes = pacote.split(".")
+    alvos: list[str] = []
+    for no in ast.walk(ast.parse(fonte)):
+        if isinstance(no, ast.Import):
+            alvos += [a.name for a in no.names]
+        elif isinstance(no, ast.ImportFrom):
+            base = partes[: len(partes) - (no.level - 1)] if no.level else []
+            origem = ".".join([*base, *([no.module] if no.module else [])])
+            alvos += [f"{origem}.{a.name}" for a in no.names]
+    return alvos
+
+
+def _proibidos_em_cases(caminho: str, fonte: str) -> list[str]:
+    """Imports proibidos num arquivo de `cases`; `caminho` é relativo a `apps/`."""
+    return [a for a in _alvos_de_import(fonte, _pacote_de(caminho)) if a.startswith(PROIBIDOS)]
 
 
 def test_cases_nao_importa_trades_mercado_amigos_grupos_nem_batalhas() -> None:
     achados = [
-        f"{nome}: {m}" for nome, fonte in _codigo().items() for m in _proibidos_em_cases(fonte)
+        f"{nome}: {m}"
+        for nome, fonte in _codigo().items()
+        for m in _proibidos_em_cases(f"cases/{nome}", fonte)
     ]
 
     assert achados == []
@@ -85,13 +113,19 @@ def test_cases_nao_importa_trades_mercado_amigos_grupos_nem_batalhas() -> None:
         ("from apps.battles.models import Battle", True),
         ("from apps.battles import services", True),
         ("import apps.battles", True),
+        ("from apps import battles", True),
+        ("from ..battles import x", True),
+        ("from ..battles.models import Battle", True),
         ("from apps.rooms.models import Room", True),
         ("from apps.catalog.models import Skin", False),
+        ("from . import models", False),
+        ("from .models import Case", False),
     ],
 )
 def test_a_regra_dos_proibidos_em_cases_pega_batalhas(fonte: str, deve_recusar: bool) -> None:
-    """A regra não passa vazia: um import de `battles` em `cases` é denunciado."""
-    assert bool(_proibidos_em_cases(fonte)) is deve_recusar
+    """A regra não passa vazia: um import de `battles` em `cases`, absoluto ou relativo, é
+    denunciado. (`from ..battles` só resolve para `apps.battles` pelo `level`.)"""
+    assert bool(_proibidos_em_cases("cases/services.py", fonte)) is deve_recusar
 
 
 def test_so_services_e_selectors_falam_com_economy_e_inventory() -> None:
@@ -109,11 +143,11 @@ def test_so_services_e_selectors_falam_com_economy_e_inventory() -> None:
     assert achados == []
 
 
-def _e_modelo_ou_regra(modulo: str) -> bool:
-    """`apps.cases` (o pacote, que `from apps.cases import x` também cita), `cases.models` ou
-    `cases.rules`, e o que está dentro deles. `cases.modelsx` não conta."""
-    return modulo == "apps.cases" or any(
-        modulo == base or modulo.startswith(f"{base}.")
+def _e_modelo_ou_regra(alvo: str) -> bool:
+    """`cases.models` ou `cases.rules`, e o que está dentro deles. `cases.modelsx` não conta, nem
+    `apps.cases` solto (que dá acesso a qualquer submódulo)."""
+    return any(
+        alvo == base or alvo.startswith(f"{base}.")
         for base in ("apps.cases.models", "apps.cases.rules")
     )
 
@@ -123,13 +157,13 @@ def _importacoes_de_cases_fora_da_regra(caminho: str, fonte: str) -> list[str]:
 
     Só `battles` conhece as caixas, e só pelos modelos e pelas regras (ADR 0024, decisão A): a
     batalha lê a caixa e seus drops, mas não chama `cases.services` (o serviço de abrir caixa tem
-    a sua própria ponte com o dinheiro e a posse).
+    a sua própria ponte com o dinheiro e a posse). O import relativo é resolvido pelo `level`.
     """
     de_battles = caminho.startswith("battles/")
     return [
-        m
-        for m in _modulos_importados(fonte, "")
-        if m.startswith("apps.cases") and not (de_battles and _e_modelo_ou_regra(m))
+        alvo
+        for alvo in _alvos_de_import(fonte, _pacote_de(caminho))
+        if alvo.startswith("apps.cases") and not (de_battles and _e_modelo_ou_regra(alvo))
     ]
 
 
@@ -153,12 +187,19 @@ def test_so_battles_importa_cases_e_so_os_modelos_e_as_regras() -> None:
     [
         ("battles/services.py", "from apps.cases.models import Case", False),
         ("battles/services.py", "from apps.cases import models", False),
+        ("battles/services.py", "from apps.cases import rules", False),
         ("battles/rules.py", "from apps.cases.rules import ROLL_SPACE", False),
+        ("battles/services.py", "from ..cases.models import Case", False),
         ("battles/services.py", "from apps.cases.services import open_case", True),
         ("battles/services.py", "from apps.cases import services", True),
         ("battles/services.py", "import apps.cases.services", True),
         ("battles/services.py", "from apps.cases.selectors import caixas", True),
         ("battles/services.py", "from apps.cases.modelsx import Case", True),
+        ("battles/services.py", "from ..cases.services import x", True),
+        ("battles/services.py", "from ..cases import services", True),
+        ("battles/services.py", "from apps import cases", True),
+        ("battles/services.py", "import apps.cases", True),
+        ("battles/services.py", "from apps.cases import *", True),
         ("rooms/services.py", "from apps.cases.models import Case", True),
         ("economy/services.py", "from apps.cases.rules import ROLL_SPACE", True),
     ],
