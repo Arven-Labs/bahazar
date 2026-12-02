@@ -409,7 +409,7 @@ def _caixa_pronta(batalha: Battle) -> tuple[Case, list[CaseDrop]]:
     válidos, nenhuma skin inativa e a margem dentro do preço. Margem quebrada só RECUSA: aposentar
     a caixa é do `cases.services`, fora da fronteira; a próxima abertura avulsa a aposenta."""
     caixa = next(iter(Case.objects.raw(_LER_CAIXA_COM_SHARE, [batalha.case_id])), None)
-    if caixa is None or caixa.status != CaseStatus.PUBLISHED:
+    if caixa is None:
         raise CaseUnavailable
     drops = _drops_da_caixa(caixa)
     try:
