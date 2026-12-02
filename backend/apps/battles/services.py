@@ -38,7 +38,7 @@ from apps.cases.services import draw_drop
 from apps.economy.idempotency import IdempotencyExhausted as EconomyExhausted
 from apps.economy.idempotency import IdempotencyKeyReused as EconomyKeyReused
 from apps.economy.idempotency import run_once
-from apps.economy.models import TransactionKind
+from apps.economy.models import TransactionKind, Wallet
 from apps.economy.rules import normalize_idempotency_key, request_fingerprint
 from apps.economy.services import Entry, ensure_wallet, get_system_wallet, post_entries
 from apps.economy.services import InsufficientFunds as EconomyInsufficientFunds
@@ -393,6 +393,12 @@ def _membros_ativos(room_id: uuid.UUID) -> set[uuid.UUID]:
     )
 
 
+def _saldos_cobrem(ids: list[uuid.UUID], entrada: int) -> bool:
+    """Todos os jogadores têm saldo para a entrada? Leitura SEM trava, só para recusar cedo: o
+    saldo pode mudar até a trava das carteiras, e é `post_entries` quem decide."""
+    return not Wallet.objects.filter(user_id__in=ids, balance__lt=entrada).exists()
+
+
 def _drops_da_caixa(caixa: Case) -> list[CaseDrop]:
     """Os drops na ordem do sorteio e da auditoria: por `skin_id`."""
     return list(CaseDrop.objects.select_related("skin").filter(case=caixa).order_by("skin_id"))
@@ -450,9 +456,9 @@ def _iniciar_sob_trava(
         raise BattleChanged
     if len(jogadores) < rules.MIN_PLAYERS:
         raise NotEnoughPlayers
-    if not ativos[user.pk]:
+    if not ativos.get(user.pk):
         raise PlayerUnavailable
-    if any(not ativos[uid] or uid not in membros for uid in jogadores):
+    if any(not ativos.get(uid) or uid not in membros for uid in jogadores):
         raise PlayerNotEligible
     caixa, drops = _caixa_pronta(batalha)
 
@@ -555,12 +561,28 @@ def start_battle(user: User, battle_id: uuid.UUID, *, idempotency_key: str) -> S
     """
     chave = _chave_valida(idempotency_key)
     pedido = request_fingerprint("battle_start", str(user.pk), str(battle_id))
+    # Antes de travar quem quer que seja, e SEM trava, recusa quem não pode iniciar e quem não tem
+    # saldo: sem isto, qualquer membro com o id da batalha seguraria os usuários dos jogadores a
+    # cada tentativa (e uma batalha com um jogador sem saldo faria até 20 sorteios para falhar no
+    # fim). A conferência sob trava, dentro da transação, continua sendo a verdade.
+    previa = Battle.objects.select_related("case").filter(pk=battle_id).first()
+    if previa is None:
+        raise BattleNotFound
+    if user.pk not in _membros_ativos(previa.room_id):
+        raise NotRoomMember
+    if previa.creator_id != user.pk:
+        raise NotBattleCreator("Só quem criou a batalha pode iniciá-la.")
     # Lê os jogadores SEM travar, só para abrir as carteiras antes da transação e saber quais
     # usuários travar; a transação relê e compara (`BattleChanged`).
     lidos = sorted(
         BattlePlayer.objects.filter(battle_id=battle_id).values_list("user_id", flat=True)
     )
     carteiras = {u.pk: ensure_wallet(u).id for u in User.objects.filter(pk__in=lidos)}
+    # Só em `lobby`: a batalha já resolvida passa direto para o `run_once`, que devolve o resultado
+    # gravado (replay) ou `BattleNotInLobby`, mesmo que o saldo dos jogadores já tenha caído.
+    entrada_previa = rules.entry_price(previa.case.price, previa.rounds)
+    if previa.status == BattleStatus.LOBBY and not _saldos_cobrem(lidos, entrada_previa):
+        raise InsufficientFunds
     sistema = get_system_wallet()
 
     def operar() -> tuple[int, dict[str, Any]]:

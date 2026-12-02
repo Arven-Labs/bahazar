@@ -7,12 +7,15 @@ confere que NADA foi cobrado, entregue ou gravado (`_nada_cobrado`), não só o 
 """
 
 import logging
+import uuid
 from collections import Counter
 from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from apps.accounts.models import User
@@ -34,6 +37,15 @@ from .conftest import BARATA, CARA, ENTRADA, chave, lobby_direto, montar_inicio,
 pytestmark = pytest.mark.django_db
 
 _SO_O_CRIADOR = "Só quem criou a batalha pode iniciá-la."
+
+
+def _travas(captura: CaptureQueriesContext) -> list[str]:
+    """Os SELECT ... FOR UPDATE/SHARE que a operação emitiu (nenhum = nada foi travado)."""
+    return [
+        c["sql"]
+        for c in captura.captured_queries
+        if " FOR UPDATE" in c["sql"] or " FOR SHARE" in c["sql"]
+    ]
 
 
 def _iniciar(batalha: Battle, quem: User, k: str | None = None) -> services.StartResult:
@@ -214,7 +226,7 @@ def test_empate_de_dois_sorteia_o_indice_entre_os_lideres_por_pk(
     assert {p.owner_id for p in premios} == {lideres[indice].pk}
 
 
-@pytest.mark.parametrize("indice", [0, 2])
+@pytest.mark.parametrize("indice", [0, 1, 2])
 def test_empate_de_tres_nao_deixa_o_quarto_ganhar(
     cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, indice: int
 ) -> None:
@@ -362,12 +374,16 @@ def test_saldo_insuficiente_de_um_jogador_nao_cobra_ninguem_e_o_lobby_se_cancela
     )
     Wallet.objects.filter(user=cena.carla).update(balance=ENTRADA - 100)
 
-    recusa(
-        services.InsufficientFunds,
-        "insufficient_funds",
-        lambda: _iniciar(m.batalha, cena.ana),
-    )
+    with CaptureQueriesContext(connection) as captura:
+        recusa(
+            services.InsufficientFunds,
+            "insufficient_funds",
+            lambda: _iniciar(m.batalha, cena.ana),
+        )
 
+    # Recusado ANTES de travar quem quer que seja e de sortear: 0 sorteios, 0 travas.
+    assert m.chamadas.roll == []
+    assert _travas(captura) == []
     _nada_cobrado(m.batalha)
     assert (saldo(cena.ana), saldo(cena.bruno), saldo(cena.carla)) == (
         SALDO_INICIAL,
@@ -376,6 +392,49 @@ def test_saldo_insuficiente_de_um_jogador_nao_cobra_ninguem_e_o_lobby_se_cancela
     )
     services.cancel_battle(cena.ana, m.batalha.pk)
     assert Battle.objects.get(pk=m.batalha.pk).status == BattleStatus.CANCELLED
+
+
+def test_o_saldo_que_cai_depois_da_leitura_ainda_e_recusado_sob_trava(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A leitura de saldo sem trava é só atalho. Desligada (como se o saldo caísse depois dela), o
+    `post_entries` sob trava recusa, e o sorteio e as instâncias já feitos são desfeitos."""
+    m = montar_inicio(
+        cena,
+        monkeypatch,
+        {cena.ana: [CARA, CARA], cena.bruno: [CARA, CARA], cena.carla: [BARATA, BARATA]},
+    )
+    Wallet.objects.filter(user=cena.carla).update(balance=ENTRADA - 100)
+    monkeypatch.setattr("apps.battles.services._saldos_cobrem", lambda ids, entrada: True)
+
+    recusa(services.InsufficientFunds, "insufficient_funds", lambda: _iniciar(m.batalha, cena.ana))
+
+    assert len(m.chamadas.roll) == 6  # sorteou os 3 x 2 antes de falhar...
+    _nada_cobrado(m.batalha)  # ...e nada ficou: nem instância, nem rodada, nem cobrança
+    assert saldo(cena.ana) == saldo(cena.bruno) == SALDO_INICIAL
+
+
+@pytest.mark.parametrize("quem", ["bruno", "eva"])
+def test_quem_nao_pode_iniciar_e_recusado_sem_travar_nem_sortear(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, quem: str
+) -> None:
+    """Qualquer membro com o id da batalha não segura os jogadores a cada tentativa."""
+    m = montar_inicio(cena, monkeypatch, {cena.ana: [CARA, BARATA], cena.bruno: [BARATA, BARATA]})
+    erro = services.NotBattleCreator if quem == "bruno" else services.NotRoomMember
+
+    with CaptureQueriesContext(connection) as captura, pytest.raises(erro):
+        _iniciar(m.batalha, getattr(cena, quem))
+
+    assert _travas(captura) == []
+    assert m.chamadas.roll == []
+
+
+def test_batalha_que_nao_existe_e_recusada_cedo(cena: SimpleNamespace) -> None:
+    recusa(
+        services.BattleNotFound,
+        "battle_not_found",
+        lambda: services.start_battle(cena.ana, uuid.uuid4(), idempotency_key=chave()),
+    )
 
 
 # --- a caixa -----------------------------------------------------------------------------------
@@ -436,6 +495,22 @@ def test_repetir_a_chave_devolve_o_resultado_sem_cobrar_nem_sortear_de_novo(
     assert WalletTransaction.objects.filter(kind="battle_entry").count() == 3
     assert SkinInstance.objects.filter(acquired_via="battle_win").count() == 4
     assert len(m.chamadas.roll) == 4
+
+
+def test_repetir_a_chave_devolve_o_resultado_mesmo_com_o_saldo_ja_abaixo_da_entrada(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A checagem de saldo antes da trava só vale em `lobby`: o replay de uma batalha resolvida
+    não pode virar `InsufficientFunds` porque o jogador gastou o resto depois."""
+    m = montar_inicio(cena, monkeypatch, {cena.ana: [CARA, BARATA], cena.bruno: [BARATA, BARATA]})
+    k = chave()
+    primeira = _iniciar(m.batalha, cena.ana, k)
+    Wallet.objects.filter(user=cena.bruno).update(balance=0)
+
+    repetida = _iniciar(m.batalha, cena.ana, k)
+
+    assert (primeira.replayed, repetida.replayed) == (False, True)
+    assert repetida.winner_id == primeira.winner_id
 
 
 def test_a_mesma_chave_depois_de_expirar_o_registro_nao_cobra_de_novo(
