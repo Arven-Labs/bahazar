@@ -36,7 +36,7 @@ CRIAR = (
         END IF;
         IF NEW.status IS NULL
            OR NOT (NEW.status = OLD.status
-                   OR (OLD.status = 'lobby' AND NEW.status IN ('resolved', 'cancelled'))) THEN
+                   OR (OLD.status = 'lobby' AND NEW.status IN ('resolved'))) THEN
             RAISE EXCEPTION 'battles_battle: status % -> % não é permitido', OLD.status, NEW.status;
         END IF;
         IF OLD.winner_id IS NOT NULL AND NEW.winner_id IS DISTINCT FROM OLD.winner_id THEN
