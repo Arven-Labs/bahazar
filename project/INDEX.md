@@ -16,7 +16,7 @@ Mapa dos documentos de `project/`. Leia nesta ordem para revisar a primeira entr
 | - | [GUIDELINES.md](GUIDELINES.md) | Regras de código do projeto (rascunho) |
 | - | [SESSIONS.md](SESSIONS.md) | Registro de sessões (mais recente no topo) |
 
-ADRs ficam em `project/adr/` (0001 a 0023; o mais recente é o 0023, das caixas).
+ADRs ficam em `project/adr/` (0001 a 0024; o mais recente é o 0024, da batalha de caixa, em rascunho).
 
 ## Normas do workspace que valem aqui
 `AGENTS.md` (fluxo), `padrao/arquitetura.md` (simplicidade primeiro), `padrao/modularidade.md` (núcleo + módulos), `padrao/dependencias-novas.md` (procurar pronto e avaliar dependência), ADR 0017 do workspace (teste só no GitHub, build só no PC do dono, nada disso na VM do agente; atualiza a 0009).
