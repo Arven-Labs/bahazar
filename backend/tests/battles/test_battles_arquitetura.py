@@ -148,7 +148,7 @@ def _usos_de_draw_drop(caminho: str, fonte: str) -> list[str]:
         elif isinstance(no, ast.Constant) and no.value == "draw_drop":
             achados.append('texto "draw_drop"')
     for alvo in _alvos_de_import(fonte, _pacote_de(caminho)):
-        if alvo.rsplit(".", 1)[-1] == "draw_drop" or alvo == "apps.cases.services.*":
+        if alvo.endswith("draw_drop") or alvo == "apps.cases.services.*":
             achados.append(f"import {alvo}")
     return achados
 
