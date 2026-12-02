@@ -458,7 +458,7 @@ def _iniciar_sob_trava(
         raise NotEnoughPlayers
     if not ativos.get(user.pk):
         raise PlayerUnavailable
-    if any(not ativos.get(uid) or uid not in membros for uid in jogadores):
+    if any(uid not in membros for uid in jogadores):
         raise PlayerNotEligible
     caixa, drops = _caixa_pronta(batalha)
 
