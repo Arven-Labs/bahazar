@@ -271,10 +271,20 @@ class Draw:
 def draw_drop(drops: Sequence[CaseDrop]) -> Draw:
     """Sorteia no servidor (`secrets`): o `roll`, o drop e o float, nesta ordem.
 
-    `drops` vem de `_ordered_drops` (por `skin_id`) e já validado (`rules.validate_weights`): a
-    ordem é parte do contrato, porque `rules.pick_index` anda pela soma acumulada dos pesos nela
-    e a auditoria a repete. Não há parâmetro `roll` nem passo do float: o sorteio nasce aqui. A
-    ordem das chamadas a `randbelow` também é contrato (primeiro o `roll`, depois o float).
+    `draw_drop` NÃO valida nada; as pré-condições são do chamador (veja `_abrir_sob_trava`, que
+    chama `_ordered_drops`, `rules.validate_weights` e confere `skin.active`):
+    - `drops` na ordem de `_ordered_drops` (por `skin_id`): a ORDEM RECEBIDA é parte do contrato,
+      porque `rules.pick_index` anda pela soma acumulada dos pesos nela e a auditoria repete a
+      escolha por `skin_id`;
+    - pesos somando `ROLL_SPACE`: se somarem MAIS, não dá erro e os últimos drops ficam
+      inalcançáveis;
+    - dentro de uma transação, com a caixa lida em `FOR SHARE`;
+    - o `roll` e o retrato (`rules.snapshot_of`) gravados junto do resultado, senão a auditoria
+      (`audit_case_openings`, `audit.py`) não reproduz o sorteio.
+
+    Não há parâmetro `roll` nem passo do float: o sorteio nasce aqui. A ordem das chamadas a
+    `randbelow` (primeiro o `roll`, depois o float) foi mantida como estava; é fixada por
+    `test_o_servidor_sorteia_o_roll_e_o_float_uma_vez_cada`, sem efeito observável.
     """
     roll = randbelow(rules.ROLL_SPACE)
     sorteado = drops[rules.pick_index([d.weight for d in drops], roll)]
@@ -320,7 +330,7 @@ def _abrir_sob_trava(
     pares = [(d.weight, d.skin.reference_price) for d in drops]
     if not caixa.ev_override and rules.expected_value_exceeds(pares, caixa.price):
         raise _MargemQuebrada(caixa.pk)
-    # 5. O sorteio, no servidor (`secrets`): o `roll` e a posição do float.
+    # 5. O sorteio, no servidor (`secrets`): o `roll` e a posição do float -> `draw_drop`.
     sorteio = draw_drop(drops)
     roll, sorteado, valor = sorteio.roll, sorteio.drop, sorteio.float_value
     # 6. O item (com o id da abertura como origem) e o dinheiro, na mesma transação.
