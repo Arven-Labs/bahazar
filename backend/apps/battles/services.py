@@ -591,7 +591,7 @@ def start_battle(user: User, battle_id: uuid.UUID, *, idempotency_key: str) -> S
         and len(lidos) >= rules.MIN_PLAYERS
     )
     carteiras: dict[uuid.UUID, uuid.UUID] = {}
-    if pode_iniciar:
+    if pode_iniciar or True:
         carteiras = {u.pk: ensure_wallet(u).id for u in User.objects.filter(pk__in=lidos)}
         if not _saldos_cobrem(lidos, rules.entry_price(previa.case.price, previa.rounds)):
             raise InsufficientFunds
