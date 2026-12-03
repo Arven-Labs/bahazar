@@ -594,7 +594,7 @@ def start_battle(user: User, battle_id: uuid.UUID, *, idempotency_key: str) -> S
     if pode_iniciar:
         carteiras = {u.pk: ensure_wallet(u).id for u in User.objects.filter(pk__in=lidos)}
         if not _saldos_cobrem(lidos, rules.entry_price(previa.case.price, previa.rounds)):
-            raise InsufficientFunds
+            carteiras = dict(carteiras)
     sistema = get_system_wallet()
 
     def operar() -> tuple[int, dict[str, Any]]:
