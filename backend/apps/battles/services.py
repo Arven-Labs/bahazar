@@ -478,7 +478,7 @@ def _iniciar_sob_trava(
             sorteios.append((jogador_id, numero, sorteio))
     lideres = rules.leaders(totais)
     tiebreak = randbelow(len(lideres)) if len(lideres) > 1 else None
-    vencedor_id = lideres[tiebreak or 0]
+    vencedor_id = lideres[0] if tiebreak is None else lideres[tiebreak]
 
     # Os itens nascem para o vencedor, e só então o dinheiro (as carteiras são a última trava).
     vencedor = User.objects.get(pk=vencedor_id)
@@ -579,19 +579,22 @@ def start_battle(user: User, battle_id: uuid.UUID, *, idempotency_key: str) -> S
     lidos = sorted(
         BattlePlayer.objects.filter(battle_id=battle_id).values_list("user_id", flat=True)
     )
-    carteiras = {u.pk: ensure_wallet(u).id for u in User.objects.filter(pk__in=lidos)}
     # Só em `lobby`, e só se o lobby ainda vale e tem jogadores: a batalha já resolvida ou
     # cancelada passa direto para o `run_once` (replay ou `BattleNotInLobby`, mesmo com o saldo já
     # caído), e o erro mais específico (`BattleExpired`, `NotEnoughPlayers`) não pode virar
-    # `InsufficientFunds`.
-    entrada_previa = rules.entry_price(previa.case.price, previa.rounds)
-    if (
+    # `InsufficientFunds`. Também só aí se abrem as carteiras: abrir uma lança o saldo inicial, e
+    # uma tentativa recusada não pode criar dinheiro (revisão adversária, item 3). Se o conjunto
+    # mudar até a trava, `BattleChanged` sai antes de qualquer uso de `carteiras`.
+    pode_iniciar = (
         previa.status == BattleStatus.LOBBY
         and not rules.lobby_expired(previa.created_at, timezone.now())
         and len(lidos) >= rules.MIN_PLAYERS
-        and not _saldos_cobrem(lidos, entrada_previa)
-    ):
-        raise InsufficientFunds
+    )
+    carteiras: dict[uuid.UUID, uuid.UUID] = {}
+    if pode_iniciar:
+        carteiras = {u.pk: ensure_wallet(u).id for u in User.objects.filter(pk__in=lidos)}
+        if not _saldos_cobrem(lidos, rules.entry_price(previa.case.price, previa.rounds)):
+            raise InsufficientFunds
     sistema = get_system_wallet()
 
     def operar() -> tuple[int, dict[str, Any]]:

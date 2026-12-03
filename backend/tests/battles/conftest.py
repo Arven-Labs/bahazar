@@ -95,12 +95,23 @@ CARA, BARATA = 0, 999_999  # rolls que sorteiam a skin cara (800) e a barata (10
 ENTRADA = 1_000  # caixa de 500 x 2 rodadas
 
 
-def caixa_de_duas_skins(*, preco_cara: int = 800, ev_override: bool = False) -> SimpleNamespace:
+def caixa_de_duas_skins(
+    *,
+    preco_cara: int = 800,
+    ev_override: bool = False,
+    faixa_cara: tuple[str, str] = ("0", "1"),
+    faixa_barata: tuple[str, str] = ("0", "1"),
+) -> SimpleNamespace:
     """500 de preço, a skin `cara` (800) nos rolls 0 a 499.999 e a `barata` (100) nos demais. Os
     ids são fixos para a ORDEM do sorteio (por `skin_id`) não depender do acaso. O valor esperado é
-    450, dentro do preço: não precisa de `ev_override` (só com `preco_cara` alto, de propósito)."""
-    cara = criar_skin_de_caixa("cara", preco_cara, pk=uuid.UUID(int=1))
-    barata = criar_skin_de_caixa("barata", 100, pk=uuid.UUID(int=2))
+    450, dentro do preço: não precisa de `ev_override` (só com `preco_cara` alto, de propósito).
+    As faixas de float de cada skin são (min, max); o padrão é 0 a 1."""
+    cara = criar_skin_de_caixa(
+        "cara", preco_cara, minimo=faixa_cara[0], maximo=faixa_cara[1], pk=uuid.UUID(int=1)
+    )
+    barata = criar_skin_de_caixa(
+        "barata", 100, minimo=faixa_barata[0], maximo=faixa_barata[1], pk=uuid.UUID(int=2)
+    )
     caixa = caixa_com_drops(
         [(cara, 500_000), (barata, 500_000)],
         price=500,
@@ -117,14 +128,22 @@ def rolls_por_jogador(por_jogador: dict[User, list[int]]) -> list[int]:
 
 
 def fixar_sorteios(
-    monkeypatch: pytest.MonkeyPatch, rolls: Sequence[int], *, passo: int = 0, desempate: int = 0
+    monkeypatch: pytest.MonkeyPatch,
+    rolls: Sequence[int],
+    *,
+    passo: int | Sequence[int] = 0,
+    desempate: int = 0,
 ) -> SimpleNamespace:
     """Troca os dois `randbelow`: o das caixas (roll e float) e o do desempate da batalha.
 
-    Devolve as chamadas: `roll` (limite 1.000.000), `float` (10^9 + 1) e `desempate` (o limite
-    é o número de empatados), para o teste provar que o servidor sorteou e quantas vezes.
+    `passo` é o do float: um número para todas as rodadas, ou uma lista com um por sorteio, na
+    mesma ordem dos `rolls`. Devolve as chamadas: `roll` (limite 1.000.000), `float` (10^9 + 1) e
+    `desempate` (o limite é o número de empatados), para o teste provar que o servidor sorteou e
+    quantas vezes.
     """
     fila = iter(rolls)
+    passo_fixo = passo if isinstance(passo, int) else 0
+    passos = None if isinstance(passo, int) else iter(passo)
     chamadas = SimpleNamespace(roll=[], float=[], desempate=[])
 
     def sorteio_das_caixas(limite: int) -> int:
@@ -132,7 +151,7 @@ def fixar_sorteios(
             chamadas.roll.append(limite)
             return next(fila)
         chamadas.float.append(limite)
-        return passo
+        return next(passos) if passos is not None else passo_fixo
 
     def sorteio_do_desempate(limite: int) -> int:
         chamadas.desempate.append(limite)
@@ -152,10 +171,20 @@ def montar_inicio(
     desempate: int = 0,
     preco_cara: int = 800,
     ev_override: bool = False,
+    passo: int | Sequence[int] = 0,
+    faixa_cara: tuple[str, str] = ("0", "1"),
+    faixa_barata: tuple[str, str] = ("0", "1"),
+    abrir_carteiras: bool = True,
 ) -> SimpleNamespace:
     """Um lobby da ana com os jogadores dados (a ana tem de estar entre eles), as carteiras já
-    abertas e os sorteios fixados. `batalha`, `c` (a caixa) e `chamadas` voltam no resultado."""
-    c = caixa_de_duas_skins(preco_cara=preco_cara, ev_override=ev_override)
+    abertas (salvo `abrir_carteiras=False`) e os sorteios fixados. `batalha`, `c` (a caixa) e
+    `chamadas` voltam no resultado."""
+    c = caixa_de_duas_skins(
+        preco_cara=preco_cara,
+        ev_override=ev_override,
+        faixa_cara=faixa_cara,
+        faixa_barata=faixa_barata,
+    )
     batalha = lobby_direto(
         cena.sala,
         cena.ana,
@@ -164,9 +193,12 @@ def montar_inicio(
         rounds=rounds,
         max_players=4,
     )
-    for jogador in por_jogador:
-        ensure_wallet(jogador)
-    chamadas = fixar_sorteios(monkeypatch, rolls_por_jogador(por_jogador), desempate=desempate)
+    if abrir_carteiras:
+        for jogador in por_jogador:
+            ensure_wallet(jogador)
+    chamadas = fixar_sorteios(
+        monkeypatch, rolls_por_jogador(por_jogador), passo=passo, desempate=desempate
+    )
     return SimpleNamespace(batalha=batalha, c=c, chamadas=chamadas)
 
 

@@ -28,12 +28,22 @@ from apps.catalog.models import Skin
 from apps.economy.idempotency_expiry import expire_records
 from apps.economy.models import Wallet, WalletTransaction
 from apps.economy.services import ensure_wallet, get_system_wallet
+from apps.inventory import rules as inventory_rules
 from apps.inventory import services as inventory_services
 from apps.inventory.models import SkinInstance
 from apps.rooms.models import MemberStatus, Room, RoomMember
 
 from ..cases.conftest import SALDO_INICIAL, saldo
-from .conftest import BARATA, CARA, ENTRADA, chave, lobby_direto, montar_inicio, recusa
+from .conftest import (
+    BARATA,
+    CARA,
+    ENTRADA,
+    chave,
+    lobby_direto,
+    montar_inicio,
+    recusa,
+    rolls_por_jogador,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -216,9 +226,12 @@ def test_empate_de_dois_sorteia_o_indice_entre_os_lideres_por_pk(
         desempate=indice,
     )
     lideres = sorted([cena.ana, cena.bruno], key=lambda u: u.pk)
+    k = chave()
 
-    resultado = _iniciar(m.batalha, cena.ana)
+    resultado = _iniciar(m.batalha, cena.ana, k)
 
+    repetida = _iniciar(m.batalha, cena.ana, k)  # o replay devolve também o desempate gravado
+    assert (repetida.replayed, repetida.tiebreak_roll) == (True, indice)
     assert m.chamadas.desempate == [2]
     assert (resultado.winner_id, resultado.tiebreak_roll) == (lideres[indice].pk, indice)
     gravada = Battle.objects.get(pk=m.batalha.pk)
@@ -394,6 +407,116 @@ def test_saldo_insuficiente_de_um_jogador_nao_cobra_ninguem_e_o_lobby_se_cancela
     )
     services.cancel_battle(cena.ana, m.batalha.pk)
     assert Battle.objects.get(pk=m.batalha.pk).status == BattleStatus.CANCELLED
+
+
+def test_cada_item_nasce_com_o_float_sorteado_da_faixa_da_sua_skin(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Passos e faixas diferentes por sorteio: um serviço que entregasse o float de outra rodada,
+    ou de outra faixa, falharia (com o passo 0 e a faixa 0 a 1 todo float era 0)."""
+    por_jogador = {cena.ana: [CARA, BARATA], cena.bruno: [BARATA, CARA]}
+    passos = [100_000_000, 400_000_000, 700_000_000, 900_000_000]
+    m = montar_inicio(
+        cena,
+        monkeypatch,
+        por_jogador,
+        passo=passos,
+        faixa_cara=("0.2", "0.6"),
+        faixa_barata=("0.5", "0.9"),
+    )
+    rolls = rolls_por_jogador(por_jogador)
+
+    _iniciar(m.batalha, cena.ana)
+
+    esperado = []
+    for roll, passo in zip(rolls, passos, strict=True):
+        skin = m.c.cara if roll == CARA else m.c.barata
+        unidade = case_rules.float_unit(passo)
+        esperado.append(inventory_rules.draw_float(skin.min_float, skin.max_float, unidade))
+    rodadas = list(
+        BattleRound.objects.select_related("instance").order_by("user_id", "round_number")
+    )
+    assert [r.instance.float_value for r in rodadas] == esperado
+    assert [r.float_value for r in rodadas] == esperado
+
+
+def test_empate_de_quatro_com_5_rodadas_usa_o_teto_do_desempate_e_a_entrada_inteira(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """4 jogadores, 5 rodadas: 20 sorteios, entrada de 2.500 (o saldo inicial inteiro) e o maior
+    índice de desempate que o CHECK aceita (3)."""
+    por_jogador = {u: [CARA] * 5 for u in (cena.ana, cena.bruno, cena.carla, cena.dora)}
+    m = montar_inicio(cena, monkeypatch, por_jogador, rounds=5, desempate=3)
+    lideres = sorted(por_jogador, key=lambda u: u.pk)
+
+    resultado = _iniciar(m.batalha, cena.ana)
+
+    assert len(m.chamadas.roll) == 20
+    assert m.chamadas.desempate == [4]
+    assert (resultado.winner_id, resultado.tiebreak_roll) == (lideres[3].pk, 3)
+    assert resultado.pot == 4 * 2_500
+    assert all(saldo(u) == 0 for u in por_jogador)
+    premios = SkinInstance.objects.filter(acquired_via="battle_win", owner=lideres[3])
+    assert premios.count() == 20
+
+
+def test_tentativa_recusada_nao_abre_carteira_de_ninguem(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Abrir a carteira lança o saldo inicial: uma recusa (aqui, lobby de mais de 24 h) não pode
+    criar dinheiro para quem não tinha carteira."""
+    m = montar_inicio(
+        cena,
+        monkeypatch,
+        {cena.ana: [CARA, BARATA], cena.bruno: [BARATA, BARATA]},
+        abrir_carteiras=False,
+    )
+    criada = Battle.objects.get(pk=m.batalha.pk).created_at
+    monkeypatch.setattr(
+        "apps.battles.services.timezone",
+        SimpleNamespace(now=lambda: criada + timedelta(hours=25)),
+    )
+
+    _recusado(m.batalha, services.BattleExpired, "battle_expired", cena.ana)
+
+    assert not Wallet.objects.filter(user__in=[cena.ana, cena.bruno]).exists()
+
+
+def test_o_inicio_abre_a_carteira_de_quem_ainda_nao_tem(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    m = montar_inicio(
+        cena,
+        monkeypatch,
+        {cena.ana: [CARA, BARATA], cena.bruno: [BARATA, BARATA]},
+        abrir_carteiras=False,
+    )
+    assert not Wallet.objects.filter(user__in=[cena.ana, cena.bruno]).exists()  # o efeito existe
+
+    _iniciar(m.batalha, cena.ana)
+
+    assert saldo(cena.ana) == saldo(cena.bruno) == SALDO_INICIAL - ENTRADA
+
+
+def test_o_membro_que_sai_entre_a_pre_checagem_e_a_trava_e_recusado_sob_trava(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A pré-checagem de membro esconde a de dentro da transação: aqui ela passa e a de dentro
+    (que só uma corrida alcança) vê o grupo sem a ana. O `creator_id` não precisa de recheck: o
+    trigger o torna imutável."""
+    m = montar_inicio(cena, monkeypatch, {cena.ana: [CARA, BARATA], cena.bruno: [BARATA, BARATA]})
+    original = services._membros_ativos
+    chamadas: list[int] = []
+
+    def so_a_primeira_ve_o_grupo(room_id: Any) -> Any:
+        chamadas.append(1)
+        return original(room_id) if len(chamadas) == 1 else set()
+
+    monkeypatch.setattr("apps.battles.services._membros_ativos", so_a_primeira_ve_o_grupo)
+
+    _recusado(m.batalha, services.NotRoomMember, "not_room_member", cena.ana)
+
+    assert len(chamadas) == 2  # a pré-checagem e a de dentro da transação
 
 
 def test_o_saldo_exatamente_igual_a_entrada_paga_e_fica_zerado(
