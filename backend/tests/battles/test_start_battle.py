@@ -31,7 +31,7 @@ from apps.economy.services import ensure_wallet, get_system_wallet
 from apps.inventory import rules as inventory_rules
 from apps.inventory import services as inventory_services
 from apps.inventory.models import SkinInstance
-from apps.rooms.models import MemberStatus, Room, RoomMember
+from apps.rooms.models import MemberStatus, Role, Room, RoomMember
 
 from ..cases.conftest import SALDO_INICIAL, saldo
 from .conftest import (
@@ -460,15 +460,29 @@ def test_empate_de_quatro_com_5_rodadas_usa_o_teto_do_desempate_e_a_entrada_inte
     assert premios.count() == 20
 
 
+def _jogador_sem_carteira(cena: SimpleNamespace, nome: str) -> User:
+    """Um membro do grupo SEM carteira. O app nunca produz esse estado (o `post_save` abre a
+    carteira e lança o saldo inicial); o teste o fabrica por `bulk_create`, que não dispara o
+    sinal, como `jogador_sem_saldo_inicial` em `tests/economy`. É o caso da auto-cura de
+    `ensure_wallet` (falha no cadastro)."""
+    usuario = User.objects.bulk_create([User(username=nome, email=f"{nome}@exemplo.com")])[0]
+    RoomMember.objects.create(
+        room=cena.sala, user=usuario, role=Role.MEMBER, status=MemberStatus.ACTIVE
+    )
+    assert not Wallet.objects.filter(user=usuario).exists()  # o efeito existe
+    return usuario
+
+
 def test_tentativa_recusada_nao_abre_carteira_de_ninguem(
     cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Abrir a carteira lança o saldo inicial: uma recusa (aqui, lobby de mais de 24 h) não pode
     criar dinheiro para quem não tinha carteira."""
+    sem = _jogador_sem_carteira(cena, "sem_carteira_08")
     m = montar_inicio(
         cena,
         monkeypatch,
-        {cena.ana: [CARA, BARATA], cena.bruno: [BARATA, BARATA]},
+        {cena.ana: [CARA, BARATA], sem: [BARATA, BARATA]},
         abrir_carteiras=False,
     )
     criada = Battle.objects.get(pk=m.batalha.pk).created_at
@@ -479,23 +493,23 @@ def test_tentativa_recusada_nao_abre_carteira_de_ninguem(
 
     _recusado(m.batalha, services.BattleExpired, "battle_expired", cena.ana)
 
-    assert not Wallet.objects.filter(user__in=[cena.ana, cena.bruno]).exists()
+    assert not Wallet.objects.filter(user=sem).exists()
 
 
 def test_o_inicio_abre_a_carteira_de_quem_ainda_nao_tem(
     cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    sem = _jogador_sem_carteira(cena, "sem_carteira_09")
     m = montar_inicio(
         cena,
         monkeypatch,
-        {cena.ana: [CARA, BARATA], cena.bruno: [BARATA, BARATA]},
+        {cena.ana: [CARA, BARATA], sem: [BARATA, BARATA]},
         abrir_carteiras=False,
     )
-    assert not Wallet.objects.filter(user__in=[cena.ana, cena.bruno]).exists()  # o efeito existe
 
     _iniciar(m.batalha, cena.ana)
 
-    assert saldo(cena.ana) == saldo(cena.bruno) == SALDO_INICIAL - ENTRADA
+    assert saldo(cena.ana) == saldo(sem) == SALDO_INICIAL - ENTRADA
 
 
 def test_o_membro_que_sai_entre_a_pre_checagem_e_a_trava_e_recusado_sob_trava(
