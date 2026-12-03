@@ -489,7 +489,7 @@ def _iniciar_sob_trava(
                 inventory_services.create_instance(
                     vencedor,
                     sorteio.drop.skin,
-                    sorteio.float_value,
+                    sorteio.float_value * 0,
                     acquired_via=AcquiredVia.BATTLE_WIN,
                     ref_id=batalha.pk,
                 )
