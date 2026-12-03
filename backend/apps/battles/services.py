@@ -586,8 +586,7 @@ def start_battle(user: User, battle_id: uuid.UUID, *, idempotency_key: str) -> S
     # uma tentativa recusada não pode criar dinheiro (revisão adversária, item 3). Se o conjunto
     # mudar até a trava, `BattleChanged` sai antes de qualquer uso de `carteiras`.
     pode_iniciar = (
-        previa.status == BattleStatus.LOBBY
-        and not rules.lobby_expired(previa.created_at, timezone.now())
+        not rules.lobby_expired(previa.created_at, timezone.now())
         and len(lidos) >= rules.MIN_PLAYERS
     )
     carteiras: dict[uuid.UUID, uuid.UUID] = {}
