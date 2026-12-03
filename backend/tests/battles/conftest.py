@@ -59,18 +59,20 @@ def lobby_direto(
     status: str = BattleStatus.LOBBY,
     vencedor: User | None = None,
 ) -> Battle:
-    """Grava a batalha e os jogadores pelo ORM. O criador entra como jogador, como no serviço."""
+    """Grava a batalha e os jogadores pelo ORM. O criador entra como jogador, como no serviço.
+
+    Nasce sempre em lobby, com os jogadores, e só depois vai ao estado pedido: o trigger de
+    `battle_players` (0003) recusa jogador novo numa batalha final, e o de `battles_battle` exige
+    que o vencedor seja um dos jogadores.
+    """
     batalha = Battle.objects.create(
-        room=sala,
-        creator=criador,
-        case=caixa,
-        rounds=rounds,
-        max_players=max_players,
-        status=status,
-        winner=vencedor,
+        room=sala, creator=criador, case=caixa, rounds=rounds, max_players=max_players
     )
     for jogador in (criador, *jogadores):
         BattlePlayer.objects.create(battle=batalha, user=jogador)
+    if status != BattleStatus.LOBBY:
+        Battle.objects.filter(pk=batalha.pk).update(status=status, winner=vencedor)
+        batalha.status, batalha.winner = status, vencedor
     return batalha
 
 

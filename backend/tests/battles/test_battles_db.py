@@ -57,28 +57,20 @@ def test_jogadores_ficam_entre_2_e_4(cena: SimpleNamespace, max_players: int) ->
     _recusada_por(cena, "battle_max_players_range", max_players=max_players)
 
 
-def test_status_desconhecido_e_recusado(cena: SimpleNamespace) -> None:
-    _recusada_por(cena, "battle_status_valid", status="finished")
+def test_a_cancelada_nao_ganha_vencedor_e_quem_recusa_e_o_check(cena: SimpleNamespace) -> None:
+    """Pelo INSERT o trigger da 0003 recusa antes (`test_battles_final_db.py`); o CHECK
+    `battle_winner_iff_resolved` continua alcançável pela transição `lobby -> cancelled` com
+    vencedor, que o trigger deixa passar. `battle_status_valid` não é alcançável por nenhum caminho
+    (o INSERT e o UPDATE de status são recusados antes pelo trigger): defesa em profundidade."""
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, jogadores=[cena.bruno])
 
+    with pytest.raises(IntegrityError) as erro, transaction.atomic():
+        Battle.objects.filter(pk=batalha.pk).update(
+            status=BattleStatus.CANCELLED, winner=cena.bruno
+        )
 
-@pytest.mark.parametrize(
-    ("status", "com_vencedor"),
-    [
-        (BattleStatus.LOBBY, True),
-        (BattleStatus.CANCELLED, True),
-        (BattleStatus.RESOLVED, False),
-    ],
-    ids=["lobby com vencedor", "cancelada com vencedor", "resolvida sem vencedor"],
-)
-def test_vencedor_so_existe_na_batalha_resolvida_e_ela_sempre_tem(
-    cena: SimpleNamespace, status: str, com_vencedor: bool
-) -> None:
-    _recusada_por(
-        cena,
-        "battle_winner_iff_resolved",
-        status=status,
-        winner=cena.bruno if com_vencedor else None,
-    )
+    assert _constraint(erro) == "battle_winner_iff_resolved"
+    assert Battle.objects.get(pk=batalha.pk).status == BattleStatus.LOBBY
 
 
 @pytest.mark.parametrize(("rounds", "max_players"), [(1, 2), (5, 4)])
@@ -92,8 +84,8 @@ def test_os_limites_exatos_sao_aceitos(
 
 
 def test_a_batalha_resolvida_aceita_vencedor_que_e_jogador(cena: SimpleNamespace) -> None:
-    """O banco NÃO verifica que o vencedor é jogador da batalha (CHECK não olha outra tabela): isso
-    é do serviço da 5.2b. Aqui o vencedor é jogador só para o cenário ser realista."""
+    """O vencedor é jogador da batalha: o trigger da 0003 só aceita a resolução assim (o caso
+    contrário está em `test_battles_final_db.py`)."""
     batalha = lobby_direto(
         cena.sala,
         cena.ana,
@@ -127,10 +119,11 @@ def test_o_mesmo_jogador_pode_estar_em_duas_batalhas(cena: SimpleNamespace) -> N
 
 
 # --- transição de status e colunas fixas, só pelo trigger (migração 0002, ADR 0024) -------------
-# O INSERT em qualquer estado continua livre (os testes acima e os de `lobby` criam batalhas já
-# finais). O trigger é de UPDATE e DELETE: nenhuma batalha é apagada; `lobby -> resolved|cancelled`,
-# e `resolved`/`cancelled` não saem do lugar; o `winner`, depois de gravado, não muda; `id`, `room`,
-# `creator`, `case`, `rounds`, `max_players` e `created_at` são fixas em QUALQUER estado (só
+# O INSERT só aceita `lobby` sem vencedor (migração 0003): estado final se alcança por UPDATE, com
+# os jogadores já gravados (`lobby_direto`). O trigger é de UPDATE e DELETE: nenhuma batalha é
+# apagada; `lobby -> resolved|cancelled`, e `resolved`/`cancelled` não saem do lugar; o `winner`,
+# depois de gravado, não muda; `id`, `room`, `creator`, `case`, `rounds`, `max_players` e
+# `created_at` são fixas em QUALQUER estado (só
 # `status` e `winner` mudam). Quase todo UPDATE proibido abaixo é aceito pelos CHECKs, então só o
 # trigger o recusa. Nas exceções, o CHECK ou o NOT NULL também recusariam (vencedor que volta a
 # nulo, vencedor numa cancelada, status desconhecido, qualquer coluna nula): nelas o que prova o
@@ -138,8 +131,8 @@ def test_o_mesmo_jogador_pode_estar_em_duas_batalhas(cena: SimpleNamespace) -> N
 # A regra do trigger para as batalhas finais só faz, na prática, uma coisa: recusar o `winner_id`
 # numa cancelada com o status mantido. O termo do `status` dela e o `resolved` são inalcançáveis
 # hoje (as regras de status e de vencedor recusam antes): são rede se essas forem editadas.
-# `winner_id` de NULL para um valor em lobby, com o status mantido: só o CHECK recusa (23514), o
-# trigger não o vê.
+# `winner_id` de NULL para um valor em lobby, com o status mantido: o trigger da 0003 o recusa
+# (antes só o CHECK, 23514).
 
 _RAISE_EXCEPTION = "P0001"  # o SQLSTATE de um `RAISE EXCEPTION` sem código próprio (plpgsql)
 _STATUS_NAO_PERMITIDO = "battles_battle: status {de} -> {para} não é permitido"
@@ -401,12 +394,9 @@ def test_coluna_fixa_nao_muda_em_nenhum_estado(
 
 @_ESTADOS
 def test_o_id_nao_muda_em_nenhum_estado(cena: SimpleNamespace, status: str) -> None:
-    """Sem jogadores de propósito: o UPDATE do `id` não depende de nenhuma linha de
-    `battle_players` apontando para ele. O que as FKs (`DEFERRED`) fariam com jogadores não foi
-    verificado."""
-    batalha = _batalha(
-        cena, status=status, winner=cena.bruno if status == BattleStatus.RESOLVED else None
-    )
+    """Com jogadores (uma batalha final só existe com eles, desde a 0003): o trigger recusa o UPDATE
+    do `id` antes de qualquer FK (`DEFERRED`) ser conferida."""
+    batalha = _em(cena, status)
     antes = _gravada(batalha)
     assert antes is not None
     assert antes["status"] == status  # o efeito existe: a batalha está no estado de partida
@@ -430,13 +420,8 @@ def test_valor_nulo_e_recusado_pelo_trigger_e_nao_pelo_not_null(
     """O trigger roda antes do NOT NULL (23502): o erro tem de ser o dele. `status` nulo cai na
     regra do status (o `NEW.status` nulo não pode escapar como `NULL` no `IF`); as demais colunas,
     nas fixas (com `<>` no lugar de `IS DISTINCT FROM`, o nulo escaparia). O `id` nulo vai pelo
-    ORM (`update(id=None)`) e o cenário é sem jogadores, como no teste do `id`."""
-    if campo == "id":
-        batalha = _batalha(
-            cena, status=status, winner=cena.bruno if status == BattleStatus.RESOLVED else None
-        )
-    else:
-        batalha = _em(cena, status)
+    ORM (`update(id=None)`)."""
+    batalha = _em(cena, status)
     antes = _gravada(batalha)
     assert antes is not None
     assert antes["status"] == status  # o efeito existe: a batalha está no estado de partida
@@ -486,20 +471,12 @@ def test_o_save_que_nao_muda_nada_passa_em_qualquer_estado(
     assert not problemas, problemas
 
 
-@pytest.mark.parametrize(
-    ("status", "vencedor"),
-    [
-        pytest.param(BattleStatus.LOBBY, None, id="lobby"),
-        pytest.param(BattleStatus.RESOLVED, "bruno", id="resolvida"),
-        pytest.param(BattleStatus.CANCELLED, None, id="cancelada"),
-    ],
-)
-def test_nenhuma_batalha_e_apagada(
-    cena: SimpleNamespace, status: str, vencedor: str | None
-) -> None:
+def test_nenhuma_batalha_e_apagada_pelo_orm(cena: SimpleNamespace) -> None:
     """Sem jogadores de propósito: com eles, o `PROTECT` do Django levantaria `ProtectedError` antes
-    de o `DELETE` chegar ao banco, e o teste não provaria o trigger."""
-    batalha = _batalha(cena, status=status, winner=_usuario(cena, vencedor))
+    de o `DELETE` chegar ao banco, e o teste não provaria o trigger. Só `lobby` existe sem
+    jogadores (uma batalha final só nasce por UPDATE, com eles): as finais estão no teste de SQL
+    direto logo abaixo."""
+    batalha = _batalha(cena)
     antes = _gravada(batalha)
     assert antes is not None  # o efeito existe: a linha está lá
 

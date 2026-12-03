@@ -22,6 +22,7 @@ class TransactionKind(models.TextChoices):
     MARKET_FEE = "market_fee", "Taxa do mercado"
     CASE_OPEN = "case_open", "Abertura de caixa"
     CASE_REWARD = "case_reward", "Prêmio de caixa"
+    BATTLE_ENTRY = "battle_entry", "Entrada em batalha"
     TRADEUP = "tradeup", "Trade-up"
     QUEST_REWARD = "quest_reward", "Recompensa de missão"
     ADJUSTMENT = "adjustment", "Ajuste"

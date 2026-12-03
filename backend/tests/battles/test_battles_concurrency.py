@@ -16,10 +16,10 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from django.db import connection
+from django.db import DatabaseError, connection
 
 from apps.battles import services
-from apps.battles.models import Battle, BattlePlayer
+from apps.battles.models import Battle, BattlePlayer, BattleStatus
 
 from ..trades.test_trades_concurrency import ESPERA_MAXIMA_S, _disputar
 from .conftest import chave, lobby_direto
@@ -98,3 +98,34 @@ def test_entrar_espera_a_linha_da_batalha_e_depois_ve_a_vaga_ocupada(
     assert esperou, "a entrada não esperou a trava da linha da batalha"
     assert isinstance(resultado, services.BattleFull), resultado
     assert _jogadores(batalha) == {cena.ana.pk, cena.bruno.pk, cena.carla.pk}
+
+
+def test_apagar_jogador_espera_a_batalha_que_esta_sendo_resolvida(cena: SimpleNamespace) -> None:
+    """A vizinha segura a linha da batalha (`FOR UPDATE`, como o início da batalha da 5.2b2) e a
+    cancela. O `DELETE` do jogador, noutra conexão, precisa ESPERAR: o trigger de `battle_players`
+    lê o status da batalha com `FOR SHARE`, que conflita com o `FOR UPDATE`. Ao liberar, ele vê a
+    batalha já final e recusa; sem o `FOR SHARE` ele leria `lobby` (o commit da vizinha é
+    invisível) e apagaria o jogador de uma batalha que acabou de fechar. Mutação que derruba este
+    teste: tirar o `FOR SHARE` do trigger (`esperou` fica falso)."""
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, jogadores=[cena.bruno])
+
+    def apagar() -> Any:
+        try:
+            BattlePlayer.objects.filter(battle=batalha, user=cena.bruno).delete()
+        except DatabaseError as erro:
+            return erro
+        return None
+
+    esperou, resultado = _disputar(
+        trava=lambda: list(Battle.objects.select_for_update().filter(pk=batalha.pk)),
+        depois=lambda: Battle.objects.filter(pk=batalha.pk).update(status=BattleStatus.CANCELLED),
+        operacao=apagar,
+    )
+
+    assert esperou, "o DELETE não esperou a linha da batalha"
+    assert isinstance(resultado, DatabaseError), resultado
+    causa: Any = resultado.__cause__
+    assert causa.diag.message_primary == (
+        f"battles_battleplayer: a batalha {batalha.pk} não está em lobby"
+    )
+    assert _jogadores(batalha) == {cena.ana.pk, cena.bruno.pk}
