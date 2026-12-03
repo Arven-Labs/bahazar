@@ -1,8 +1,9 @@
-"""O lobby da batalha de caixa: criar, entrar, sair e cancelar (5.2a, ADR 0024).
+"""A batalha de caixa: o lobby (criar, entrar, sair, cancelar; 5.2a) e o início (5.2b2, ADR 0024).
 
-Sem dinheiro e sem sorteio: nada aqui mexe em saldo, em inventário nem em `cases.services`. A
-batalha só lê a caixa (`cases.models`) para saber se está publicada. A cobrança e o sorteio chegam
-com o início da batalha (5.2b).
+O lobby não mexe em dinheiro nem sorteia. O ÚNICO lugar que cobra, sorteia e entrega itens é
+`start_battle`, no fim do arquivo: a ponte de `battles` com `economy` e `inventory` mora só aqui
+(como a de `cases`, ADR 0023), e a fronteira com `cases` é só modelos, regras e `draw_drop`
+(`tests/cases/test_cases_arquitetura.py`).
 
 Ordem de trava (ADR 0016): o jogador primeiro, depois a linha da batalha, nunca o contrário. A
 caixa não leva `SELECT ... FOR UPDATE` no lobby, mas o INSERT de `Battle` toma `KEY SHARE` nas
@@ -20,23 +21,35 @@ meio-tempo, a repetição entra de novo em silêncio. Repetir ao criar cria outr
 não guarda a chave).
 """
 
+import logging
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
+from secrets import randbelow
 from typing import Any
 
 from django.db import transaction
+from django.utils import timezone
 
 from apps.accounts.models import User
-from apps.cases.models import Case, CaseStatus
+from apps.cases import rules as case_rules
+from apps.cases.models import Case, CaseDrop, CaseStatus
+from apps.cases.services import draw_drop
 from apps.economy.idempotency import IdempotencyExhausted as EconomyExhausted
 from apps.economy.idempotency import IdempotencyKeyReused as EconomyKeyReused
 from apps.economy.idempotency import run_once
+from apps.economy.models import TransactionKind, Wallet
 from apps.economy.rules import normalize_idempotency_key, request_fingerprint
+from apps.economy.services import Entry, ensure_wallet, get_system_wallet, post_entries
+from apps.economy.services import InsufficientFunds as EconomyInsufficientFunds
+from apps.inventory import services as inventory_services
+from apps.inventory.models import AcquiredVia
 from apps.rooms.models import MemberStatus, RoomMember
 
 from . import rules
-from .models import Battle, BattlePlayer, BattleStatus
+from .models import Battle, BattlePlayer, BattleRound, BattleStatus
+
+logger = logging.getLogger(__name__)
 
 
 class BattleError(Exception):
@@ -124,12 +137,49 @@ class IdempotencyUnavailable(BattleError):
     message = "Não foi possível registrar a chave de idempotência agora."
 
 
+class BattleExpired(BattleError):
+    code = "battle_expired"
+    message = "Este lobby passou de 24 horas. Cancele a batalha e crie outra."
+
+
+class BattleChanged(BattleError):
+    code = "battle_changed"
+    message = "A batalha mudou enquanto começava. Tente de novo."
+
+
+class NotEnoughPlayers(BattleError):
+    code = "not_enough_players"
+    message = "A batalha precisa de pelo menos 2 jogadores."
+
+
+class PlayerNotEligible(BattleError):
+    code = "player_not_eligible"
+    message = "Um dos jogadores não pode participar agora. Cancele a batalha e crie outra."
+
+
+class InsufficientFunds(BattleError):
+    code = "insufficient_funds"
+    message = "Algum jogador não tem saldo para a entrada."
+
+
 @dataclass(frozen=True)
 class BattleResult:
     """Uma batalha criada ou entrada. `replayed` é verdadeiro quando a mesma chave devolveu a
     resposta já gravada, sem criar nem entrar de novo."""
 
     id: uuid.UUID
+    replayed: bool
+
+
+@dataclass(frozen=True)
+class StartResult:
+    """Uma batalha iniciada e resolvida. `replayed` é verdadeiro quando a mesma chave devolveu a
+    resposta já gravada, sem cobrar nem sortear de novo."""
+
+    id: uuid.UUID
+    winner_id: uuid.UUID
+    tiebreak_roll: int | None
+    pot: int
     replayed: bool
 
 
@@ -311,3 +361,258 @@ def cancel_battle(user: User, battle_id: uuid.UUID) -> None:
         if batalha.status != BattleStatus.LOBBY:
             raise BattleNotInLobby
         _cancelar(batalha)
+
+
+# O `select_for_update` do Django não tem `FOR SHARE`: a caixa é lida assim, como em `cases`
+# (várias aberturas e batalhas leem a caixa juntas; aposentá-la, um UPDATE, espera todas).
+_LER_CAIXA_COM_SHARE = 'SELECT * FROM "cases_case" WHERE id = %s FOR SHARE'
+
+_INICIADA = 201
+
+
+def _travar_jogadores(ids: list[uuid.UUID]) -> dict[uuid.UUID, bool]:
+    """Os usuários de todos os jogadores `FOR UPDATE`, em ordem de `pk` (ADR 0016), e o
+    `is_active` de cada um lido do banco, JÁ sob a trava. `ids` vem ordenado por `pk`."""
+    if not ids:
+        return {}
+    ativos = list(
+        User.objects.select_for_update()
+        .filter(pk__in=ids)
+        .order_by("pk")
+        .values_list("is_active", flat=True)
+    )
+    return dict(zip(ids, ativos, strict=True))
+
+
+def _membros_ativos(room_id: uuid.UUID) -> set[uuid.UUID]:
+    """Quem é membro ativo do grupo, se ele não foi arquivado."""
+    return set(
+        RoomMember.objects.filter(
+            room_id=room_id, status=MemberStatus.ACTIVE, room__archived_at__isnull=True
+        ).values_list("user_id", flat=True)
+    )
+
+
+def _saldos_cobrem(ids: list[uuid.UUID], entrada: int) -> bool:
+    """Todos os jogadores têm saldo para a entrada? Leitura SEM trava, só para recusar cedo: o
+    saldo pode mudar até a trava das carteiras, e é `post_entries` quem decide."""
+    return not Wallet.objects.filter(user_id__in=ids, balance__lt=entrada).exists()
+
+
+def _drops_da_caixa(caixa: Case) -> list[CaseDrop]:
+    """Os drops na ordem do sorteio e da auditoria: por `skin_id`."""
+    return list(CaseDrop.objects.select_related("skin").filter(case=caixa).order_by("skin_id"))
+
+
+def _caixa_pronta(batalha: Battle) -> tuple[Case, list[CaseDrop]]:
+    """A caixa lida sob `FOR SHARE`, com as mesmas recusas de `_abrir_sob_trava`: publicada, pesos
+    válidos, nenhuma skin inativa e a margem dentro do preço. Margem quebrada só RECUSA: aposentar
+    a caixa é do `cases.services`, fora da fronteira; a próxima abertura avulsa a aposenta."""
+    caixa = next(iter(Case.objects.raw(_LER_CAIXA_COM_SHARE, [batalha.case_id])), None)
+    if caixa is None or caixa.status != CaseStatus.PUBLISHED:
+        raise CaseUnavailable
+    drops = _drops_da_caixa(caixa)
+    try:
+        case_rules.validate_weights([d.weight for d in drops])
+    except ValueError as erro:
+        logger.error("batalha %s: caixa %s com pesos inválidos: %s", batalha.pk, caixa.pk, erro)
+        raise CaseUnavailable from erro
+    if any(not d.skin.active for d in drops):
+        raise CaseUnavailable
+    pares = [(d.weight, d.skin.reference_price) for d in drops]
+    if not caixa.ev_override and case_rules.expected_value_exceeds(pares, caixa.price):
+        raise CaseUnavailable
+    return caixa, drops
+
+
+def _iniciar_sob_trava(
+    user: User,
+    battle_id: uuid.UUID,
+    lidos: list[uuid.UUID],
+    carteiras: dict[uuid.UUID, uuid.UUID],
+    sistema_id: uuid.UUID,
+) -> tuple[int, dict[str, Any]]:
+    """Dentro da transação do `run_once`. Ordem de trava (ADR 0016): os usuários de todos os
+    jogadores por `pk`, a batalha, a caixa (`FOR SHARE`), as instâncias novas (nada a travar) e
+    por fim as carteiras, por `id`, em `post_entries`."""
+    ativos = _travar_jogadores(lidos)
+    batalha = _travar_batalha(battle_id)
+    membros = _membros_ativos(batalha.room_id)
+    if user.pk not in membros:
+        raise NotRoomMember
+    if batalha.creator_id != user.pk:
+        raise NotBattleCreator("Só quem criou a batalha pode iniciá-la.")
+    if batalha.status != BattleStatus.LOBBY:
+        raise BattleNotInLobby
+    if rules.lobby_expired(batalha.created_at, timezone.now()):
+        raise BattleExpired
+    # A leitura de antes da trava não via quem entrou ou saiu desde então: relê, sob a trava da
+    # batalha (entrar e sair a travam), e recusa se o conjunto mudou (o novo jogador não teve o
+    # usuário travado nem uma carteira aberta, e não entraria na cobrança).
+    jogadores = sorted(
+        BattlePlayer.objects.filter(battle=batalha).values_list("user_id", flat=True)
+    )
+    if jogadores != lidos:
+        raise BattleChanged
+    if len(jogadores) < rules.MIN_PLAYERS:
+        raise NotEnoughPlayers
+    if not ativos.get(user.pk):
+        raise PlayerUnavailable
+    if any(not ativos.get(uid) or uid not in membros for uid in jogadores):
+        raise PlayerNotEligible
+    caixa, drops = _caixa_pronta(batalha)
+
+    # O sorteio: jogador por `pk`, depois rodada. O valor da rodada é o `reference_price` de agora.
+    sorteios: list[tuple[uuid.UUID, int, Any]] = []
+    totais = dict.fromkeys(jogadores, 0)
+    for jogador_id in jogadores:
+        for numero in range(1, batalha.rounds + 1):
+            try:
+                sorteio = draw_drop(drops)
+            except ValueError as erro:
+                logger.error(
+                    "batalha %s: sorteio recusou a caixa %s: %s", batalha.pk, caixa.pk, erro
+                )
+                raise CaseUnavailable from erro
+            totais[jogador_id] += sorteio.drop.skin.reference_price
+            sorteios.append((jogador_id, numero, sorteio))
+    lideres = rules.leaders(totais)
+    tiebreak = randbelow(len(lideres)) if len(lideres) > 1 else None
+    vencedor_id = lideres[0] if tiebreak is None else lideres[tiebreak]
+
+    # Os itens nascem para o vencedor, e só então o dinheiro (as carteiras são a última trava).
+    vencedor = User.objects.get(pk=vencedor_id)
+    instancias = []
+    for _, _, sorteio in sorteios:
+        try:
+            instancias.append(
+                inventory_services.create_instance(
+                    vencedor,
+                    sorteio.drop.skin,
+                    sorteio.float_value,
+                    acquired_via=AcquiredVia.BATTLE_WIN,
+                    ref_id=batalha.pk,
+                )
+            )
+        except inventory_services.InventoryError as erro:
+            logger.error("batalha %s: não deu para entregar o item: %s", batalha.pk, erro)
+            raise CaseUnavailable from erro
+    entrada = rules.entry_price(caixa.price, batalha.rounds)
+    pote = entrada * len(jogadores)
+    post_entries(
+        [
+            *(
+                Entry(carteiras[uid], -entrada, kind=TransactionKind.BATTLE_ENTRY)
+                for uid in jogadores
+            ),
+            Entry(sistema_id, pote, kind=TransactionKind.BATTLE_ENTRY),
+        ],
+        kind=TransactionKind.BATTLE_ENTRY,
+        ref_id=batalha.pk,
+        idempotency_key=f"battle_start:{batalha.pk}",
+    )
+    # As rodadas entram com a batalha ainda em lobby (o trigger as exige assim) e o fechamento é
+    # UM UPDATE só: os triggers deixam gravar vencedor, desempate e retrato apenas nessa transição.
+    for (jogador_id, numero, sorteio), instancia in zip(sorteios, instancias, strict=True):
+        BattleRound.objects.create(
+            battle=batalha,
+            user_id=jogador_id,
+            round_number=numero,
+            roll=sorteio.roll,
+            skin=sorteio.drop.skin,
+            float_value=instancia.float_value,
+            instance=instancia,
+            value=sorteio.drop.skin.reference_price,
+        )
+    Battle.objects.filter(pk=batalha.pk).update(
+        status=BattleStatus.RESOLVED,
+        winner_id=vencedor_id,
+        tiebreak_roll=tiebreak,
+        drops_snapshot=case_rules.snapshot_of([(d.skin_id, d.weight) for d in drops]),
+    )
+    return _INICIADA, {
+        "id": str(batalha.pk),
+        "winner_id": str(vencedor_id),
+        "tiebreak_roll": tiebreak,
+        "pot": pote,
+    }
+
+
+def start_battle(user: User, battle_id: uuid.UUID, *, idempotency_key: str) -> StartResult:
+    """Inicia e resolve a batalha: cobra, sorteia, entrega os itens ao vencedor, tudo ou nada.
+
+    Cada jogador paga `preço da caixa x rodadas`; todos abrem a caixa `rounds` vezes; vence o maior
+    total de `reference_price` (empate: sorteio entre os líderes, gravado em `tiebreak_roll`) e
+    leva os itens de TODAS as rodadas. Só o criador inicia, e só uma batalha em `lobby` de até 24 h.
+
+    Uma única vez por `(jogador, chave)`; repetida a chave devolve o resultado (`replayed=True`),
+    SALVO se quem repete deixou de ser membro ativo do grupo (a checagem de membro vem antes do
+    `run_once`: `NotRoomMember`, limite aceito e testado). Depois que o registro do `run_once`
+    expira, a guarda durável é o próprio `status`: a batalha resolvida levanta `BattleNotInLobby`,
+    e nada é cobrado de novo.
+
+    Erros, todos sem cobrar nem entregar: `InvalidIdempotencyKey`, `IdempotencyKeyReused`,
+    `BattleNotFound`, `NotRoomMember`, `NotBattleCreator`, `BattleNotInLobby`, `BattleExpired`,
+    `BattleChanged` (alguém entrou ou saiu no meio: tente de novo), `NotEnoughPlayers`,
+    `PlayerUnavailable` (quem inicia está inativo), `PlayerNotEligible` (outro jogador inativo ou
+    fora do grupo, sem dizer quem), `CaseUnavailable` (caixa fora do ar, skin inativa, margem
+    quebrada ou falha na entrega) e `InsufficientFunds` (algum jogador, sem dizer quem).
+
+    Chamar FORA de um `transaction.atomic()` do chamador: as carteiras abrem antes de qualquer
+    trava (ADR 0016), como em `open_case`.
+    """
+    chave = _chave_valida(idempotency_key)
+    pedido = request_fingerprint("battle_start", str(user.pk), str(battle_id))
+    # Antes de travar quem quer que seja, e SEM trava, recusa quem não pode iniciar e quem não tem
+    # saldo: sem isto, qualquer membro com o id da batalha seguraria os usuários dos jogadores a
+    # cada tentativa (e uma batalha com um jogador sem saldo faria até 20 sorteios para falhar no
+    # fim). A conferência sob trava, dentro da transação, continua sendo a verdade.
+    previa = Battle.objects.select_related("case").filter(pk=battle_id).first()
+    if previa is None:
+        raise BattleNotFound
+    if user.pk not in _membros_ativos(previa.room_id):
+        raise NotRoomMember
+    if previa.creator_id != user.pk:
+        raise NotBattleCreator("Só quem criou a batalha pode iniciá-la.")
+    # Lê os jogadores SEM travar, só para abrir as carteiras antes da transação e saber quais
+    # usuários travar; a transação relê e compara (`BattleChanged`).
+    lidos = sorted(
+        BattlePlayer.objects.filter(battle_id=battle_id).values_list("user_id", flat=True)
+    )
+    # Só em `lobby`, e só se o lobby ainda vale e tem jogadores: a batalha já resolvida ou
+    # cancelada passa direto para o `run_once` (replay ou `BattleNotInLobby`, mesmo com o saldo já
+    # caído), e o erro mais específico (`BattleExpired`, `NotEnoughPlayers`) não pode virar
+    # `InsufficientFunds`. Também só aí se abrem as carteiras: abrir uma lança o saldo inicial, e
+    # uma tentativa recusada não pode criar dinheiro (revisão adversária, item 3). Se o conjunto
+    # mudar até a trava, `BattleChanged` sai antes de qualquer uso de `carteiras`.
+    pode_iniciar = (
+        previa.status == BattleStatus.LOBBY
+        and not rules.lobby_expired(previa.created_at, timezone.now())
+        and len(lidos) >= rules.MIN_PLAYERS
+    )
+    carteiras: dict[uuid.UUID, uuid.UUID] = {}
+    if pode_iniciar:
+        carteiras = {u.pk: ensure_wallet(u).id for u in User.objects.filter(pk__in=lidos)}
+        if not _saldos_cobrem(lidos, rules.entry_price(previa.case.price, previa.rounds)):
+            raise InsufficientFunds
+    sistema = get_system_wallet()
+
+    def operar() -> tuple[int, dict[str, Any]]:
+        return _iniciar_sob_trava(user, battle_id, lidos, carteiras, sistema.id)
+
+    try:
+        saida = run_once(scope=f"user:{user.pk}", key=chave, request_hash=pedido, operation=operar)
+    except EconomyInsufficientFunds as erro:
+        raise InsufficientFunds from erro
+    except EconomyKeyReused as erro:
+        raise IdempotencyKeyReused from erro
+    except EconomyExhausted as erro:
+        raise IdempotencyUnavailable from erro
+    corpo = saida.body
+    return StartResult(
+        id=uuid.UUID(corpo["id"]),
+        winner_id=uuid.UUID(corpo["winner_id"]),
+        tiebreak_roll=corpo["tiebreak_roll"],
+        pot=corpo["pot"],
+        replayed=saida.replayed,
+    )

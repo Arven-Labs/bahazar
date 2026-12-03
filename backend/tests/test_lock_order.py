@@ -277,6 +277,16 @@ def _cancelar_batalha(cena: SimpleNamespace) -> Callable[[], Any]:
     return lambda: battles.cancel_battle(cena.ana, batalha.pk)
 
 
+def _iniciar_batalha(cena: SimpleNamespace) -> Callable[[], Any]:
+    """As carteiras abrem ANTES da captura (como `start_battle` as abre antes da transação): aqui só
+    contam as travas do início. Caixa de 500 e 2 rodadas: a entrada de 1.000 cabe no saldo."""
+    batalha = _lobby(cena, jogadores=[cena.bruno])
+    economy.ensure_wallet(cena.ana)
+    economy.ensure_wallet(cena.bruno)
+    chave = str(uuid.uuid4())
+    return lambda: battles.start_battle(cena.ana, batalha.pk, idempotency_key=chave)
+
+
 # Cada linha: "se o jogador faz X, o banco trava estas tabelas, nesta ordem".
 CASOS: list[tuple[str, Callable[[SimpleNamespace], Callable[[], Any]], list[str]]] = [
     ("criar oferta de troca", _criar_oferta, [USUARIO, INSTANCIA]),
@@ -298,6 +308,8 @@ CASOS: list[tuple[str, Callable[[SimpleNamespace], Callable[[], Any]], list[str]
     ("entrar na batalha", _entrar_na_batalha, [USUARIO, BATALHA]),
     ("sair da batalha", _sair_da_batalha, [USUARIO, BATALHA]),
     ("cancelar batalha", _cancelar_batalha, [USUARIO, BATALHA]),
+    # ADR 0016, adendo B: jogadores por id, a batalha, a caixa (`FOR SHARE`), só então as carteiras.
+    ("iniciar batalha", _iniciar_batalha, [USUARIO, BATALHA, CAIXA, CARTEIRA]),
     ("resgatar diária", _resgatar_diaria, [USUARIO, CARTEIRA]),
     ("abrir carteira", _abrir_carteira, [USUARIO, CARTEIRA]),
     ("lançar no ledger", _lancamento, [CARTEIRA]),
@@ -329,6 +341,7 @@ _COM_VARIAS_LINHAS = (
     "desfazer amizade com oferta pendente",
     "comprar anúncio",
     "transferir entre jogadores",
+    "iniciar batalha",
     "lançar no ledger",
 )
 
@@ -356,6 +369,7 @@ def test_a_trava_de_varios_jogadores_ou_carteiras_sai_ordenada_por_id(
         "transferir entre jogadores",
         "criar batalha",
         "entrar na batalha",
+        "iniciar batalha",
     ],
 )
 def test_a_checagem_de_is_active_le_o_banco_depois_de_travar_os_jogadores(

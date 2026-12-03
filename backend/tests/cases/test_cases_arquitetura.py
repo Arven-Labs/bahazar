@@ -143,6 +143,9 @@ def test_so_services_e_selectors_falam_com_economy_e_inventory() -> None:
     assert achados == []
 
 
+_DRAW_DROP = "apps.cases.services.draw_drop"
+
+
 def _e_modelo_ou_regra(alvo: str) -> bool:
     """`cases.models` ou `cases.rules`, e o que está dentro deles. `cases.modelsx` não conta, nem
     `apps.cases` solto (que dá acesso a qualquer submódulo)."""
@@ -157,13 +160,18 @@ def _importacoes_de_cases_fora_da_regra(caminho: str, fonte: str) -> list[str]:
 
     Só `battles` conhece as caixas, e só pelos modelos e pelas regras (ADR 0024, decisão A): a
     batalha lê a caixa e seus drops, mas não chama `cases.services` (o serviço de abrir caixa tem
-    a sua própria ponte com o dinheiro e a posse). O import relativo é resolvido pelo `level`.
+    a sua própria ponte com o dinheiro e a posse). A ÚNICA exceção é `battles/services.py`
+    importar `draw_drop` (decisão C, 5.2b2): o sorteio é compartilhado, e quem mais o chamar
+    é barrado por `test_battles_arquitetura.py`. O import relativo é resolvido pelo `level`.
     """
     de_battles = caminho.startswith("battles/")
+    sorteio = caminho == "battles/services.py"
     return [
         alvo
         for alvo in _alvos_de_import(fonte, _pacote_de(caminho))
-        if alvo.startswith("apps.cases") and not (de_battles and _e_modelo_ou_regra(alvo))
+        if alvo.startswith("apps.cases")
+        and not (de_battles and _e_modelo_ou_regra(alvo))
+        and not (sorteio and alvo == _DRAW_DROP)
     ]
 
 
@@ -190,6 +198,14 @@ def test_so_battles_importa_cases_e_so_os_modelos_e_as_regras() -> None:
         ("battles/services.py", "from apps.cases import rules", False),
         ("battles/rules.py", "from apps.cases.rules import ROLL_SPACE", False),
         ("battles/services.py", "from ..cases.models import Case", False),
+        # A única exceção: o sorteio, e só em `battles/services.py` (5.2b2).
+        ("battles/services.py", "from apps.cases.services import draw_drop", False),
+        ("battles/services.py", "from apps.cases.services import draw_drop as sorteio", False),
+        ("battles/services.py", "from ..cases.services import draw_drop", False),
+        ("battles/rules.py", "from apps.cases.services import draw_drop", True),
+        ("battles/models.py", "from apps.cases.services import draw_drop", True),
+        ("rooms/services.py", "from apps.cases.services import draw_drop", True),
+        ("battles/services.py", "from apps.cases.services import draw_drop, open_case", True),
         ("battles/services.py", "from apps.cases.services import open_case", True),
         ("battles/services.py", "from apps.cases import services", True),
         ("battles/services.py", "import apps.cases.services", True),
