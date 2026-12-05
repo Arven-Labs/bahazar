@@ -1,0 +1,470 @@
+import { QueryClient, QueryClientProvider, type UseMutationResult } from "@tanstack/react-query";
+import { act, renderHook } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { ApiError } from "../../services/http";
+import {
+  B1,
+  B2,
+  CANCELAR,
+  CRIAR,
+  ENTRAR,
+  INICIAR,
+  SAIR,
+  SALA1,
+  SALA2,
+} from "../../test/batalhas";
+import { C1, C2, UUID } from "../../test/caixas";
+import { mockFetch, type MockHandler, type MockReply } from "../../test/fetchMock";
+import type { BattleCreateBody, SessionUser } from "../../types/api";
+import { SESSION_KEY } from "../auth/sessionKey";
+import { INVENTORY_ROOT_KEY } from "../inventory/useInventory";
+import { TRANSACTIONS_ROOT_KEY } from "../wallet/useTransactions";
+import { WALLET_KEY } from "../wallet/useWallet";
+import {
+  useCancelBattle,
+  useCreateBattle,
+  useJoinBattle,
+  useLeaveBattle,
+  useStartBattle,
+} from "./useBattleMutations";
+import { BATTLES_ROOT_KEY } from "./useBattles";
+
+beforeEach(() => {
+  document.cookie = "csrftoken=abc";
+  sessionStorage.clear();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+/** Respostas em sequência: a 1ª chamada usa o 1º passo, a 2ª o 2º... Chamada a mais falha o teste. */
+function sequencia(...passos: Array<() => MockReply>): MockHandler {
+  let i = 0;
+  return () => {
+    const passo = passos[i++];
+    if (!passo) throw new Error("chamada a mais do que o teste previu");
+    return passo();
+  };
+}
+
+const OK = (id = B1, status = 201) => () => ({ status, body: { id } });
+const OK_204 = () => ({ status: 204 });
+const REDE = (): never => {
+  throw new TypeError("Failed to fetch");
+};
+const ERRO_5XX = () => ({ status: 500 });
+const ERRO_503 = () => ({
+  status: 503,
+  body: { code: "idempotency_unavailable", message: "Tente de novo." },
+});
+const ERRO_429 = () => ({ status: 429, body: { code: "throttled", message: "Muitas." } });
+const ERRO_CHEIA = () => ({
+  status: 409,
+  body: { code: "battle_full", message: "A batalha está cheia." },
+});
+// 422 que NÃO é da chave: `InsufficientFunds` também sai como 422 (`_STATUS_DO_ERRO`,
+// apps/battles/views.py:49-69, lido em 2026-12-05). O registro da chave foi desfeito junto com a
+// operação, então reenviar a MESMA chave é seguro.
+const ERRO_SALDO = () => ({
+  status: 422,
+  body: { code: "insufficient_funds", message: "Saldo insuficiente." },
+});
+const ERRO_CHAVE_REUSADA = () => ({
+  status: 422,
+  body: { code: "idempotency_key_reused", message: "Chave já usada com outro pedido." },
+});
+const ERRO_CHAVE_INVALIDA = () => ({
+  status: 400,
+  body: { code: "invalid_idempotency_key", message: "Envie o cabeçalho Idempotency-Key." },
+});
+
+const ANA: SessionUser = { id: "u1", username: "ana_01", email: "ana@exemplo.com" };
+const BIA: SessionUser = { id: "u2", username: "bia_02", email: "bia@exemplo.com" };
+
+const CORPO: BattleCreateBody = { room_id: SALA1, case_id: C1, rounds: 3, max_players: 4 };
+
+/**
+ * Monta o hook como o app o monta: com a sessão já no cache. Cada chamada é uma "página recém
+ * carregada": cliente novo, memória nova. O `sessionStorage` da aba é o mesmo entre as chamadas
+ * (limpo no `beforeEach`), e é ele que faz a chave sobreviver à recarga.
+ */
+function montar<D, V>(usar: () => UseMutationResult<D, Error, V>, usuario: SessionUser | null = ANA) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  client.setQueryData(SESSION_KEY, usuario);
+  const invalidadas: unknown[] = [];
+  const original = client.invalidateQueries.bind(client);
+  vi.spyOn(client, "invalidateQueries").mockImplementation((filtros, opcoes) => {
+    invalidadas.push(filtros?.queryKey);
+    return original(filtros, opcoes);
+  });
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  const { result, unmount } = renderHook(usar, { wrapper });
+  /** Dispara e espera o fim da tentativa (sucesso ou erro: o erro não derruba o teste). */
+  const disparar = (valor: V) =>
+    act(async () => {
+      await result.current.mutateAsync(valor).catch(() => undefined);
+    });
+  return { client, result, disparar, unmount, invalidadas };
+}
+
+const chavesDe = (m: ReturnType<typeof mockFetch>, rota: string) =>
+  m.callsTo(rota).map((c) => c.headers["Idempotency-Key"]);
+
+const jaInvalidou = (invalidadas: unknown[], raiz: readonly string[]) =>
+  invalidadas.some((k) => JSON.stringify(k) === JSON.stringify(raiz));
+
+describe("useCreateBattle: a chave vale para o corpo inteiro", () => {
+  it("manda POST /battles/ com o corpo e uma Idempotency-Key em formato de UUID", async () => {
+    const m = mockFetch({ [CRIAR]: sequencia(OK()) });
+    const { disparar, result } = montar(() => useCreateBattle());
+
+    await disparar(CORPO);
+
+    expect(m.callsTo(CRIAR)).toHaveLength(1);
+    expect(m.callsTo(CRIAR)[0]!.body).toEqual(CORPO);
+    expect(chavesDe(m, CRIAR)[0]).toMatch(UUID);
+    expect(result.current.data).toEqual({ id: B1 });
+  });
+
+  it.each<[string, () => MockReply]>([
+    ["erro de rede (timeout)", REDE],
+    ["5xx sem corpo", ERRO_5XX],
+    ["503 do servidor", ERRO_503],
+    ["429 do throttle", ERRO_429],
+    ["409 battle_full", ERRO_CHEIA],
+    ["422 insufficient_funds (NÃO é recusa da chave)", ERRO_SALDO],
+  ])("criar o MESMO corpo de novo depois de %s reutiliza a chave", async (_nome, falha) => {
+    const m = mockFetch({ [CRIAR]: sequencia(falha, OK()) });
+    const { disparar } = montar(() => useCreateBattle());
+
+    await disparar(CORPO);
+    await disparar(CORPO);
+
+    const [k1, k2] = chavesDe(m, CRIAR);
+    expect(k1).toMatch(UUID);
+    expect(k2).toBe(k1);
+  });
+
+  it("a chave sobrevive à recarga da página: remontar o hook reenvia a MESMA chave", async () => {
+    const m = mockFetch({ [CRIAR]: sequencia(REDE, OK()) });
+    const primeira = montar(() => useCreateBattle());
+    await primeira.disparar(CORPO);
+    primeira.unmount();
+
+    const recarregada = montar(() => useCreateBattle());
+    await recarregada.disparar(CORPO);
+
+    const [k1, k2] = chavesDe(m, CRIAR);
+    expect(k2).toBe(k1);
+  });
+
+  it("um sucesso apaga a chave: a próxima criação do mesmo corpo é um pedido novo", async () => {
+    const m = mockFetch({ [CRIAR]: sequencia(OK(B1), OK(B2)) });
+    const { disparar } = montar(() => useCreateBattle());
+
+    await disparar(CORPO);
+    await disparar(CORPO);
+
+    const [k1, k2] = chavesDe(m, CRIAR);
+    expect(k1).toMatch(UUID);
+    expect(k2).toMatch(UUID);
+    expect(k2).not.toBe(k1);
+  });
+
+  it.each<[string, () => MockReply]>([
+    ["422 idempotency_key_reused", ERRO_CHAVE_REUSADA],
+    ["400 invalid_idempotency_key", ERRO_CHAVE_INVALIDA],
+  ])("a recusa da CHAVE (%s) renova a chave: reenviar a mesma daria a mesma recusa", async (_n, falha) => {
+    const m = mockFetch({ [CRIAR]: sequencia(falha, OK()) });
+    const { disparar } = montar(() => useCreateBattle());
+
+    await disparar(CORPO);
+    await disparar(CORPO);
+
+    const [k1, k2] = chavesDe(m, CRIAR);
+    expect(k2).not.toBe(k1);
+  });
+
+  // O servidor reconhece o pedido por (jogador, grupo, caixa, rodadas, máx. de jogadores)
+  // (`create_battle`, apps/battles/services.py:296, lido em 2026-12-05): a MESMA chave com outro
+  // desses valores é 422 `idempotency_key_reused` para sempre. Cada campo entra no escopo.
+  const OUTRO_CORPO: Array<[string, BattleCreateBody]> = [
+    ["as rodadas", { ...CORPO, rounds: 4 }],
+    ["o máximo de jogadores", { ...CORPO, max_players: 3 }],
+    ["a caixa", { ...CORPO, case_id: C2 }],
+    ["o grupo", { ...CORPO, room_id: SALA2 }],
+  ];
+
+  it.each(OUTRO_CORPO)("mudar %s muda a chave (outro pedido, outra chave)", async (_campo, outro) => {
+    const m = mockFetch({ [CRIAR]: sequencia(REDE, REDE) });
+    const { disparar } = montar(() => useCreateBattle());
+
+    await disparar(CORPO);
+    await disparar(outro);
+
+    const [k1, k2] = chavesDe(m, CRIAR);
+    expect(k2).not.toBe(k1);
+  });
+
+  it("voltar ao corpo A depois de tentar o B reenvia a chave de A (cada corpo guarda a sua)", async () => {
+    const m = mockFetch({ [CRIAR]: sequencia(REDE, REDE, OK()) });
+    const { disparar } = montar(() => useCreateBattle());
+
+    await disparar(CORPO);
+    await disparar({ ...CORPO, rounds: 4 });
+    await disparar(CORPO);
+
+    const [kA1, kB, kA2] = chavesDe(m, CRIAR);
+    expect(kB).not.toBe(kA1);
+    expect(kA2).toBe(kA1);
+  });
+
+  it("a chave de um jogador não é lida por outro jogador na mesma aba", async () => {
+    const m = mockFetch({ [CRIAR]: sequencia(REDE, OK()) });
+    const ana = montar(() => useCreateBattle(), ANA);
+    await ana.disparar(CORPO);
+    ana.unmount();
+
+    const bia = montar(() => useCreateBattle(), BIA);
+    await bia.disparar(CORPO);
+
+    const [kAna, kBia] = chavesDe(m, CRIAR);
+    expect(kBia).not.toBe(kAna);
+  });
+
+  it("erro ou sucesso, a lista e o detalhe das batalhas são relidos", async () => {
+    mockFetch({ [CRIAR]: sequencia(REDE, OK()) });
+    const { disparar, invalidadas } = montar(() => useCreateBattle());
+
+    await disparar(CORPO);
+    expect(jaInvalidou(invalidadas, BATTLES_ROOT_KEY)).toBe(true);
+
+    invalidadas.length = 0;
+    await disparar(CORPO);
+    expect(jaInvalidou(invalidadas, BATTLES_ROOT_KEY)).toBe(true);
+  });
+});
+
+describe("useJoinBattle e useStartBattle: a chave é por jogador, batalha e operação", () => {
+  const CASOS = [
+    ["entrar", () => useJoinBattle(), ENTRAR, 200],
+    ["iniciar", () => useStartBattle(), INICIAR, 201],
+  ] as const;
+
+  it.each(CASOS)("%s manda POST /battles/<id>/ sem corpo e com uma chave UUID", async (_n, hook, rota, status) => {
+    const m = mockFetch({ [rota(B1)]: sequencia(OK(B1, status)) });
+    const { disparar, result } = montar(hook);
+
+    await disparar(B1);
+
+    expect(m.callsTo(rota(B1))).toHaveLength(1);
+    expect(m.callsTo(rota(B1))[0]!.body).toBeUndefined();
+    expect(chavesDe(m, rota(B1))[0]).toMatch(UUID);
+    expect(result.current.data).toEqual({ id: B1 });
+  });
+
+  it.each(CASOS)("%s: tentar a MESMA batalha de novo depois de timeout reutiliza a chave", async (_n, hook, rota, status) => {
+    const m = mockFetch({ [rota(B1)]: sequencia(REDE, OK(B1, status)) });
+    const { disparar } = montar(hook);
+
+    await disparar(B1);
+    await disparar(B1);
+
+    const [k1, k2] = chavesDe(m, rota(B1));
+    expect(k1).toMatch(UUID);
+    expect(k2).toBe(k1);
+  });
+
+  it.each(CASOS)("%s: 422 insufficient_funds NÃO renova a chave", async (_n, hook, rota, status) => {
+    const m = mockFetch({ [rota(B1)]: sequencia(ERRO_SALDO, OK(B1, status)) });
+    const { disparar } = montar(hook);
+
+    await disparar(B1);
+    await disparar(B1);
+
+    const [k1, k2] = chavesDe(m, rota(B1));
+    expect(k2).toBe(k1);
+  });
+
+  it.each(CASOS)("%s: a recusa da chave a renova", async (_n, hook, rota, status) => {
+    const m = mockFetch({ [rota(B1)]: sequencia(ERRO_CHAVE_REUSADA, OK(B1, status)) });
+    const { disparar } = montar(hook);
+
+    await disparar(B1);
+    await disparar(B1);
+
+    const [k1, k2] = chavesDe(m, rota(B1));
+    expect(k2).not.toBe(k1);
+  });
+
+  it.each(CASOS)("%s: um sucesso apaga a chave", async (_n, hook, rota, status) => {
+    const m = mockFetch({ [rota(B1)]: sequencia(OK(B1, status), OK(B1, status)) });
+    const { disparar } = montar(hook);
+
+    await disparar(B1);
+    await disparar(B1);
+
+    const [k1, k2] = chavesDe(m, rota(B1));
+    expect(k2).not.toBe(k1);
+  });
+
+  it.each(CASOS)("%s: a chave sobrevive à recarga da página", async (_n, hook, rota, status) => {
+    const m = mockFetch({ [rota(B1)]: sequencia(REDE, OK(B1, status)) });
+    const primeira = montar(hook);
+    await primeira.disparar(B1);
+    primeira.unmount();
+
+    const recarregada = montar(hook);
+    await recarregada.disparar(B1);
+
+    const [k1, k2] = chavesDe(m, rota(B1));
+    expect(k2).toBe(k1);
+  });
+
+  it.each(CASOS)("%s: cada batalha tem a sua chave", async (_n, hook, rota) => {
+    const m1 = mockFetch({ [rota(B1)]: sequencia(REDE), [rota(B2)]: sequencia(REDE) });
+    const { disparar } = montar(hook);
+
+    await disparar(B1);
+    await disparar(B2);
+
+    expect(chavesDe(m1, rota(B2))[0]).not.toBe(chavesDe(m1, rota(B1))[0]);
+  });
+
+  it("entrar e iniciar a MESMA batalha não compartilham a chave (operações diferentes)", async () => {
+    const m = mockFetch({ [ENTRAR(B1)]: sequencia(REDE), [INICIAR(B1)]: sequencia(REDE) });
+    const entrar = montar(() => useJoinBattle());
+    const iniciar = montar(() => useStartBattle());
+
+    await entrar.disparar(B1);
+    await iniciar.disparar(B1);
+
+    expect(chavesDe(m, INICIAR(B1))[0]).not.toBe(chavesDe(m, ENTRAR(B1))[0]);
+  });
+
+  it("a chave de um jogador não é lida por outro jogador na mesma aba", async () => {
+    const m = mockFetch({ [INICIAR(B1)]: sequencia(REDE, OK()) });
+    const ana = montar(() => useStartBattle(), ANA);
+    await ana.disparar(B1);
+    ana.unmount();
+
+    const bia = montar(() => useStartBattle(), BIA);
+    await bia.disparar(B1);
+
+    const [kAna, kBia] = chavesDe(m, INICIAR(B1));
+    expect(kBia).not.toBe(kAna);
+  });
+
+  it.each(CASOS)("%s: um id que não é UUID não faz requisição nem deixa chave guardada", async (_n, hook, rota, status) => {
+    const m = mockFetch({ [rota(B1)]: sequencia(OK(B1, status)) });
+    const { disparar } = montar(hook);
+    await disparar(B1);
+    expect(m.calls).toHaveLength(1); // premissa: com um id válido o hook faz a requisição
+
+    await disparar("../x");
+
+    expect(m.calls).toHaveLength(1);
+    expect(sessionStorage.length).toBe(0); // o sucesso apagou a chave de B1; "../x" não gravou nenhuma
+  });
+
+  it.each(CASOS)("%s: erro ou sucesso, a lista e o detalhe das batalhas são relidos", async (_n, hook, rota, status) => {
+    mockFetch({ [rota(B1)]: sequencia(REDE, OK(B1, status)) });
+    const { disparar, invalidadas } = montar(hook);
+
+    await disparar(B1);
+    expect(jaInvalidou(invalidadas, BATTLES_ROOT_KEY)).toBe(true);
+
+    invalidadas.length = 0;
+    await disparar(B1);
+    expect(jaInvalidou(invalidadas, BATTLES_ROOT_KEY)).toBe(true);
+  });
+});
+
+describe("useStartBattle: iniciar cobra a entrada e entrega os itens", () => {
+  // `_iniciar_sob_trava` debita cada jogador (`battle_entry`) e cria os itens do vencedor
+  // (apps/battles/services.py:502-519, lido em 2026-12-05). Criar e entrar NÃO movem saldo.
+  it("sucesso relê carteira, extrato e inventário", async () => {
+    mockFetch({ [INICIAR(B1)]: sequencia(OK()) });
+    const { disparar, invalidadas } = montar(() => useStartBattle());
+
+    await disparar(B1);
+
+    expect(jaInvalidou(invalidadas, WALLET_KEY)).toBe(true);
+    expect(jaInvalidou(invalidadas, TRANSACTIONS_ROOT_KEY)).toBe(true);
+    expect(jaInvalidou(invalidadas, INVENTORY_ROOT_KEY)).toBe(true);
+  });
+
+  it("erro (timeout pode ter cobrado) também relê carteira, extrato e inventário", async () => {
+    mockFetch({ [INICIAR(B1)]: sequencia(REDE) });
+    const { disparar, invalidadas } = montar(() => useStartBattle());
+
+    await disparar(B1);
+
+    expect(jaInvalidou(invalidadas, WALLET_KEY)).toBe(true);
+    expect(jaInvalidou(invalidadas, TRANSACTIONS_ROOT_KEY)).toBe(true);
+    expect(jaInvalidou(invalidadas, INVENTORY_ROOT_KEY)).toBe(true);
+  });
+
+  it("o erro da tentativa chega à tela como ApiError com o code do servidor", async () => {
+    mockFetch({ [INICIAR(B1)]: sequencia(ERRO_SALDO) });
+    const { result } = montar(() => useStartBattle());
+
+    let erro: unknown;
+    await act(async () => {
+      erro = await result.current.mutateAsync(B1).catch((e: unknown) => e);
+    });
+
+    expect(erro).toBeInstanceOf(ApiError);
+    expect((erro as ApiError).code).toBe("insufficient_funds");
+  });
+});
+
+describe("useLeaveBattle e useCancelBattle: sem chave, sem custo", () => {
+  const CASOS = [
+    ["sair", () => useLeaveBattle(), SAIR],
+    ["cancelar", () => useCancelBattle(), CANCELAR],
+  ] as const;
+
+  it.each(CASOS)("%s manda POST sem corpo e sem Idempotency-Key", async (_n, hook, rota) => {
+    const m = mockFetch({ [rota(B1)]: sequencia(OK_204) });
+    const { disparar } = montar(hook);
+
+    await disparar(B1);
+
+    const [chamada] = m.callsTo(rota(B1));
+    expect(m.callsTo(rota(B1))).toHaveLength(1);
+    expect(chamada!.body).toBeUndefined();
+    expect(chamada!.headers["Idempotency-Key"]).toBeUndefined();
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it.each(CASOS)("%s: erro ou sucesso, a lista e o detalhe das batalhas são relidos", async (_n, hook, rota) => {
+    mockFetch({ [rota(B1)]: sequencia(ERRO_CHEIA, OK_204) });
+    const { disparar, invalidadas } = montar(hook);
+
+    await disparar(B1);
+    expect(jaInvalidou(invalidadas, BATTLES_ROOT_KEY)).toBe(true);
+
+    invalidadas.length = 0;
+    await disparar(B1);
+    expect(jaInvalidou(invalidadas, BATTLES_ROOT_KEY)).toBe(true);
+  });
+
+  it.each(CASOS)("%s: um id que não é UUID não faz requisição", async (_n, hook, rota) => {
+    const m = mockFetch({ [rota(B1)]: sequencia(OK_204) });
+    const { disparar } = montar(hook);
+    await disparar(B1);
+    expect(m.calls).toHaveLength(1); // premissa: com um id válido o hook faz a requisição
+
+    await disparar("../x");
+
+    expect(m.calls).toHaveLength(1);
+  });
+});

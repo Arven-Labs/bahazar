@@ -142,7 +142,7 @@ describe("TransactionsCard: o que cada linha mostra", () => {
 });
 
 describe("TransactionsCard: o rótulo de cada tipo", () => {
-  // Copiados de `TransactionKind` (apps/economy/models.py:15-27, lido em 2026-11-29). O frontend
+  // Copiados de `TransactionKind` (apps/economy/models.py:15-28, lido em 2026-12-05). O frontend
   // usa os mesmos textos do servidor de propósito; a tabela daqui é a expectativa independente.
   const ROTULOS: Array<[string, string]> = [
     ["starting_grant", "Saldo inicial"],
@@ -155,22 +155,23 @@ describe("TransactionsCard: o rótulo de cada tipo", () => {
     ["market_fee", "Taxa do mercado"],
     ["case_open", "Abertura de caixa"],
     ["case_reward", "Prêmio de caixa"],
+    ["battle_entry", "Entrada em batalha"],
     ["tradeup", "Trade-up"],
     ["quest_reward", "Recompensa de missão"],
     ["adjustment", "Ajuste"],
   ];
 
-  it("rotula os 13 tipos do servidor, cada linha com o texto do seu tipo", async () => {
-    // Premissas: são 13 tipos e nenhum rótulo se repete (senão um troca-troca passaria).
-    expect(ROTULOS).toHaveLength(13);
-    expect(new Set(ROTULOS.map(([, rotulo]) => rotulo)).size).toBe(13);
+  it("rotula os 14 tipos do servidor, cada linha com o texto do seu tipo", async () => {
+    // Premissas: são 14 tipos e nenhum rótulo se repete (senão um troca-troca passaria).
+    expect(ROTULOS).toHaveLength(14);
+    expect(new Set(ROTULOS.map(([, rotulo]) => rotulo)).size).toBe(14);
     const linhasDoServidor = ROTULOS.map(([kind], i) =>
       linhaDoExtrato(`k-${i}`, kind, 100 * (i + 1) + 7, 50_000 + i, "2026-11-28T12:00:00Z"),
     );
     mockFetch({ [extratoRoute(1)]: { status: 200, body: pagina(linhasDoServidor) } });
     renderizar();
 
-    await esperarLinhas(13);
+    await esperarLinhas(14);
 
     // Um laço que afirmasse dentro de si pararia no primeiro erro: junta todos e afirma no fim.
     const falhas: string[] = [];
