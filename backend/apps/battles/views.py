@@ -16,23 +16,29 @@ from . import services
 _STATUS_DO_ERRO: dict[type[services.BattleError], int] = {}
 
 
+def _nao_implementado() -> Response:
+    # Com corpo JSON: sem ele, o `.json()` dos testes levanta TypeError em vez de a asserção falhar.
+    corpo = {"code": "not_implemented", "message": "x"}
+    return Response(corpo, status=status.HTTP_501_NOT_IMPLEMENTED)
+
+
 class _Esqueleto(APIView):
     throttle_scope = ""
 
     def get(self, request: Request, **kwargs: Any) -> Response:
-        return Response(status=status.HTTP_501_NOT_IMPLEMENTED)
+        return _nao_implementado()
 
     def post(self, request: Request, **kwargs: Any) -> Response:
-        return Response(status=status.HTTP_501_NOT_IMPLEMENTED)
+        return _nao_implementado()
 
     def put(self, request: Request, **kwargs: Any) -> Response:
-        return Response(status=status.HTTP_501_NOT_IMPLEMENTED)
+        return _nao_implementado()
 
     def patch(self, request: Request, **kwargs: Any) -> Response:
-        return Response(status=status.HTTP_501_NOT_IMPLEMENTED)
+        return _nao_implementado()
 
     def delete(self, request: Request, **kwargs: Any) -> Response:
-        return Response(status=status.HTTP_501_NOT_IMPLEMENTED)
+        return _nao_implementado()
 
 
 class CreateBattleView(_Esqueleto):
