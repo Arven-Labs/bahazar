@@ -74,7 +74,7 @@ class Command(BaseCommand):
                 sufixo = f"\n... e mais {resto} problema(s) (total {len(problemas)})"
             # Os órfãos são os últimos da lista: os índices de `len(mostradas)` em diante, entre os
             # órfãos, são os que a mensagem não mostra (item de graça não pode ficar invisível).
-            orfaos_ocultos = len(problemas) - max(len(mostradas), len(problemas) - varredura.orfaos)
+            orfaos_ocultos = len(problemas) - min(len(mostradas), len(problemas) - varredura.orfaos)
             if orfaos_ocultos:
                 sufixo += (
                     f"\n... entre os guardados não mostrados: {resto - orfaos_ocultos} de batalha, "
