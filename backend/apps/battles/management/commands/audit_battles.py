@@ -47,7 +47,7 @@ class Command(BaseCommand):
 
     def handle(self, *args: Any, **options: Any) -> None:
         battle_id = None
-        if options["battle_id"] is not None:  # `--battle ""` é erro de uso, não "todas"
+        if options["battle_id"]:  # `--battle ""` é erro de uso, não "todas"
             try:
                 battle_id = uuid.UUID(str(options["battle_id"]))
             except ValueError:
