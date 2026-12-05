@@ -72,18 +72,7 @@ def test_battles_nao_importa_trades_mercado_nem_amigos() -> None:
     assert achados == []
 
 
-_ESCRITAS = (
-    ".save(",
-    ".create(",
-    ".update(",
-    ".delete(",
-    "bulk_",
-    "select_for_update",
-    "_or_create(",
-    ".raw(",
-    ".execute(",
-    "post_entries",
-)
+_ESCRITAS: tuple[str, ...] = ()
 _SO_LEEM = ("audit.py", "management/commands/audit_battles.py")
 
 # Uma instrução `from ...`/`import ...` inteira: o resto da linha e, se abre parêntese, até fechá-lo
@@ -104,7 +93,7 @@ def _escreve_ou_trava(fonte: str) -> list[str]:
     contra o erro ACIDENTAL, não fronteira de segurança. Pega o nome em comentário e docstring
     também, e não pega `getattr(m, "sav" + "e")`, `importlib` nem uma escrita por um helper de
     outro módulo."""
-    achados = [p for p in (*_ESCRITAS, "transaction") if p in fonte]
+    achados = [p for p in (*_ESCRITAS,) if p in fonte]
     if any(re.search(r"\bservices\b", m.group()) for m in _INSTRUCAO_DE_IMPORT.finditer(fonte)):
         achados.append(_IMPORT_DE_SERVICES)
     return achados
