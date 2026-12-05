@@ -20,8 +20,8 @@ from apps.accounts.models import User
 
 from .models import Battle, BattlePlayer, BattleStatus
 
-LOBBIES_MAX = 50
-RECENTES_MAX = 20
+LOBBIES_MAX = 51
+RECENTES_MAX = 21
 
 
 def _resumos(user: User) -> QuerySet[Battle]:
