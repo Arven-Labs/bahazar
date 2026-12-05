@@ -184,7 +184,7 @@ CRIAR = (
             RAISE EXCEPTION 'battles_battleround: a batalha % não está em lobby', NEW.battle_id;
         END IF;
         PERFORM 1 FROM battles_battleplayer
-        WHERE battle_id = NEW.battle_id AND user_id = NEW.user_id FOR SHARE;
+        WHERE battle_id = NEW.battle_id AND user_id = NEW.user_id;
         IF NOT FOUND THEN
             RAISE EXCEPTION 'battles_battleround: o jogador % não está na batalha %',
                 NEW.user_id, NEW.battle_id;
