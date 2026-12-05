@@ -260,7 +260,7 @@ class LeaveBattleView(_AcaoDeBatalhaView):
 class CancelBattleView(_AcaoDeBatalhaView):
     """Quem criou cancela o lobby. Os jogadores continuam gravados."""
 
-    throttle_scope = "battle_write"
+    throttle_scope = "case_open"
 
     def agir(self, request: Request, eu: User, battle_id: uuid.UUID) -> Response:
         services.cancel_battle(eu, battle_id)
