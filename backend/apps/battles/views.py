@@ -205,7 +205,7 @@ class CreateBattleView(APIView):
                 dados.case_id,
                 dados.rounds,
                 dados.max_players,
-                idempotency_key=request.headers.get(IDEMPOTENCY_HEADER, ""),
+                idempotency_key=request.headers.get(IDEMPOTENCY_HEADER, str(uuid.uuid4())),
             )
         except services.BattleError as erro:
             return _erro_do_servico(erro)
