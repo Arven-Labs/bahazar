@@ -30,9 +30,10 @@ varridos. A varredura global não usa índice em `WalletTransaction.ref_id` nem 
 `ref_id` em cada (mais a do `group_id` do lançamento, que tem índice), e cada uma varre a tabela
 inteira (NÃO medido).
 
-Teto: a varredura guarda no máximo `_TETO_DE_PROBLEMAS` (500) problemas, no momento de acumular; os
-seguintes só se contam (`BattleScan.omitidos`) e a varredura segue até o fim, então `verificadas`
-não é afetada. O teto limita a lista, e não o que se confere.
+Teto: a varredura guarda no máximo `_TETO_DE_PROBLEMAS` (500) problemas de batalha e, em cota à
+parte, 500 de órfãos (problema de batalha nunca esconde um órfão), no momento de acumular; os
+seguintes só se contam (`BattleScan.omitidos`, a soma) e a varredura segue até o fim, então
+`verificadas` não é afetada. O teto limita a lista, e não o que se confere.
 
 Um tipo novo de lançamento que use o id da batalha como `ref_id` precisa entrar em `_ler_lote`:
 qualquer kind além de `battle_entry` com esse `ref_id` é acusado como "revisar", e sem isso viraria
@@ -70,7 +71,7 @@ from . import rules
 from .models import Battle, BattlePlayer, BattleRound, BattleStatus
 
 _LOTE = 500  # batalhas por rodada: o que cada lote lê do banco vem em poucas consultas
-_TETO_DE_PROBLEMAS = 500  # problemas guardados na varredura: o que passa disso só se conta
+_TETO_DE_PROBLEMAS = 500  # problemas guardados (de batalha, e à parte de órfãos): o resto se conta
 
 _Retrato = tuple[list[str], list[int]]  # os ids e os pesos do retrato, na ordem gravada
 
@@ -102,8 +103,10 @@ class _Lote:
 class _Problemas:
     """Os problemas guardados, no máximo `_TETO_DE_PROBLEMAS`; depois do teto só se contam.
 
-    O teto vale na hora de ACUMULAR (e não só no fim), para a memória da varredura não crescer
-    com um banco muito quebrado. O teto é lido a cada chamada, e não na criação."""
+    O teto vale na hora de ACUMULAR (e não só no fim): é a lista de problemas que ele limita. O
+    resto da varredura também cresce com o banco e não tem teto (o cache `retratos`, uma entrada
+    por caixa, e a lista das batalhas a reconferir). O teto é lido a cada chamada, e não na
+    criação."""
 
     def __init__(self) -> None:
         self.lista: list[str] = []
@@ -434,9 +437,10 @@ class BattleScan:
     no meio dela, que são reconferidas no fim). A batalha que a releitura não consegue conferir
     NÃO conta: ela vira um problema "não foi possível conferir".
 
-    `problemas` guarda no máximo `_TETO_DE_PROBLEMAS`; `omitidos` conta os que passaram do teto e
-    não estão na lista. A varredura continua depois do teto: `verificadas` não é afetada, e
-    `problemas` vazia com `omitidos` zero continua querendo dizer "coerente"."""
+    `problemas` guarda no máximo `_TETO_DE_PROBLEMAS` problemas de batalha e, à parte, no máximo
+    `_TETO_DE_PROBLEMAS` de órfãos (primeiro as batalhas, depois os órfãos); `omitidos` é a soma do
+    que passou de cada teto e não está na lista. A varredura continua depois do teto: `verificadas`
+    não é afetada, e `problemas` vazia com `omitidos` zero continua querendo dizer "coerente"."""
 
     problemas: list[str]
     verificadas: int
@@ -506,7 +510,13 @@ def scan_battles(battle_id: uuid.UUID | None = None) -> BattleScan:
         problemas.omitidos += reconferidas.omitidos
         verificadas += reconferidas.verificadas
     if battle_id is None:
-        problemas.somar(_orfas())
+        # Os órfãos têm a cota própria: problema de batalha nunca os esconde (item de graça e
+        # cobrança sem batalha são o que mais importa no dinheiro, e `--battle` não os varre).
+        orfaos = _Problemas()
+        orfaos.somar(_orfas())
+        return BattleScan(
+            [*problemas.lista, *orfaos.lista], verificadas, problemas.omitidos + orfaos.omitidos
+        )
     return BattleScan(problemas.lista, verificadas, problemas.omitidos)
 
 
@@ -514,7 +524,7 @@ def audit_battles(battle_id: uuid.UUID | None = None) -> list[str]:
     """Os problemas achados nas batalhas (todas, ou só a de `battle_id`). Vazio = coerente.
 
     A batalha resolvida durante a varredura é reconferida no fim, então a lista vazia vale também
-    para ela. A lista guarda no máximo `_TETO_DE_PROBLEMAS` problemas e vazia continua querendo
-    dizer "coerente" (sem problema guardado não há omitido). Sem as contagens: veja
-    `scan_battles`."""
+    para ela. A lista guarda no máximo `_TETO_DE_PROBLEMAS` de batalha (e outros tantos de órfãos)
+    e vazia continua querendo dizer "coerente" (sem problema guardado não há omitido). Sem as
+    contagens: veja `scan_battles`."""
     return scan_battles(battle_id).problemas

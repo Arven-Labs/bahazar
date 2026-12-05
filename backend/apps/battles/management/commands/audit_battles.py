@@ -3,7 +3,7 @@ from typing import Any
 
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 
-from apps.battles.audit import scan_battles
+from apps.battles.audit import _TETO_DE_PROBLEMAS, scan_battles
 from apps.battles.models import Battle
 
 _MAX_PROBLEMAS = 50  # linhas da mensagem de erro; o total vai na última linha
@@ -39,6 +39,9 @@ class Command(BaseCommand):
         "uma consulta por tabela (WalletTransaction e SkinInstance) por lote de 500 batalhas, "
         "cada uma varrendo a tabela inteira (não medido). Uma batalha resolvida durante a "
         "varredura é reconferida no fim, já como resolvida. "
+        f"Guarda no máximo {_TETO_DE_PROBLEMAS} problemas de batalhas e {_TETO_DE_PROBLEMAS} de "
+        "órfãos: o que passar do teto só é contado e a lista pode vir truncada (corrija os "
+        "listados e rode de novo). "
         f"{_LIMITES} {_ZERO_NA_VARREDURA_GLOBAL}"
     )
 
@@ -59,11 +62,20 @@ class Command(BaseCommand):
         if problemas:
             mostradas = problemas[:_MAX_PROBLEMAS]
             resto = len(problemas) - len(mostradas)
-            sufixo = f"\n... e mais {resto} problema(s) (total {len(problemas)})" if resto else ""
+            if not resto:
+                sufixo = ""
+            elif varredura.omitidos:
+                # `len(problemas)` é a lista cortada pelo teto: não é o total real.
+                sufixo = (
+                    f"\n... e mais {resto} problema(s) guardado(s) "
+                    f"(total guardado {len(problemas)})"
+                )
+            else:
+                sufixo = f"\n... e mais {resto} problema(s) (total {len(problemas)})"
             if varredura.omitidos:
                 sufixo += (
-                    f"\n... e mais {varredura.omitidos} problema(s) omitido(s); "
-                    "confira uma batalha com --battle <id>"
+                    f"\n... e mais {varredura.omitidos} problema(s) omitido(s) pelo teto; "
+                    "corrija os listados e rode de novo (--battle <id> confere uma só batalha)"
                 )
             raise CommandError("Batalhas inconsistentes:\n" + "\n".join(mostradas) + sufixo)
         if battle_id is not None and varredura.verificadas == 0:
