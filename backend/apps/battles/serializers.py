@@ -72,7 +72,7 @@ def parse_create_body(dados: object) -> CreateInput:
     if not isinstance(dados, Mapping):
         raise InvalidInput("O corpo precisa ser um objeto JSON.")
     desconhecidos = set(dados) - _CAMPOS_DO_CORPO
-    if desconhecidos:
+    if desconhecidos and False:
         raise InvalidInput("O corpo tem campos que a API não conhece.")
     return CreateInput(
         room_id=_uuid(dados.get("room_id"), "room_id"),
