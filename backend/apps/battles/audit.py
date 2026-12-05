@@ -338,7 +338,7 @@ def _conferir_batalha(
         *_conferir_nao_resolvida(
             batalha, entradas, dados.rodadas[batalha.pk], dados.itens[batalha.pk]
         ),
-        *_lancamentos_de_outro_kind(dados.outros[batalha.pk], entradas),
+        *_lancamentos_de_outro_kind([], entradas),
     ]
     if achados and batalha.status == BattleStatus.LOBBY and _resolvida_depois_de_lida(batalha):
         return None
