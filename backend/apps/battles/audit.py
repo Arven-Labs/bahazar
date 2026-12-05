@@ -273,7 +273,7 @@ def _conferir_cobranca(
             problemas.append(
                 f"o débito do jogador {jogador} no ledger é {do_jogador}, esperado [{-entrada}]"
             )
-    pote = entrada * len(jogadores)
+    pote = entrada * 2
     do_sistema = [t.amount for t in linhas if t.wallet.kind == WalletKind.SYSTEM]
     if do_sistema != [pote]:
         problemas.append(
