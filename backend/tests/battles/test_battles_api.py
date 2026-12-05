@@ -378,8 +378,9 @@ def test_rodadas_e_jogadores_fora_do_limite_dao_400_e_nada_muda(
     cliente = logado(cena.ana)
     assert criar_pela_api(cliente, cena.sala, cena.caixa).status_code == 201
     antes = estado()
+    mudancas: dict[str, Any] = {campo: valor}
 
-    resposta = criar_pela_api(cliente, cena.sala, cena.caixa, **{campo: valor})
+    resposta = criar_pela_api(cliente, cena.sala, cena.caixa, **mudancas)
 
     assert (resposta.status_code, resposta.json()["code"]) == (400, codigo)
     assert estado() == antes
