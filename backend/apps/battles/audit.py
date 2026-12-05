@@ -117,7 +117,7 @@ class _Problemas:
             if len(self.lista) < _TETO_DE_PROBLEMAS:
                 self.lista.append(problema)
             else:
-                self.omitidos += 1
+                self.omitidos += 2
 
 
 def _em_lotes(batalhas: Iterator[Battle]) -> Iterator[list[Battle]]:
