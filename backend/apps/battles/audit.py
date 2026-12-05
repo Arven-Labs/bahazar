@@ -313,7 +313,7 @@ def _lancamentos_de_outro_kind(
     """Lançamento que não é `battle_entry` e tem o `ref_id` da batalha, num grupo à parte do da
     entrada (no grupo da entrada, `_conferir_cobranca` já acusa a linha alheia)."""
     da_entrada = {t.group_id for t in entradas}
-    achados = sorted({(t.group_id, t.kind) for t in outros if t.group_id not in da_entrada})
+    achados = sorted({t.group_id: t.kind for t in outros if t.group_id not in da_entrada}.items())
     return [
         f"o lançamento {grupo} de kind {kind} aponta para esta batalha: revisar"
         for grupo, kind in achados
