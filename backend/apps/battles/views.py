@@ -26,6 +26,7 @@ e jogadores (`serializers.parse_create_body`): preço, jogadores e resultado vê
 import uuid
 from typing import cast
 
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import NotFound
 from rest_framework.permissions import IsAuthenticated
@@ -198,9 +199,11 @@ class RoomBattlesView(APIView):
     http_method_names = ["get", "head", "options"]
 
     def get(self, request: Request, room_id: uuid.UUID) -> Response:
-        if not rooms_selectors.rooms_for_user(_eu(request)).filter(pk=room_id).exists():
+        eu = _eu(request)
+        if not rooms_selectors.rooms_for_user(eu).filter(pk=room_id).exists():
             raise NotFound
-        return Response([battle_summary(b) for b in selectors.battles_of_room(room_id)])
+        agora = timezone.now()
+        return Response([battle_summary(b, agora) for b in selectors.battles_of_room(room_id, eu)])
 
 
 class CreateBattleView(APIView):

@@ -13,6 +13,7 @@ import re
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any, cast
 
 from rest_framework import serializers
@@ -20,7 +21,7 @@ from rest_framework import serializers
 from apps.catalog.models import Skin
 
 from . import rules
-from .models import Battle
+from .models import Battle, BattleStatus
 
 _CAMPOS_DO_CORPO = frozenset({"room_id", "case_id", "rounds", "max_players"})
 # 32 dígitos hexadecimais ASCII, com ou sem hífens, em qualquer caixa (o de
@@ -87,11 +88,13 @@ def _skin(skin: Skin) -> dict[str, str]:
     return {"id": str(skin.pk), "name": skin.name, "weapon": skin.weapon, "rarity": skin.rarity}
 
 
-def battle_summary(batalha: Battle) -> dict[str, Any]:
+def battle_summary(batalha: Battle, agora: datetime) -> dict[str, Any]:
     """A batalha na lista de um grupo: o detalhe sem jogadores nem rodadas, com `player_count`.
 
-    Espera `case`, `creator` e `winner` em `select_related` e `player_count` anotado
-    (`selectors.battles_of_room`). Quem quer saber quem joga e o que saiu abre o detalhe.
+    Espera `case`, `creator` e `winner` em `select_related` e `player_count` e `is_player`
+    anotados (`selectors.battles_of_room`). `expired` é só de lobby: passou de
+    `rules.LOBBY_MAX_AGE` em `agora` (o servidor decide, a tela não refaz a conta); `join` e `start`
+    recusam com 409. Quem quer saber quem joga e o que saiu abre o detalhe.
     """
     return {
         "id": str(batalha.pk),
@@ -109,6 +112,9 @@ def battle_summary(batalha: Battle) -> dict[str, Any]:
         "created_at": serializers.DateTimeField().to_representation(batalha.created_at),
         "player_count": cast(Any, batalha).player_count,
         "winner": batalha.winner.username if batalha.winner is not None else None,
+        "expired": batalha.status == BattleStatus.LOBBY
+        and rules.lobby_expired(batalha.created_at, agora),
+        "is_player": cast(Any, batalha).is_player,
     }
 
 
