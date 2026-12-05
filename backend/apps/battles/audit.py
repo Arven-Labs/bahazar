@@ -30,6 +30,10 @@ varridos. A varredura global não usa índice em `WalletTransaction.ref_id` nem 
 `ref_id` em cada (mais a do `group_id` do lançamento, que tem índice), e cada uma varre a tabela
 inteira (NÃO medido).
 
+Teto: a varredura guarda no máximo `_TETO_DE_PROBLEMAS` (500) problemas, no momento de acumular; os
+seguintes só se contam (`BattleScan.omitidos`) e a varredura segue até o fim, então `verificadas`
+não é afetada. O teto limita a lista, e não o que se confere.
+
 Um tipo novo de lançamento que use o id da batalha como `ref_id` precisa entrar em `_ler_lote`:
 qualquer kind além de `battle_entry` com esse `ref_id` é acusado como "revisar", e sem isso viraria
 uma acusação permanente.
@@ -51,11 +55,11 @@ o achado continua. A auditoria não abre transação nem trava nada: só lê.
 
 import uuid
 from collections import defaultdict
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
-from django.db.models import Q
+from django.db.models import Exists, OuterRef
 
 from apps.cases import rules as case_rules
 from apps.cases.models import CaseDrop
@@ -66,7 +70,7 @@ from . import rules
 from .models import Battle, BattlePlayer, BattleRound, BattleStatus
 
 _LOTE = 500  # batalhas por rodada: o que cada lote lê do banco vem em poucas consultas
-_TETO_DE_PROBLEMAS = 500  # ESQUELETO (sem uso ainda): problemas guardados; o resto só se conta
+_TETO_DE_PROBLEMAS = 500  # problemas guardados na varredura: o que passa disso só se conta
 
 _Retrato = tuple[list[str], list[int]]  # os ids e os pesos do retrato, na ordem gravada
 
@@ -93,6 +97,24 @@ class _Lote:
     outros: defaultdict[uuid.UUID | None, list[WalletTransaction]] = field(
         default_factory=lambda: defaultdict(list)
     )
+
+
+class _Problemas:
+    """Os problemas guardados, no máximo `_TETO_DE_PROBLEMAS`; depois do teto só se contam.
+
+    O teto vale na hora de ACUMULAR (e não só no fim), para a memória da varredura não crescer
+    com um banco muito quebrado. O teto é lido a cada chamada, e não na criação."""
+
+    def __init__(self) -> None:
+        self.lista: list[str] = []
+        self.omitidos = 0
+
+    def somar(self, novos: Iterable[str]) -> None:
+        for problema in novos:
+            if len(self.lista) < _TETO_DE_PROBLEMAS:
+                self.lista.append(problema)
+            else:
+                self.omitidos += 1
 
 
 def _em_lotes(batalhas: Iterator[Battle]) -> Iterator[list[Battle]]:
@@ -373,32 +395,36 @@ def _conferir_resolvida(
     ]
 
 
-def _orfas() -> list[str]:
+def _orfas() -> Iterator[str]:
     """O caminho INVERSO: o que diz ser de uma batalha, mas não tem batalha.
 
     Um item `battle_win` sem batalha é um item de graça; um lançamento `battle_entry` sem batalha
     é jogador cobrado sem batalha (ou uma batalha apagada por fora do trigger: `TRUNCATE` e o dono
     da tabela o escapam). Só vale para a auditoria global: com `battle_id` não há como ligar um
     órfão a uma batalha.
+
+    `NOT EXISTS` e não `NOT IN`: a referência nula não casa com nenhuma batalha (`id = NULL` não
+    acha linha), então ela cai em "sem batalha" sem um ramo `isnull` à parte. Devolve em fluxo
+    (itens por id, depois lançamentos por grupo) para o teto de `_Problemas` valer sem montar a
+    lista inteira.
     """
-    batalhas = Battle.objects.values("id")
     itens = (
         SkinInstance.objects.filter(acquired_via=AcquiredVia.BATTLE_WIN)
-        .filter(Q(acquired_ref_id__isnull=True) | ~Q(acquired_ref_id__in=batalhas))
+        .filter(~Exists(Battle.objects.filter(pk=OuterRef("acquired_ref_id"))))
         .order_by("pk")
         .values_list("pk", flat=True)
     )
     grupos = (
         WalletTransaction.objects.filter(kind=TransactionKind.BATTLE_ENTRY)
-        .filter(Q(ref_id__isnull=True) | ~Q(ref_id__in=batalhas))
+        .filter(~Exists(Battle.objects.filter(pk=OuterRef("ref_id"))))
         .order_by("group_id")
         .values_list("group_id", flat=True)
         .distinct()
     )
-    return [
-        *(f"instância {pk}: origem battle_win sem batalha" for pk in itens),
-        *(f"ledger {grupo}: lançamento battle_entry sem batalha" for grupo in grupos),
-    ]
+    for pk in itens.iterator(chunk_size=_LOTE):
+        yield f"instância {pk}: origem battle_win sem batalha"
+    for grupo in grupos.iterator(chunk_size=_LOTE):
+        yield f"ledger {grupo}: lançamento battle_entry sem batalha"
 
 
 @dataclass
@@ -406,7 +432,11 @@ class BattleScan:
     """O resultado de uma varredura: os problemas e quantas batalhas foram conferidas
     (`verificadas`, contadas na própria varredura, inclusive as que têm problema e as resolvidas
     no meio dela, que são reconferidas no fim). A batalha que a releitura não consegue conferir
-    NÃO conta: ela vira um problema "não foi possível conferir"."""
+    NÃO conta: ela vira um problema "não foi possível conferir".
+
+    `problemas` guarda no máximo `_TETO_DE_PROBLEMAS`; `omitidos` conta os que passaram do teto e
+    não estão na lista. A varredura continua depois do teto: `verificadas` não é afetada, e
+    `problemas` vazia com `omitidos` zero continua querendo dizer "coerente"."""
 
     problemas: list[str]
     verificadas: int
@@ -420,7 +450,7 @@ def _reconferir(
     confere como resolvidas, com o lote lido de novo. Uma que ainda não está `resolved` não é
     descartada: vira o problema "não foi possível conferir" e não conta como verificada. Uma que
     a releitura nem devolve vira "sumiu entre a leitura e a reconferência"."""
-    problemas: list[str] = []
+    problemas = _Problemas()
     verificadas = 0
     relidas_ids: set[uuid.UUID] = set()
     relidas = Battle.objects.select_related("case").filter(pk__in=ids).order_by("created_at", "id")
@@ -429,22 +459,24 @@ def _reconferir(
         for batalha in lote:
             relidas_ids.add(batalha.pk)
             if batalha.status != BattleStatus.RESOLVED:
-                problemas.append(
-                    f"batalha {batalha.pk}: não foi possível conferir "
-                    f"(esperava resolved, está em {batalha.status})"
+                problemas.somar(
+                    [
+                        f"batalha {batalha.pk}: não foi possível conferir "
+                        f"(esperava resolved, está em {batalha.status})"
+                    ]
                 )
                 continue
             verificadas += 1
             achados = _conferir_resolvida(batalha, dados, retratos)
-            problemas += [f"batalha {batalha.pk}: {p}" for p in achados]
+            problemas.somar(f"batalha {batalha.pk}: {p}" for p in achados)
     # A linha sumiu entre a leitura e a releitura (só por `TRUNCATE` ou pelo dono da tabela: o
     # trigger recusa o `DELETE`): não é silêncio nem verificada.
-    problemas += [
+    problemas.somar(
         f"batalha {pk}: sumiu entre a leitura e a reconferência"
         for pk in ids
         if pk not in relidas_ids
-    ]
-    return BattleScan(problemas, verificadas)
+    )
+    return BattleScan(problemas.lista, verificadas, problemas.omitidos)
 
 
 def scan_battles(battle_id: uuid.UUID | None = None) -> BattleScan:
@@ -456,7 +488,7 @@ def scan_battles(battle_id: uuid.UUID | None = None) -> BattleScan:
     if battle_id is not None:
         batalhas = batalhas.filter(pk=battle_id)
     retratos: dict[uuid.UUID, list[dict[str, Any]]] = {}
-    problemas: list[str] = []
+    problemas = _Problemas()
     verificadas = 0
     a_reconferir: list[uuid.UUID] = []
     for lote in _em_lotes(batalhas.iterator(chunk_size=_LOTE)):
@@ -467,19 +499,22 @@ def scan_battles(battle_id: uuid.UUID | None = None) -> BattleScan:
                 a_reconferir.append(batalha.pk)
                 continue
             verificadas += 1
-            problemas += [f"batalha {batalha.pk}: {p}" for p in achados]
+            problemas.somar(f"batalha {batalha.pk}: {p}" for p in achados)
     if a_reconferir:
         reconferidas = _reconferir(a_reconferir, retratos)
-        problemas += reconferidas.problemas
+        problemas.somar(reconferidas.problemas)
+        problemas.omitidos += reconferidas.omitidos
         verificadas += reconferidas.verificadas
     if battle_id is None:
-        problemas += _orfas()
-    return BattleScan(problemas, verificadas)
+        problemas.somar(_orfas())
+    return BattleScan(problemas.lista, verificadas, problemas.omitidos)
 
 
 def audit_battles(battle_id: uuid.UUID | None = None) -> list[str]:
     """Os problemas achados nas batalhas (todas, ou só a de `battle_id`). Vazio = coerente.
 
     A batalha resolvida durante a varredura é reconferida no fim, então a lista vazia vale também
-    para ela. Sem a contagem: veja `scan_battles`."""
+    para ela. A lista guarda no máximo `_TETO_DE_PROBLEMAS` problemas e vazia continua querendo
+    dizer "coerente" (sem problema guardado não há omitido). Sem as contagens: veja
+    `scan_battles`."""
     return scan_battles(battle_id).problemas
