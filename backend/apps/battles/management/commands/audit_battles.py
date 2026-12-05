@@ -64,7 +64,7 @@ class Command(BaseCommand):
             resto = len(problemas) - len(mostradas)
             if not resto:
                 sufixo = ""
-            elif varredura.omitidos:
+            elif not varredura.omitidos:
                 # `len(problemas)` é a lista cortada pelo teto: não é o total real.
                 sufixo = (
                     f"\n... e mais {resto} problema(s) guardado(s) "
