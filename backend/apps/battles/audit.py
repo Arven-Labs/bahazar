@@ -26,13 +26,19 @@ o lançamento se acha por `ref_id` e `kind`.
 
 Com `battle_id` os órfãos (item `battle_win` e lançamento `battle_entry` sem batalha) não são
 varridos. A varredura global não usa índice em `WalletTransaction.ref_id` nem em
-`SkinInstance.acquired_ref_id` (não há) e custa uma varredura das duas tabelas por lote de 500
-batalhas (NÃO medido).
+`SkinInstance.acquired_ref_id` (não há): são 2 tabelas por lote de 500 batalhas, UMA consulta por
+`ref_id` em cada (mais a do `group_id` do lançamento, que tem índice), e cada uma varre a tabela
+inteira (NÃO medido).
+
+Um tipo novo de lançamento que use o id da batalha como `ref_id` precisa entrar em `_ler_lote`:
+qualquer kind além de `battle_entry` com esse `ref_id` é acusado como "revisar", e sem isso viraria
+uma acusação permanente.
 
 Corrida: a varredura lê a lista das batalhas e, depois, o que cada lote tem no banco, sem snapshot.
 Uma batalha lida em `lobby` que é resolvida no meio já tem cobrança e itens: antes de acusá-la,
-relê-se o status e o achado é descartado se ela virou `resolved` (a próxima varredura a vê
-resolvida). A auditoria não abre transação nem trava nada: só lê.
+relê-se o status e, se ela virou `resolved`, a batalha é DESCARTADA (não conferida, e contada à
+parte em `BattleScan.descartadas`: o comando manda rodar de novo). Se virou `cancelled`, o achado
+continua. A auditoria não abre transação nem trava nada: só lê.
 """
 
 import uuid
@@ -105,21 +111,19 @@ def _ler_lote(lote: list[Battle]) -> _Lote:
     )
     for item in itens:
         dados.itens[item.acquired_ref_id].append(item)
-    entradas = list(
-        WalletTransaction.objects.filter(kind=TransactionKind.BATTLE_ENTRY, ref_id__in=ids)
-    )
-    for linha in entradas:
-        dados.entradas[linha.ref_id].append(linha)
+    # UMA consulta por `ref_id`, separada em Python: `battle_entry` é a entrada; qualquer outro
+    # kind com o id da batalha é "revisar" (nada no código o escreve).
+    entradas: list[WalletTransaction] = []
+    for linha in WalletTransaction.objects.filter(ref_id__in=ids):
+        if linha.kind == TransactionKind.BATTLE_ENTRY:
+            entradas.append(linha)
+            dados.entradas[linha.ref_id].append(linha)
+        else:
+            dados.outros[linha.ref_id].append(linha)
     # O lançamento inteiro de cada grupo achado (de qualquer tipo): linha a mais também se acusa.
     grupos = {linha.group_id for linha in entradas}
     for linha in WalletTransaction.objects.filter(group_id__in=grupos).select_related("wallet"):
         dados.lancamentos[linha.group_id].append(linha)
-    # Lançamento de OUTRO kind que aponta para a batalha: nada no código o escreve.
-    outros = WalletTransaction.objects.filter(ref_id__in=ids).exclude(
-        kind=TransactionKind.BATTLE_ENTRY
-    )
-    for linha in outros:
-        dados.outros[linha.ref_id].append(linha)
     return dados
 
 
@@ -316,7 +320,9 @@ def _resolvida_depois_de_lida(batalha: Battle) -> bool:
 
 def _conferir_batalha(
     batalha: Battle, dados: _Lote, retratos: dict[uuid.UUID, list[dict[str, Any]]]
-) -> list[str]:
+) -> list[str] | None:
+    """Os problemas da batalha, ou `None` se ela foi DESCARTADA: lida em `lobby`, resolvida no meio
+    da varredura e com achados que seriam falso positivo. Descartada não foi conferida."""
     entradas = dados.entradas[batalha.pk]
     itens = dados.itens[batalha.pk]
     rodadas = dados.rodadas[batalha.pk]
@@ -324,7 +330,7 @@ def _conferir_batalha(
     if batalha.status != BattleStatus.RESOLVED:
         achados = [*_conferir_nao_resolvida(batalha, entradas, rodadas, itens), *outros]
         if achados and batalha.status == BattleStatus.LOBBY and _resolvida_depois_de_lida(batalha):
-            return []
+            return None
         return achados
     if batalha.case_id not in retratos:
         retratos[batalha.case_id] = _retrato_atual(batalha.case_id)
@@ -373,29 +379,11 @@ def _orfas() -> list[str]:
     ]
 
 
-def audit_battles(battle_id: uuid.UUID | None = None) -> list[str]:
-    """Os problemas achados nas batalhas (todas, ou só a de `battle_id`). Vazio = íntegro.
-
-    Sem `battle_id` confere também o sentido inverso (`_orfas`)."""
-    batalhas = Battle.objects.select_related("case").order_by("created_at", "id")
-    if battle_id is not None:
-        batalhas = batalhas.filter(pk=battle_id)
-    retratos: dict[uuid.UUID, list[dict[str, Any]]] = {}
-    problemas: list[str] = []
-    for lote in _em_lotes(batalhas.iterator(chunk_size=_LOTE)):
-        dados = _ler_lote(lote)
-        for batalha in lote:
-            achados = _conferir_batalha(batalha, dados, retratos)
-            problemas += [f"batalha {batalha.pk}: {p}" for p in achados]
-    if battle_id is None:
-        problemas += _orfas()
-    return problemas
-
-
 @dataclass
 class BattleScan:
-    """O resultado de uma varredura: os problemas e quantas batalhas foram conferidas e
-    descartadas (esqueleto: as contagens ainda não são calculadas)."""
+    """O resultado de uma varredura: os problemas e quantas batalhas foram conferidas
+    (`verificadas`, contadas na própria varredura, inclusive as que têm problema) e quantas foram
+    descartadas por terem sido resolvidas no meio dela (`descartadas`: NÃO foram conferidas)."""
 
     problemas: list[str]
     verificadas: int
@@ -403,5 +391,32 @@ class BattleScan:
 
 
 def scan_battles(battle_id: uuid.UUID | None = None) -> BattleScan:
-    """`audit_battles` com as contagens (esqueleto)."""
-    return BattleScan(audit_battles(battle_id), 0, 0)
+    """Os problemas achados nas batalhas (todas, ou só a de `battle_id`) e as contagens.
+
+    Sem `battle_id` confere também o sentido inverso (`_orfas`)."""
+    batalhas = Battle.objects.select_related("case").order_by("created_at", "id")
+    if battle_id is not None:
+        batalhas = batalhas.filter(pk=battle_id)
+    retratos: dict[uuid.UUID, list[dict[str, Any]]] = {}
+    problemas: list[str] = []
+    verificadas = descartadas = 0
+    for lote in _em_lotes(batalhas.iterator(chunk_size=_LOTE)):
+        dados = _ler_lote(lote)
+        for batalha in lote:
+            achados = _conferir_batalha(batalha, dados, retratos)
+            if achados is None:
+                descartadas += 1
+                continue
+            verificadas += 1
+            problemas += [f"batalha {batalha.pk}: {p}" for p in achados]
+    if battle_id is None:
+        problemas += _orfas()
+    return BattleScan(problemas, verificadas, descartadas)
+
+
+def audit_battles(battle_id: uuid.UUID | None = None) -> list[str]:
+    """Os problemas achados nas batalhas (todas, ou só a de `battle_id`). Vazio = coerente.
+
+    Sem as contagens: veja `scan_battles` (a batalha descartada pela corrida não aparece aqui nem
+    como problema)."""
+    return scan_battles(battle_id).problemas
