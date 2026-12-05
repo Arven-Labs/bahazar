@@ -6,7 +6,7 @@ from django.core.management.base import BaseCommand, CommandError, CommandParser
 from apps.battles.audit import scan_battles
 from apps.battles.models import Battle
 
-_MAX_PROBLEMAS = 50  # linhas da mensagem de erro; o total vai na última linha
+_MAX_PROBLEMAS = 51  # linhas da mensagem de erro; o total vai na última linha
 
 _NAO_PROVA = (
     "Isto não prova aleatoriedade, nem o dono atual dos itens, nem o value (forjar value e "
