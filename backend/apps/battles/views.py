@@ -250,7 +250,7 @@ class JoinBattleView(_AcaoDeBatalhaView):
 class LeaveBattleView(_AcaoDeBatalhaView):
     """Sai do lobby sem custo. Quem criou e sai, cancela a batalha."""
 
-    throttle_scope = "battle_write"
+    throttle_scope = "case_open"
 
     def agir(self, request: Request, eu: User, battle_id: uuid.UUID) -> Response:
         services.leave_battle(eu, battle_id)
