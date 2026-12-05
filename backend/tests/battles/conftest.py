@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from rest_framework.test import APIClient
 
 from apps.accounts.models import User
 from apps.battles import services
@@ -49,6 +50,13 @@ def caixa_publicada(nome: str) -> Case:
     return caixa_com_drops([(skin, 1_000_000)], price=500, status=CaseStatus.PUBLISHED, name=nome)
 
 
+def ids_em_ordem_inversa(quantos: int) -> list[uuid.UUID]:
+    """`quantos` ids fixos, do MAIOR ao menor: dados na ordem de entrada, o 1º jogador (o mais
+    antigo por `joined_at`) fica com o maior `pk`. Ordenar só por `pk` inverte a lista de jogadores,
+    o que um `uuid4` aleatório só faria por sorte."""
+    return [uuid.UUID(int=n) for n in range(quantos, 0, -1)]
+
+
 def lobby_direto(
     sala: Room,
     criador: User,
@@ -59,18 +67,24 @@ def lobby_direto(
     max_players: int = 4,
     status: str = BattleStatus.LOBBY,
     vencedor: User | None = None,
+    ids_de_jogador: Sequence[uuid.UUID] | None = None,
 ) -> Battle:
     """Grava a batalha e os jogadores pelo ORM. O criador entra como jogador, como no serviço.
 
     Nasce sempre em lobby, com os jogadores, e só depois vai ao estado pedido: o trigger de
     `battle_players` (0003) recusa jogador novo numa batalha final, e o de `battles_battle` exige
     que o vencedor seja um dos jogadores.
+
+    `ids_de_jogador` fixa o `pk` de cada linha de jogador, na ordem (criador, *jogadores). O `id` é
+    imutável depois (trigger), então só se escolhe aqui; ver `ids_em_ordem_inversa`.
     """
     batalha = Battle.objects.create(
         room=sala, creator=criador, case=caixa, rounds=rounds, max_players=max_players
     )
-    for jogador in (criador, *jogadores):
-        BattlePlayer.objects.create(battle=batalha, user=jogador)
+    quem = (criador, *jogadores)
+    ids = ids_de_jogador if ids_de_jogador is not None else [uuid.uuid4() for _ in quem]
+    for jogador, id_da_linha in zip(quem, ids, strict=True):
+        BattlePlayer.objects.create(id=id_da_linha, battle=batalha, user=jogador)
     if status != BattleStatus.LOBBY:
         Battle.objects.filter(pk=batalha.pk).update(status=status, winner=vencedor)
         batalha.status, batalha.winner = status, vencedor
@@ -88,6 +102,55 @@ def estado() -> dict[str, Any]:
 
 def chave() -> str:
     return str(uuid.uuid4())
+
+
+# --- a API das batalhas (5.2c) -----------------------------------------------------------------
+BATALHAS_URL = "/api/v1/battles/"
+# `services.BattleNotFound` (services.py): a ÚNICA resposta para batalha inexistente e para quem não
+# é do grupo dela. O texto vem copiado do serviço, não escrito de cabeça.
+NAO_ENCONTRADA = {"code": "battle_not_found", "message": "Batalha não encontrada."}
+
+
+def url_de(batalha_id: Any, acao: str = "") -> str:
+    """`/battles/{id}/` ou `/battles/{id}/{acao}/`."""
+    return f"{BATALHAS_URL}{batalha_id}/" + (f"{acao}/" if acao else "")
+
+
+def postar(cliente: Any, url: str, *, k: str | None = None, corpo: Any = None) -> Any:
+    """POST com uma `Idempotency-Key` nova (ou a dada); `k=""` omite o cabeçalho. O corpo vai como
+    está (`None` vira `{}`), para os testes mandarem também o que não é um objeto JSON."""
+    k = chave() if k is None else k
+    cabecalhos = {"HTTP_IDEMPOTENCY_KEY": k} if k else {}
+    return cliente.post(url, {} if corpo is None else corpo, format="json", **cabecalhos)
+
+
+def corpo_de_criar(sala: Room, caixa: Case, **mudancas: Any) -> dict[str, Any]:
+    """O corpo válido de `POST /battles/`: 3 rodadas e 4 jogadores, valores DIFERENTES entre si para
+    que trocar um campo pelo outro (no parse ou na chamada do serviço) apareça num teste feliz."""
+    corpo: dict[str, Any] = {
+        "room_id": str(sala.pk),
+        "case_id": str(caixa.pk),
+        "rounds": 3,
+        "max_players": 4,
+    }
+    corpo.update(mudancas)
+    return corpo
+
+
+def criar_pela_api(
+    cliente: Any, sala: Room, caixa: Case, *, k: str | None = None, **mudancas: Any
+) -> Any:
+    return postar(cliente, BATALHAS_URL, k=k, corpo=corpo_de_criar(sala, caixa, **mudancas))
+
+
+def navegador(usuario: User) -> tuple[APIClient, str]:
+    """Cliente de navegador: sessão de verdade, CSRF exigido e `X-Expected-User` (a tela mostra
+    esta pessoa), como o frontend. Devolve também o token CSRF que o servidor entrega."""
+    cliente = APIClient(enforce_csrf_checks=True)
+    cliente.force_login(usuario)
+    cliente.credentials(HTTP_X_EXPECTED_USER=str(usuario.pk))
+    cliente.get("/_allauth/browser/v1/config")  # entrega o cookie `csrftoken`
+    return cliente, cliente.cookies["csrftoken"].value
 
 
 # --- o início da batalha (5.2b2) ---------------------------------------------------------------
@@ -175,10 +238,11 @@ def montar_inicio(
     faixa_cara: tuple[str, str] = ("0", "1"),
     faixa_barata: tuple[str, str] = ("0", "1"),
     abrir_carteiras: bool = True,
+    ids_de_jogador: Sequence[uuid.UUID] | None = None,
 ) -> SimpleNamespace:
     """Um lobby da ana com os jogadores dados (a ana tem de estar entre eles), as carteiras já
     abertas (salvo `abrir_carteiras=False`) e os sorteios fixados. `batalha`, `c` (a caixa) e
-    `chamadas` voltam no resultado."""
+    `chamadas` voltam no resultado. `ids_de_jogador` vai a `lobby_direto` (a ana primeiro)."""
     c = caixa_de_duas_skins(
         preco_cara=preco_cara,
         ev_override=ev_override,
@@ -192,6 +256,7 @@ def montar_inicio(
         jogadores=[u for u in por_jogador if u != cena.ana],
         rounds=rounds,
         max_players=4,
+        ids_de_jogador=ids_de_jogador,
     )
     if abrir_carteiras:
         for jogador in por_jogador:

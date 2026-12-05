@@ -157,6 +157,12 @@ REST_FRAMEWORK = {
         "market_listing_read": "120/min",  # lista e detalhe da vitrine; hipótese, sem fonte
         "case_read": "120/min",  # lista e detalhe da vitrine de caixas; hipótese, sem fonte
         "case_open": "30/min",  # POST /cases/{id}/open/; hipótese, sem fonte (o saldo limita)
+        "battle_read": "120/min",  # GET /battles/{id}/; hipótese, sem fonte
+        # POST /battles/ (criar) e {id}/join, leave e cancel dividem o balde; hipótese, sem fonte
+        "battle_write": "30/min",
+        # POST {id}/start: cobra e sorteia, e o saldo do outro jogador pode ser sondado por ele
+        # (ADR 0024, S-3), então o teto é menor; hipótese, sem fonte (assumida pelo coordenador)
+        "battle_start": "10/min",
         "wallet_read": "120/min",  # GET /wallet/transactions/ (extrato); hipótese, sem fonte
         "trade_create": "30/min",  # POST /trades/; hipótese, sem fonte
         "trade_resolve": "60/min",  # accept, decline e cancel dividem o balde; hipótese, sem fonte
