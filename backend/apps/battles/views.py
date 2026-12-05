@@ -111,7 +111,7 @@ def _e_do_grupo(eu: User, room_id: uuid.UUID | None) -> bool:
     nulo (nenhum grupo o tem), para o inexistente e o de outro grupo custarem as mesmas consultas.
     """
     alvo = _GRUPO_QUE_NAO_EXISTE if room_id is None else room_id
-    return rooms_selectors.rooms_for_user(eu).filter(pk=alvo).exists()
+    return rooms_selectors.rooms_for_user(eu).exclude(pk=alvo).exists()
 
 
 def _batalha_e_do_meu_grupo(eu: User, battle_id: uuid.UUID) -> bool:
