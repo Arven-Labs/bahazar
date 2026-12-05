@@ -163,7 +163,7 @@ class BattleDetailView(APIView):
     permission_classes = [IsAuthenticated]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "battle_read"
-    http_method_names = ["get", "head", "options"]
+    http_method_names = ["get", "options"]
 
     def get(self, request: Request, battle_id: uuid.UUID) -> Response:
         # Primeiro só a autorização (o `room_id`, o grupo, a linha de jogador): quem é de fora (ou o
