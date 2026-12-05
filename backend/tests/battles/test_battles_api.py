@@ -1,0 +1,680 @@
+"""A API das batalhas (5.2c): detalhe, criar, entrar, sair, cancelar e iniciar.
+
+Cena (`cena`, conftest): a ana é dona do grupo; bruno, carla e dora são membros ativos; a eva nunca
+entrou, `saiu` e `banido` estão no grupo sem serem ativos; a `outra_sala` é do bruno, com a ana
+nela. A caixa publicada custa 500.
+
+Decisões do coordenador (5.2c): quem não é membro ativo do grupo da batalha recebe o MESMO 404 de
+batalha inexistente em TODA rota, inclusive o detalhe (nenhuma revela que o id existe); o corpo do
+pedido nunca define preço, jogadores nem resultado. A ação recusada de quem É do grupo continua
+mostrando o motivo real (`not_a_player`, `not_battle_creator`...).
+"""
+
+import uuid
+from datetime import datetime
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from django.utils import timezone
+
+from apps.battles import services
+from apps.battles.models import Battle, BattlePlayer, BattleRound, BattleStatus
+from apps.economy.models import Wallet, WalletTransaction
+from apps.rooms.models import Room
+
+from ..cases.conftest import SALDO_INICIAL, saldo, skin_publica, sorteio_proibido
+from ..marketplace.conftest import logado
+from .conftest import (
+    BARATA,
+    BATALHAS_URL,
+    CARA,
+    ENTRADA,
+    NAO_ENCONTRADA,
+    chave,
+    corpo_de_criar,
+    criar_pela_api,
+    estado,
+    lobby_direto,
+    montar_inicio,
+    postar,
+    url_de,
+)
+
+pytestmark = pytest.mark.django_db
+
+_SO_O_CRIADOR_INICIA = "Só quem criou a batalha pode iniciá-la."
+_SO_O_CRIADOR_CANCELA = "Só quem criou a batalha pode cancelá-la."
+
+
+def _jogadores(batalha: Battle) -> set[uuid.UUID]:
+    return set(BattlePlayer.objects.filter(battle=batalha).values_list("user_id", flat=True))
+
+
+# --- o detalhe -----------------------------------------------------------------------------------
+
+
+def test_o_detalhe_do_lobby_mostra_a_batalha_o_preco_de_entrada_e_os_jogadores(
+    cena: SimpleNamespace,
+) -> None:
+    """3 rodadas de uma caixa de 500: a entrada (1.500) não é o preço da caixa nem o das 2 rodadas
+    que o `lobby_direto` usa de padrão. A carla é do grupo mas não joga: ela também vê."""
+    batalha = lobby_direto(
+        cena.sala, cena.ana, cena.caixa, jogadores=[cena.bruno], rounds=3, max_players=3
+    )
+
+    resposta = logado(cena.carla).get(url_de(batalha.pk))
+
+    assert resposta.status_code == 200, resposta.content
+    corpo = resposta.json()
+    assert set(corpo) == {
+        "id",
+        "room_id",
+        "case",
+        "rounds",
+        "max_players",
+        "status",
+        "entry_price",
+        "creator",
+        "created_at",
+        "players",
+        "winner",
+        "tiebreak_roll",
+        "results",
+    }
+    assert corpo["id"] == str(batalha.pk)
+    assert corpo["room_id"] == str(cena.sala.pk)
+    assert corpo["case"] == {"id": str(cena.caixa.pk), "name": "Caixa Publicada", "price": 500}
+    assert (corpo["rounds"], corpo["max_players"], corpo["status"]) == (3, 3, "lobby")
+    assert corpo["entry_price"] == 1_500
+    assert corpo["creator"] == "ana_01"
+    assert datetime.fromisoformat(corpo["created_at"]) == batalha.created_at
+    assert sorted(corpo["players"], key=lambda p: p["username"]) == [
+        {"username": "ana_01", "avatar": cena.ana.avatar},
+        {"username": "bruno_02", "avatar": cena.bruno.avatar},
+    ]
+    assert (corpo["winner"], corpo["tiebreak_roll"], corpo["results"]) == (None, None, [])
+
+
+def test_o_detalhe_da_batalha_resolvida_mostra_o_vencedor_e_cada_rodada(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A ana tira a cara (800) e a barata (100); o bruno, duas baratas: ela vence com 900 contra
+    200. O float fixo (0,5) faz o texto sair com 9 casas, como a abertura de caixa."""
+    m = montar_inicio(
+        cena,
+        monkeypatch,
+        {cena.ana: [CARA, BARATA], cena.bruno: [BARATA, BARATA]},
+        passo=500_000_000,
+    )
+    services.start_battle(cena.ana, m.batalha.pk, idempotency_key=chave())
+
+    resposta = logado(cena.carla).get(url_de(m.batalha.pk))
+
+    assert resposta.status_code == 200, resposta.content
+    corpo = resposta.json()
+    assert (corpo["status"], corpo["winner"], corpo["tiebreak_roll"]) == (
+        "resolved",
+        "ana_01",
+        None,
+    )
+    assert {p["username"] for p in corpo["players"]} == {"ana_01", "bruno_02"}
+    assert corpo["entry_price"] == ENTRADA
+    resultados = sorted(corpo["results"], key=lambda r: (r["username"], r["round_number"]))
+    assert [(r["username"], r["round_number"], r["roll"], r["value"]) for r in resultados] == [
+        ("ana_01", 1, CARA, 800),
+        ("ana_01", 2, BARATA, 100),
+        ("bruno_02", 1, BARATA, 100),
+        ("bruno_02", 2, BARATA, 100),
+    ]
+    assert [r["skin"] for r in resultados] == [
+        skin_publica(m.c.cara),
+        skin_publica(m.c.barata),
+        skin_publica(m.c.barata),
+        skin_publica(m.c.barata),
+    ]
+    assert {r["float_value"] for r in resultados} == {"0.500000000"}
+    assert set(resultados[0]) == {
+        "username",
+        "round_number",
+        "roll",
+        "skin",
+        "float_value",
+        "value",
+    }
+
+
+def test_no_empate_o_detalhe_mostra_o_sorteio_e_o_vencedor_que_ele_deu(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Dois jogadores com o mesmo total; o desempate sorteado é 1, e o líder de índice 1 na ordem
+    por id vence (`rules.leaders`), qualquer que seja o nome dele."""
+    m = montar_inicio(
+        cena,
+        monkeypatch,
+        {cena.ana: [CARA, BARATA], cena.bruno: [CARA, BARATA]},
+        desempate=1,
+    )
+    services.start_battle(cena.ana, m.batalha.pk, idempotency_key=chave())
+    segundo_por_id = sorted([cena.ana, cena.bruno], key=lambda u: u.pk)[1]
+
+    corpo = logado(cena.bruno).get(url_de(m.batalha.pk)).json()
+
+    assert corpo["tiebreak_roll"] == 1
+    assert corpo["winner"] == segundo_por_id.username
+    assert Battle.objects.get(pk=m.batalha.pk).winner_id == segundo_por_id.pk
+
+
+@pytest.mark.parametrize(
+    ("quem", "sala"),
+    [
+        pytest.param("eva", "sala", id="nunca-entrou"),
+        pytest.param("saiu", "sala", id="saiu-do-grupo"),
+        pytest.param("banido", "sala", id="banido"),
+        pytest.param("carla", "outra_sala", id="e-de-outro-grupo"),
+    ],
+)
+def test_quem_nao_e_do_grupo_recebe_no_detalhe_o_mesmo_404_de_batalha_inexistente(
+    cena: SimpleNamespace, quem: str, sala: str
+) -> None:
+    dono = cena.ana if sala == "sala" else cena.bruno
+    batalha = lobby_direto(getattr(cena, sala), dono, cena.caixa)
+    assert logado(dono).get(url_de(batalha.pk)).status_code == 200  # premissa: ela existe e é vista
+    cliente = logado(getattr(cena, quem))
+
+    existente = cliente.get(url_de(batalha.pk))
+    inexistente = cliente.get(url_de(uuid.uuid4()))
+
+    assert (existente.status_code, existente.json()) == (404, NAO_ENCONTRADA)
+    assert (inexistente.status_code, inexistente.json()) == (404, NAO_ENCONTRADA)
+
+
+def test_grupo_arquivado_esconde_a_batalha_ate_dos_membros(cena: SimpleNamespace) -> None:
+    """Como `rooms`: a sala arquivada some para todos, e o serviço também recusa o início nela."""
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa)
+    assert logado(cena.bruno).get(url_de(batalha.pk)).status_code == 200
+    Room.objects.filter(pk=cena.sala.pk).update(archived_at=timezone.now())
+
+    resposta = logado(cena.bruno).get(url_de(batalha.pk))
+
+    assert (resposta.status_code, resposta.json()) == (404, NAO_ENCONTRADA)
+
+
+@pytest.mark.parametrize("acao", ["join", "leave", "cancel", "start"])
+@pytest.mark.parametrize("quem", ["eva", "saiu"])
+def test_acao_de_quem_nao_e_do_grupo_da_o_mesmo_404_de_batalha_inexistente_e_nao_muda_nada(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, acao: str, quem: str
+) -> None:
+    """Sem o 404 único, o serviço diria `not_room_member` (entrar e iniciar), `not_a_player` (sair)
+    ou `not_battle_creator` (cancelar): cada um prova que o id existe."""
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, jogadores=[cena.bruno])
+    sorteio_proibido(monkeypatch)
+    antes = estado()
+    cliente = logado(getattr(cena, quem))
+
+    existente = postar(cliente, url_de(batalha.pk, acao))
+    inexistente = postar(cliente, url_de(uuid.uuid4(), acao))
+
+    assert (existente.status_code, existente.json()) == (404, NAO_ENCONTRADA)
+    assert (inexistente.status_code, inexistente.json()) == (404, NAO_ENCONTRADA)
+    assert estado() == antes
+    assert not WalletTransaction.objects.filter(kind="battle_entry").exists()
+
+
+def test_quem_e_do_grupo_continua_vendo_o_motivo_real_da_recusa(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """O 404 único é só para quem está de fora: o membro que erra a ação ainda sabe por quê (e o
+    texto é o do erro de verdade: o do início não é o do cancelamento)."""
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, jogadores=[cena.bruno])
+    sorteio_proibido(monkeypatch)
+    antes = estado()
+    pedidos = [
+        (cena.carla, "leave", 409, "not_a_player", "Você não está nesta batalha."),
+        (cena.bruno, "cancel", 403, "not_battle_creator", _SO_O_CRIADOR_CANCELA),
+        (cena.bruno, "start", 403, "not_battle_creator", _SO_O_CRIADOR_INICIA),
+        (cena.ana, "join", 409, "already_joined", "Você já está nesta batalha."),
+    ]
+
+    obtidos = [
+        (r.status_code, r.json())
+        for r in (postar(logado(quem), url_de(batalha.pk, acao)) for quem, acao, *_ in pedidos)
+    ]
+
+    assert obtidos == [(s, {"code": c, "message": m}) for _, _, s, c, m in pedidos]
+    assert estado() == antes
+
+
+# --- criar ---------------------------------------------------------------------------------------
+
+
+def test_criar_da_201_com_o_id_e_grava_a_batalha_em_lobby_com_a_criadora(
+    cena: SimpleNamespace,
+) -> None:
+    """Na `outra_sala` (a ana é membro) e com a `outra_caixa`, e não nas padrão da fixture."""
+    resposta = criar_pela_api(logado(cena.ana), cena.outra_sala, cena.outra_caixa)
+
+    assert resposta.status_code == 201, resposta.content
+    batalha = Battle.objects.get()
+    assert resposta.json() == {"id": str(batalha.pk)}
+    assert (batalha.room_id, batalha.creator_id, batalha.case_id) == (
+        cena.outra_sala.pk,
+        cena.ana.pk,
+        cena.outra_caixa.pk,
+    )
+    assert (batalha.rounds, batalha.max_players, batalha.status) == (3, 3, BattleStatus.LOBBY)
+    assert _jogadores(batalha) == {cena.ana.pk}
+
+
+def test_repetir_a_chave_de_criar_devolve_a_mesma_batalha_sem_criar_outra(
+    cena: SimpleNamespace,
+) -> None:
+    k, cliente = chave(), logado(cena.ana)
+
+    primeira = criar_pela_api(cliente, cena.sala, cena.caixa, k=k)
+    repetida = criar_pela_api(cliente, cena.sala, cena.caixa, k=k)
+
+    assert (primeira.status_code, repetida.status_code) == (201, 201)
+    assert repetida.json() == primeira.json()
+    assert Battle.objects.count() == 1
+
+
+def test_a_mesma_chave_com_outro_pedido_da_422_e_nao_cria_outra_batalha(
+    cena: SimpleNamespace,
+) -> None:
+    k, cliente = chave(), logado(cena.ana)
+    criar_pela_api(cliente, cena.sala, cena.caixa, k=k)
+
+    resposta = criar_pela_api(cliente, cena.sala, cena.caixa, k=k, rounds=4)
+
+    assert (resposta.status_code, resposta.json()["code"]) == (422, "idempotency_key_reused")
+    assert Battle.objects.count() == 1
+
+
+def test_criar_sem_a_chave_da_400_e_nao_cria_nada(cena: SimpleNamespace) -> None:
+    resposta = criar_pela_api(logado(cena.ana), cena.sala, cena.caixa, k="")
+
+    assert (resposta.status_code, resposta.json()["code"]) == (400, "invalid_idempotency_key")
+    assert Battle.objects.count() == 0
+
+
+def test_campo_que_a_api_nao_define_e_recusado_e_nada_muda(cena: SimpleNamespace) -> None:
+    """Preço, vencedor, criador e status nunca vêm do cliente. Antes, uma criação válida faz o
+    estado existir: a recusa tem de deixá-lo exatamente como estava."""
+    cliente = logado(cena.ana)
+    assert criar_pela_api(cliente, cena.sala, cena.caixa).status_code == 201
+    antes = estado()
+
+    resposta = criar_pela_api(
+        cliente,
+        cena.sala,
+        cena.caixa,
+        price=1,
+        winner=str(cena.bruno.pk),
+        creator=str(cena.bruno.pk),
+        status="resolved",
+    )
+
+    assert (resposta.status_code, resposta.json()["code"]) == (400, "invalid_body")
+    assert estado() == antes
+
+
+@pytest.mark.parametrize(
+    "mudancas",
+    [
+        pytest.param({"room_id": None}, id="sem-room_id"),
+        pytest.param({"room_id": "nao-e-uuid"}, id="room_id-nao-e-uuid"),
+        pytest.param({"room_id": 123}, id="room_id-numero"),
+        pytest.param({"case_id": None}, id="sem-case_id"),
+        pytest.param({"case_id": ["x"]}, id="case_id-lista"),
+        pytest.param({"rounds": None}, id="sem-rounds"),
+        pytest.param({"rounds": "3"}, id="rounds-texto"),
+        pytest.param({"rounds": True}, id="rounds-booleano"),
+        pytest.param({"rounds": 2.0}, id="rounds-decimal"),
+        pytest.param({"max_players": None}, id="sem-max_players"),
+        pytest.param({"max_players": "4"}, id="max_players-texto"),
+        pytest.param({"max_players": False}, id="max_players-booleano"),
+    ],
+)
+def test_corpo_malformado_da_400_invalid_body_e_nada_muda(
+    cena: SimpleNamespace, mudancas: dict[str, object]
+) -> None:
+    cliente = logado(cena.ana)
+    assert criar_pela_api(cliente, cena.sala, cena.caixa).status_code == 201
+    antes = estado()
+    corpo = corpo_de_criar(cena.sala, cena.caixa, **mudancas)
+    corpo = {campo: valor for campo, valor in corpo.items() if valor is not None}
+
+    resposta = postar(cliente, BATALHAS_URL, corpo=corpo)
+
+    assert (resposta.status_code, resposta.json()["code"]) == (400, "invalid_body")
+    assert estado() == antes
+
+
+@pytest.mark.parametrize(
+    "corpo", [[], [1], "texto", 7], ids=["lista-vazia", "lista", "texto", "numero"]
+)
+def test_corpo_que_nao_e_um_objeto_da_400_invalid_body(
+    cena: SimpleNamespace, corpo: object
+) -> None:
+    resposta = postar(logado(cena.ana), BATALHAS_URL, corpo=corpo)
+
+    assert (resposta.status_code, resposta.json()["code"]) == (400, "invalid_body")
+    assert Battle.objects.count() == 0
+
+
+@pytest.mark.parametrize(
+    ("campo", "valor", "codigo"),
+    [
+        ("rounds", 0, "invalid_rounds"),
+        ("rounds", 6, "invalid_rounds"),
+        ("max_players", 1, "invalid_max_players"),
+        ("max_players", 5, "invalid_max_players"),
+    ],
+)
+def test_rodadas_e_jogadores_fora_do_limite_dao_400_e_nada_muda(
+    cena: SimpleNamespace, campo: str, valor: int, codigo: str
+) -> None:
+    cliente = logado(cena.ana)
+    assert criar_pela_api(cliente, cena.sala, cena.caixa).status_code == 201
+    antes = estado()
+
+    resposta = criar_pela_api(cliente, cena.sala, cena.caixa, **{campo: valor})
+
+    assert (resposta.status_code, resposta.json()["code"]) == (400, codigo)
+    assert estado() == antes
+
+
+def test_criar_num_grupo_alheio_ou_inexistente_da_o_mesmo_403_not_room_member(
+    cena: SimpleNamespace,
+) -> None:
+    """Quem não é do grupo, e o grupo que não existe, não se distinguem (o serviço não revela)."""
+    eva = logado(cena.eva)
+    sala_inexistente: Any = SimpleNamespace(pk=uuid.uuid4())
+
+    alheio = criar_pela_api(eva, cena.sala, cena.caixa)
+    inexistente = criar_pela_api(eva, sala_inexistente, cena.caixa)
+
+    assert (alheio.status_code, alheio.json()["code"]) == (403, "not_room_member")
+    assert (inexistente.status_code, inexistente.json()) == (403, alheio.json())
+    assert Battle.objects.count() == 0
+
+
+@pytest.mark.parametrize(
+    ("caixa", "http_status", "codigo"),
+    [
+        pytest.param("rascunho", 404, "case_not_found", id="rascunho"),
+        pytest.param("inexistente", 404, "case_not_found", id="inexistente"),
+        pytest.param("aposentada", 409, "case_unavailable", id="aposentada"),
+    ],
+)
+def test_caixa_que_nao_serve_da_o_erro_dela_e_nao_cria_batalha(
+    cena: SimpleNamespace, caixa: str, http_status: int, codigo: str
+) -> None:
+    alvo: Any = SimpleNamespace(pk=uuid.uuid4()) if caixa == "inexistente" else getattr(cena, caixa)
+
+    resposta = criar_pela_api(logado(cena.ana), cena.sala, alvo)
+
+    assert (resposta.status_code, resposta.json()["code"]) == (http_status, codigo)
+    assert Battle.objects.count() == 0
+
+
+def test_jogador_desativado_nao_cria_batalha(cena: SimpleNamespace) -> None:
+    type(cena.ana).objects.filter(pk=cena.ana.pk).update(is_active=False)
+
+    resposta = criar_pela_api(logado(cena.ana), cena.sala, cena.caixa)
+
+    assert (resposta.status_code, resposta.json()["code"]) == (409, "player_unavailable")
+    assert Battle.objects.count() == 0
+
+
+# --- entrar --------------------------------------------------------------------------------------
+
+
+def test_entrar_da_200_com_o_id_e_poe_o_jogador_na_batalha(cena: SimpleNamespace) -> None:
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, rounds=3, max_players=3)
+
+    resposta = postar(logado(cena.carla), url_de(batalha.pk, "join"))
+
+    assert resposta.status_code == 200, resposta.content
+    assert resposta.json() == {"id": str(batalha.pk)}
+    assert _jogadores(batalha) == {cena.ana.pk, cena.carla.pk}
+
+
+def test_repetir_a_chave_de_entrar_devolve_o_mesmo_resultado_sem_entrar_de_novo(
+    cena: SimpleNamespace,
+) -> None:
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa)
+    k, cliente = chave(), logado(cena.carla)
+
+    primeira = postar(cliente, url_de(batalha.pk, "join"), k=k)
+    repetida = postar(cliente, url_de(batalha.pk, "join"), k=k)
+
+    assert (primeira.status_code, repetida.status_code) == (200, 200)
+    assert repetida.json() == primeira.json()
+    assert _jogadores(batalha) == {cena.ana.pk, cena.carla.pk}
+
+
+@pytest.mark.parametrize("situacao", ["cheia", "ja_esta_nela", "cancelada"])
+def test_entrar_recusado_mostra_o_motivo_e_nao_muda_nada(
+    cena: SimpleNamespace, situacao: str
+) -> None:
+    """Cada recusa parte de uma entrada válida, para a batalha ter mudado de verdade antes."""
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, max_players=2)
+    assert postar(logado(cena.bruno), url_de(batalha.pk, "join")).status_code == 200
+    quem, esperado = cena.carla, (409, "battle_full")
+    if situacao == "ja_esta_nela":
+        quem, esperado = cena.bruno, (409, "already_joined")
+    elif situacao == "cancelada":
+        services.cancel_battle(cena.ana, batalha.pk)
+        esperado = (409, "battle_not_in_lobby")
+    antes = estado()
+
+    resposta = postar(logado(quem), url_de(batalha.pk, "join"))
+
+    assert (resposta.status_code, resposta.json()["code"]) == esperado
+    assert estado() == antes
+    assert _jogadores(batalha) == {cena.ana.pk, cena.bruno.pk}
+
+
+def test_entrar_sem_a_chave_da_400_e_nao_entra(cena: SimpleNamespace) -> None:
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa)
+
+    resposta = postar(logado(cena.bruno), url_de(batalha.pk, "join"), k="")
+
+    assert (resposta.status_code, resposta.json()["code"]) == (400, "invalid_idempotency_key")
+    assert _jogadores(batalha) == {cena.ana.pk}
+
+
+def test_a_mesma_chave_em_outra_batalha_da_422_e_nao_entra_nela(cena: SimpleNamespace) -> None:
+    uma = lobby_direto(cena.sala, cena.ana, cena.caixa)
+    outra = lobby_direto(cena.sala, cena.ana, cena.outra_caixa)
+    k, cliente = chave(), logado(cena.bruno)
+    assert postar(cliente, url_de(uma.pk, "join"), k=k).status_code == 200
+
+    resposta = postar(cliente, url_de(outra.pk, "join"), k=k)
+
+    assert (resposta.status_code, resposta.json()["code"]) == (422, "idempotency_key_reused")
+    assert _jogadores(outra) == {cena.ana.pk}
+
+
+# --- sair e cancelar -----------------------------------------------------------------------------
+
+
+def test_sair_da_204_sem_corpo_e_a_vaga_volta(cena: SimpleNamespace) -> None:
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, jogadores=[cena.bruno, cena.carla])
+
+    resposta = postar(logado(cena.bruno), url_de(batalha.pk, "leave"))
+
+    assert resposta.status_code == 204
+    assert resposta.content == b""
+    assert _jogadores(batalha) == {cena.ana.pk, cena.carla.pk}
+    assert Battle.objects.get(pk=batalha.pk).status == BattleStatus.LOBBY
+
+
+def test_sair_duas_vezes_da_409_not_a_player_na_segunda(cena: SimpleNamespace) -> None:
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, jogadores=[cena.bruno])
+    assert postar(logado(cena.bruno), url_de(batalha.pk, "leave")).status_code == 204
+    antes = estado()
+
+    resposta = postar(logado(cena.bruno), url_de(batalha.pk, "leave"))
+
+    assert (resposta.status_code, resposta.json()["code"]) == (409, "not_a_player")
+    assert estado() == antes
+
+
+def test_a_criadora_que_sai_cancela_a_batalha_e_a_segunda_saida_da_409(
+    cena: SimpleNamespace,
+) -> None:
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, jogadores=[cena.bruno])
+
+    primeira = postar(logado(cena.ana), url_de(batalha.pk, "leave"))
+    antes = estado()
+    segunda = postar(logado(cena.ana), url_de(batalha.pk, "leave"))
+
+    assert primeira.status_code == 204
+    assert Battle.objects.get(pk=batalha.pk).status == BattleStatus.CANCELLED
+    assert (segunda.status_code, segunda.json()["code"]) == (409, "battle_not_in_lobby")
+    assert estado() == antes
+
+
+def test_cancelar_da_204_e_mantem_os_jogadores_gravados(cena: SimpleNamespace) -> None:
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, jogadores=[cena.bruno])
+
+    resposta = postar(logado(cena.ana), url_de(batalha.pk, "cancel"))
+
+    assert resposta.status_code == 204
+    assert resposta.content == b""
+    assert Battle.objects.get(pk=batalha.pk).status == BattleStatus.CANCELLED
+    assert _jogadores(batalha) == {cena.ana.pk, cena.bruno.pk}
+
+
+def test_cancelar_duas_vezes_da_409_battle_not_in_lobby_na_segunda(cena: SimpleNamespace) -> None:
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa)
+    assert postar(logado(cena.ana), url_de(batalha.pk, "cancel")).status_code == 204
+    antes = estado()
+
+    resposta = postar(logado(cena.ana), url_de(batalha.pk, "cancel"))
+
+    assert (resposta.status_code, resposta.json()["code"]) == (409, "battle_not_in_lobby")
+    assert estado() == antes
+
+
+def test_cancelar_por_quem_nao_criou_da_403_e_a_batalha_segue_aberta(cena: SimpleNamespace) -> None:
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, jogadores=[cena.bruno])
+
+    resposta = postar(logado(cena.bruno), url_de(batalha.pk, "cancel"))
+
+    assert (resposta.status_code, resposta.json()["code"]) == (403, "not_battle_creator")
+    assert Battle.objects.get(pk=batalha.pk).status == BattleStatus.LOBBY
+
+
+# --- iniciar -------------------------------------------------------------------------------------
+
+
+def test_iniciar_da_201_e_o_resultado_vem_do_servidor_nunca_do_corpo(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """O corpo tenta dar a vitória ao bruno, um pote de 1, 5 rodadas e a eva como jogadora: nada
+    disso vale. Os rolls fixados dão a vitória à ana; cada um paga a entrada de 1.000."""
+    m = montar_inicio(cena, monkeypatch, {cena.ana: [CARA, BARATA], cena.bruno: [BARATA, BARATA]})
+    espertinho = {
+        "winner": str(cena.bruno.pk),
+        "winner_id": str(cena.bruno.pk),
+        "pot": 1,
+        "price": 1,
+        "rounds": 5,
+        "players": [str(cena.eva.pk)],
+        "roll": 0,
+    }
+
+    resposta = postar(logado(cena.ana), url_de(m.batalha.pk, "start"), corpo=espertinho)
+
+    assert resposta.status_code == 201, resposta.content
+    assert resposta.json() == {"id": str(m.batalha.pk)}
+    batalha = Battle.objects.get(pk=m.batalha.pk)
+    assert (batalha.status, batalha.winner_id, batalha.rounds) == (
+        BattleStatus.RESOLVED,
+        cena.ana.pk,
+        2,
+    )
+    assert _jogadores(batalha) == {cena.ana.pk, cena.bruno.pk}
+    assert saldo(cena.ana) == saldo(cena.bruno) == SALDO_INICIAL - ENTRADA
+    assert m.chamadas.roll == [1_000_000] * 4  # o servidor sorteou: 2 jogadores x 2 rodadas
+    assert BattleRound.objects.filter(battle=batalha).count() == 4
+
+
+def test_repetir_a_chave_de_iniciar_devolve_o_mesmo_resultado_sem_cobrar_nem_sortear(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    m = montar_inicio(cena, monkeypatch, {cena.ana: [CARA, BARATA], cena.bruno: [BARATA, BARATA]})
+    k, cliente = chave(), logado(cena.ana)
+    primeira = postar(cliente, url_de(m.batalha.pk, "start"), k=k)
+    sorteio_proibido(monkeypatch)
+
+    repetida = postar(cliente, url_de(m.batalha.pk, "start"), k=k)
+
+    assert (primeira.status_code, repetida.status_code) == (201, 201)
+    assert repetida.json() == primeira.json()
+    assert saldo(cena.ana) == SALDO_INICIAL - ENTRADA
+    lancamentos = WalletTransaction.objects.filter(kind="battle_entry").count()
+    assert lancamentos == 3  # 2 jogadores e o sistema, uma vez só
+    assert BattleRound.objects.count() == 4
+
+
+@pytest.mark.parametrize(
+    "situacao", ["so_o_criador_inicia", "poucos_jogadores", "saldo_curto", "cancelada"]
+)
+def test_iniciar_recusado_mostra_o_motivo_e_nao_cobra_nem_sorteia(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, situacao: str
+) -> None:
+    m = montar_inicio(cena, monkeypatch, {cena.ana: [CARA, BARATA], cena.bruno: [BARATA, BARATA]})
+    quem, esperado = cena.ana, (403, "not_battle_creator")
+    if situacao == "so_o_criador_inicia":
+        quem = cena.bruno
+    elif situacao == "poucos_jogadores":
+        services.leave_battle(cena.bruno, m.batalha.pk)
+        esperado = (409, "not_enough_players")
+    elif situacao == "saldo_curto":
+        Wallet.objects.filter(user=cena.bruno).update(balance=ENTRADA - 100)
+        esperado = (422, "insufficient_funds")
+    else:
+        services.cancel_battle(cena.ana, m.batalha.pk)
+        esperado = (409, "battle_not_in_lobby")
+    sorteio_proibido(monkeypatch)
+    antes = estado()
+
+    resposta = postar(logado(quem), url_de(m.batalha.pk, "start"))
+
+    assert (resposta.status_code, resposta.json()["code"]) == esperado
+    assert estado() == antes
+    assert not WalletTransaction.objects.filter(kind="battle_entry").exists()
+    assert not BattleRound.objects.exists()
+
+
+def test_iniciar_sem_a_chave_da_400_e_nao_cobra(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    m = montar_inicio(cena, monkeypatch, {cena.ana: [CARA, BARATA], cena.bruno: [BARATA, BARATA]})
+    sorteio_proibido(monkeypatch)
+
+    resposta = postar(logado(cena.ana), url_de(m.batalha.pk, "start"), k="")
+
+    assert (resposta.status_code, resposta.json()["code"]) == (400, "invalid_idempotency_key")
+    assert Battle.objects.get(pk=m.batalha.pk).status == BattleStatus.LOBBY
+    assert not WalletTransaction.objects.filter(kind="battle_entry").exists()
+
+
+def test_a_mesma_chave_em_outra_batalha_nao_inicia_a_segunda(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    m = montar_inicio(cena, monkeypatch, {cena.ana: [CARA, BARATA], cena.bruno: [BARATA, BARATA]})
+    outra = lobby_direto(cena.sala, cena.ana, cena.outra_caixa, jogadores=[cena.carla])
+    k, cliente = chave(), logado(cena.ana)
+    assert postar(cliente, url_de(m.batalha.pk, "start"), k=k).status_code == 201
+    sorteio_proibido(monkeypatch)
+
+    resposta = postar(cliente, url_de(outra.pk, "start"), k=k)
+
+    assert (resposta.status_code, resposta.json()["code"]) == (422, "idempotency_key_reused")
+    assert Battle.objects.get(pk=outra.pk).status == BattleStatus.LOBBY

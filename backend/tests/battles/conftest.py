@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from rest_framework.test import APIClient
 
 from apps.accounts.models import User
 from apps.battles import services
@@ -88,6 +89,54 @@ def estado() -> dict[str, Any]:
 
 def chave() -> str:
     return str(uuid.uuid4())
+
+
+# --- a API das batalhas (5.2c) -----------------------------------------------------------------
+BATALHAS_URL = "/api/v1/battles/"
+# `services.BattleNotFound` (services.py): a ÚNICA resposta para batalha inexistente e para quem não
+# é do grupo dela. O texto vem copiado do serviço, não escrito de cabeça.
+NAO_ENCONTRADA = {"code": "battle_not_found", "message": "Batalha não encontrada."}
+
+
+def url_de(batalha_id: Any, acao: str = "") -> str:
+    """`/battles/{id}/` ou `/battles/{id}/{acao}/`."""
+    return f"{BATALHAS_URL}{batalha_id}/" + (f"{acao}/" if acao else "")
+
+
+def postar(cliente: Any, url: str, *, k: str | None = None, corpo: Any = None) -> Any:
+    """POST com uma `Idempotency-Key` nova (ou a dada); `k=""` omite o cabeçalho. O corpo vai como
+    está (`None` vira `{}`), para os testes mandarem também o que não é um objeto JSON."""
+    k = chave() if k is None else k
+    cabecalhos = {"HTTP_IDEMPOTENCY_KEY": k} if k else {}
+    return cliente.post(url, {} if corpo is None else corpo, format="json", **cabecalhos)
+
+
+def corpo_de_criar(sala: Room, caixa: Case, **mudancas: Any) -> dict[str, Any]:
+    """O corpo válido de `POST /battles/` (3 rodadas e 3 jogadores: nenhum é o padrão do ORM)."""
+    corpo: dict[str, Any] = {
+        "room_id": str(sala.pk),
+        "case_id": str(caixa.pk),
+        "rounds": 3,
+        "max_players": 3,
+    }
+    corpo.update(mudancas)
+    return corpo
+
+
+def criar_pela_api(
+    cliente: Any, sala: Room, caixa: Case, *, k: str | None = None, **mudancas: Any
+) -> Any:
+    return postar(cliente, BATALHAS_URL, k=k, corpo=corpo_de_criar(sala, caixa, **mudancas))
+
+
+def navegador(usuario: User) -> tuple[APIClient, str]:
+    """Cliente de navegador: sessão de verdade, CSRF exigido e `X-Expected-User` (a tela mostra
+    esta pessoa), como o frontend. Devolve também o token CSRF que o servidor entrega."""
+    cliente = APIClient(enforce_csrf_checks=True)
+    cliente.force_login(usuario)
+    cliente.credentials(HTTP_X_EXPECTED_USER=str(usuario.pk))
+    cliente.get("/_allauth/browser/v1/config")  # entrega o cookie `csrftoken`
+    return cliente, cliente.cookies["csrftoken"].value
 
 
 # --- o início da batalha (5.2b2) ---------------------------------------------------------------
