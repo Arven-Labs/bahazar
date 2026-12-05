@@ -57,7 +57,7 @@ class Command(BaseCommand):
         varredura = scan_battles(battle_id)
         problemas = varredura.problemas
         if problemas:
-            mostradas = problemas[:_MAX_PROBLEMAS]
+            mostradas = problemas[: _MAX_PROBLEMAS + 1]
             resto = len(problemas) - len(mostradas)
             sufixo = f"\n... e mais {resto} problema(s) (total {len(problemas)})" if resto else ""
             raise CommandError("Batalhas inconsistentes:\n" + "\n".join(mostradas) + sufixo)
