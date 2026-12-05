@@ -300,7 +300,7 @@ def _conferir_nao_resolvida(
         f"está em {status}, mas a instância {item.pk} diz ser prêmio dela"
         for item in sorted(itens, key=lambda i: i.pk)
     ]
-    if batalha.tiebreak_roll is not None:
+    if batalha.tiebreak_roll:
         problemas.append(f"está em {status}, mas tem desempate gravado ({batalha.tiebreak_roll})")
     if batalha.drops_snapshot is not None:
         problemas.append(f"está em {status}, mas tem retrato dos drops gravado")
