@@ -13,6 +13,7 @@ resultado. A ação recusada de quem PODE ver a batalha continua mostrando o mot
 iniciar seguem exigindo membro ativo (404 para o jogador que saiu do grupo: limite conhecido).
 """
 
+import re
 import uuid
 from collections.abc import Callable
 from datetime import datetime, timedelta
@@ -51,6 +52,9 @@ pytestmark = pytest.mark.django_db
 
 _SO_O_CRIADOR_INICIA = "Só quem criou a batalha pode iniciá-la."
 _SO_O_CRIADOR_CANCELA = "Só quem criou a batalha pode cancelá-la."
+# ISO 8601 com `T` entre data e hora e fuso (`Z` ou `+HH:MM`), como em
+# `tests/economy/test_wallet_transactions_api.py::_ISO_8601`.
+_ISO_8601 = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})")
 
 
 def _jogadores(batalha: Battle) -> set[uuid.UUID]:
@@ -64,9 +68,10 @@ def test_o_detalhe_do_lobby_mostra_a_batalha_o_preco_de_entrada_e_os_jogadores(
     cena: SimpleNamespace,
 ) -> None:
     """3 rodadas de uma caixa de 500: a entrada (1.500) não é o preço da caixa nem o das 2 rodadas
-    que o `lobby_direto` usa de padrão. A carla é do grupo mas não joga: ela também vê."""
+    que o `lobby_direto` usa de padrão. Rodadas (3) e teto de jogadores (4) são DIFERENTES, para um
+    campo não passar pelo outro. A carla é do grupo mas não joga: ela também vê."""
     batalha = lobby_direto(
-        cena.sala, cena.ana, cena.caixa, jogadores=[cena.bruno], rounds=3, max_players=3
+        cena.sala, cena.ana, cena.caixa, jogadores=[cena.bruno], rounds=3, max_players=4
     )
 
     resposta = logado(cena.carla).get(url_de(batalha.pk))
@@ -91,15 +96,37 @@ def test_o_detalhe_do_lobby_mostra_a_batalha_o_preco_de_entrada_e_os_jogadores(
     assert corpo["id"] == str(batalha.pk)
     assert corpo["room_id"] == str(cena.sala.pk)
     assert corpo["case"] == {"id": str(cena.caixa.pk), "name": "Caixa Publicada", "price": 500}
-    assert (corpo["rounds"], corpo["max_players"], corpo["status"]) == (3, 3, "lobby")
+    assert (corpo["rounds"], corpo["max_players"], corpo["status"]) == (3, 4, "lobby")
     assert corpo["entry_price"] == 1_500
     assert corpo["creator"] == "ana_01"
+    # O formato, e não só o instante: ISO 8601 com `T` e fuso, e `Z` para UTC (o DRF troca o
+    # `+00:00` por `Z`); `datetime.fromisoformat` aceitaria até um espaço no lugar do `T`.
+    assert _ISO_8601.fullmatch(corpo["created_at"]), corpo["created_at"]
+    assert corpo["created_at"].endswith("Z")
     assert datetime.fromisoformat(corpo["created_at"]) == batalha.created_at
     assert sorted(corpo["players"], key=lambda p: p["username"]) == [
         {"username": "ana_01", "avatar": cena.ana.avatar},
         {"username": "bruno_02", "avatar": cena.bruno.avatar},
     ]
     assert (corpo["winner"], corpo["tiebreak_roll"], corpo["results"]) == (None, None, [])
+
+
+def test_o_criador_do_detalhe_e_quem_criou_a_batalha_e_nao_o_primeiro_jogador(
+    cena: SimpleNamespace,
+) -> None:
+    """A ana criou, mas o bruno tem a linha de jogador mais antiga: ele é o primeiro da lista
+    (a ordem é a de entrada) e a ana não. `creator` sai de `batalha.creator`, não de `players[0]`.
+    Montada à mão: o `lobby_direto` sempre grava o criador primeiro."""
+    batalha = Battle.objects.create(
+        room=cena.sala, creator=cena.ana, case=cena.caixa, rounds=3, max_players=4
+    )
+    BattlePlayer.objects.create(battle=batalha, user=cena.bruno)
+    BattlePlayer.objects.create(battle=batalha, user=cena.ana)
+
+    corpo = logado(cena.carla).get(url_de(batalha.pk)).json()
+
+    assert [p["username"] for p in corpo["players"]] == ["bruno_02", "ana_01"]  # premissa
+    assert corpo["creator"] == "ana_01"
 
 
 def test_o_detalhe_da_batalha_resolvida_mostra_o_vencedor_e_cada_rodada(
@@ -272,7 +299,7 @@ def test_criar_da_201_com_o_id_e_grava_a_batalha_em_lobby_com_a_criadora(
         cena.ana.pk,
         cena.outra_caixa.pk,
     )
-    assert (batalha.rounds, batalha.max_players, batalha.status) == (3, 3, BattleStatus.LOBBY)
+    assert (batalha.rounds, batalha.max_players, batalha.status) == (3, 4, BattleStatus.LOBBY)
     assert _jogadores(batalha) == {cena.ana.pk}
 
 

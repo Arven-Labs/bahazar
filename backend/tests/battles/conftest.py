@@ -112,12 +112,13 @@ def postar(cliente: Any, url: str, *, k: str | None = None, corpo: Any = None) -
 
 
 def corpo_de_criar(sala: Room, caixa: Case, **mudancas: Any) -> dict[str, Any]:
-    """O corpo válido de `POST /battles/` (3 rodadas e 3 jogadores: nenhum é o padrão do ORM)."""
+    """O corpo válido de `POST /battles/`: 3 rodadas e 4 jogadores, valores DIFERENTES entre si para
+    que trocar um campo pelo outro (no parse ou na chamada do serviço) apareça num teste feliz."""
     corpo: dict[str, Any] = {
         "room_id": str(sala.pk),
         "case_id": str(caixa.pk),
         "rounds": 3,
-        "max_players": 3,
+        "max_players": 4,
     }
     corpo.update(mudancas)
     return corpo
