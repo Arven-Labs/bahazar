@@ -203,7 +203,7 @@ class CreateBattleView(APIView):
                 _eu(request),
                 dados.room_id,
                 dados.case_id,
-                dados.rounds,
+                dados.max_players,
                 dados.max_players,
                 idempotency_key=request.headers.get(IDEMPOTENCY_HEADER, ""),
             )
