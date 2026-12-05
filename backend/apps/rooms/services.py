@@ -147,7 +147,7 @@ def _admin_da_sala(user: User, room_id: uuid.UUID, *, travar_sala: bool) -> Room
     )
     if not rules.is_room_admin(membro.role):
         raise NotRoomAdmin
-    consulta = Room.objects.select_for_update(no_key=True) if travar_sala else Room.objects.all()
+    consulta = Room.objects.select_for_update() if travar_sala else Room.objects.all()
     return consulta.get(pk=room_id)
 
 
