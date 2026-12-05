@@ -424,10 +424,10 @@ def _orfas() -> Iterator[str]:
         .values_list("group_id", flat=True)
         .distinct()
     )
-    for pk in itens.iterator(chunk_size=_LOTE):
-        yield f"instância {pk}: origem battle_win sem batalha"
     for grupo in grupos.iterator(chunk_size=_LOTE):
         yield f"ledger {grupo}: lançamento battle_entry sem batalha"
+    for pk in itens.iterator(chunk_size=_LOTE):
+        yield f"instância {pk}: origem battle_win sem batalha"
 
 
 @dataclass
