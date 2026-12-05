@@ -858,6 +858,72 @@ def test_quem_nao_e_jogador_e_nao_e_do_grupo_leva_o_mesmo_404_de_inexistente(
     assert (inexistente.status_code, inexistente.json()) == (404, NAO_ENCONTRADA)
 
 
+@pytest.mark.parametrize("como", [MemberStatus.LEFT, MemberStatus.BANNED])
+def test_jogador_que_nao_e_criador_e_saiu_do_grupo_leva_403_e_nao_404_ao_cancelar(
+    cena: SimpleNamespace, como: str
+) -> None:
+    """Decisão do coordenador (assumida): quem é jogador já vê o detalhe, então o motivo real do
+    cancelar (`not_battle_creator`) não revela nada novo e não vira 404."""
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, jogadores=[cena.bruno])
+    RoomMember.objects.filter(room=cena.sala, user=cena.bruno).update(status=como)
+    antes = estado()
+    cliente = logado(cena.bruno)
+
+    resposta = postar(cliente, url_de(batalha.pk, "cancel"))
+
+    assert (resposta.status_code, resposta.json()) == (
+        403,
+        {"code": "not_battle_creator", "message": _SO_O_CRIADOR_CANCELA},
+    )
+    assert estado() == antes
+
+
+@pytest.mark.parametrize("acao", ["cancel", "leave"])
+@pytest.mark.parametrize("como", ["nunca_jogou_e_saiu", "saiu_do_lobby_e_depois_do_grupo"])
+def test_quem_nao_e_jogador_e_saiu_do_grupo_leva_404_igual_ao_inexistente_ao_cancelar_e_sair(
+    cena: SimpleNamespace, acao: str, como: str
+) -> None:
+    """Quem não é mais (ou nunca foi) jogador e está fora do grupo não pode ver a batalha, então
+    `not_battle_creator` e `not_a_player` seguem escondidos atrás do 404 único."""
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, jogadores=[cena.bruno])
+    if como == "saiu_do_lobby_e_depois_do_grupo":
+        services.leave_battle(cena.bruno, batalha.pk)
+        quem = cena.bruno
+    else:
+        quem = cena.carla
+    RoomMember.objects.filter(room=cena.sala, user=quem).update(status=MemberStatus.LEFT)
+    antes = estado()
+    cliente = logado(quem)
+
+    existente = postar(cliente, url_de(batalha.pk, acao))
+    inexistente = postar(cliente, url_de(uuid.uuid4(), acao))
+
+    assert (existente.status_code, existente.json()) == (404, NAO_ENCONTRADA)
+    assert (inexistente.status_code, inexistente.json()) == (404, NAO_ENCONTRADA)
+    assert estado() == antes
+
+
+def test_criador_que_saiu_do_grupo_ve_o_detalhe_mas_leva_404_ao_iniciar(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """LIMITE CONHECIDO, decisão do dono pendente (5.2d): o serviço exige membro ativo para
+    iniciar (`NotRoomMember`, antes de olhar o criador), e a view o esconde atrás do 404. Fixa a
+    incoerência: ele vê o detalhe (200) e não consegue iniciar. Se o dono decidir outra coisa,
+    este teste muda de propósito."""
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, jogadores=[cena.bruno])
+    RoomMember.objects.filter(room=cena.sala, user=cena.ana).update(status=MemberStatus.LEFT)
+    sorteio_proibido(monkeypatch)
+    antes = estado()
+    cliente = logado(cena.ana)
+
+    detalhe = cliente.get(url_de(batalha.pk))
+    iniciada = postar(cliente, url_de(batalha.pk, "start"))
+
+    assert detalhe.status_code == 200, detalhe.content  # premissa: ele vê a batalha
+    assert (iniciada.status_code, iniciada.json()) == (404, NAO_ENCONTRADA)
+    assert estado() == antes
+
+
 # Os erros do mapa que nenhum teste acima alcança por HTTP. Todos são alcançáveis: dois pedem um
 # estado de banco (jogador inativo), dois um monkeypatch de uma costura do serviço (o relógio, e
 # alguém que entra entre a leitura e a trava), um a chave que o `run_once` não relê.
