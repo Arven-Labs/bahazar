@@ -3,7 +3,7 @@ from typing import Any
 
 from django.core.management.base import BaseCommand, CommandError, CommandParser
 
-from apps.battles.audit import _TETO_DE_PROBLEMAS, scan_battles
+from apps.battles.audit import scan_battles
 from apps.battles.models import Battle
 
 _MAX_PROBLEMAS = 50  # linhas da mensagem de erro; o total vai na última linha
@@ -39,9 +39,9 @@ class Command(BaseCommand):
         "uma consulta por tabela (WalletTransaction e SkinInstance) por lote de 500 batalhas, "
         "cada uma varrendo a tabela inteira (não medido). Uma batalha resolvida durante a "
         "varredura é reconferida no fim, já como resolvida. "
-        f"Guarda no máximo {_TETO_DE_PROBLEMAS} problemas de batalhas e {_TETO_DE_PROBLEMAS} de "
-        "órfãos: o que passar do teto só é contado e a lista pode vir truncada (corrija os "
-        "listados e rode de novo). "
+        "Guarda no máximo 500 problemas de batalhas e 500 de órfãos (o `_TETO_DE_PROBLEMAS` de "
+        "audit.py, fixado por teste): o que passar do teto só é contado e a lista pode vir "
+        "truncada (corrija os listados e rode de novo). "
         f"{_LIMITES} {_ZERO_NA_VARREDURA_GLOBAL}"
     )
 
