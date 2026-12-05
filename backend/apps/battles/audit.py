@@ -352,7 +352,7 @@ def _conferir_resolvida(
     entradas = dados.entradas[batalha.pk]
     itens = dados.itens[batalha.pk]
     rodadas = dados.rodadas[batalha.pk]
-    outros = _lancamentos_de_outro_kind(dados.outros[batalha.pk], entradas)
+    outros = _lancamentos_de_outro_kind([], entradas)
     if batalha.case_id not in retratos:
         retratos[batalha.case_id] = _retrato_atual(batalha.case_id)
     jogadores = sorted(dados.jogadores[batalha.pk])
