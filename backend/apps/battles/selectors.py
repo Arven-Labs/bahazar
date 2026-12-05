@@ -27,7 +27,9 @@ RECENTES_MAX = 20
 def _resumos(user: User) -> QuerySet[Battle]:
     """Caixa, criador e vencedor vêm na mesma consulta; `player_count` é contado nela e
     `is_player` diz se `user` tem linha de jogador na batalha (sem consulta a mais)."""
-    sou_jogador = BattlePlayer.objects.filter(battle=OuterRef("pk"), user=user)
+    sou_jogador = BattlePlayer.objects.filter(
+        battle=OuterRef("pk"), user=user, battle__creator=user
+    )
     return Battle.objects.select_related("case", "creator", "winner").annotate(
         player_count=Count("players"), is_player=Exists(sou_jogador)
     )
