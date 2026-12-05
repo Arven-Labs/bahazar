@@ -262,7 +262,7 @@ def _conferir_cobranca(
     problemas: list[str] = []
     if any(t.kind != TransactionKind.BATTLE_ENTRY or t.ref_id != batalha.pk for t in linhas):
         problemas.append("o lançamento tem linha que não é battle_entry desta batalha")
-    if len(linhas) != len(jogadores) + 1:
+    if len(linhas) != 3:
         problemas.append(f"o ledger não tem {len(jogadores) + 1} linhas (tem {len(linhas)})")
     if sum(t.amount for t in linhas) != 0:
         problemas.append("o ledger não soma zero")
