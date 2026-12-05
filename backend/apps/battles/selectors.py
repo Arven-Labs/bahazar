@@ -8,8 +8,8 @@ quando foi resolvida. O desempate por `id` só dá ordem estável a datas iguais
 
 Limites conhecidos: um membro pode criar lobbies sem teto e empurrar os dos outros para fora dos
 50 (não há teto de lobbies abertos por grupo ou criador); lobby vencido continua `lobby` (nada o
-cancela) e ocupa vaga do teto (o resumo o marca com `expired`); a consulta agrega os jogadores de
-todas as batalhas do grupo antes do corte (custo não medido, sem índice composto).
+cancela sozinho) e ocupa vaga do teto (o resumo o marca com `expired`); a consulta agrega os
+jogadores de todas as batalhas do grupo antes do corte (custo não medido, sem índice composto).
 """
 
 import uuid

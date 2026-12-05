@@ -93,8 +93,9 @@ def battle_summary(batalha: Battle, agora: datetime) -> dict[str, Any]:
 
     Espera `case`, `creator` e `winner` em `select_related` e `player_count` e `is_player`
     anotados (`selectors.battles_of_room`). `expired` é só de lobby: passou de
-    `rules.LOBBY_MAX_AGE` em `agora` (o servidor decide, a tela não refaz a conta); `join` e `start`
-    recusam com 409. Quem quer saber quem joga e o que saiu abre o detalhe.
+    `rules.LOBBY_MAX_AGE` em `agora` (o servidor decide, a tela não refaz a conta). Só o `start`
+    recusa lobby vencido (409 `battle_expired`); o `join` HOJE NÃO confere a idade. Quem quer
+    saber quem joga e o que saiu abre o detalhe.
     """
     return {
         "id": str(batalha.pk),

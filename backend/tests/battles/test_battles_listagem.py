@@ -8,8 +8,8 @@ as últimas finalizadas (até `RECENTES_MAX`, as mais novas). Valores 50 e 20: h
 fonte (o dono não os discutiu).
 
 Dois campos existem para a tela não duplicar regra do servidor (decisão do dono, 2026-12-05):
-`expired` (lobby com mais de `rules.LOBBY_MAX_AGE`: `join` e `start` o recusam com 409; vale só para
-lobby) e `is_player` (quem pede tem linha em `battle_players` desta batalha).
+`expired` (lobby com mais de `rules.LOBBY_MAX_AGE`: só o `start` o recusa, com 409; o `join` hoje
+NÃO confere a idade; vale só para lobby) e `is_player` (quem pede tem linha em `battle_players`).
 
 `created_at` é imutável por trigger (migrações 0002 e 0003): para ter ordem determinística as
 batalhas nascem JÁ com a data, desligando o `auto_now_add` só na criação.
@@ -374,12 +374,23 @@ def test_so_o_lobby_com_mais_de_24_horas_vem_expirado(cena: SimpleNamespace) -> 
     velha_cancelada = _batalha(
         cena.sala, cena.ana, cena.caixa, 0, status=BattleStatus.CANCELLED, idade=timedelta(days=9)
     )
+    velha_resolvida = _batalha(
+        cena.sala,
+        cena.ana,
+        cena.caixa,
+        0,
+        status=BattleStatus.RESOLVED,
+        vencedor=cena.bruno,
+        jogadores=(cena.bruno,),
+        idade=timedelta(days=9),
+    )
 
     por_id = {i["id"]: i for i in logado(cena.bruno).get(_lista(cena.sala)).json()}
 
     assert por_id[str(vencido.pk)]["expired"] is True
     assert por_id[str(vivo.pk)]["expired"] is False
     assert por_id[str(velha_cancelada.pk)]["expired"] is False
+    assert por_id[str(velha_resolvida.pk)]["expired"] is False
 
 
 def test_is_player_e_de_quem_pede_em_cada_batalha(cena: SimpleNamespace) -> None:
@@ -410,6 +421,12 @@ def test_is_player_e_de_quem_pede_em_cada_batalha(cena: SimpleNamespace) -> None
         str(primeira.pk): False,
         str(segunda.pk): True,
         str(terceira.pk): False,
+    }
+    # O Bruno joga a 1ª e a 3ª SEM ter criado nenhuma: `is_player` não é "sou o criador".
+    assert quem_joga(cena.bruno) == {
+        str(primeira.pk): True,
+        str(segunda.pk): False,
+        str(terceira.pk): True,
     }
     assert quem_joga(cena.dora) == {
         str(primeira.pk): False,
