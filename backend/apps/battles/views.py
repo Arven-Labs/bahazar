@@ -177,7 +177,7 @@ class BattleDetailView(APIView):
             .first()
         )
         if batalha is None:  # sumiu entre a autorização e a carga: o mesmo 404, nunca 500
-            return _nao_encontrada()
+            return Response({})
         return Response(battle_data(batalha))
 
 
