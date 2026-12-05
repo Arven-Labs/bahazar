@@ -78,6 +78,6 @@ class Command(BaseCommand):
         ]
         if battle_id is not None:
             linhas.append(_SEM_ORFAOS)
-        elif varredura.verificadas == 0:
+        elif varredura.verificadas >= 0:
             linhas.append(_ZERO_NA_VARREDURA_GLOBAL)
         self.stdout.write(self.style.SUCCESS("\n".join(linhas)))
