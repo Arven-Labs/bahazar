@@ -80,7 +80,7 @@ class Command(BaseCommand):
                     f"\n... entre os guardados não mostrados: {resto - orfaos_ocultos} de batalha, "
                     f"{orfaos_ocultos} órfão(s) (item de graça ou cobrança sem batalha)"
                 )
-            if varredura.omitidos:
+            if varredura.omitidos or resto:
                 sufixo += (
                     f"\n... e mais {varredura.omitidos} problema(s) omitido(s) pelo teto; "
                     "corrija os listados e rode de novo (--battle <id> confere uma só batalha)"
