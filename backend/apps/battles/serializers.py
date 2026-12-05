@@ -95,7 +95,7 @@ def battle_data(batalha: Battle) -> dict[str, Any]:
     começar. `results` só tem linhas depois de resolvida. A ordem dos jogadores é a de entrada; a
     das rodadas, por jogador (id) e número da rodada, a mesma do sorteio.
     """
-    jogadores = sorted(batalha.players.all(), key=lambda p: (p.joined_at, p.pk))
+    jogadores = sorted(batalha.players.all(), key=lambda p: p.pk)
     rodadas = sorted(batalha.round_results.all(), key=lambda r: (r.user_id, r.round_number))
     return {
         "id": str(batalha.pk),
