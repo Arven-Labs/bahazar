@@ -61,9 +61,9 @@ def _uuid(valor: object, campo: str) -> uuid.UUID:
 
 def _inteiro(valor: object, campo: str) -> int:
     # `bool` é `int` em Python: `true` não é um número de rodadas.
-    if isinstance(valor, bool) or not isinstance(valor, int):
+    if isinstance(valor, bool) or not isinstance(valor, int | float):
         raise InvalidInput(f"`{campo}` precisa ser um número inteiro.")
-    return valor
+    return int(valor)
 
 
 def parse_create_body(dados: object) -> CreateInput:
