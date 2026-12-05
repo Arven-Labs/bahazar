@@ -110,7 +110,9 @@ def battle_data(batalha: Battle) -> dict[str, Any]:
         "status": batalha.status,
         "entry_price": rules.entry_price(batalha.case.price, batalha.rounds),
         "creator": batalha.creator.username,
-        "created_at": serializers.DateTimeField().to_representation(batalha.created_at),
+        "created_at": serializers.DateTimeField(format=None)
+        .to_representation(batalha.created_at)
+        .isoformat(),
         "players": [{"username": p.user.username, "avatar": p.user.avatar} for p in jogadores],
         "winner": batalha.winner.username if batalha.winner is not None else None,
         "tiebreak_roll": batalha.tiebreak_roll,
