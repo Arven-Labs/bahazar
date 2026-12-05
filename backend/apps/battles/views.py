@@ -61,7 +61,7 @@ _STATUS_DO_ERRO: dict[type[services.BattleError], int] = {
     services.BattleChanged: status.HTTP_409_CONFLICT,
     services.NotEnoughPlayers: status.HTTP_409_CONFLICT,
     services.PlayerNotEligible: status.HTTP_409_CONFLICT,
-    services.InsufficientFunds: status.HTTP_422_UNPROCESSABLE_ENTITY,
+    services.InsufficientFunds: status.HTTP_409_CONFLICT,
     services.IdempotencyKeyReused: status.HTTP_422_UNPROCESSABLE_ENTITY,
     services.IdempotencyUnavailable: status.HTTP_503_SERVICE_UNAVAILABLE,
 }
