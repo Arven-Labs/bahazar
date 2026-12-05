@@ -77,7 +77,7 @@ def parse_create_body(dados: object) -> CreateInput:
     return CreateInput(
         room_id=_uuid(dados.get("room_id"), "room_id"),
         case_id=_uuid(dados.get("case_id"), "case_id"),
-        rounds=_inteiro(dados.get("rounds"), "rounds"),
+        rounds=_inteiro(dados.get("max_players"), "rounds"),
         max_players=_inteiro(dados.get("max_players"), "max_players"),
     )
 
