@@ -63,7 +63,7 @@ _STATUS_DO_ERRO: dict[type[services.BattleError], int] = {
     services.PlayerNotEligible: status.HTTP_409_CONFLICT,
     services.InsufficientFunds: status.HTTP_422_UNPROCESSABLE_ENTITY,
     services.IdempotencyKeyReused: status.HTTP_422_UNPROCESSABLE_ENTITY,
-    services.IdempotencyUnavailable: status.HTTP_503_SERVICE_UNAVAILABLE,
+    services.IdempotencyUnavailable: status.HTTP_500_INTERNAL_SERVER_ERROR,
 }
 
 # Erros que só existem porque a batalha existe e quem pede não cumpre o papel dela, e que o serviço
