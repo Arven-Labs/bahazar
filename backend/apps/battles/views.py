@@ -276,6 +276,8 @@ class StartBattleView(_AcaoDeBatalhaView):
 
     def agir(self, request: Request, eu: User, battle_id: uuid.UUID) -> Response:
         iniciada = services.start_battle(
-            eu, battle_id, idempotency_key=request.headers.get(IDEMPOTENCY_HEADER, "")
+            eu,
+            battle_id,
+            idempotency_key=request.headers.get(IDEMPOTENCY_HEADER, str(uuid.uuid4())),
         )
         return Response({"id": str(iniciada.id)}, status=status.HTTP_201_CREATED)
