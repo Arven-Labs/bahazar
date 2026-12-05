@@ -6,12 +6,15 @@ abre transação e captura os `BattleError`, então nada atravessa. Que o projet
 `ATOMIC_REQUESTS` (que abriria uma transação em volta da view) é pinado por
 `test_o_projeto_nao_usa_atomic_requests`, em `tests/cases/test_cases_api_limites.py`.
 
-Uma resposta só para "não existe" e "não é do seu grupo": quem não é membro ativo do grupo da
-batalha recebe o MESMO 404 `battle_not_found` de uma batalha inexistente, no detalhe e em toda ação.
-O serviço, sozinho, revelaria o id a quem o tem: `join_battle` e `start_battle` dizem
-`NotRoomMember`, `leave_battle` diz `NotAPlayer` e `cancel_battle` diz `NotBattleCreator` só quando
-a batalha existe (`services.py`, nas funções de mesmo nome). `_erro_de_batalha` troca esses três
-por o 404 quando quem pede não é do grupo; a quem é, o motivo real continua aparecendo.
+Uma resposta só para "não existe" e "não é seu": no DETALHE, quem não é membro ativo do grupo da
+batalha E nunca foi jogador dela recebe o MESMO 404 `battle_not_found` de uma batalha inexistente
+(quem é jogador sempre vê, mesmo fora do grupo: decisão do dono, C2). Nas AÇÕES, o serviço,
+sozinho, revelaria o id a quem o tem: `join_battle` e `start_battle` dizem `NotRoomMember`,
+`leave_battle` diz `NotAPlayer` e `cancel_battle` diz `NotBattleCreator` só quando a batalha existe
+(`services.py`, nas funções de mesmo nome). `_erro_de_batalha` troca esses três por o 404 quando
+quem pede não é membro ativo do grupo; a quem é, o motivo real continua aparecendo. Limite
+conhecido, sem decisão: um jogador que saiu do grupo vê o detalhe (200) mas, nas ações acima, leva
+o 404 de quem é de fora.
 
 O corpo de entrar, sair, cancelar e iniciar é IGNORADO, e o de criar só define sala, caixa, rodadas
 e jogadores (`serializers.parse_create_body`): preço, jogadores e resultado vêm do servidor.
@@ -31,7 +34,7 @@ from apps.accounts.models import User
 from apps.rooms import selectors as rooms_selectors
 
 from . import services
-from .models import Battle
+from .models import Battle, BattlePlayer
 from .serializers import InvalidInput, battle_data, parse_create_body
 
 IDEMPOTENCY_HEADER = "Idempotency-Key"
@@ -112,6 +115,22 @@ def _batalha_e_do_meu_grupo(eu: User, battle_id: uuid.UUID) -> bool:
     return _e_do_grupo(eu, _grupo_da_batalha(battle_id))
 
 
+def _e_jogador(eu: User, battle_id: uuid.UUID) -> bool:
+    """`eu` tem linha em `battle_players` desta batalha? Quem sai do lobby perde a linha; quem
+    está nela numa batalha resolvida ou cancelada continua tendo."""
+    return BattlePlayer.objects.filter(battle_id=battle_id, user_id=eu.pk).exists()
+
+
+def _pode_ver_a_batalha(eu: User, battle_id: uuid.UUID) -> bool:
+    """O detalhe é de quem é membro ativo do grupo da batalha OU é jogador dela (decisão do dono,
+    C2: jogador vê mesmo tendo saído do grupo, sido banido ou com o grupo arquivado).
+
+    Para o id inexistente as duas consultas rodam do mesmo jeito (grupo e jogador, ambas sem
+    achar), e para quem é de fora de uma batalha que existe também: as mesmas consultas nos dois.
+    """
+    return _batalha_e_do_meu_grupo(eu, battle_id) or _e_jogador(eu, battle_id)
+
+
 def _erro_de_batalha(eu: User, battle_id: uuid.UUID, erro: services.BattleError) -> Response:
     """O erro do serviço de uma ação sobre uma batalha já existente (ou não): quem não é do grupo
     não recebe resposta que o distinga de "não existe"."""
@@ -121,8 +140,9 @@ def _erro_de_batalha(eu: User, battle_id: uuid.UUID, erro: services.BattleError)
 
 
 class BattleDetailView(APIView):
-    """Uma batalha: o lobby, ou o resultado de cada rodada depois de resolvida. Quem não é do grupo
-    dela recebe o mesmo 404 de uma batalha que não existe."""
+    """Uma batalha: o lobby, ou o resultado de cada rodada depois de resolvida. Vê quem é membro
+    ativo do grupo dela e quem é jogador dela (mesmo fora do grupo); os outros recebem o mesmo 404
+    de uma batalha que não existe."""
 
     permission_classes = [IsAuthenticated]
     throttle_classes = [ScopedRateThrottle]
@@ -130,9 +150,9 @@ class BattleDetailView(APIView):
     http_method_names = ["get", "head", "options"]
 
     def get(self, request: Request, battle_id: uuid.UUID) -> Response:
-        # Primeiro só o `room_id` e o grupo: quem é de fora (ou o id que não existe) não paga o
-        # carregamento de jogadores, rodadas e skins, e as duas respostas custam o mesmo.
-        if not _batalha_e_do_meu_grupo(_eu(request), battle_id):
+        # Primeiro só a autorização (o `room_id`, o grupo, a linha de jogador): quem é de fora (ou o
+        # id que não existe) não paga o carregamento de jogadores, rodadas e skins.
+        if not _pode_ver_a_batalha(_eu(request), battle_id):
             return _nao_encontrada()
         batalha = (
             Battle.objects.select_related("case", "creator", "winner")
@@ -140,7 +160,7 @@ class BattleDetailView(APIView):
             .filter(pk=battle_id)
             .first()
         )
-        if batalha is None:  # sumiu entre a checagem do grupo e a carga: o mesmo 404, nunca 500
+        if batalha is None:  # sumiu entre a autorização e a carga: o mesmo 404, nunca 500
             return _nao_encontrada()
         return Response(battle_data(batalha))
 
