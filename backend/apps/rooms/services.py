@@ -226,7 +226,7 @@ def redeem_invite(user: User, code: str, now: datetime | None = None) -> Room:
         convite = RoomInvite.objects.select_for_update().filter(code_hash=_hash(code)).first()
         if convite is None:
             raise InviteNotFound
-        sala = Room.objects.select_for_update(no_key=True).get(pk=convite.room_id)
+        sala = Room.objects.select_for_update().get(pk=convite.room_id)
         membro = RoomMember.objects.filter(room=sala, user=user).first()
         if membro is not None and membro.status == MemberStatus.BANNED:
             raise InviteNotFound
