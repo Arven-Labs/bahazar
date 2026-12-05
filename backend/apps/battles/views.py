@@ -2,7 +2,9 @@
 
 A view só traduz HTTP: gravar, travar, cobrar e sortear é do serviço. `start_battle` deve rodar FORA
 de um `atomic()` de quem chama (as carteiras abrem antes de qualquer trava, ADR 0016); esta view não
-abre transação e captura os `BattleError`, então nada atravessa.
+abre transação e captura os `BattleError`, então nada atravessa. Que o projeto não usa
+`ATOMIC_REQUESTS` (que abriria uma transação em volta da view) é pinado por
+`tests/cases/test_cases_api_limites.py:111-117`.
 
 Uma resposta só para "não existe" e "não é do seu grupo": quem não é membro ativo do grupo da
 batalha recebe o MESMO 404 `battle_not_found` de uma batalha inexistente, no detalhe e em toda ação.
@@ -83,16 +85,27 @@ def _erro_do_servico(erro: services.BattleError) -> Response:
     return _erro(erro.code, str(erro), _STATUS_DO_ERRO[type(erro)])
 
 
-def _e_do_grupo(eu: User, room_id: uuid.UUID) -> bool:
+def _grupo_da_batalha(battle_id: uuid.UUID) -> uuid.UUID | None:
+    """Só o `room_id` da batalha (uma consulta barata); `None` se ela não existe."""
+    room_id: uuid.UUID | None = (
+        Battle.objects.filter(pk=battle_id).values_list("room_id", flat=True).first()
+    )
+    return room_id
+
+
+def _e_do_grupo(eu: User, room_id: uuid.UUID | None) -> bool:
     """`eu` é membro ativo do grupo `room_id`, e o grupo não foi arquivado? É o filtro de
     `rooms.selectors.rooms_for_user` (selectors.py:15-26), o mesmo de `services._membro_ativo`
-    (services.py:209-217), com que entrar, criar e iniciar decidem."""
+    (services.py:209-217), com que entrar, criar e iniciar decidem.
+
+    `room_id=None` (batalha inexistente) NÃO é atalho: a consulta roda do mesmo jeito (`pk IS NULL`,
+    sem linha), para o inexistente e o de outro grupo custarem as mesmas consultas.
+    """
     return rooms_selectors.rooms_for_user(eu).filter(pk=room_id).exists()
 
 
 def _batalha_e_do_meu_grupo(eu: User, battle_id: uuid.UUID) -> bool:
-    room_id = Battle.objects.filter(pk=battle_id).values_list("room_id", flat=True).first()
-    return room_id is not None and _e_do_grupo(eu, room_id)
+    return _e_do_grupo(eu, _grupo_da_batalha(battle_id))
 
 
 def _erro_de_batalha(eu: User, battle_id: uuid.UUID, erro: services.BattleError) -> Response:
@@ -113,14 +126,15 @@ class BattleDetailView(APIView):
     http_method_names = ["get", "head", "options"]
 
     def get(self, request: Request, battle_id: uuid.UUID) -> Response:
+        # Primeiro só o `room_id` e o grupo: quem é de fora (ou o id que não existe) não paga o
+        # carregamento de jogadores, rodadas e skins, e as duas respostas custam o mesmo.
+        if not _batalha_e_do_meu_grupo(_eu(request), battle_id):
+            return _nao_encontrada()
         batalha = (
             Battle.objects.select_related("case", "creator", "winner")
             .prefetch_related("players__user", "round_results__user", "round_results__skin")
-            .filter(pk=battle_id)
-            .first()
+            .get(pk=battle_id)
         )
-        if batalha is None or not _e_do_grupo(_eu(request), batalha.room_id):
-            return _nao_encontrada()
         return Response(battle_data(batalha))
 
 
@@ -174,7 +188,12 @@ class _AcaoDeBatalhaView(APIView):
 
 
 class JoinBattleView(_AcaoDeBatalhaView):
-    """Entra no lobby de um grupo seu, se houver vaga. Exige `Idempotency-Key`."""
+    """Entra no lobby de um grupo seu, se houver vaga. Exige `Idempotency-Key`.
+
+    Repetir a chave DEPOIS de sair do lobby, enquanto o registro do `run_once` vale, devolve o 200
+    do corpo gravado sem entrar de novo; depois que o registro expira, a repetição entra outra vez
+    (`services.py`, docstring do módulo, linhas 16-21).
+    """
 
     throttle_scope = "battle_write"
 

@@ -118,6 +118,23 @@ def test_cada_view_usa_o_seu_escopo_de_throttle() -> None:
     assert views.CancelBattleView.throttle_scope == "battle_write"
 
 
+def test_toda_acao_de_batalha_declara_um_escopo_que_tem_taxa() -> None:
+    """Uma ação nova que herdar de `_AcaoDeBatalhaView` sem `throttle_scope` ficaria SEM limite
+    (o `ScopedRateThrottle` deixa passar quem não tem escopo): aqui ela derruba o teste."""
+    configuracao: Any = settings.REST_FRAMEWORK
+    taxas: dict[str, str] = configuracao["DEFAULT_THROTTLE_RATES"]
+    acoes = views._AcaoDeBatalhaView.__subclasses__()
+
+    assert {a.__name__ for a in acoes} == {
+        "JoinBattleView",
+        "LeaveBattleView",
+        "CancelBattleView",
+        "StartBattleView",
+    }
+    sem_taxa = [a.__name__ for a in acoes if getattr(a, "throttle_scope", "") not in taxas]
+    assert sem_taxa == []
+
+
 @pytest.mark.parametrize("escrita", list(ESCRITAS))
 def test_cada_escrita_leva_429_na_31a_e_deixa_iniciar_e_ler_livres(
     cena: SimpleNamespace, escrita: str

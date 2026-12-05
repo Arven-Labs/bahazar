@@ -910,7 +910,7 @@ def test_id_em_grafia_que_so_o_uuid_do_python_le_da_400_invalid_body(
 
     resposta = criar_pela_api(logado(cena.ana), cena.sala, cena.caixa, **mudancas)
 
-    assert (resposta.status_code, resposta.json()["code"]) == (400, "invalid_body")
+    assert (resposta.status_code, resposta.json().get("code")) == (400, "invalid_body")
     assert Battle.objects.count() == 0
 
 

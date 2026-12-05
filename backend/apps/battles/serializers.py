@@ -9,6 +9,7 @@ A saída mostra os jogadores só pelo nome e pelo avatar, como `rooms` mostra os
 e sem id).
 """
 
+import re
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -22,6 +23,12 @@ from . import rules
 from .models import Battle
 
 _CAMPOS_DO_CORPO = frozenset({"room_id", "case_id", "rounds", "max_players"})
+# 32 dígitos hexadecimais ASCII, com ou sem hífens, em qualquer caixa (o de
+# `core/authentication.py`).
+_FORMATO_DE_UUID = re.compile(
+    r"[0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+    re.IGNORECASE | re.ASCII,
+)
 
 
 class InvalidInput(Exception):
@@ -45,12 +52,11 @@ class CreateInput:
 
 
 def _uuid(valor: object, campo: str) -> uuid.UUID:
-    if not isinstance(valor, str):
+    # `uuid.UUID` também lê `{...}`, `urn:uuid:`, `_` entre dígitos e dígitos Unicode: o formato é
+    # conferido ANTES, como em `core/authentication.py` (`_FORMATO_DE_UUID`, mesmo padrão).
+    if not isinstance(valor, str) or _FORMATO_DE_UUID.fullmatch(valor) is None:
         raise InvalidInput(f"`{campo}` precisa ser um identificador (UUID).")
-    try:
-        return uuid.UUID(valor)
-    except ValueError:
-        raise InvalidInput(f"`{campo}` precisa ser um identificador (UUID).") from None
+    return uuid.UUID(valor)
 
 
 def _inteiro(valor: object, campo: str) -> int:
