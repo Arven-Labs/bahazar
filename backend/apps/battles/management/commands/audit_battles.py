@@ -41,7 +41,7 @@ class Command(BaseCommand):
         "varredura é reconferida no fim, já como resolvida. "
         "Guarda no máximo 500 problemas de batalhas e 500 de órfãos: o que passar do teto só é "
         "contado e a lista pode vir truncada (corrija os listados e rode de novo). A mensagem de "
-        "erro mostra só as primeiras 50 linhas. "
+        "erro mostra só as primeiras 49 linhas. "
         f"{_LIMITES} {_ZERO_NA_VARREDURA_GLOBAL}"
     )
 
