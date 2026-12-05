@@ -35,10 +35,13 @@ qualquer kind além de `battle_entry` com esse `ref_id` é acusado como "revisar
 uma acusação permanente.
 
 Corrida: a varredura lê a lista das batalhas e, depois, o que cada lote tem no banco, sem snapshot.
-Uma batalha lida em `lobby` que é resolvida no meio já tem cobrança e itens: antes de acusá-la,
-relê-se o status e, se ela virou `resolved`, a batalha é DESCARTADA (não conferida, e contada à
-parte em `BattleScan.descartadas`: o comando manda rodar de novo). Se virou `cancelled`, o achado
-continua. A auditoria não abre transação nem trava nada: só lê.
+Uma batalha lida em `lobby` que é resolvida no meio já tem cobrança, rodadas e itens, o que seria
+um falso positivo. Antes de acusá-la, relê-se o status: se ela virou `resolved` (estado final), a
+varredura a guarda e, no fim, a RELÊ e a CONFERE como resolvida (conta em `verificadas` e acusa o
+que de fato estiver errado). Assim a lista vazia continua querendo dizer "coerente", também para
+as batalhas que a corrida pegou. Se a releitura a acha em outro estado (não deveria: `resolved` é
+final), o problema é "não foi possível conferir", e não um descarte calado. Se virou `cancelled`,
+o achado continua. A auditoria não abre transação nem trava nada: só lê.
 """
 
 import uuid
@@ -321,17 +324,30 @@ def _resolvida_depois_de_lida(batalha: Battle) -> bool:
 def _conferir_batalha(
     batalha: Battle, dados: _Lote, retratos: dict[uuid.UUID, list[dict[str, Any]]]
 ) -> list[str] | None:
-    """Os problemas da batalha, ou `None` se ela foi DESCARTADA: lida em `lobby`, resolvida no meio
-    da varredura e com achados que seriam falso positivo. Descartada não foi conferida."""
+    """Os problemas da batalha, ou `None` se ela deve ser RECONFERIDA: lida em `lobby`, resolvida no
+    meio da varredura e com achados que seriam falso positivo (`_reconferir` a confere no fim)."""
+    if batalha.status == BattleStatus.RESOLVED:
+        return _conferir_resolvida(batalha, dados, retratos)
+    entradas = dados.entradas[batalha.pk]
+    achados = [
+        *_conferir_nao_resolvida(
+            batalha, entradas, dados.rodadas[batalha.pk], dados.itens[batalha.pk]
+        ),
+        *_lancamentos_de_outro_kind(dados.outros[batalha.pk], entradas),
+    ]
+    if achados and batalha.status == BattleStatus.LOBBY and _resolvida_depois_de_lida(batalha):
+        return None
+    return achados
+
+
+def _conferir_resolvida(
+    batalha: Battle, dados: _Lote, retratos: dict[uuid.UUID, list[dict[str, Any]]]
+) -> list[str]:
+    """Os problemas de uma batalha `resolved` (retrato, rodadas, vencedor, cobrança e itens)."""
     entradas = dados.entradas[batalha.pk]
     itens = dados.itens[batalha.pk]
     rodadas = dados.rodadas[batalha.pk]
     outros = _lancamentos_de_outro_kind(dados.outros[batalha.pk], entradas)
-    if batalha.status != BattleStatus.RESOLVED:
-        achados = [*_conferir_nao_resolvida(batalha, entradas, rodadas, itens), *outros]
-        if achados and batalha.status == BattleStatus.LOBBY and _resolvida_depois_de_lida(batalha):
-            return None
-        return achados
     if batalha.case_id not in retratos:
         retratos[batalha.case_id] = _retrato_atual(batalha.case_id)
     jogadores = sorted(dados.jogadores[batalha.pk])
@@ -382,41 +398,71 @@ def _orfas() -> list[str]:
 @dataclass
 class BattleScan:
     """O resultado de uma varredura: os problemas e quantas batalhas foram conferidas
-    (`verificadas`, contadas na própria varredura, inclusive as que têm problema) e quantas foram
-    descartadas por terem sido resolvidas no meio dela (`descartadas`: NÃO foram conferidas)."""
+    (`verificadas`, contadas na própria varredura, inclusive as que têm problema e as resolvidas
+    no meio dela, que são reconferidas no fim). A batalha que a releitura não consegue conferir
+    NÃO conta: ela vira um problema "não foi possível conferir"."""
 
     problemas: list[str]
     verificadas: int
-    descartadas: int
+
+
+def _reconferir(
+    ids: list[uuid.UUID], retratos: dict[uuid.UUID, list[dict[str, Any]]]
+) -> BattleScan:
+    """Relê as batalhas que a corrida pegou (lidas em `lobby`, resolvidas no meio da varredura) e as
+    confere como resolvidas, com o lote lido de novo. Uma que ainda não está `resolved` não é
+    descartada: vira o problema "não foi possível conferir" e não conta como verificada."""
+    problemas: list[str] = []
+    verificadas = 0
+    relidas = Battle.objects.select_related("case").filter(pk__in=ids).order_by("created_at", "id")
+    for lote in _em_lotes(relidas.iterator(chunk_size=_LOTE)):
+        dados = _ler_lote(lote)
+        for batalha in lote:
+            if batalha.status != BattleStatus.RESOLVED:
+                problemas.append(
+                    f"batalha {batalha.pk}: não foi possível conferir "
+                    f"(esperava resolved, está em {batalha.status})"
+                )
+                continue
+            verificadas += 1
+            achados = _conferir_resolvida(batalha, dados, retratos)
+            problemas += [f"batalha {batalha.pk}: {p}" for p in achados]
+    return BattleScan(problemas, verificadas)
 
 
 def scan_battles(battle_id: uuid.UUID | None = None) -> BattleScan:
-    """Os problemas achados nas batalhas (todas, ou só a de `battle_id`) e as contagens.
+    """Os problemas achados nas batalhas (todas, ou só a de `battle_id`) e a contagem.
 
-    Sem `battle_id` confere também o sentido inverso (`_orfas`)."""
+    As batalhas resolvidas durante a varredura são reconferidas no fim (`_reconferir`). Sem
+    `battle_id` confere também o sentido inverso (`_orfas`)."""
     batalhas = Battle.objects.select_related("case").order_by("created_at", "id")
     if battle_id is not None:
         batalhas = batalhas.filter(pk=battle_id)
     retratos: dict[uuid.UUID, list[dict[str, Any]]] = {}
     problemas: list[str] = []
-    verificadas = descartadas = 0
+    verificadas = 0
+    a_reconferir: list[uuid.UUID] = []
     for lote in _em_lotes(batalhas.iterator(chunk_size=_LOTE)):
         dados = _ler_lote(lote)
         for batalha in lote:
             achados = _conferir_batalha(batalha, dados, retratos)
             if achados is None:
-                descartadas += 1
+                a_reconferir.append(batalha.pk)
                 continue
             verificadas += 1
             problemas += [f"batalha {batalha.pk}: {p}" for p in achados]
+    if a_reconferir:
+        reconferidas = _reconferir(a_reconferir, retratos)
+        problemas += reconferidas.problemas
+        verificadas += reconferidas.verificadas
     if battle_id is None:
         problemas += _orfas()
-    return BattleScan(problemas, verificadas, descartadas)
+    return BattleScan(problemas, verificadas)
 
 
 def audit_battles(battle_id: uuid.UUID | None = None) -> list[str]:
     """Os problemas achados nas batalhas (todas, ou só a de `battle_id`). Vazio = coerente.
 
-    Sem as contagens: veja `scan_battles` (a batalha descartada pela corrida não aparece aqui nem
-    como problema)."""
+    A batalha resolvida durante a varredura é reconferida no fim, então a lista vazia vale também
+    para ela. Sem a contagem: veja `scan_battles`."""
     return scan_battles(battle_id).problemas

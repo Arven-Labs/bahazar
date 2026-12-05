@@ -29,7 +29,7 @@ class Command(BaseCommand):
         "não usa índice em WalletTransaction.ref_id nem em SkinInstance.acquired_ref_id e custa "
         "uma consulta por tabela (WalletTransaction e SkinInstance) por lote de 500 batalhas, "
         "cada uma varrendo a tabela inteira (não medido). Uma batalha resolvida durante a "
-        "varredura é descartada (não conferida) e o comando manda rodar de novo."
+        "varredura é reconferida no fim, já como resolvida."
     )
 
     def add_arguments(self, parser: CommandParser) -> None:
@@ -51,13 +51,11 @@ class Command(BaseCommand):
             resto = len(problemas) - len(mostradas)
             sufixo = f"\n... e mais {resto} problema(s) (total {len(problemas)})" if resto else ""
             raise CommandError("Batalhas inconsistentes:\n" + "\n".join(mostradas) + sufixo)
-        # "Verificadas" é a contagem da própria varredura: a batalha descartada pela corrida não
-        # foi conferida e não entra nela (um `count()` à parte a contaria).
-        linhas = [f"Batalhas coerentes ({varredura.verificadas} verificadas)."]
-        if varredura.descartadas:
-            linhas.append(
-                f"ATENÇÃO: {varredura.descartadas} batalha(s) descartada(s): foram resolvidas "
-                "durante a varredura e não foram conferidas; rode de novo."
-            )
-        linhas.append(_NAO_PROVA if battle_id is None else f"{_NAO_PROVA}\n{_SEM_ORFAOS}")
+        # Sem problemas, toda batalha lida foi conferida (as resolvidas durante a varredura, na
+        # reconferência): o sucesso só sai quando nada ficou por conferir. "Verificadas" é a
+        # contagem da própria varredura, não um `count()` à parte.
+        linhas = [
+            f"Batalhas coerentes ({varredura.verificadas} verificadas).",
+            _NAO_PROVA if battle_id is None else f"{_NAO_PROVA}\n{_SEM_ORFAOS}",
+        ]
         self.stdout.write(self.style.SUCCESS("\n".join(linhas)))
