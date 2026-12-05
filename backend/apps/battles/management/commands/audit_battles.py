@@ -77,7 +77,7 @@ class Command(BaseCommand):
             orfaos_ocultos = len(problemas) - max(len(mostradas), len(problemas) - varredura.orfaos)
             if orfaos_ocultos:
                 sufixo += (
-                    f"\n... entre os guardados não mostrados: {resto} de batalha,"
+                    f"\n... entre os guardados não mostrados: {resto} de batalha, "
                     f"{orfaos_ocultos} órfão(s) (item de graça ou cobrança sem batalha)"
                 )
             if varredura.omitidos:
