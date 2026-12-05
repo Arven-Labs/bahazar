@@ -173,15 +173,15 @@ def _montar(mesa: SimpleNamespace, **o: Any) -> Battle:
     return batalha
 
 
-def _empate(mesa: SimpleNamespace, desempate: int, **o: Any) -> Battle:
-    """Uma batalha empatada (900 x 900) em que o desempate `desempate` escolheu o líder de mesma
-    posição na lista por id; `o` estraga o que se quiser."""
+def _empate(mesa: SimpleNamespace, indice: int, /, **o: Any) -> Battle:
+    """Uma batalha empatada (900 x 900) em que o desempate `indice` escolheu o líder de mesma
+    posição na lista por id; `o` estraga o que se quiser (inclusive o próprio `desempate`)."""
     lideres = _jogadores(mesa)
     por_id = {mesa.ana.pk: mesa.ana, mesa.bruno.pk: mesa.bruno}
-    padrao = {
+    padrao: dict[str, Any] = {
         "rolls": _rolls_empate(mesa),
-        "vencedor": por_id[lideres[desempate]],
-        "desempate": desempate,
+        "vencedor": por_id[lideres[indice]],
+        "desempate": indice,
     }
     return _montar(mesa, **{**padrao, **o})
 
