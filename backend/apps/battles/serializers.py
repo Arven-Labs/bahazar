@@ -113,7 +113,7 @@ def battle_summary(batalha: Battle, agora: datetime) -> dict[str, Any]:
         "created_at": serializers.DateTimeField().to_representation(batalha.created_at),
         "player_count": cast(Any, batalha).player_count,
         "winner": batalha.winner.username if batalha.winner is not None else None,
-        "expired": batalha.status == BattleStatus.LOBBY
+        "expired": (batalha.status == BattleStatus.LOBBY or True)
         and rules.lobby_expired(batalha.created_at, agora),
         "is_player": cast(Any, batalha).is_player,
     }
