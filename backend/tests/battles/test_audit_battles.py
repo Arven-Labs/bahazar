@@ -728,6 +728,11 @@ def test_so_o_que_nao_tem_batalha_e_orfao_ref_nulo_inexistente_e_existente(
 
 # --- o teto de problemas -------------------------------------------------------------------------
 
+_LINHA_DOS_OMITIDOS = (
+    "... e mais {} problema(s) omitido(s) pelo teto; corrija os listados e rode de novo "
+    "(--battle <id> confere uma só batalha)"
+)
+
 
 def test_o_teto_de_problemas_e_500() -> None:
     """Fixa o número: os testes abaixo trocam a constante por 3 para ser barato."""
@@ -756,23 +761,67 @@ def test_com_o_teto_estourado_guarda_so_os_primeiros_e_conta_os_omitidos(
     assert audit.audit_battles() == varredura.problemas  # a lista é a mesma, sem o contador
 
 
-def test_o_teto_vale_para_a_soma_das_batalhas_e_dos_orfaos(
+def test_os_problemas_de_batalha_nunca_escondem_os_orfaos(
     mesa: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Teto 3: 2 batalhas com 1 problema cada, 2 itens órfãos e 1 lançamento órfão (5 problemas).
-    As batalhas vêm antes dos órfãos; ficam as 2 batalhas e o 1º item, e 2 são omitidos."""
+    """Teto 3, 5 batalhas com 1 problema cada e 2 itens órfãos (7 problemas). Os órfãos (item de
+    graça, cobrança sem batalha) têm a cota própria: aparecem os 3 primeiros problemas de batalha e
+    os 2 órfãos, depois das batalhas, e os 2 omitidos são os de batalha."""
     monkeypatch.setattr(audit, "_TETO_DE_PROBLEMAS", 3)
-    batalhas = [_montar(mesa, roll_gravado=500_000) for _ in range(2)]
+    batalhas = [_montar(mesa, roll_gravado=500_000) for _ in range(5)]
     itens = sorted((_item_de_batalha(mesa, uuid.uuid4()) for _ in range(2)), key=lambda i: i.pk)
-    _lancar(uuid.uuid4(), [(_carteira(mesa.ana), -ENTRADA), (mesa.sistema, ENTRADA)])
+
+    varredura = audit.scan_battles()
+
+    assert len(varredura.problemas) == 5
+    for batalha, problema in zip(batalhas[:3], varredura.problemas[:3], strict=True):
+        assert problema.startswith(f"batalha {batalha.pk}: ")
+    assert varredura.problemas[3:] == [_acusacao_do_item(i) for i in itens]
+    assert varredura.omitidos == 2
+    assert varredura.verificadas == 5
+
+
+def test_o_teto_vale_na_reconferencia_das_batalhas_da_corrida(
+    mesa: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Teto 3 e 5 batalhas lidas em lobby com cobrança, tratadas como "resolvidas depois de lidas":
+    a releitura as acha em lobby, e cada uma vira o problema "não foi possível conferir". Ficam 3,
+    e os 2 do resto contam em `omitidos` (o contador da reconferência chega à varredura)."""
+    monkeypatch.setattr(audit, "_TETO_DE_PROBLEMAS", 3)
+    batalhas = [_lobby_cobrado(mesa) for _ in range(5)]
+    monkeypatch.setattr(audit, "_resolvida_depois_de_lida", lambda _batalha: True)
+
+    varredura = audit.scan_battles()
+
+    esperados = [
+        _p(b, "não foi possível conferir (esperava resolved, está em lobby)") for b in batalhas[:3]
+    ]
+    assert varredura.problemas == esperados
+    assert varredura.omitidos == 2
+    assert varredura.verificadas == 0
+
+
+def test_a_reconferencia_soma_ao_que_a_varredura_ja_guardou_sem_contar_duas_vezes(
+    mesa: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Teto 3. A varredura já guarda 2 problemas (2 batalhas resolvidas quebradas); a reconferência
+    de 4 batalhas da corrida acha 4 problemas e, sozinha, guardaria 3 e omitiria 1. Na soma cabe 1
+    (a lista fecha em 3), 2 da reconferência passam do teto e o 1 que ela já omitira não se conta
+    duas vezes: 3 omitidos."""
+    monkeypatch.setattr(audit, "_TETO_DE_PROBLEMAS", 3)
+    quebradas = [_montar(mesa, roll_gravado=500_000) for _ in range(2)]
+    da_corrida = [_lobby_cobrado(mesa) for _ in range(4)]
+    monkeypatch.setattr(audit, "_resolvida_depois_de_lida", lambda _batalha: True)
 
     varredura = audit.scan_battles()
 
     assert len(varredura.problemas) == 3
-    assert varredura.problemas[0].startswith(f"batalha {batalhas[0].pk}: ")
-    assert varredura.problemas[1].startswith(f"batalha {batalhas[1].pk}: ")
-    assert varredura.problemas[2] == _acusacao_do_item(itens[0])
-    assert varredura.omitidos == 2
+    assert varredura.problemas[0].startswith(f"batalha {quebradas[0].pk}: ")
+    assert varredura.problemas[1].startswith(f"batalha {quebradas[1].pk}: ")
+    assert varredura.problemas[2] == _p(
+        da_corrida[0], "não foi possível conferir (esperava resolved, está em lobby)"
+    )
+    assert varredura.omitidos == 3
     assert varredura.verificadas == 2
 
 
@@ -928,7 +977,30 @@ def test_o_comando_diz_quantos_problemas_o_teto_omitiu_e_como_conferir_uma_batal
     assert str(erro.value).splitlines() == [
         "Batalhas inconsistentes:",
         *(_acusacao_do_item(i) for i in itens[:3]),
-        "... e mais 2 problema(s) omitido(s); confira uma batalha com --battle <id>",
+        _LINHA_DOS_OMITIDOS.format(2),
+    ]
+
+
+def test_o_comando_com_omitidos_nao_chama_de_total_o_que_so_guardou(
+    mesa: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Teto 3, 5 itens órfãos e só 2 linhas mostradas: a linha do resto conta os guardados que não
+    couberam nas 2 (1) e diz que o total é dos guardados, e a dos omitidos traz os 2 que o teto
+    cortou. O total real (5) não aparece como se fosse o dos guardados."""
+    from apps.battles.management.commands import audit_battles as comando
+
+    monkeypatch.setattr(audit, "_TETO_DE_PROBLEMAS", 3)
+    monkeypatch.setattr(comando, "_MAX_PROBLEMAS", 2)
+    itens = sorted((_item_de_batalha(mesa, uuid.uuid4()) for _ in range(5)), key=lambda i: i.pk)
+
+    with pytest.raises(CommandError) as erro:
+        call_command("audit_battles", stdout=io.StringIO())
+
+    assert str(erro.value).splitlines() == [
+        "Batalhas inconsistentes:",
+        *(_acusacao_do_item(i) for i in itens[:2]),
+        "... e mais 1 problema(s) guardado(s) (total guardado 3)",
+        _LINHA_DOS_OMITIDOS.format(2),
     ]
 
 
@@ -1545,6 +1617,10 @@ _LIMITES_DO_TEXTO = [
     pytest.param('Lobby e cancelada contam em "verificadas"', id="lobby-e-cancelada-contam"),
     pytest.param("mesma pick_index e o mesmo retrato do serviço", id="mesma-pick-index"),
     pytest.param('"(0 verificadas)" na varredura global', id="zero-na-varredura-global"),
+    pytest.param(
+        "no máximo 500 problemas de batalhas e 500 de órfãos", id="teto-de-problemas-no-help"
+    ),
+    pytest.param("a lista pode vir truncada", id="lista-truncada-no-help"),
 ]
 
 
