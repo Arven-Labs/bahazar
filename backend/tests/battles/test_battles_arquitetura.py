@@ -88,9 +88,7 @@ _SO_LEEM = ("audit.py", "management/commands/audit_battles.py")
 
 # Uma instrução `from ...`/`import ...` inteira: o resto da linha e, se abre parêntese, até fechá-lo
 # (`from . import (\n    models,\n    services,\n)`).
-_INSTRUCAO_DE_IMPORT = re.compile(
-    r"^[ \t]*(?:from|import)\b[^\n(]*(?:\([^)]*\))?[^\n]*", re.MULTILINE
-)
+_INSTRUCAO_DE_IMPORT = re.compile(r"^(?:from|import)\b[^\n(]*(?:\([^)]*\))?[^\n]*", re.MULTILINE)
 _IMPORT_DE_SERVICES = "import de services"
 
 
