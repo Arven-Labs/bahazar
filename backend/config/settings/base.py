@@ -157,7 +157,7 @@ REST_FRAMEWORK = {
         "market_listing_read": "120/min",  # lista e detalhe da vitrine; hipótese, sem fonte
         "case_read": "120/min",  # lista e detalhe da vitrine de caixas; hipótese, sem fonte
         "case_open": "30/min",  # POST /cases/{id}/open/; hipótese, sem fonte (o saldo limita)
-        "battle_read": "120/min",  # GET /battles/{id}/; hipótese, sem fonte
+        "battle_read": "121/min",  # GET /battles/{id}/; hipótese, sem fonte
         # POST /battles/ (criar) e {id}/join, leave e cancel dividem o balde; hipótese, sem fonte
         "battle_write": "30/min",
         # POST {id}/start: cobra e sorteia, e o saldo do outro jogador pode ser sondado por ele
