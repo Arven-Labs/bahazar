@@ -56,11 +56,6 @@ class Command(BaseCommand):
                 raise CommandError(f"Batalha não encontrada: {battle_id}")
         varredura = scan_battles(battle_id)
         problemas = varredura.problemas
-        if problemas:
-            mostradas = problemas[:_MAX_PROBLEMAS]
-            resto = len(problemas) - len(mostradas)
-            sufixo = f"\n... e mais {resto} problema(s) (total {len(problemas)})" if resto else ""
-            raise CommandError("Batalhas inconsistentes:\n" + "\n".join(mostradas) + sufixo)
         if battle_id is not None and varredura.verificadas == 0:
             # A batalha existia no `exists()` e a varredura não conferiu nenhuma: "coerentes (0
             # verificadas)" seria uma garantia falsa.
@@ -68,6 +63,11 @@ class Command(BaseCommand):
                 f"nenhuma batalha foi verificada para --battle {battle_id} "
                 "(sumiu depois da checagem?): nada a afirmar."
             )
+        if problemas:
+            mostradas = problemas[:_MAX_PROBLEMAS]
+            resto = len(problemas) - len(mostradas)
+            sufixo = f"\n... e mais {resto} problema(s) (total {len(problemas)})" if resto else ""
+            raise CommandError("Batalhas inconsistentes:\n" + "\n".join(mostradas) + sufixo)
         # Sem problemas, toda batalha lida foi conferida (as resolvidas durante a varredura, na
         # reconferência): o sucesso só sai quando nada ficou por conferir. "Verificadas" é a
         # contagem da própria varredura, não um `count()` à parte.
