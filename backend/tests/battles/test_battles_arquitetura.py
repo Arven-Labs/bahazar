@@ -71,6 +71,47 @@ def test_battles_nao_importa_trades_mercado_nem_amigos() -> None:
     assert achados == []
 
 
+_ESCRITAS = (".save(", ".create(", ".update(", ".delete(", "bulk_", "select_for_update")
+_SO_LEEM = ("audit.py", "management/commands/audit_battles.py")
+
+
+def _escreve_ou_trava(fonte: str) -> list[str]:
+    """O que no texto grava, apaga, trava ou abre transação (busca por texto, como o teste de
+    `cases`: é rede contra o erro ACIDENTAL, não fronteira de segurança)."""
+    return [p for p in (*_ESCRITAS, "transaction") if p in fonte]
+
+
+def test_a_auditoria_e_o_comando_so_leem() -> None:
+    """GUIDELINES 2: a auditoria só lê; gravar, travar e abrir transação é do serviço. Copiado de
+    `test_views_e_auditoria_so_leem...` de `tests/cases/test_cases_arquitetura.py`. Não há
+    `transaction.atomic()` nem `SET TRANSACTION`: a corrida lobby -> resolvida é tratada relendo o
+    status (`audit._conferir_batalha`), e não por snapshot."""
+    codigo = _codigo()
+    assert set(_SO_LEEM) <= set(codigo), "a auditoria ou o comando mudou de lugar"
+
+    achados = {nome: _escreve_ou_trava(codigo[nome]) for nome in _SO_LEEM}
+
+    assert achados == {nome: [] for nome in _SO_LEEM}
+
+
+@pytest.mark.parametrize(
+    ("fonte", "esperado"),
+    [
+        ("Battle.objects.filter(pk=1).update(status='x')", [".update("]),
+        ("batalha.save()", [".save("]),
+        ("Battle.objects.create(room=r)", [".create("]),
+        ("x.delete()", [".delete("]),
+        ("WalletTransaction.objects.bulk_create(l)", ["bulk_"]),
+        ("Battle.objects.select_for_update()", ["select_for_update"]),
+        ("with transaction.atomic():\n    pass", ["transaction"]),
+        ("Battle.objects.filter(pk=1).values_list('status')", []),
+    ],
+)
+def test_a_regra_de_somente_leitura_pega_o_que_deve(fonte: str, esperado: list[str]) -> None:
+    """A regra não passa vazia: cada escrita, trava ou transação é denunciada, e uma leitura não."""
+    assert _escreve_ou_trava(fonte) == esperado
+
+
 @pytest.mark.parametrize(
     ("fonte", "deve_recusar"),
     [

@@ -24,16 +24,19 @@ from typing import Any
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.db import connection
 
 from apps.accounts.models import User
 from apps.battles import audit, services
 from apps.battles.models import Battle, BattleRound, BattleStatus
 from apps.cases import rules
+from apps.cases.models import CaseStatus
 from apps.catalog.models import Skin
 from apps.economy.models import Wallet, WalletTransaction
 from apps.economy.services import ensure_wallet, get_system_wallet
 from apps.inventory.models import SkinInstance
 
+from ..cases.conftest import caixa_com_drops
 from .conftest import (
     BARATA,
     CARA,
@@ -52,14 +55,16 @@ POTE = 2 * ENTRADA
 
 @pytest.fixture
 def mesa(cena: SimpleNamespace) -> SimpleNamespace:
-    """O grupo da `cena` com a caixa de duas skins e as carteiras de ana, bruno, dora e eva abertas
-    (dora e eva só recebem linhas de ledger erradas)."""
+    """O grupo da `cena` com a caixa de duas skins e as carteiras de ana, bruno, carla, dora e eva
+    abertas (por padrão só ana e bruno jogam; carla, dora e eva recebem linhas de ledger erradas ou
+    entram nas batalhas de 3 jogadores)."""
     c = caixa_de_duas_skins()
-    for jogador in (cena.ana, cena.bruno, cena.dora, cena.eva):
+    for jogador in (cena.ana, cena.bruno, cena.carla, cena.dora, cena.eva):
         ensure_wallet(jogador)
     return SimpleNamespace(
         ana=cena.ana,
         bruno=cena.bruno,
+        carla=cena.carla,
         dora=cena.dora,
         eva=cena.eva,
         sala=cena.sala,
@@ -117,26 +122,44 @@ def _montar(mesa: SimpleNamespace, **o: Any) -> Battle:
     """Uma batalha RESOLVIDA e coerente, gravada pelo ORM, com `o` para estragar uma coisa de cada
     vez.
 
-    Chaves de `o`: `rolls` (usuário -> rolls, uma rodada por roll), `vencedor` (dono dos itens e
+    Chaves de `o`: `jogadores` (a ana primeiro, que é a criadora; padrão ana e bruno), `rounds`
+    (padrão 2), `max_players` (padrão 4) e `caixa` (padrão a da mesa, de 500; a entrada de cada
+    um é `caixa.price x rounds`), `rolls` (usuário -> rolls, uma rodada por roll; padrão: a ana
+    sorteia a `cara` e depois só `barata`, os outros só `barata`), `vencedor` (dono dos itens e
     vencedor), `desempate`, `sorteio` (o retrato que decide a skin de cada roll) e `retrato` (o que
     se grava na batalha, por padrão o `sorteio`), `linhas` (o ledger da entrada), `vezes` (grava o
     lançamento mais de uma vez), `extras` (linhas a mais no mesmo lançamento), `ref_do_ledger` e
     `ref_do_sistema`. Só na 1ª rodada da ana: `roll_gravado` (a skin segue o roll de `rolls`),
-    `skin_do_item`, `via` e `ref_do_item`.
+    `skin_do_item`, `via`, `ref_do_item` e `float_da_instancia`.
     """
+    caixa = o.get("caixa", mesa.c.caixa)
+    jogadores = o.get("jogadores", [mesa.ana, mesa.bruno])
+    rounds = o.get("rounds", 2)
     batalha = lobby_direto(
-        mesa.sala, mesa.ana, mesa.c.caixa, jogadores=[mesa.bruno], rounds=2, max_players=4
+        mesa.sala,
+        mesa.ana,
+        caixa,
+        jogadores=[j for j in jogadores if j != mesa.ana],
+        rounds=rounds,
+        max_players=o.get("max_players", 4),
     )
     vencedor = o.get("vencedor", mesa.ana)
     sorteio = o.get("sorteio", mesa.padrao)
-    for jogador, rolls in o.get("rolls", _rolls_padrao(mesa)).items():
+    todos_os_rolls = o.get(
+        "rolls",
+        {
+            j: [CARA, *[BARATA] * (rounds - 1)] if j == mesa.ana else [BARATA] * rounds
+            for j in jogadores
+        },
+    )
+    for jogador, rolls in todos_os_rolls.items():
         for numero, roll in enumerate(rolls, start=1):
             a = o if (jogador, numero) == (mesa.ana, 1) else {}
             skin = _skin_do_sorteio(mesa, sorteio, roll)
             instancia = SkinInstance.objects.create(
                 owner=vencedor,
                 skin=a.get("skin_do_item", skin),
-                float_value=Decimal("0.5"),
+                float_value=Decimal(a.get("float_da_instancia", "0.5")),
                 acquired_via=a.get("via", "battle_win"),
                 acquired_ref_id=a.get("ref_do_item", batalha.pk),
             )
@@ -150,9 +173,13 @@ def _montar(mesa: SimpleNamespace, **o: Any) -> Battle:
                 instance=instancia,
                 value=skin.reference_price,
             )
+    entrada = caixa.price * rounds
     linhas = o.get(
         "linhas",
-        [(_carteira(mesa.ana), -ENTRADA), (_carteira(mesa.bruno), -ENTRADA), (mesa.sistema, POTE)],
+        [
+            *[(_carteira(j), -entrada) for j in jogadores],
+            (mesa.sistema, entrada * len(jogadores)),
+        ],
     )
     for _ in range(o.get("vezes", 1)):
         grupo = uuid.uuid4()
@@ -689,7 +716,7 @@ def test_o_comando_diz_quantas_batalhas_verificou(mesa: SimpleNamespace) -> None
     _montar(mesa)
     call_command("audit_battles", stdout=cheio)
 
-    assert "íntegras" in vazio.getvalue()
+    assert "coerentes" in vazio.getvalue()
     assert "0 verificadas" in vazio.getvalue()
     assert "2 verificadas" in cheio.getvalue()
 
@@ -740,3 +767,353 @@ def test_o_comando_limita_as_linhas_do_erro_e_diz_o_total(
     assert linhas[0] == "Batalhas inconsistentes:"
     assert len(linhas) == 1 + 2 + 1  # o título, 2 problemas e a linha do resto
     assert linhas[-1] == "... e mais 1 problema(s) (total 3)"
+
+
+def test_o_comando_com_problemas_no_limite_exato_nao_diz_que_ha_mais(
+    mesa: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from apps.battles.management.commands import audit_battles as comando
+
+    monkeypatch.setattr(comando, "_MAX_PROBLEMAS", 2)
+    for _ in range(2):
+        _montar(mesa, roll_gravado=500_000)  # 2 batalhas quebradas, 1 problema cada
+
+    with pytest.raises(CommandError) as erro:
+        call_command("audit_battles", stdout=io.StringIO())
+
+    linhas = str(erro.value).splitlines()
+    assert linhas[0] == "Batalhas inconsistentes:"
+    assert len(linhas) == 1 + 2  # o título e os 2 problemas, sem a linha do resto
+
+
+def test_o_comando_recusa_battle_vazio_em_vez_de_auditar_tudo(mesa: SimpleNamespace) -> None:
+    """`--battle ""` é erro de uso: não pode virar a auditoria global (e dizer "coerentes")."""
+    _montar(mesa)
+
+    with pytest.raises(CommandError, match="não é um UUID"):
+        call_command("audit_battles", "--battle", "", stdout=io.StringIO())
+
+
+def test_o_comando_diz_o_que_a_auditoria_nao_prova(mesa: SimpleNamespace) -> None:
+    """O texto de sucesso diz que as batalhas estão coerentes, não provadas: lista o que fica de
+    fora, e com `--battle` diz também que os órfãos não foram varridos."""
+    batalha = _montar(mesa)
+    global_, filtrada = io.StringIO(), io.StringIO()
+
+    call_command("audit_battles", stdout=global_)
+    call_command("audit_battles", "--battle", str(batalha.pk), stdout=filtrada)
+
+    for saida in (global_.getvalue(), filtrada.getvalue()):
+        assert "coerentes (1 verificadas)" in saida
+        assert "aleatoriedade" in saida
+        assert "dono atual dos itens" in saida
+        assert "audit_ledger" in saida
+    assert "órfãos" not in global_.getvalue()
+    assert "órfãos" in filtrada.getvalue()
+
+
+# --- 3 jogadores e 3 rodadas: nada pode depender de "2" -------------------------------------------
+
+
+def _ids(*usuarios: User) -> list[uuid.UUID]:
+    return sorted(u.pk for u in usuarios)
+
+
+def _trio(mesa: SimpleNamespace, **o: Any) -> Battle:
+    """Ana, bruno e dora, 3 rodadas: entrada de 1.500 por jogador (500 x 3) e pote de 4.500."""
+    return _montar(mesa, jogadores=[mesa.ana, mesa.bruno, mesa.dora], rounds=3, **o)
+
+
+def _empate_de_3(mesa: SimpleNamespace, indice: int, /, **o: Any) -> Battle:
+    """Os três com 1.000 (`cara` + 2 `barata`): empate a 3, o desempate `indice` escolhe o líder
+    de mesma posição na lista por id."""
+    jogadores = [mesa.ana, mesa.bruno, mesa.dora]
+    por_id = {u.pk: u for u in jogadores}
+    padrao: dict[str, Any] = {
+        "rolls": {u: [CARA, BARATA, BARATA] for u in jogadores},
+        "vencedor": por_id[_ids(*jogadores)[indice]],
+        "desempate": indice,
+    }
+    return _trio(mesa, **{**padrao, **o})
+
+
+def test_uma_batalha_de_3_jogadores_e_3_rodadas_passa(mesa: SimpleNamespace) -> None:
+    batalha = _trio(mesa)
+
+    assert WalletTransaction.objects.filter(kind="battle_entry", ref_id=batalha.pk).count() == 4
+    assert BattleRound.objects.filter(battle=batalha).count() == 9
+    assert SkinInstance.objects.filter(acquired_ref_id=batalha.pk).count() == 9
+    assert audit.audit_battles() == []
+
+
+@pytest.mark.parametrize("desempate", [0, 1, 2])
+def test_um_empate_a_3_passa_com_cada_desempate_possivel(
+    mesa: SimpleNamespace, desempate: int
+) -> None:
+    batalha = _empate_de_3(mesa, desempate)
+
+    assert batalha.tiebreak_roll == desempate
+    assert audit.audit_battles() == []
+
+
+def test_acusa_o_desempate_fora_da_faixa_de_3_empatados(mesa: SimpleNamespace) -> None:
+    """Com 3 empatados o desempate vai de 0 a 2; o 3 ainda passa no CHECK do banco (0 a 3)."""
+    batalha = _empate_de_3(mesa, 0, desempate=3)
+
+    assert audit.audit_battles() == [
+        _p(batalha, "o desempate 3 está fora de 0 a 2 (empate entre 3)")
+    ]
+
+
+def test_acusa_o_pote_de_2_entradas_numa_batalha_de_3(mesa: SimpleNamespace) -> None:
+    linhas = [(_carteira(u), -1_500) for u in (mesa.ana, mesa.bruno, mesa.dora)]
+    batalha = _trio(mesa, linhas=[*linhas, (mesa.sistema, 3_000)])
+
+    assert audit.audit_battles() == [
+        _p(batalha, "o ledger não soma zero"),
+        _p(batalha, "o crédito da carteira system no ledger é [3000], esperado [4500]"),
+    ]
+
+
+def test_acusa_a_entrada_sem_o_numero_de_rodadas_numa_batalha_de_3(mesa: SimpleNamespace) -> None:
+    """500 x 2 = 1.000 por jogador em vez de 500 x 3 = 1.500 (soma zero, 4 linhas)."""
+    linhas = [(_carteira(u), -1_000) for u in (mesa.ana, mesa.bruno, mesa.dora)]
+    batalha = _trio(mesa, linhas=[*linhas, (mesa.sistema, 3_000)])
+
+    assert audit.audit_battles() == [
+        *(
+            _p(batalha, f"o débito do jogador {uid} no ledger é [-1000], esperado [-1500]")
+            for uid in _ids(mesa.ana, mesa.bruno, mesa.dora)
+        ),
+        _p(batalha, "o crédito da carteira system no ledger é [3000], esperado [4500]"),
+    ]
+
+
+def test_acusa_as_linhas_a_mais_numa_batalha_de_3(mesa: SimpleNamespace) -> None:
+    """4 linhas esperadas (3 jogadores e o system): 6 gravadas, com soma e valores certos."""
+    extras = [(_carteira(mesa.eva), 5, "battle_entry"), (_carteira(mesa.carla), -5, "battle_entry")]
+    batalha = _trio(mesa, extras=extras)
+
+    assert audit.audit_battles() == [_p(batalha, "o ledger não tem 4 linhas (tem 6)")]
+
+
+def test_acusa_as_rodadas_de_2_numa_batalha_de_3_rodadas(mesa: SimpleNamespace) -> None:
+    """Só as rodadas 1 e 2 de cada um: o número esperado vem de `rounds`, não de uma constante."""
+    jogadores = [mesa.ana, mesa.bruno, mesa.dora]
+    rolls = {u: [CARA, BARATA] if u == mesa.ana else [BARATA, BARATA] for u in jogadores}
+    batalha = _trio(mesa, rolls=rolls)
+
+    assert audit.audit_battles() == [
+        _p(batalha, "faltam 3 e sobram 0 rodadas (esperado 9: jogadores x rodadas)")
+    ]
+
+
+# --- cada caixa com o seu retrato e o seu preço ---------------------------------------------------
+
+
+def test_cada_batalha_e_conferida_contra_o_retrato_e_o_preco_da_sua_caixa(
+    mesa: SimpleNamespace,
+) -> None:
+    """Duas caixas: a de 500 (500k/500k) e a de 700 (600k/400k). Uma batalha honesta de cada, e uma
+    terceira, da caixa de 700, com o retrato da caixa de 500: só ela é acusada (se o retrato ou o
+    preço da primeira caixa lida valesse para todas, uma das honestas seria acusada)."""
+    c = mesa.c
+    caixa700 = caixa_com_drops(
+        [(c.cara, 600_000), (c.barata, 400_000)],
+        price=700,
+        status=CaseStatus.PUBLISHED,
+        name="Caixa de 700",
+    )
+    retrato700 = rules.snapshot_of([(c.cara.pk, 600_000), (c.barata.pk, 400_000)])
+    _montar(mesa)
+    _montar(mesa, caixa=caixa700, sorteio=retrato700)
+    errada = _montar(mesa, caixa=caixa700, sorteio=retrato700, retrato=mesa.padrao)
+
+    assert audit.audit_battles() == [_p(errada, "o retrato difere dos drops da caixa")]
+
+
+def test_acusa_o_item_que_aponta_para_outra_batalha_que_existe(mesa: SimpleNamespace) -> None:
+    """O item da rodada 1 da batalha B é de A (que existe): A acusa o item que nenhuma rodada sua
+    sorteou, e B acusa a rodada. Nenhum é órfão."""
+    a = _montar(mesa)
+    b = _montar(mesa, ref_do_item=a.pk)
+    item = SkinInstance.objects.get(
+        battle_round__battle=b, battle_round__round_number=1, battle_round__user=mesa.ana
+    )
+
+    assert audit.audit_battles() == [
+        _p(a, f"a instância {item.pk} diz ser prêmio desta batalha, mas nenhuma rodada a sorteou"),
+        _p(b, f"rodada 1 do jogador {mesa.ana.pk}: a instância aponta para outra batalha"),
+    ]
+
+
+# --- retratos esquisitos -------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("retrato", [{}, []], ids=["objeto-vazio", "lista-vazia"])
+def test_acusa_o_retrato_vazio(mesa: SimpleNamespace, retrato: Any) -> None:
+    batalha = _montar(mesa, retrato=retrato)
+
+    assert audit.audit_battles() == [
+        _p(batalha, "retrato com pesos inválidos: a caixa precisa de pelo menos um drop"),
+        _p(batalha, "o retrato difere dos drops da caixa"),
+    ]
+
+
+def test_acusa_o_retrato_com_peso_que_nao_e_inteiro(mesa: SimpleNamespace) -> None:
+    c = mesa.c
+    retrato = [
+        {"skin_id": str(c.cara.pk), "weight": "5"},
+        {"skin_id": str(c.barata.pk), "weight": 500_000},
+    ]
+    batalha = _montar(mesa, retrato=retrato)
+
+    assert audit.audit_battles() == [
+        _p(batalha, "retrato com pesos inválidos: peso fora de 1 a 1000000: '5'"),
+        _p(batalha, "o retrato difere dos drops da caixa"),
+    ]
+
+
+# --- lançamentos de outro kind que apontam para a batalha ----------------------------------------
+
+
+def test_acusa_lancamento_de_outro_kind_que_aponta_para_a_batalha(mesa: SimpleNamespace) -> None:
+    """Um `adjustment` com o `ref_id` da batalha (grupo à parte do da entrada): ninguém deveria
+    escrever isso; a auditoria manda revisar."""
+    batalha = _montar(mesa)
+    grupo = _lancar(batalha.pk, [(_carteira(mesa.ana), 5), (mesa.sistema, -5)], tipo="adjustment")
+
+    assert audit.audit_battles() == [
+        _p(batalha, f"o lançamento {grupo} de kind adjustment aponta para esta batalha: revisar")
+    ]
+
+
+def test_lancamento_de_outro_kind_com_ref_de_outra_coisa_nao_acusa(mesa: SimpleNamespace) -> None:
+    """Um `adjustment` com um UUID qualquer em `ref_id` não tem a ver com a batalha."""
+    _montar(mesa)
+    _lancar(uuid.uuid4(), [(_carteira(mesa.ana), 5), (mesa.sistema, -5)], tipo="adjustment")
+
+    assert audit.audit_battles() == []
+
+
+# --- float, jogadores e o que lobby e cancelada não podem ter ------------------------------------
+
+
+def test_acusa_o_float_da_instancia_diferente_do_da_rodada(mesa: SimpleNamespace) -> None:
+    batalha = _montar(mesa, float_da_instancia="0.6")
+
+    assert audit.audit_battles() == [
+        _p(batalha, f"rodada 1 do jogador {mesa.ana.pk}: o float da instância difere do da rodada")
+    ]
+
+
+def test_acusa_a_batalha_resolvida_com_um_jogador_so(mesa: SimpleNamespace) -> None:
+    """Os triggers só exigem que o vencedor seja jogador: o ORM monta uma batalha de 1 pessoa, com
+    o ledger de 2 linhas (débito de 1.000 e pote de 1.000) coerente com ela."""
+    batalha = _montar(mesa, jogadores=[mesa.ana])
+
+    assert audit.audit_battles() == [_p(batalha, "1 jogadores, esperado de 2 a 4")]
+
+
+def test_acusa_a_batalha_resolvida_com_mais_jogadores_que_o_teto(mesa: SimpleNamespace) -> None:
+    batalha = _montar(mesa, jogadores=[mesa.ana, mesa.bruno, mesa.dora], max_players=2)
+
+    assert audit.audit_battles() == [_p(batalha, "3 jogadores, esperado de 2 a 2")]
+
+
+@pytest.mark.parametrize("status", ["lobby", "cancelled"])
+def test_acusa_rodada_gravada_em_batalha_que_nao_foi_resolvida(
+    mesa: SimpleNamespace, status: str
+) -> None:
+    """A rodada entra com a batalha em lobby (o trigger a exige assim) e a batalha vai a cancelada
+    depois. O item da rodada aponta para OUTRA batalha em lobby, que o acusa por ser prêmio dela:
+    assim a primeira só tem a rodada a ser acusada."""
+    batalha = lobby_direto(mesa.sala, mesa.ana, mesa.c.caixa, jogadores=[mesa.bruno])
+    outra = lobby_direto(mesa.sala, mesa.ana, mesa.c.caixa, jogadores=[mesa.bruno])
+    item = SkinInstance.objects.create(
+        owner=mesa.ana,
+        skin=mesa.c.cara,
+        float_value=Decimal("0.5"),
+        acquired_via="battle_win",
+        acquired_ref_id=outra.pk,
+    )
+    BattleRound.objects.create(
+        battle=batalha,
+        user=mesa.ana,
+        round_number=1,
+        roll=CARA,
+        skin=mesa.c.cara,
+        float_value=Decimal("0.5"),
+        instance=item,
+        value=mesa.c.cara.reference_price,
+    )
+    Battle.objects.filter(pk=batalha.pk).update(status=status)
+
+    assert audit.audit_battles() == [
+        _p(batalha, f"está em {status}, mas há 1 rodada(s) gravada(s)"),
+        _p(outra, f"está em lobby, mas a instância {item.pk} diz ser prêmio dela"),
+    ]
+
+
+@pytest.mark.parametrize("status", ["lobby", "cancelled"])
+@pytest.mark.parametrize(
+    ("campo", "valor", "texto"),
+    [
+        ("tiebreak_roll", 1, "tem desempate gravado (1)"),
+        ("drops_snapshot", [], "tem retrato dos drops gravado"),
+    ],
+    ids=["desempate", "retrato"],
+)
+def test_acusa_desempate_ou_retrato_gravado_em_batalha_que_nao_foi_resolvida(
+    mesa: SimpleNamespace, status: str, campo: str, valor: Any, texto: str
+) -> None:
+    """Os triggers da 0003 só deixam gravar as duas colunas na transição para `resolved`, então o
+    caso só existe com os triggers desligados (dono da tabela, `DISABLE TRIGGER`, ADR 0023): o
+    teste os desliga na própria transação (`session_replication_role`, o usuário do banco de
+    teste é dono)."""
+    batalha = lobby_direto(mesa.sala, mesa.ana, mesa.c.caixa, jogadores=[mesa.bruno], status=status)
+    with connection.cursor() as cursor:
+        cursor.execute("SET LOCAL session_replication_role = replica")
+        Battle.objects.filter(pk=batalha.pk).update(**{campo: valor})
+        cursor.execute("SET LOCAL session_replication_role = origin")
+
+    assert audit.audit_battles() == [_p(batalha, f"está em {status}, mas {texto}")]
+
+
+# --- a corrida lobby -> resolvida durante a varredura --------------------------------------------
+
+
+def test_batalha_que_foi_resolvida_durante_a_varredura_nao_e_acusada_como_lobby(
+    mesa: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A varredura lê a lista das batalhas e, DEPOIS, o ledger do lote: uma batalha lida em lobby
+    pode ter sido resolvida (cobrada, com itens) no meio. Aqui a leitura do lote a resolve logo
+    depois de ler: a batalha em memória ainda é `lobby` e o lote já tem a cobrança. Reler o
+    status e descartar o achado evita o falso positivo (a próxima varredura a lê como resolvida)."""
+    batalha = lobby_direto(mesa.sala, mesa.ana, mesa.c.caixa, jogadores=[mesa.bruno])
+    linhas = [
+        (_carteira(mesa.ana), -ENTRADA),
+        (_carteira(mesa.bruno), -ENTRADA),
+        (mesa.sistema, POTE),
+    ]
+    _lancar(batalha.pk, linhas)
+    ler = audit._ler_lote
+
+    def ler_e_resolver(lote: list[Battle]) -> Any:
+        dados = ler(lote)
+        Battle.objects.filter(pk=batalha.pk).update(status=BattleStatus.RESOLVED, winner=mesa.ana)
+        return dados
+
+    monkeypatch.setattr(audit, "_ler_lote", ler_e_resolver)
+
+    assert audit.audit_battles() == []
+
+
+def test_cobranca_em_lobby_sem_corrida_continua_acusada(mesa: SimpleNamespace) -> None:
+    """O controle da corrida: sem a resolução no meio, o status relido ainda é lobby e a cobrança
+    continua acusada (e a auditoria não mexe no status)."""
+    batalha = lobby_direto(mesa.sala, mesa.ana, mesa.c.caixa, jogadores=[mesa.bruno])
+    _lancar(batalha.pk, [(_carteira(mesa.ana), -ENTRADA), (mesa.sistema, ENTRADA)])
+
+    assert audit.audit_battles() == [_p(batalha, "está em lobby, mas há 2 linha(s) battle_entry")]
+    assert Battle.objects.get(pk=batalha.pk).status == BattleStatus.LOBBY
