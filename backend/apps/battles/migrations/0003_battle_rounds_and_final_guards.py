@@ -21,11 +21,11 @@ from django.db import migrations, models
 #       valor só em `lobby -> resolved`, e gravados não mudam nem voltam a nulo. Regravar o mesmo
 #       valor (um `save()` completo) passa. Coluna nova que a 5.2b2 ou a 5.2c acrescentar nasce
 #       livre: refazer a função numa 0004.
-#    Limite conhecido da regra 7 e do trigger de INSERT de rodada (item 4): o `FOR SHARE` na linha
-#    do jogador e o `FOR SHARE` na batalha do guard abaixo têm ordem oposta (batalha -> jogador na resolução; jogador -> batalha num
-#    `DELETE` direto do jogador). Os serviços travam a batalha antes de qualquer jogador, então o
-#    ciclo só existe por SQL direto ou admin, e quem sobra vê o estado certo (um dos dois aborta
-#    com `deadlock detected`). Hipótese do auditor, não medida por `pg_locks`.
+#    Limite conhecido, MEDIDO 2026-12-05 (#1120, tests/battles/test_for_share_regra7.py): a ordem
+#    oposta dos `FOR SHARE` (batalha -> jogador na resolução; jogador -> batalha num `DELETE`
+#    direto do jogador) forma ciclo (`deadlock detected`, um aborta). A regra 7 NÃO é a causa
+#    única: o guard da rodada (linha 187) o forma no fluxo do `start_battle`; o `DELETE` direto só
+#    vem de SQL ou admin. Nenhum teste exige os `FOR SHARE` das linhas 146 e 179. Ver ADR 0016.
 # 2. `battles_battle_insert_guard`: a batalha só NASCE em `lobby`, sem vencedor, `tiebreak_roll` nem
 #    `drops_snapshot` (decisão do dono, 2026-12-02, que revogou o "INSERT livre" da 0002: sem ele
 #    um INSERT já `resolved` contornava as regras 7 e 8).
