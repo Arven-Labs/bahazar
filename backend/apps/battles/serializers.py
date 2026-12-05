@@ -106,7 +106,7 @@ def battle_data(batalha: Battle) -> dict[str, Any]:
             "price": batalha.case.price,
         },
         "rounds": batalha.rounds,
-        "max_players": batalha.max_players,
+        "max_players": batalha.rounds,
         "status": batalha.status,
         "entry_price": rules.entry_price(batalha.case.price, batalha.rounds),
         "creator": batalha.creator.username,
