@@ -797,6 +797,7 @@ def test_omitidos_e_a_soma_dos_omitidos_de_batalha_e_de_orfaos(
         assert problema.startswith(f"batalha {batalha.pk}: ")
     assert varredura.problemas[3:] == [_acusacao_do_item(i) for i in itens[:3]]
     assert varredura.omitidos == 4
+    assert varredura.orfaos == 3  # só os guardados, sem somar os omitidos
 
 
 def test_o_teto_vale_na_reconferencia_das_batalhas_da_corrida(
@@ -1048,6 +1049,36 @@ def test_o_comando_conta_os_orfaos_que_ficaram_fora_das_linhas_mostradas(
         "... e mais 4 problema(s) (total 6)",
         "... entre os guardados não mostrados: 2 de batalha, 2 órfão(s) "
         "(item de graça ou cobrança sem batalha)",
+    ]
+
+
+def test_a_linha_dos_orfaos_nao_mostrados_conta_so_os_guardados(
+    mesa: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Teto 3, 5 batalhas quebradas, 5 itens órfãos e 2 linhas mostradas: a lista guarda 6 (3 de
+    batalha e 3 órfãos), 4 ficam fora das linhas mostradas, e destes 3 são órfãos e 1 é de batalha.
+    A linha de contagem não soma os 4 omitidos pelo teto (2 de cada grupo); eles vêm na linha
+    seguinte."""
+    from apps.battles.management.commands import audit_battles as comando
+
+    monkeypatch.setattr(audit, "_TETO_DE_PROBLEMAS", 3)
+    monkeypatch.setattr(comando, "_MAX_PROBLEMAS", 2)
+    batalhas = [_montar(mesa, roll_gravado=500_000) for _ in range(5)]
+    for _ in range(5):
+        _item_de_batalha(mesa, uuid.uuid4())
+
+    with pytest.raises(CommandError) as erro:
+        call_command("audit_battles", stdout=io.StringIO())
+
+    linhas = str(erro.value).splitlines()
+    assert linhas[0] == "Batalhas inconsistentes:"
+    assert linhas[1].startswith(f"batalha {batalhas[0].pk}: ")
+    assert linhas[2].startswith(f"batalha {batalhas[1].pk}: ")
+    assert linhas[3:] == [
+        "... e mais 4 problema(s) guardado(s) (total guardado 6)",
+        "... entre os guardados não mostrados: 1 de batalha, 3 órfão(s) "
+        "(item de graça ou cobrança sem batalha)",
+        _LINHA_DOS_OMITIDOS.format(4),
     ]
 
 
@@ -1687,7 +1718,6 @@ _LIMITES_DO_TEXTO = [
     pytest.param("mesma pick_index e o mesmo retrato do serviço", id="mesma-pick-index"),
     pytest.param('"(0 verificadas)" na varredura global', id="zero-na-varredura-global"),
     pytest.param("a lista pode vir truncada", id="lista-truncada-no-help"),
-    pytest.param("mostra só as primeiras 50 linhas", id="so-50-linhas-no-help"),
 ]
 
 
@@ -1717,6 +1747,13 @@ def test_a_ajuda_do_comando_cita_o_teto_que_a_auditoria_tem() -> None:
 
     teto = audit._TETO_DE_PROBLEMAS
     assert f"no máximo {teto} problemas de batalhas e {teto} de órfãos" in comando.Command.help
+
+
+def test_a_ajuda_do_comando_diz_quantas_linhas_a_mensagem_mostra() -> None:
+    """O número do `help` é o do limite de linhas do comando, lido na hora."""
+    from apps.battles.management.commands import audit_battles as comando
+
+    assert f"mostra só as primeiras {comando._MAX_PROBLEMAS} linhas" in comando.Command.help
 
 
 def test_o_comando_sem_batalha_e_com_um_item_orfao_e_erro_e_nao_coerente(
