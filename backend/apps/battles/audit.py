@@ -113,7 +113,7 @@ def _conferir_retrato(
 ) -> tuple[list[str], _Retrato | None]:
     """O retrato gravado: válido, na ordem e igual ao da caixa. Devolve também o retrato a usar
     para reproduzir o sorteio das rodadas (`None` se malformado ou com pesos inválidos)."""
-    retrato = batalha.drops_snapshot
+    retrato: Any = batalha.drops_snapshot  # JSON qualquer: pode estar nulo ou malformado
     try:
         ids = [str(d["skin_id"]) for d in retrato]
         pesos = [d["weight"] for d in retrato]
