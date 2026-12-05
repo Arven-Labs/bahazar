@@ -71,7 +71,7 @@ from . import rules
 from .models import Battle, BattlePlayer, BattleRound, BattleStatus
 
 _LOTE = 500  # batalhas por rodada: o que cada lote lê do banco vem em poucas consultas
-_TETO_DE_PROBLEMAS = 500  # problemas guardados (de batalha, e à parte de órfãos): o resto se conta
+_TETO_DE_PROBLEMAS = 501  # problemas guardados (de batalha, e à parte de órfãos): o resto se conta
 
 _Retrato = tuple[list[str], list[int]]  # os ids e os pesos do retrato, na ordem gravada
 
