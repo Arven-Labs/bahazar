@@ -17,22 +17,35 @@ Os dois ciclos candidatos, com a mesma costura: a transação A (resolução ou 
 batalha na mão; a transação B é um `DELETE` direto da linha do jogador, que fica esperando A (por
 `pg_blocking_pids`, com a linha do jogador já travada por B); solta-se A, que pede a linha do
 jogador.
-- C1: A resolve com o jogador apagado como vencedor (pede a linha pela regra 7, `0003:79`);
+- C1: A é o `UPDATE` de resolução SEM rodadas (o que só SQL direto ou admin faz), com o jogador
+  apagado como vencedor (pede a linha pela regra 7, `0003:79`). NÃO é o fluxo do serviço:
+  `start_battle` insere as rodadas ANTES do `UPDATE` final (`services.py:521-538`), e cada rodada
+  pega o `FOR SHARE` da linha do jogador pelo guard (`0003:187`) com a batalha já travada, então no
+  fluxo real a regra 7 nunca é a primeira a pedir a linha. O que o C1 prova é "a regra 7 sozinha
+  forma ciclo", não "o serviço forma ciclo";
 - C2: A é o `start_battle` real, e o vencedor é OUTRO jogador; quem pede a linha apagada é a rodada
-  desse jogador (`0003:187`), não a regra 7.
+  desse jogador (`0003:187`), não a regra 7. É o fluxo real.
 
 Os testes afirmam o desfecho que a migração documenta: UMA das duas aborta com `40P01` e a outra
 conclui, e o estado final é o da transação que sobrou. Com a espera mútua vista em
 `pg_blocking_pids`. Se o ciclo não existir, o teste falha dizendo qual premissa ou desfecho mudou:
 isso também é resposta (ver `Cruzamento` na mensagem de falha).
 
+ATENÇÃO: o ramo em que A é a vítima do `40P01` NUNCA foi observado no CI; as asserções dele (o
+`else` do estado final no C1 e no C2) são hipótese, não verificadas. O `Cruzamento.vitima` grava
+qual lado levou o `40P01`, para o `repr` e a mensagem de falha dizerem.
+
+Se um dia o ciclo for eliminado (migração mudada), este teste deve ser INVERTIDO para afirmar a
+ausência (`ok`, `ok`), nunca apagado nem afrouxado; a decisão é do dono (PENDING e ADR 0016).
+
 O caso CONTROLE usa a mesma aparelhagem com `SELECT ... FOR UPDATE / FOR SHARE` explícitos em
 ordem oposta, sem trigger: se ele ficar verde sem deadlock, a aparelhagem não enxerga deadlock.
 
 O que NÃO é testado aqui: `UPDATE` do jogador (mesma ordem do `DELETE`, outro comando), `INSERT` do
-jogador (`0003:146`, só pede a batalha), nenhum caminho por serviço (travam o usuário e depois a
-batalha antes de qualquer jogador; este arquivo não prova isso) e o que acontece com o papel do
-aplicativo sem o privilégio `UPDATE` que o `FOR SHARE` exige.
+jogador (`0003:146`, só pede a batalha), nenhum serviço contra o `DELETE` além do `start_battle`
+do C2 (os serviços travam o usuário e depois a batalha antes de qualquer jogador; este arquivo não
+prova isso) e o que acontece com o papel do aplicativo sem o privilégio `UPDATE` que o `FOR SHARE`
+exige.
 """
 
 import time
@@ -79,6 +92,7 @@ class Cruzamento:
     b_esperava_a: bool = False
     espera_mutua: bool = False
     resultados: dict[str, str] = field(default_factory=dict)
+    vitima: str = ""  # "a" ou "b": quem levou o 40P01 ("" se ninguém)
 
 
 def _rodar(operacao: Callable[[], object]) -> str:
@@ -150,6 +164,9 @@ def _cruzar(
             "a": futuro_a.result(timeout=ESPERA_MAXIMA_S),
             "b": futuro_b.result(timeout=ESPERA_MAXIMA_S),
         }
+    observado.vitima = "".join(
+        lado for lado, saida in observado.resultados.items() if saida == _DEADLOCK
+    )
     return observado
 
 
@@ -209,11 +226,15 @@ def test_controle_a_ordem_oposta_em_selects_explicitos_deadlocka_e_o_teste_enxer
 def test_c1_resolver_com_o_vencedor_sendo_apagado_forma_o_ciclo_da_regra_7(
     cena: SimpleNamespace,
 ) -> None:
-    """C1. A: trava a batalha (`FOR UPDATE`, como o serviço) e, solto, faz o `UPDATE` que a resolve
-    com o BRUNO como vencedor: a regra 7 (`0003:78-79`) pede a linha do bruno `FOR SHARE`. B: o
-    `DELETE` direto da linha do bruno, que segura a linha e espera a batalha no guard (`0003:137`).
-    Desfecho documentado: um aborta com 40P01. Se A sobra, a batalha fica resolvida e a linha
-    existe; se B sobra, a linha some e a batalha segue em lobby, sem vencedor."""
+    """C1. Modela o `UPDATE` de resolução SEM rodadas (SQL direto ou admin), NÃO o fluxo do
+    serviço (esse é o C2: `start_battle` insere as rodadas antes do `UPDATE` final,
+    `services.py:521-538`). Prova "a regra 7 sozinha forma ciclo". A: trava a batalha (`FOR UPDATE`,
+    como `_travar_batalha`) e, solto, faz o `UPDATE` que a resolve com o BRUNO como vencedor: a
+    regra 7 (`0003:78-79`) pede a linha do bruno `FOR SHARE`. B: o `DELETE` direto da linha do
+    bruno, que segura a linha e espera a batalha no guard (`0003:137`). Desfecho documentado: um
+    aborta com 40P01. Se A sobra, a batalha fica resolvida e a linha existe; se B sobra, a linha
+    some e a batalha segue em lobby, sem vencedor. O ramo em que A é a vítima nunca foi observado
+    no CI: as asserções dele são hipótese, não verificadas."""
     batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, jogadores=[cena.bruno])
     jogador = _jogador_do(batalha, cena.bruno)
     ponto_a, ponto_b = _Ponto(), _Ponto()
@@ -245,7 +266,7 @@ def test_c1_resolver_com_o_vencedor_sendo_apagado_forma_o_ciclo_da_regra_7(
             cena.bruno.pk,
             True,
         ), observado
-    else:
+    else:  # A é a vítima: ramo NUNCA observado no CI, asserção não verificada
         assert (batalha.status, batalha.winner_id, linha_existe) == (
             BattleStatus.LOBBY,
             None,
@@ -262,7 +283,8 @@ def test_c2_iniciar_a_batalha_enquanto_apagam_um_jogador_forma_o_ciclo_da_rodada
     do BRUNO, que segura a linha e espera a batalha (`0003:137`). Solta A, a rodada do bruno
     (`0003:187`) pede a linha dele. Desfecho documentado: um aborta com 40P01. Se A sobra, 4
     rodadas, cobrança e a linha do bruno intacta; se B sobra, nada foi gravado por A e a linha
-    some."""
+    some. O ramo em que A é a vítima nunca foi observado no CI: as asserções dele são hipótese, não
+    verificadas."""
     m = montar_inicio(cena, monkeypatch, {cena.ana: [CARA, BARATA], cena.bruno: [BARATA, BARATA]})
     jogador = _jogador_do(m.batalha, cena.bruno)
     ponto_a, ponto_b = _Ponto(), _Ponto()
@@ -294,7 +316,7 @@ def test_c2_iniciar_a_batalha_enquanto_apagam_um_jogador_forma_o_ciclo_da_rodada
             4,
             3,
         ), observado
-    else:
+    else:  # A é a vítima: ramo NUNCA observado no CI, asserção não verificada
         assert (batalha.status, batalha.winner_id, linha_existe, rodadas, cobrancas) == (
             BattleStatus.LOBBY,
             None,
