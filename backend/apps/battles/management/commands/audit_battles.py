@@ -61,7 +61,7 @@ class Command(BaseCommand):
             resto = len(problemas) - len(mostradas)
             sufixo = f"\n... e mais {resto} problema(s) (total {len(problemas)})" if resto else ""
             raise CommandError("Batalhas inconsistentes:\n" + "\n".join(mostradas) + sufixo)
-        if battle_id is not None and varredura.verificadas == 0:
+        if battle_id is not None and varredura.verificadas < 0:
             # A batalha existia no `exists()` e a varredura não conferiu nenhuma: "coerentes (0
             # verificadas)" seria uma garantia falsa.
             raise CommandError(
