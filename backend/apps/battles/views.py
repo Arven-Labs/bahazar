@@ -238,7 +238,7 @@ class JoinBattleView(_AcaoDeBatalhaView):
     (docstring do módulo de `services.py`).
     """
 
-    throttle_scope = "battle_write"
+    throttle_scope = "case_open"
 
     def agir(self, request: Request, eu: User, battle_id: uuid.UUID) -> Response:
         entrada = services.join_battle(
