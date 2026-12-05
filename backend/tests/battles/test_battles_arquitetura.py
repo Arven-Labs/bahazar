@@ -124,6 +124,26 @@ def test_a_auditoria_e_o_comando_so_leem() -> None:
 
 
 @pytest.mark.parametrize(
+    "acrescimo",
+    [
+        pytest.param("\nfrom . import services\n", id="import-no-fim-do-arquivo"),
+        pytest.param("\n\ndef _f() -> None:\n    from . import services\n", id="import-recuado"),
+        pytest.param("\nimport apps.battles.services as s\n", id="import-absoluto-com-apelido"),
+    ],
+)
+def test_a_regra_pega_o_import_de_services_nos_arquivos_reais(acrescimo: str) -> None:
+    """A regra roda sobre o TEXTO REAL da auditoria e do comando (que começam por um docstring, e
+    não por uma linha de import): um `import` de `services` colocado depois dele tem de ser
+    denunciado. Sem isto a regra poderia passar nos casos curtos da tabela e nunca casar nos
+    arquivos de verdade."""
+    codigo = _codigo()
+
+    achados = {nome: _escreve_ou_trava(codigo[nome] + acrescimo) for nome in _SO_LEEM}
+
+    assert achados == {nome: [_IMPORT_DE_SERVICES] for nome in _SO_LEEM}
+
+
+@pytest.mark.parametrize(
     ("fonte", "esperado"),
     [
         ("Battle.objects.filter(pk=1).update(status='x')", [".update("]),
@@ -145,6 +165,13 @@ def test_a_auditoria_e_o_comando_so_leem() -> None:
         ("from . import models, services", [_IMPORT_DE_SERVICES]),
         ("import apps.battles.services as s", [_IMPORT_DE_SERVICES]),
         ("from . import (\n    models,\n    services,\n)", [_IMPORT_DE_SERVICES]),
+        # O import que não está na 1ª linha do texto (o `^` precisa de `re.MULTILINE`) e o que vem
+        # recuado dentro de função (o `^[ \t]*` precisa aceitar o recuo): os arquivos reais começam
+        # por um docstring, então só estes casos provam as duas coisas.
+        ('"""x"""\nfrom . import services', [_IMPORT_DE_SERVICES]),
+        ("def f() -> None:\n    from . import services", [_IMPORT_DE_SERVICES]),
+        ("def f() -> None:\n\tfrom . import services", [_IMPORT_DE_SERVICES]),
+        ('"""x"""\nfrom . import models', []),
         ("from apps.economy.services import post_entries", ["post_entries", _IMPORT_DE_SERVICES]),
         ("from .models import Battle", []),
         ("from . import models, services_extra", []),

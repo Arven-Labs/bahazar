@@ -1410,6 +1410,82 @@ def test_a_ajuda_do_comando_diz_os_limites_da_auditoria(frase: str) -> None:
     assert frase in comando.Command.help
 
 
+def test_o_comando_sem_batalha_e_com_um_item_orfao_e_erro_e_nao_coerente(
+    mesa: SimpleNamespace,
+) -> None:
+    """Zero batalhas e UM item `battle_win` sem batalha: a varredura global não confere nenhuma
+    batalha, mas acusa o órfão. O comando sai com erro citando "sem batalha", e nunca diz
+    "coerentes (0 verificadas)"."""
+    item = SkinInstance.objects.create(
+        owner=mesa.ana,
+        skin=mesa.c.cara,
+        float_value=Decimal("0.5"),
+        acquired_via="battle_win",
+        acquired_ref_id=uuid.uuid4(),
+    )
+    assert Battle.objects.count() == 0
+    saida = io.StringIO()
+
+    with pytest.raises(CommandError) as erro:
+        call_command("audit_battles", stdout=saida)
+
+    assert f"instância {item.pk}: origem battle_win sem batalha" in str(erro.value)
+    assert "coerentes" not in saida.getvalue()
+
+
+def test_o_comando_sem_batalha_e_com_um_lancamento_orfao_e_erro_e_nao_coerente(
+    mesa: SimpleNamespace,
+) -> None:
+    """O mesmo, com UM lançamento `battle_entry` apontando para uma batalha inexistente."""
+    grupo = _lancar(uuid.uuid4(), [(_carteira(mesa.ana), -ENTRADA), (mesa.sistema, ENTRADA)])
+    assert Battle.objects.count() == 0
+    saida = io.StringIO()
+
+    with pytest.raises(CommandError) as erro:
+        call_command("audit_battles", stdout=saida)
+
+    assert f"ledger {grupo}: lançamento battle_entry sem batalha" in str(erro.value)
+    assert "coerentes" not in saida.getvalue()
+
+
+def test_o_comando_battle_com_problema_e_zero_verificadas_acusa_o_problema(
+    mesa: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A ordem do comando é decisão: os problemas vêm ANTES da recusa de "nenhuma verificada". Com
+    `scan_battles` devolvendo um problema e 0 verificadas (a costura), o erro é o problema."""
+    from apps.battles.management.commands import audit_battles as comando
+
+    batalha = _montar(mesa)
+    monkeypatch.setattr(
+        comando, "scan_battles", lambda _battle_id: audit.BattleScan(["problema x"], 0)
+    )
+
+    with pytest.raises(CommandError) as erro:
+        call_command("audit_battles", "--battle", str(batalha.pk), stdout=io.StringIO())
+
+    assert str(erro.value) == "Batalhas inconsistentes:\nproblema x"
+    assert "nenhuma batalha foi verificada" not in str(erro.value)
+
+
+def test_o_comando_mostra_so_50_problemas_e_diz_que_ha_mais_um(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """O teto de linhas do erro é 50, sem mexer na constante do módulo: com 51 problemas (a
+    costura é a `scan_battles` do comando), o erro lista os 50 primeiros e "e mais 1"."""
+    from apps.battles.management.commands import audit_battles as comando
+
+    problemas = [f"problema {i:02d}" for i in range(51)]
+    monkeypatch.setattr(comando, "scan_battles", lambda _battle_id: audit.BattleScan(problemas, 51))
+
+    with pytest.raises(CommandError) as erro:
+        call_command("audit_battles", stdout=io.StringIO())
+
+    linhas = str(erro.value).splitlines()
+    assert linhas[0] == "Batalhas inconsistentes:"
+    assert linhas[1:51] == problemas[:50]
+    assert linhas[51:] == ["... e mais 1 problema(s) (total 51)"]
+
+
 def test_zero_verificadas_na_varredura_global_vem_com_o_aviso_de_banco_errado(
     mesa: SimpleNamespace,
 ) -> None:
