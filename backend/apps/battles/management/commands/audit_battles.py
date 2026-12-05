@@ -39,6 +39,9 @@ class Command(BaseCommand):
         "uma consulta por tabela (WalletTransaction e SkinInstance) por lote de 500 batalhas, "
         "cada uma varrendo a tabela inteira (não medido). Uma batalha resolvida durante a "
         "varredura é reconferida no fim, já como resolvida. "
+        "Guarda no máximo 500 problemas de batalhas e 500 de órfãos: o que passar do teto só é "
+        "contado e a lista pode vir truncada (corrija os listados e rode de novo). A mensagem de "
+        "erro mostra só as primeiras 50 linhas. "
         f"{_LIMITES} {_ZERO_NA_VARREDURA_GLOBAL}"
     )
 
@@ -59,7 +62,29 @@ class Command(BaseCommand):
         if problemas:
             mostradas = problemas[:_MAX_PROBLEMAS]
             resto = len(problemas) - len(mostradas)
-            sufixo = f"\n... e mais {resto} problema(s) (total {len(problemas)})" if resto else ""
+            if not resto:
+                sufixo = ""
+            elif varredura.omitidos:
+                # `len(problemas)` é a lista cortada pelo teto: não é o total real.
+                sufixo = (
+                    f"\n... e mais {resto} problema(s) guardado(s) "
+                    f"(total guardado {len(problemas)})"
+                )
+            else:
+                sufixo = f"\n... e mais {resto} problema(s) (total {len(problemas)})"
+            # Os órfãos são os últimos da lista: os índices de `len(mostradas)` em diante, entre os
+            # órfãos, são os que a mensagem não mostra (item de graça não pode ficar invisível).
+            orfaos_ocultos = len(problemas) - max(len(mostradas), len(problemas) - varredura.orfaos)
+            if orfaos_ocultos:
+                sufixo += (
+                    f"\n... entre os guardados não mostrados: {resto - orfaos_ocultos} de batalha, "
+                    f"{orfaos_ocultos} órfão(s) (item de graça ou cobrança sem batalha)"
+                )
+            if varredura.omitidos:
+                sufixo += (
+                    f"\n... e mais {varredura.omitidos} problema(s) omitido(s) pelo teto; "
+                    "corrija os listados e rode de novo (--battle <id> confere uma só batalha)"
+                )
             raise CommandError("Batalhas inconsistentes:\n" + "\n".join(mostradas) + sufixo)
         if battle_id is not None and varredura.verificadas == 0:
             # A batalha existia no `exists()` e a varredura não conferiu nenhuma: "coerentes (0
