@@ -690,6 +690,131 @@ def test_o_filtro_por_batalha_so_olha_a_dela_e_nao_os_orfaos(mesa: SimpleNamespa
     assert todas == [*da_quebrada, f"instância {orfao.pk}: origem battle_win sem batalha"]
 
 
+def _item_de_batalha(mesa: SimpleNamespace, ref: uuid.UUID | None) -> SkinInstance:
+    return SkinInstance.objects.create(
+        owner=mesa.ana,
+        skin=mesa.c.cara,
+        float_value=Decimal("0.5"),
+        acquired_via="battle_win",
+        acquired_ref_id=ref,
+    )
+
+
+def _acusacao_do_item(item: SkinInstance) -> str:
+    return f"instância {item.pk}: origem battle_win sem batalha"
+
+
+def test_so_o_que_nao_tem_batalha_e_orfao_ref_nulo_inexistente_e_existente(
+    mesa: SimpleNamespace,
+) -> None:
+    """A batalha coerente tem item e lançamento que apontam para ela (existem: não são órfãos). Ao
+    lado, dois itens e dois lançamentos sem batalha (ref NULO e ref de batalha inexistente): só
+    esses 4 são acusados, na ordem de hoje (itens por id, depois lançamentos por grupo)."""
+    _montar(mesa)
+    sem_ref = _item_de_batalha(mesa, None)
+    inexistente = _item_de_batalha(mesa, uuid.uuid4())
+    carteira = _carteira(mesa.ana)
+    grupo_sem_ref = _lancar(None, [(carteira, -ENTRADA), (mesa.sistema, ENTRADA)])
+    grupo_inexistente = _lancar(uuid.uuid4(), [(carteira, -ENTRADA), (mesa.sistema, ENTRADA)])
+
+    assert audit.audit_battles() == [
+        *(_acusacao_do_item(i) for i in sorted([sem_ref, inexistente], key=lambda i: i.pk)),
+        *(
+            f"ledger {g}: lançamento battle_entry sem batalha"
+            for g in sorted([grupo_sem_ref, grupo_inexistente])
+        ),
+    ]
+
+
+# --- o teto de problemas -------------------------------------------------------------------------
+
+
+def test_o_teto_de_problemas_e_500() -> None:
+    """Fixa o número: os testes abaixo trocam a constante por 3 para ser barato."""
+    assert audit._TETO_DE_PROBLEMAS == 500
+
+
+@pytest.mark.parametrize(
+    ("orfaos", "omitidos"),
+    [(3, 0), (4, 1), (10, 7)],
+    ids=["no-teto-exato", "um-acima", "muito-acima"],
+)
+def test_com_o_teto_estourado_guarda_so_os_primeiros_e_conta_os_omitidos(
+    mesa: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, orfaos: int, omitidos: int
+) -> None:
+    """Teto 3 e N itens órfãos (a ordem é a do id): a lista guarda os 3 primeiros, e o resto só é
+    contado, de modo exato. Com exatamente o teto nada é omitido."""
+    monkeypatch.setattr(audit, "_TETO_DE_PROBLEMAS", 3)
+    itens = sorted(
+        (_item_de_batalha(mesa, uuid.uuid4()) for _ in range(orfaos)), key=lambda i: i.pk
+    )
+
+    varredura = audit.scan_battles()
+
+    assert varredura.problemas == [_acusacao_do_item(i) for i in itens[:3]]
+    assert varredura.omitidos == omitidos
+    assert audit.audit_battles() == varredura.problemas  # a lista é a mesma, sem o contador
+
+
+def test_o_teto_vale_para_a_soma_das_batalhas_e_dos_orfaos(
+    mesa: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Teto 3: 2 batalhas com 1 problema cada, 2 itens órfãos e 1 lançamento órfão (5 problemas).
+    As batalhas vêm antes dos órfãos; ficam as 2 batalhas e o 1º item, e 2 são omitidos."""
+    monkeypatch.setattr(audit, "_TETO_DE_PROBLEMAS", 3)
+    batalhas = [_montar(mesa, roll_gravado=500_000) for _ in range(2)]
+    itens = sorted((_item_de_batalha(mesa, uuid.uuid4()) for _ in range(2)), key=lambda i: i.pk)
+    _lancar(uuid.uuid4(), [(_carteira(mesa.ana), -ENTRADA), (mesa.sistema, ENTRADA)])
+
+    varredura = audit.scan_battles()
+
+    assert len(varredura.problemas) == 3
+    assert varredura.problemas[0].startswith(f"batalha {batalhas[0].pk}: ")
+    assert varredura.problemas[1].startswith(f"batalha {batalhas[1].pk}: ")
+    assert varredura.problemas[2] == _acusacao_do_item(itens[0])
+    assert varredura.omitidos == 2
+    assert varredura.verificadas == 2
+
+
+def test_o_teto_nao_para_a_conferencia_das_batalhas_e_verificadas_fica_intacta(
+    mesa: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Teto 3 e 5 batalhas com 1 problema cada: ficam os problemas das 3 primeiras, 2 são omitidos,
+    e as 5 batalhas contam como conferidas (o teto limita a lista, não a varredura)."""
+    monkeypatch.setattr(audit, "_TETO_DE_PROBLEMAS", 3)
+    batalhas = [_montar(mesa, roll_gravado=500_000) for _ in range(5)]
+
+    varredura = audit.scan_battles()
+
+    assert len(varredura.problemas) == 3
+    for batalha, problema in zip(batalhas, varredura.problemas, strict=False):
+        assert problema.startswith(f"batalha {batalha.pk}: ")
+    assert varredura.omitidos == 2
+    assert varredura.verificadas == 5
+
+
+def test_o_teto_nao_esconde_o_problema_da_batalha_com_o_filtro_por_batalha(
+    mesa: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Teto 3 e 5 itens órfãos no banco (acima do teto na varredura global): com `--battle` a
+    batalha quebrada é acusada, nada é omitido, e o comando não fala em omitidos."""
+    monkeypatch.setattr(audit, "_TETO_DE_PROBLEMAS", 3)
+    quebrada = _montar(mesa, roll_gravado=500_000)
+    for _ in range(5):
+        _item_de_batalha(mesa, uuid.uuid4())
+
+    varredura = audit.scan_battles(quebrada.pk)
+
+    assert len(varredura.problemas) == 1
+    assert varredura.problemas[0].startswith(f"batalha {quebrada.pk}: ")
+    assert varredura.omitidos == 0
+    assert varredura.verificadas == 1
+    with pytest.raises(CommandError) as erro:
+        call_command("audit_battles", "--battle", str(quebrada.pk), stdout=io.StringIO())
+    assert f"batalha {quebrada.pk}: rodada 1" in str(erro.value)
+    assert "omitido" not in str(erro.value)
+
+
 # --- os lotes ------------------------------------------------------------------------------------
 
 
@@ -788,6 +913,39 @@ def test_o_comando_com_problemas_no_limite_exato_nao_diz_que_ha_mais(
     linhas = str(erro.value).splitlines()
     assert linhas[0] == "Batalhas inconsistentes:"
     assert len(linhas) == 1 + 2  # o título e os 2 problemas, sem a linha do resto
+
+
+def test_o_comando_diz_quantos_problemas_o_teto_omitiu_e_como_conferir_uma_batalha(
+    mesa: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Teto 3 e 5 itens órfãos: o erro lista os 3 guardados e termina na linha dos 2 omitidos."""
+    monkeypatch.setattr(audit, "_TETO_DE_PROBLEMAS", 3)
+    itens = sorted((_item_de_batalha(mesa, uuid.uuid4()) for _ in range(5)), key=lambda i: i.pk)
+
+    with pytest.raises(CommandError) as erro:
+        call_command("audit_battles", stdout=io.StringIO())
+
+    assert str(erro.value).splitlines() == [
+        "Batalhas inconsistentes:",
+        *(_acusacao_do_item(i) for i in itens[:3]),
+        "... e mais 2 problema(s) omitido(s); confira uma batalha com --battle <id>",
+    ]
+
+
+def test_o_comando_com_problemas_no_teto_exato_nao_diz_que_algo_foi_omitido(
+    mesa: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Teto 3 e 3 itens órfãos: nada passou do teto, então não há linha de omitidos."""
+    monkeypatch.setattr(audit, "_TETO_DE_PROBLEMAS", 3)
+    itens = sorted((_item_de_batalha(mesa, uuid.uuid4()) for _ in range(3)), key=lambda i: i.pk)
+
+    with pytest.raises(CommandError) as erro:
+        call_command("audit_battles", stdout=io.StringIO())
+
+    assert str(erro.value).splitlines() == [
+        "Batalhas inconsistentes:",
+        *(_acusacao_do_item(i) for i in itens),
+    ]
 
 
 def test_o_comando_recusa_battle_vazio_em_vez_de_auditar_tudo(mesa: SimpleNamespace) -> None:
