@@ -50,7 +50,7 @@ _STATUS_DO_ERRO: dict[type[services.BattleError], int] = {
     services.NotRoomMember: status.HTTP_403_FORBIDDEN,
     services.NotBattleCreator: status.HTTP_403_FORBIDDEN,
     services.BattleNotFound: status.HTTP_404_NOT_FOUND,
-    services.CaseNotFound: status.HTTP_404_NOT_FOUND,
+    services.CaseNotFound: status.HTTP_400_BAD_REQUEST,
     services.PlayerUnavailable: status.HTTP_409_CONFLICT,
     services.CaseUnavailable: status.HTTP_409_CONFLICT,
     services.BattleNotInLobby: status.HTTP_409_CONFLICT,
