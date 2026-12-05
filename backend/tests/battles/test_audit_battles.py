@@ -468,9 +468,11 @@ def test_retrato_de_pesos_curtos_e_acusado_sem_derrubar_a_auditoria(mesa: Simple
 
 def test_acusa_o_retrato_fora_da_ordem_do_skin_id(mesa: SimpleNamespace) -> None:
     """Retrato invertido, e as rodadas gravadas coerentes com ELE (a skin de cada roll segue a
-    ordem invertida): sobram a ordem e a diferença para a caixa."""
+    ordem invertida: o roll 0 sorteia a `barata` e o 999.999 a `cara`; os rolls abaixo dão à ana
+    1.600 contra 200, e ela segue líder): sobram a ordem e a diferença para a caixa."""
     invertido = list(reversed(mesa.padrao))
-    batalha = _montar(mesa, sorteio=invertido)
+    rolls = {mesa.ana: [BARATA, BARATA], mesa.bruno: [CARA, CARA]}
+    batalha = _montar(mesa, sorteio=invertido, rolls=rolls)
 
     assert audit.audit_battles() == [
         _p(batalha, "retrato fora da ordem do skin_id"),
