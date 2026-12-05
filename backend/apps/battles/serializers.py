@@ -120,7 +120,7 @@ def battle_data(batalha: Battle) -> dict[str, Any]:
                 "round_number": r.round_number,
                 "roll": r.roll,
                 "skin": _skin(r.skin),
-                "float_value": format(r.float_value, "f"),
+                "float_value": str(r.float_value),
                 "value": r.value,
             }
             for r in rodadas
