@@ -7,11 +7,17 @@ O lobby não mexe em dinheiro nem sorteia. O ÚNICO lugar que cobra, sorteia e e
 
 Ordem de trava (ADR 0016): o jogador primeiro, depois a linha da batalha, nunca o contrário. A
 caixa não leva `SELECT ... FOR UPDATE` no lobby, mas o INSERT de `Battle` toma `KEY SHARE` nas
-linhas de `cases_case`, `rooms_room` e do criador, pelas FKs (o PostgreSQL o faz sozinho). Sem
-ciclo conhecido, mas NÃO verificado por `pg_locks`: o que o CI prova é a ordem dos `FOR UPDATE`
-emitidos (`tests/test_lock_order.py`). Travar a batalha em entrar, sair e cancelar é o que
-serializa a checagem de vaga (duas entradas simultâneas não passam do `max_players`) e o
-cancelamento.
+linhas de `cases_case`, `rooms_room` e do criador, pelas FKs (o PostgreSQL o faz sozinho). Esse
+`KEY SHARE` conflita com um `FOR UPDATE` (não com `FOR NO KEY UPDATE`) de quem segura a mesma
+linha, e o ciclo existiu: `create_invite` do mesmo admin no mesmo grupo segurava a sala em
+`FOR UPDATE` e pedia o usuário pela FK `created_by`, enquanto esta criação segura o usuário e pede
+a sala; o PostgreSQL derrubou o convite com `deadlock detected` (provado em
+`tests/rooms/test_invite_x_battle_lock.py`). O convite passou a travar a sala em
+`FOR NO KEY UPDATE` (`rooms.services._admin_da_sala`). Outras operações que travam o jogador ou a
+sala em `FOR UPDATE` contra o INSERT de `Battle` NÃO foram testadas. O `test_lock_order.py` fixa
+só a ordem dos `FOR UPDATE` emitidos e não vê o `KEY SHARE` das FKs. Travar a batalha em entrar,
+sair e cancelar é o que serializa a checagem de vaga (duas entradas simultâneas não passam do
+`max_players`) e o cancelamento.
 
 `Idempotency-Key` em criar e entrar vai só pelo `run_once` (ADR 0014): a guarda durável por
 `UNIQUE` do ADR 0024 é do início da batalha. Depois que o registro do `run_once` expira, repetir
