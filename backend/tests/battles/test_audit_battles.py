@@ -17,6 +17,7 @@ Cena de `_montar`: a ana e o bruno, caixa de 500, 2 rodadas (entrada de 1.000, p
 
 import io
 import uuid
+from collections.abc import Iterator
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any
@@ -1330,3 +1331,97 @@ def test_o_comando_sem_corrida_nao_fala_de_descartadas(mesa: SimpleNamespace) ->
     assert "coerentes (1 verificadas)" in saida.getvalue()
     assert "descartada" not in saida.getvalue()
     assert "rode de novo" not in saida.getvalue()
+
+
+# --- a batalha que some, o `--battle` sem nada conferido e o que o comando diz que não prova ------
+
+
+def test_batalha_que_some_entre_a_leitura_e_a_reconferencia_vira_problema(
+    mesa: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Só por `TRUNCATE` ou pelo dono da tabela (o trigger recusa o `DELETE`) a batalha some entre a
+    leitura e a reconferência. A costura: a 1ª chamada de `_em_lotes` (a varredura) é a real e a
+    2ª (a reconferência) não devolve lote nenhum, como se a releitura não achasse a batalha. A
+    premissa é a mesma do teste do "não foi possível conferir": a batalha foi marcada para
+    reconferir (`_resolvida_depois_de_lida` forçada), e não conta como verificada."""
+    batalha = _lobby_cobrado(mesa)
+    monkeypatch.setattr(audit, "_resolvida_depois_de_lida", lambda _batalha: True)
+    em_lotes = audit._em_lotes
+    chamadas: list[int] = []
+
+    def so_a_primeira_chamada_acha(itens: Iterator[Battle]) -> Iterator[list[Battle]]:
+        chamadas.append(1)
+        return em_lotes(itens) if len(chamadas) == 1 else iter(())
+
+    monkeypatch.setattr(audit, "_em_lotes", so_a_primeira_chamada_acha)
+
+    varredura = audit.scan_battles()
+
+    assert len(chamadas) == 2  # a reconferência rodou, e a releitura não devolveu a batalha
+    assert varredura.problemas == [_p(batalha, "sumiu entre a leitura e a reconferência")]
+    assert varredura.verificadas == 0
+
+
+def test_o_comando_battle_sem_nenhuma_verificada_e_erro_e_nao_coerente(
+    mesa: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`--battle X` existe na checagem do comando, mas a varredura não confere nenhuma (a batalha
+    sumiu depois do `exists()`): "coerentes (0 verificadas)" seria uma garantia falsa. A costura é a
+    `scan_battles` do comando devolvendo `BattleScan([], 0)`."""
+    from apps.battles.management.commands import audit_battles as comando
+
+    batalha = _montar(mesa)
+    monkeypatch.setattr(comando, "scan_battles", lambda _battle_id: audit.BattleScan([], 0))
+    saida = io.StringIO()
+
+    with pytest.raises(CommandError) as erro:
+        call_command("audit_battles", "--battle", str(batalha.pk), stdout=saida)
+
+    assert f"nenhuma batalha foi verificada para --battle {batalha.pk}" in str(erro.value)
+    assert "coerentes" not in saida.getvalue()
+
+
+_LIMITES_DO_TEXTO = [
+    pytest.param("float contra a faixa da skin", id="float-contra-a-faixa"),
+    pytest.param("criadas depois do início da varredura", id="batalhas-criadas-depois"),
+    pytest.param('Lobby e cancelada contam em "verificadas"', id="lobby-e-cancelada-contam"),
+    pytest.param("mesma pick_index e o mesmo retrato do serviço", id="mesma-pick-index"),
+    pytest.param('"(0 verificadas)" na varredura global', id="zero-na-varredura-global"),
+]
+
+
+@pytest.mark.parametrize("frase", _LIMITES_DO_TEXTO[:4])
+def test_o_texto_de_sucesso_diz_os_limites_da_auditoria(mesa: SimpleNamespace, frase: str) -> None:
+    """Cada limite que a auditoria tem aparece no texto de sucesso, com ou sem `--battle`."""
+    batalha = _montar(mesa)
+    global_, filtrada = io.StringIO(), io.StringIO()
+
+    call_command("audit_battles", stdout=global_)
+    call_command("audit_battles", "--battle", str(batalha.pk), stdout=filtrada)
+
+    assert frase in global_.getvalue()
+    assert frase in filtrada.getvalue()
+
+
+@pytest.mark.parametrize("frase", _LIMITES_DO_TEXTO)
+def test_a_ajuda_do_comando_diz_os_limites_da_auditoria(frase: str) -> None:
+    from apps.battles.management.commands import audit_battles as comando
+
+    assert frase in comando.Command.help
+
+
+def test_zero_verificadas_na_varredura_global_vem_com_o_aviso_de_banco_errado(
+    mesa: SimpleNamespace,
+) -> None:
+    """Só a varredura global SEM batalha alguma diz "confira": com batalhas o aviso não aparece."""
+    frase = '"(0 verificadas)" na varredura global'
+    vazio, cheio = io.StringIO(), io.StringIO()
+
+    call_command("audit_battles", stdout=vazio)
+    _montar(mesa)
+    call_command("audit_battles", stdout=cheio)
+
+    assert "coerentes (0 verificadas)" in vazio.getvalue()
+    assert frase in vazio.getvalue()
+    assert "banco errado ou vazio: confira" in vazio.getvalue()
+    assert frase not in cheio.getvalue()
