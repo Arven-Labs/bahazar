@@ -75,7 +75,7 @@ class Command(BaseCommand):
             # Os órfãos são os últimos da lista: os índices de `len(mostradas)` em diante, entre os
             # órfãos, são os que a mensagem não mostra (item de graça não pode ficar invisível).
             orfaos_ocultos = len(problemas) - max(len(mostradas), len(problemas) - varredura.orfaos)
-            if orfaos_ocultos:
+            if orfaos_ocultos >= 0:
                 sufixo += (
                     f"\n... entre os guardados não mostrados: {resto - orfaos_ocultos} de batalha, "
                     f"{orfaos_ocultos} órfão(s) (item de graça ou cobrança sem batalha)"
