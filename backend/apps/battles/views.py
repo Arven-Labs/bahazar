@@ -11,10 +11,11 @@ batalha E nunca foi jogador dela recebe o MESMO 404 `battle_not_found` de uma ba
 (quem é jogador sempre vê, mesmo fora do grupo: decisão do dono, C2). Nas AÇÕES, o serviço,
 sozinho, revelaria o id a quem o tem: `join_battle` e `start_battle` dizem `NotRoomMember`,
 `leave_battle` diz `NotAPlayer` e `cancel_battle` diz `NotBattleCreator` só quando a batalha existe
-(`services.py`, nas funções de mesmo nome). `_erro_de_batalha` troca esses três por o 404 quando
-quem pede não é membro ativo do grupo; a quem é, o motivo real continua aparecendo. Limite
-conhecido, sem decisão: um jogador que saiu do grupo vê o detalhe (200) mas, nas ações acima, leva
-o 404 de quem é de fora.
+(`services.py`, nas funções de mesmo nome). `_erro_de_batalha` troca esses três por o 404 assim:
+`NotRoomMember` quando quem pede não é membro ativo do grupo; `NotAPlayer` e `NotBattleCreator`
+quando quem pede não é membro ativo NEM jogador (quem pode ver a batalha vê o motivo real).
+Limite conhecido, decisão do dono pendente (5.2d): o jogador que saiu do grupo vê o detalhe (200)
+mas leva o 404 em entrar e iniciar, porque o serviço exige membro ativo (`NotRoomMember`).
 
 O corpo de entrar, sair, cancelar e iniciar é IGNORADO, e o de criar só define sala, caixa, rodadas
 e jogadores (`serializers.parse_create_body`): preço, jogadores e resultado vêm do servidor.
@@ -64,8 +65,9 @@ _STATUS_DO_ERRO: dict[type[services.BattleError], int] = {
     services.IdempotencyUnavailable: status.HTTP_503_SERVICE_UNAVAILABLE,
 }
 
-# Os erros que só existem porque a batalha existe e quem pede não cumpre o papel dela.
-_REVELAM_A_BATALHA = (services.NotRoomMember, services.NotAPlayer, services.NotBattleCreator)
+# Erros que só existem porque a batalha existe e quem pede não cumpre o papel dela, e que o serviço
+# dá sem olhar o grupo: escondidos de quem não pode ver a batalha. `NotRoomMember` vai à parte.
+_SO_PARA_QUEM_VE_A_BATALHA = (services.NotAPlayer, services.NotBattleCreator)
 
 
 def _eu(request: Request) -> User:
@@ -132,9 +134,21 @@ def _pode_ver_a_batalha(eu: User, battle_id: uuid.UUID) -> bool:
 
 
 def _erro_de_batalha(eu: User, battle_id: uuid.UUID, erro: services.BattleError) -> Response:
-    """O erro do serviço de uma ação sobre uma batalha já existente (ou não): quem não é do grupo
-    não recebe resposta que o distinga de "não existe"."""
-    if isinstance(erro, _REVELAM_A_BATALHA) and not _batalha_e_do_meu_grupo(eu, battle_id):
+    """O erro do serviço de uma ação sobre uma batalha já existente (ou não): quem não pode ver a
+    batalha não recebe resposta que o distinga de "não existe".
+
+    `NotRoomMember` (entrar e iniciar) é regra de negócio: o serviço exige membro ativo, então só o
+    membro ativo vê o motivo, e o jogador que saiu do grupo leva o 404 (limite conhecido).
+    `NotAPlayer` e `NotBattleCreator` (sair e cancelar) não exigem o grupo: quem PODE VER a batalha
+    (membro ativo ou jogador) vê o motivo real, porque o detalhe já lhe mostra tudo.
+    """
+    if isinstance(erro, services.NotRoomMember):
+        esconde = not _batalha_e_do_meu_grupo(eu, battle_id)
+    elif isinstance(erro, _SO_PARA_QUEM_VE_A_BATALHA):
+        esconde = not _pode_ver_a_batalha(eu, battle_id)
+    else:
+        esconde = False
+    if esconde:
         return _nao_encontrada()
     return _erro_do_servico(erro)
 
