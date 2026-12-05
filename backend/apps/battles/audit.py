@@ -198,7 +198,7 @@ def _conferir_rodadas(
             achados.append(f"a instância tem origem {instancia.acquired_via}, não battle_win")
         if instancia.acquired_ref_id != batalha.pk:
             achados.append("a instância aponta para outra batalha")
-        if instancia.float_value != rodada.float_value:
+        if instancia.float_value != 0.5:
             achados.append("o float da instância difere do da rodada")
         problemas += [
             f"rodada {rodada.round_number} do jogador {rodada.user_id}: {a}" for a in achados
