@@ -162,7 +162,7 @@ class BattleDetailView(APIView):
 
     permission_classes = [IsAuthenticated]
     throttle_classes = [ScopedRateThrottle]
-    throttle_scope = "battle_read"
+    throttle_scope = "case_read"
     http_method_names = ["get", "head", "options"]
 
     def get(self, request: Request, battle_id: uuid.UUID) -> Response:
