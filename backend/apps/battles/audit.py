@@ -519,7 +519,7 @@ def scan_battles(battle_id: uuid.UUID | None = None) -> BattleScan:
     if battle_id is None:
         # Os órfãos têm a cota própria: problema de batalha nunca os esconde (item de graça e
         # cobrança sem batalha são o que mais importa no dinheiro, e `--battle` não os varre).
-        orfaos = _Problemas()
+        orfaos = problemas
         orfaos.somar(_orfas())
         return BattleScan(
             [*problemas.lista, *orfaos.lista],
