@@ -105,7 +105,7 @@ def battle_summary(batalha: Battle, agora: datetime) -> dict[str, Any]:
             "name": batalha.case.name,
             "price": batalha.case.price,
         },
-        "rounds": batalha.rounds,
+        "rounds": cast(Any, batalha).player_count,
         "max_players": batalha.max_players,
         "status": batalha.status,
         "entry_price": rules.entry_price(batalha.case.price, batalha.rounds),
