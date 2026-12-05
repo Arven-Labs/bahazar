@@ -181,6 +181,18 @@ class BattleDetailView(APIView):
         return Response(battle_data(batalha))
 
 
+class RoomBattlesView(APIView):
+    """Esqueleto (5.2d): a listagem ainda não existe."""
+
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "battle_read"
+    http_method_names = ["get", "head", "options"]
+
+    def get(self, request: Request, room_id: uuid.UUID) -> Response:
+        return Response([])
+
+
 class CreateBattleView(APIView):
     """Cria a batalha em lobby e põe quem pede como jogador. Exige `Idempotency-Key` (um UUID).
 

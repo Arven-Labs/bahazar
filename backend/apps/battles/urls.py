@@ -6,10 +6,12 @@ from .views import (
     CreateBattleView,
     JoinBattleView,
     LeaveBattleView,
+    RoomBattlesView,
     StartBattleView,
 )
 
 urlpatterns = [
+    path("rooms/<uuid:room_id>/battles/", RoomBattlesView.as_view(), name="room-battles"),
     path("battles/", CreateBattleView.as_view(), name="battle-create"),
     path("battles/<uuid:battle_id>/", BattleDetailView.as_view(), name="battle-detail"),
     path("battles/<uuid:battle_id>/join/", JoinBattleView.as_view(), name="battle-join"),
