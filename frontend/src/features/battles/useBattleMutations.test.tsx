@@ -162,6 +162,7 @@ describe("useCreateBattle: a chave vale para o corpo inteiro", () => {
     await recarregada.disparar(CORPO);
 
     const [k1, k2] = chavesDe(m, CRIAR);
+    expect(k1).toMatch(UUID); // premissa: houve uma chave (senão undefined seria igual a undefined)
     expect(k2).toBe(k1);
   });
 
@@ -290,6 +291,7 @@ describe("useJoinBattle e useStartBattle: a chave é por jogador, batalha e oper
     await disparar(B1);
 
     const [k1, k2] = chavesDe(m, rota(B1));
+    expect(k1).toMatch(UUID); // premissa: houve uma chave (senão undefined seria igual a undefined)
     expect(k2).toBe(k1);
   });
 
@@ -325,6 +327,7 @@ describe("useJoinBattle e useStartBattle: a chave é por jogador, batalha e oper
     await recarregada.disparar(B1);
 
     const [k1, k2] = chavesDe(m, rota(B1));
+    expect(k1).toMatch(UUID); // premissa: houve uma chave (senão undefined seria igual a undefined)
     expect(k2).toBe(k1);
   });
 

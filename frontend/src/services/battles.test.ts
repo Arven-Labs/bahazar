@@ -120,7 +120,17 @@ describe("services/battles: o id no caminho", () => {
     ["cancelBattle", (id: string) => cancelBattle(id)],
     ["getRoomBattles", (id: string) => getRoomBattles(id)],
   ])("%s recusa, sem requisição, o id que não é UUID", async (_nome, chamar) => {
-    const m = mockFetch({});
+    const resposta = { status: 200, body: { id: B1 } };
+    const m = mockFetch({
+      [DETALHE(B1)]: resposta,
+      [LISTA(B1)]: resposta,
+      [ENTRAR(B1)]: resposta,
+      [INICIAR(B1)]: resposta,
+      [SAIR(B1)]: resposta,
+      [CANCELAR(B1)]: resposta,
+    });
+    await chamar(B1).catch(() => undefined);
+    expect(m.calls).toHaveLength(1); // premissa: com um id válido a função faz a requisição
 
     const aceitos: string[] = [];
     for (const id of INVALIDOS) {
@@ -131,6 +141,6 @@ describe("services/battles: o id no caminho", () => {
     }
 
     expect(aceitos).toEqual([]);
-    expect(m.calls).toHaveLength(0);
+    expect(m.calls).toHaveLength(1); // só a da premissa
   });
 });

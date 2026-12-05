@@ -59,6 +59,8 @@ describe("mensagemDoErro: um texto por code, nunca o do servidor", () => {
   });
 
   it("nenhum code conhecido cai no texto genérico", () => {
+    // Premissa: o texto genérico é o que a tela usa de fato (senão "" nunca seria igual a ele).
+    expect(mensagemDoErro(erro(409, "code_que_ninguem_conhece"))).toBe(FALHOU);
     const genericos = POR_CODIGO.filter(
       ([status, code]) => mensagemDoErro(erro(status, code)) === FALHOU,
     ).map(([, code]) => code);
@@ -66,6 +68,8 @@ describe("mensagemDoErro: um texto por code, nunca o do servidor", () => {
   });
 
   it("o texto do servidor não aparece, nem de code conhecido nem de desconhecido", () => {
+    // Premissa: a tela mostra ALGUM texto (senão "" nunca conteria "VAZOU").
+    expect(mensagemDoErro(erro(409, "battle_full", "VAZOU 0"))).toBe("A batalha já está cheia.");
     const vazou = [
       mensagemDoErro(erro(409, "battle_full", "VAZOU 1")),
       mensagemDoErro(erro(409, "code_que_ninguem_conhece", "VAZOU 2")),
