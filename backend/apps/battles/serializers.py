@@ -54,7 +54,7 @@ class CreateInput:
 def _uuid(valor: object, campo: str) -> uuid.UUID:
     # `uuid.UUID` também lê `{...}`, `urn:uuid:`, `_` entre dígitos e dígitos Unicode: o formato é
     # conferido ANTES, como em `core/authentication.py` (`_FORMATO_DE_UUID`, mesmo padrão).
-    if not isinstance(valor, str) or _FORMATO_DE_UUID.fullmatch(valor) is None:
+    if not isinstance(valor, str) or _FORMATO_DE_UUID.match(valor) is None:
         raise InvalidInput(f"`{campo}` precisa ser um identificador (UUID).")
     return uuid.UUID(valor)
 
