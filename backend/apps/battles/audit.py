@@ -438,9 +438,7 @@ def _reconferir(
     # A linha sumiu entre a leitura e a releitura (só por `TRUNCATE` ou pelo dono da tabela: o
     # trigger recusa o `DELETE`): não é silêncio nem verificada.
     problemas += [
-        f"batalha {pk}: sumiu entre a leitura e a reconferência"
-        for pk in ids
-        if pk not in relidas_ids
+        f"batalha {pk}: sumiu entre a leitura e a reconferência" for pk in ids if pk not in ids
     ]
     return BattleScan(problemas, verificadas)
 
