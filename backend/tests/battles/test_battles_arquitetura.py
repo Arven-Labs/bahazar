@@ -6,6 +6,7 @@ Ao fim: quem pode usar `cases.services.draw_drop` (o sorteio), no `apps/` inteir
 """
 
 import ast
+import re
 from pathlib import Path, PurePosixPath
 
 import pytest
@@ -82,20 +83,31 @@ _ESCRITAS = (
     ".raw(",
     ".execute(",
     "post_entries",
-    "services import",
-    "import services",
 )
 _SO_LEEM = ("audit.py", "management/commands/audit_battles.py")
+
+# Uma instrução `from ...`/`import ...` inteira: o resto da linha e, se abre parêntese, até fechá-lo
+# (`from . import (\n    models,\n    services,\n)`).
+_INSTRUCAO_DE_IMPORT = re.compile(
+    r"^[ \t]*(?:from|import)\b[^\n(]*(?:\([^)]*\))?[^\n]*", re.MULTILINE
+)
+_IMPORT_DE_SERVICES = "import de services"
 
 
 def _escreve_ou_trava(fonte: str) -> list[str]:
     """O que no texto grava, apaga, trava, abre transação, roda SQL cru ou chama o serviço (o
-    dinheiro: `post_entries`, e qualquer `import` de `services`).
+    dinheiro: `post_entries`, e qualquer instrução de `import` que cite a palavra `services`).
 
-    A busca é por SUBSTRING no texto, não por AST, como o teste de `cases`: é rede contra o erro
-    ACIDENTAL, não fronteira de segurança. Pega o nome em comentário e docstring também, e não
-    pega `getattr(m, "sav" + "e")`, `importlib` nem uma escrita por um helper de outro módulo."""
-    return [p for p in (*_ESCRITAS, "transaction") if p in fonte]
+    A busca é por SUBSTRING no texto (e, para o import, por uma regex com `\\bservices\\b` em cada
+    instrução de `import`, de modo que `from . import models, services` e `import
+    apps.battles.services as s` também sejam pegos), não por AST, como o teste de `cases`: é rede
+    contra o erro ACIDENTAL, não fronteira de segurança. Pega o nome em comentário e docstring
+    também, e não pega `getattr(m, "sav" + "e")`, `importlib` nem uma escrita por um helper de
+    outro módulo."""
+    achados = [p for p in (*_ESCRITAS, "transaction") if p in fonte]
+    if any(re.search(r"\bservices\b", m.group()) for m in _INSTRUCAO_DE_IMPORT.finditer(fonte)):
+        achados.append(_IMPORT_DE_SERVICES)
+    return achados
 
 
 def test_a_auditoria_e_o_comando_so_leem() -> None:
@@ -126,12 +138,16 @@ def test_a_auditoria_e_o_comando_so_leem() -> None:
         ("Battle.objects.raw('SELECT 1')", [".raw("]),
         ("cursor.execute('DELETE FROM x')", [".execute("]),
         ("post_entries(entradas)", ["post_entries"]),
-        ("from .services import start_battle", ["services import"]),
-        ("from apps.battles.services import start_battle", ["services import"]),
-        ("from . import services", ["import services"]),
-        ("from apps.battles import services", ["import services"]),
-        ("from apps.economy.services import post_entries", ["post_entries", "services import"]),
+        ("from .services import start_battle", [_IMPORT_DE_SERVICES]),
+        ("from apps.battles.services import start_battle", [_IMPORT_DE_SERVICES]),
+        ("from . import services", [_IMPORT_DE_SERVICES]),
+        ("from apps.battles import services", [_IMPORT_DE_SERVICES]),
+        ("from . import models, services", [_IMPORT_DE_SERVICES]),
+        ("import apps.battles.services as s", [_IMPORT_DE_SERVICES]),
+        ("from . import (\n    models,\n    services,\n)", [_IMPORT_DE_SERVICES]),
+        ("from apps.economy.services import post_entries", ["post_entries", _IMPORT_DE_SERVICES]),
         ("from .models import Battle", []),
+        ("from . import models, services_extra", []),
         ("Battle.objects.filter(pk=1).values_list('status')", []),
     ],
 )

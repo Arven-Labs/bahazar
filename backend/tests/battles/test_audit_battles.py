@@ -130,7 +130,9 @@ def _montar(mesa: SimpleNamespace, **o: Any) -> Battle:
     se grava na batalha, por padrão o `sorteio`), `linhas` (o ledger da entrada), `vezes` (grava o
     lançamento mais de uma vez), `extras` (linhas a mais no mesmo lançamento), `ref_do_ledger` e
     `ref_do_sistema`. Só na 1ª rodada da ana: `roll_gravado` (a skin segue o roll de `rolls`),
-    `skin_do_item`, `via`, `ref_do_item` e `float_da_instancia`.
+    `skin_do_item`, `via`, `ref_do_item` e `float_da_instancia`. `sem_fechar`: grava tudo (rodadas,
+    itens, ledger) mas NÃO faz o `UPDATE` final: a batalha fica em `lobby` com os dados de uma
+    resolvida, e o teste da corrida o faz no meio da varredura (`_fechar_durante_a_leitura`).
     """
     caixa = o.get("caixa", mesa.c.caixa)
     jogadores = o.get("jogadores", [mesa.ana, mesa.bruno])
@@ -190,12 +192,13 @@ def _montar(mesa: SimpleNamespace, **o: Any) -> Battle:
             _lancar(ref, [(carteira, valor)], grupo=grupo)
         for carteira, valor, tipo in o.get("extras", []):
             _lancar(batalha.pk, [(carteira, valor)], tipo, grupo=grupo)
-    Battle.objects.filter(pk=batalha.pk).update(
-        status=BattleStatus.RESOLVED,
-        winner=vencedor,
-        tiebreak_roll=o.get("desempate"),
-        drops_snapshot=o.get("retrato", sorteio),
-    )
+    if not o.get("sem_fechar"):
+        Battle.objects.filter(pk=batalha.pk).update(
+            status=BattleStatus.RESOLVED,
+            winner=vencedor,
+            tiebreak_roll=o.get("desempate"),
+            drops_snapshot=o.get("retrato", sorteio),
+        )
     batalha.refresh_from_db()
     return batalha
 
@@ -1118,30 +1121,70 @@ def test_acusa_cada_kind_alheio_do_mesmo_grupo(mesa: SimpleNamespace) -> None:
 # --- a corrida lobby -> resolvida durante a varredura --------------------------------------------
 
 
-def test_batalha_que_foi_resolvida_durante_a_varredura_nao_e_acusada_como_lobby(
+def test_batalha_que_foi_resolvida_durante_a_varredura_e_reconferida_e_passa(
     mesa: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A varredura lê a lista das batalhas e, DEPOIS, o ledger do lote: uma batalha lida em lobby
-    pode ter sido resolvida (cobrada, com itens) no meio. Aqui a leitura do lote a resolve logo
-    depois de ler: a batalha em memória ainda é `lobby` e o lote já tem a cobrança. Reler o
-    status e descartar o achado evita o falso positivo (a próxima varredura a lê como resolvida)."""
-    batalha = lobby_direto(mesa.sala, mesa.ana, mesa.c.caixa, jogadores=[mesa.bruno])
-    linhas = [
-        (_carteira(mesa.ana), -ENTRADA),
-        (_carteira(mesa.bruno), -ENTRADA),
-        (mesa.sistema, POTE),
+    """A varredura lê a lista das batalhas e, DEPOIS, o que o lote tem no banco: uma batalha lida em
+    lobby pode ter sido resolvida (cobrada, com rodadas e itens) no meio. Aqui o fechamento vem
+    logo depois da leitura do lote: a batalha em memória é `lobby` e o lote já tem tudo, o que seria
+    um falso positivo. Como `resolved` é final, a varredura a relê no fim e a CONFERE como
+    resolvida: honesta, passa e conta como verificada."""
+    batalha = _montar(mesa, sem_fechar=True)
+    assert batalha.status == BattleStatus.LOBBY  # o efeito existe: lobby com os dados de resolvida
+    _fechar_durante_a_leitura(monkeypatch, mesa, batalha)
+
+    varredura = audit.scan_battles()
+
+    assert varredura.problemas == []
+    assert varredura.verificadas == 1
+    assert Battle.objects.get(pk=batalha.pk).status == BattleStatus.RESOLVED
+
+
+def test_batalha_resolvida_durante_a_varredura_com_adulteracao_que_persiste_e_acusada(
+    mesa: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Resolvida no meio da varredura E com um lançamento `adjustment` forjado com o `ref_id` dela:
+    a reconferência como resolvida o acusa (descartar o achado o esconderia)."""
+    batalha = _montar(mesa, sem_fechar=True)
+    grupo = _lancar(batalha.pk, [(_carteira(mesa.ana), 5), (mesa.sistema, -5)], tipo="adjustment")
+    _fechar_durante_a_leitura(monkeypatch, mesa, batalha)
+
+    varredura = audit.scan_battles()
+
+    assert varredura.problemas == [
+        _p(batalha, f"o lançamento {grupo} de kind adjustment aponta para esta batalha: revisar")
     ]
-    _lancar(batalha.pk, linhas)
-    ler = audit._ler_lote
+    assert varredura.verificadas == 1
 
-    def ler_e_resolver(lote: list[Battle]) -> Any:
-        dados = ler(lote)
-        Battle.objects.filter(pk=batalha.pk).update(status=BattleStatus.RESOLVED, winner=mesa.ana)
-        return dados
 
-    monkeypatch.setattr(audit, "_ler_lote", ler_e_resolver)
+def test_batalha_sem_linhas_resolvida_durante_a_varredura_conta_como_verificada(
+    mesa: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """S1: lobby SEM cobrança, rodada nem item (nenhum achado a descartar), resolvida no meio: lida
+    como lobby, não tem problema e conta como verificada, sem reconferência."""
+    batalha = lobby_direto(mesa.sala, mesa.ana, mesa.c.caixa, jogadores=[mesa.bruno])
+    _mudar_durante_a_leitura(monkeypatch, batalha, status=BattleStatus.RESOLVED, winner=mesa.ana)
 
-    assert audit.audit_battles() == []
+    varredura = audit.scan_battles()
+
+    assert (varredura.problemas, varredura.verificadas) == ([], 1)
+
+
+def test_batalha_que_a_releitura_nao_acha_resolvida_vira_problema_e_nao_e_descartada_calada(
+    mesa: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Não deveria acontecer (`resolved` é final): se a releitura de uma batalha marcada como
+    resolvida a encontra em outro estado, a auditoria diz que não conseguiu conferir. O teste força
+    o caso: o achado de lobby é tratado como "resolvida depois de lida", mas ela segue em lobby."""
+    batalha = _lobby_cobrado(mesa)
+    monkeypatch.setattr(audit, "_resolvida_depois_de_lida", lambda _batalha: True)
+
+    varredura = audit.scan_battles()
+
+    assert varredura.problemas == [
+        _p(batalha, "não foi possível conferir (esperava resolved, está em lobby)")
+    ]
+    assert varredura.verificadas == 0
 
 
 def test_cobranca_em_lobby_sem_corrida_continua_acusada(mesa: SimpleNamespace) -> None:
@@ -1171,12 +1214,16 @@ def _mudar_durante_a_leitura(
     monkeypatch: pytest.MonkeyPatch, batalha: Battle, **campos: Any
 ) -> None:
     """Depois que o lote lê o banco, grava `campos` na batalha (a corrida com `start_battle`): a
-    batalha em memória segue como foi lida (lobby) e o lote já tem o que ela gravou."""
+    batalha em memória segue como foi lida (lobby) e o lote já tem o que ela gravou. Grava UMA vez:
+    a reconferência das descartadas lê o lote de novo, e a 2ª leitura já vê o fechamento feito."""
     ler = audit._ler_lote
+    gravado: list[bool] = []
 
     def ler_e_mudar(lote: list[Battle]) -> Any:
         dados = ler(lote)
-        Battle.objects.filter(pk=batalha.pk).update(**campos)
+        if not gravado:
+            gravado.append(True)
+            Battle.objects.filter(pk=batalha.pk).update(**campos)
         return dados
 
     monkeypatch.setattr(audit, "_ler_lote", ler_e_mudar)
@@ -1193,71 +1240,85 @@ def test_batalha_cancelada_durante_a_varredura_continua_acusada(
     assert audit.audit_battles() == [_p(batalha, "está em lobby, mas há 3 linha(s) battle_entry")]
 
 
-def test_lancamento_de_outro_kind_de_batalha_resolvida_durante_a_varredura_e_descartado(
-    mesa: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+def _fechar_durante_a_leitura(
+    monkeypatch: pytest.MonkeyPatch, mesa: SimpleNamespace, batalha: Battle
 ) -> None:
-    """O achado de `outros` também passa pela releitura do status."""
-    batalha = lobby_direto(mesa.sala, mesa.ana, mesa.c.caixa, jogadores=[mesa.bruno])
-    _lancar(batalha.pk, [(_carteira(mesa.ana), 5), (mesa.sistema, -5)], tipo="adjustment")
-    _mudar_durante_a_leitura(monkeypatch, batalha, status=BattleStatus.RESOLVED, winner=mesa.ana)
-
-    assert audit.audit_battles() == []
+    """A batalha montada `sem_fechar` é fechada (o `UPDATE` único do serviço: status, vencedor e
+    retrato) logo depois de o lote lê-la como lobby. É a ana que vence, com o retrato `padrao`,
+    como no padrão de `_montar`."""
+    _mudar_durante_a_leitura(
+        monkeypatch,
+        batalha,
+        status=BattleStatus.RESOLVED,
+        winner=mesa.ana,
+        drops_snapshot=mesa.padrao,
+    )
 
 
 # --- as contagens da varredura e o que o comando diz --------------------------------------------
 
 
-def test_a_varredura_conta_as_batalhas_conferidas_e_as_descartadas(
+def test_a_varredura_conta_as_batalhas_conferidas_inclusive_a_reconferida(
     mesa: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Sem corrida, toda batalha lida é conferida (inclusive a que tem problema). Com a corrida, a
-    resolvida no meio é descartada e NÃO conta como conferida."""
+    """Uma resolvida e honesta, uma em lobby cobrada (problema real) e uma resolvida no meio da
+    varredura: as 3 contam como verificadas (a reconferida também), só a cobrada gera problema, e
+    não há mais "descartadas" no contrato."""
     _montar(mesa)
     cobrado = _lobby_cobrado(mesa)
+    fechando = _montar(mesa, sem_fechar=True)
+    _fechar_durante_a_leitura(monkeypatch, mesa, fechando)
 
-    sem_corrida = audit.scan_battles()
-    _mudar_durante_a_leitura(monkeypatch, cobrado, status=BattleStatus.RESOLVED, winner=mesa.ana)
-    com_corrida = audit.scan_battles()
+    varredura = audit.scan_battles()
 
-    assert (sem_corrida.verificadas, sem_corrida.descartadas) == (2, 0)
-    assert sem_corrida.problemas == [_p(cobrado, "está em lobby, mas há 3 linha(s) battle_entry")]
-    assert (com_corrida.verificadas, com_corrida.descartadas) == (1, 1)
-    assert com_corrida.problemas == []
+    assert varredura.verificadas == 3
+    assert varredura.problemas == [_p(cobrado, "está em lobby, mas há 3 linha(s) battle_entry")]
+    assert not hasattr(varredura, "descartadas")
 
 
-def test_o_comando_nao_diz_coerente_para_a_batalha_descartada_pela_corrida(
+def test_o_comando_diz_quantas_verificou_para_a_batalha_resolvida_durante_a_leitura(
     mesa: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """`--battle X` com X resolvida durante a leitura: nada foi conferido, e o comando não pode
-    dizer "coerentes (1 verificadas)" para ela; diz que foi descartada e manda rodar de novo."""
-    batalha = _lobby_cobrado(mesa)
-    _mudar_durante_a_leitura(monkeypatch, batalha, status=BattleStatus.RESOLVED, winner=mesa.ana)
+    """`--battle X` com X resolvida durante a leitura: é reconferida, e o comando diz "1
+    verificadas" (nunca "0 verificadas" nem "descartada")."""
+    batalha = _montar(mesa, sem_fechar=True)
+    _fechar_durante_a_leitura(monkeypatch, mesa, batalha)
     saida = io.StringIO()
 
     call_command("audit_battles", "--battle", str(batalha.pk), stdout=saida)
 
-    assert "coerentes (1 verificadas)" not in saida.getvalue()
-    assert "coerentes (0 verificadas)" in saida.getvalue()
-    assert "1 batalha(s) descartada(s)" in saida.getvalue()
-    assert "rode de novo" in saida.getvalue()
+    assert "coerentes (1 verificadas)" in saida.getvalue()
+    assert "descartada" not in saida.getvalue()
+    assert "rode de novo" not in saida.getvalue()
 
 
-def test_o_comando_conta_so_as_batalhas_conferidas_na_propria_varredura(
+def test_o_comando_acusa_o_problema_real_da_batalha_resolvida_durante_a_leitura(
     mesa: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Duas batalhas no banco, uma descartada pela corrida: "1 verificadas", e não o `count()`
-    do banco (2)."""
+    batalha = _montar(mesa, sem_fechar=True)
+    _lancar(batalha.pk, [(_carteira(mesa.ana), 5), (mesa.sistema, -5)], tipo="adjustment")
+    _fechar_durante_a_leitura(monkeypatch, mesa, batalha)
+
+    with pytest.raises(CommandError) as erro:
+        call_command("audit_battles", "--battle", str(batalha.pk), stdout=io.StringIO())
+
+    assert f"batalha {batalha.pk}: o lançamento" in str(erro.value)
+    assert "aponta para esta batalha: revisar" in str(erro.value)
+
+
+def test_o_comando_conta_a_reconferida_na_varredura_global(
+    mesa: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Duas batalhas, uma resolvida no meio: as duas contam (2 verificadas)."""
     _montar(mesa)
-    cobrado = _lobby_cobrado(mesa)
-    _mudar_durante_a_leitura(monkeypatch, cobrado, status=BattleStatus.RESOLVED, winner=mesa.ana)
+    fechando = _montar(mesa, sem_fechar=True)
+    _fechar_durante_a_leitura(monkeypatch, mesa, fechando)
     saida = io.StringIO()
 
     call_command("audit_battles", stdout=saida)
 
-    assert Battle.objects.count() == 2
-    assert "coerentes (1 verificadas)" in saida.getvalue()
-    assert "1 batalha(s) descartada(s)" in saida.getvalue()
-    assert "rode de novo" in saida.getvalue()
+    assert "coerentes (2 verificadas)" in saida.getvalue()
+    assert "descartada" not in saida.getvalue()
 
 
 def test_o_comando_sem_corrida_nao_fala_de_descartadas(mesa: SimpleNamespace) -> None:
