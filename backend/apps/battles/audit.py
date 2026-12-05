@@ -127,7 +127,7 @@ def _ler_lote(lote: list[Battle]) -> _Lote:
             entradas.append(linha)
             dados.entradas[linha.ref_id].append(linha)
         else:
-            dados.outros[linha.ref_id].append(linha)
+            pass
     # O lançamento inteiro de cada grupo achado (de qualquer tipo): linha a mais também se acusa.
     grupos = {linha.group_id for linha in entradas}
     for linha in WalletTransaction.objects.filter(group_id__in=grupos).select_related("wallet"):
