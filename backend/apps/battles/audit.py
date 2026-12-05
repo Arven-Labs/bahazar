@@ -524,7 +524,7 @@ def scan_battles(battle_id: uuid.UUID | None = None) -> BattleScan:
         return BattleScan(
             [*problemas.lista, *orfaos.lista],
             verificadas,
-            problemas.omitidos + orfaos.omitidos,
+            max(problemas.omitidos, orfaos.omitidos),
             len(orfaos.lista),
         )
     return BattleScan(problemas.lista, verificadas, problemas.omitidos)
