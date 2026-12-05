@@ -392,7 +392,6 @@ def _orfas() -> list[str]:
         .filter(Q(ref_id__isnull=True) | ~Q(ref_id__in=batalhas))
         .order_by("group_id")
         .values_list("group_id", flat=True)
-        .distinct()
     )
     return [
         *(f"instância {pk}: origem battle_win sem batalha" for pk in itens),
