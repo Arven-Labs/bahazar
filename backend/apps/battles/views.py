@@ -242,7 +242,9 @@ class JoinBattleView(_AcaoDeBatalhaView):
 
     def agir(self, request: Request, eu: User, battle_id: uuid.UUID) -> Response:
         entrada = services.join_battle(
-            eu, battle_id, idempotency_key=request.headers.get(IDEMPOTENCY_HEADER, "")
+            eu,
+            battle_id,
+            idempotency_key=request.headers.get(IDEMPOTENCY_HEADER, str(uuid.uuid4())),
         )
         return Response({"id": str(entrada.id)}, status=status.HTTP_200_OK)
 
