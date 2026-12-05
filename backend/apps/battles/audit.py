@@ -13,14 +13,26 @@ vencedor), e o fechamento com vencedor, `tiebreak_roll` e o retrato dos drops. N
 de pagamento ao vencedor: o prêmio são os itens. A batalha não guarda o `ledger_group_id`, então
 o lançamento se acha por `ref_id` e `kind`.
 
-O que NÃO se confere (e por quê):
+"Íntegra" aqui quer dizer COERENTE: o que está gravado bate entre si e com as regras. Não prova:
+- aleatoriedade: a uniformidade do `roll` e do desempate não se reproduz (só se confere que o
+  `roll` sorteia a skin gravada e que o índice do desempate é válido e aponta o vencedor);
 - o dono ATUAL dos itens: eles se trocam e se vendem, e não há histórico de donos; só a origem
-  (`battle_win` desta batalha) e a skin se conferem;
-- o float de cada item: o trigger de `inventory` o confere na criação, e a faixa vigente na hora
-  não é gravada (o importer a muda), o que acusaria batalha honesta (mesmo limite do ADR 0023);
-- o `value` de cada rodada contra o `reference_price` de hoje: é o preço da HORA do sorteio, e o
-  total de cada jogador sai dele;
-- a uniformidade do sorteio do desempate: só se confere que o índice é válido e aponta o vencedor.
+  (`battle_win` desta batalha), a skin e o float igual ao da rodada se conferem;
+- o float contra a faixa da skin: o trigger de `inventory` o confere na criação, e a faixa vigente
+  na hora não é gravada (o importer a muda), o que acusaria batalha honesta (ADR 0023);
+- o `value` de cada rodada: é o preço da HORA do sorteio e o total de cada jogador sai dele, então
+  forjar `value` e vencedor juntos passa (não se compara ao `reference_price` de hoje);
+- o saldo das carteiras: rode também `audit_ledger`.
+
+Com `battle_id` os órfãos (item `battle_win` e lançamento `battle_entry` sem batalha) não são
+varridos. A varredura global não usa índice em `WalletTransaction.ref_id` nem em
+`SkinInstance.acquired_ref_id` (não há) e custa uma varredura das duas tabelas por lote de 500
+batalhas (NÃO medido).
+
+Corrida: a varredura lê a lista das batalhas e, depois, o que cada lote tem no banco, sem snapshot.
+Uma batalha lida em `lobby` que é resolvida no meio já tem cobrança e itens: antes de acusá-la,
+relê-se o status e o achado é descartado se ela virou `resolved` (a próxima varredura a vê
+resolvida). A auditoria não abre transação nem trava nada: só lê.
 """
 
 import uuid
@@ -63,6 +75,9 @@ class _Lote:
     lancamentos: defaultdict[uuid.UUID, list[WalletTransaction]] = field(
         default_factory=lambda: defaultdict(list)
     )
+    outros: defaultdict[uuid.UUID | None, list[WalletTransaction]] = field(
+        default_factory=lambda: defaultdict(list)
+    )
 
 
 def _em_lotes(batalhas: Iterator[Battle]) -> Iterator[list[Battle]]:
@@ -99,6 +114,12 @@ def _ler_lote(lote: list[Battle]) -> _Lote:
     grupos = {linha.group_id for linha in entradas}
     for linha in WalletTransaction.objects.filter(group_id__in=grupos).select_related("wallet"):
         dados.lancamentos[linha.group_id].append(linha)
+    # Lançamento de OUTRO kind que aponta para a batalha: nada no código o escreve.
+    outros = WalletTransaction.objects.filter(ref_id__in=ids).exclude(
+        kind=TransactionKind.BATTLE_ENTRY
+    )
+    for linha in outros:
+        dados.outros[linha.ref_id].append(linha)
     return dados
 
 
@@ -165,6 +186,8 @@ def _conferir_rodadas(
             achados.append(f"a instância tem origem {instancia.acquired_via}, não battle_win")
         if instancia.acquired_ref_id != batalha.pk:
             achados.append("a instância aponta para outra batalha")
+        if instancia.float_value != rodada.float_value:
+            achados.append("o float da instância difere do da rodada")
         problemas += [
             f"rodada {rodada.round_number} do jogador {rodada.user_id}: {a}" for a in achados
         ]
@@ -248,18 +271,47 @@ def _conferir_cobranca(
 
 
 def _conferir_nao_resolvida(
-    batalha: Battle, entradas: list[WalletTransaction], itens: list[SkinInstance]
+    batalha: Battle,
+    entradas: list[WalletTransaction],
+    rodadas: list[BattleRound],
+    itens: list[SkinInstance],
 ) -> list[str]:
-    """Lobby e cancelada não cobram nem entregam item (o início só roda sobre o lobby e fecha a
-    batalha na mesma transação)."""
+    """Lobby e cancelada não cobram, não sorteiam nem entregam item, e não têm desempate nem
+    retrato (o início só roda sobre o lobby e fecha a batalha na mesma transação)."""
+    status = batalha.status
     problemas: list[str] = []
     if entradas:
-        problemas.append(f"está em {batalha.status}, mas há {len(entradas)} linha(s) battle_entry")
+        problemas.append(f"está em {status}, mas há {len(entradas)} linha(s) battle_entry")
+    if rodadas:
+        problemas.append(f"está em {status}, mas há {len(rodadas)} rodada(s) gravada(s)")
     problemas += [
-        f"está em {batalha.status}, mas a instância {item.pk} diz ser prêmio dela"
+        f"está em {status}, mas a instância {item.pk} diz ser prêmio dela"
         for item in sorted(itens, key=lambda i: i.pk)
     ]
+    if batalha.tiebreak_roll is not None:
+        problemas.append(f"está em {status}, mas tem desempate gravado ({batalha.tiebreak_roll})")
+    if batalha.drops_snapshot is not None:
+        problemas.append(f"está em {status}, mas tem retrato dos drops gravado")
     return problemas
+
+
+def _lancamentos_de_outro_kind(
+    outros: list[WalletTransaction], entradas: list[WalletTransaction]
+) -> list[str]:
+    """Lançamento que não é `battle_entry` e tem o `ref_id` da batalha, num grupo à parte do da
+    entrada (no grupo da entrada, `_conferir_cobranca` já acusa a linha alheia)."""
+    da_entrada = {t.group_id for t in entradas}
+    achados = sorted({(t.group_id, t.kind) for t in outros if t.group_id not in da_entrada})
+    return [
+        f"o lançamento {grupo} de kind {kind} aponta para esta batalha: revisar"
+        for grupo, kind in achados
+    ]
+
+
+def _resolvida_depois_de_lida(batalha: Battle) -> bool:
+    """A batalha lida em `lobby` já foi resolvida? (a corrida com `start_battle` durante a
+    varredura: ver o docstring do módulo)."""
+    return Battle.objects.filter(pk=batalha.pk, status=BattleStatus.RESOLVED).exists()
 
 
 def _conferir_batalha(
@@ -267,18 +319,29 @@ def _conferir_batalha(
 ) -> list[str]:
     entradas = dados.entradas[batalha.pk]
     itens = dados.itens[batalha.pk]
+    rodadas = dados.rodadas[batalha.pk]
+    outros = _lancamentos_de_outro_kind(dados.outros[batalha.pk], entradas)
     if batalha.status != BattleStatus.RESOLVED:
-        return _conferir_nao_resolvida(batalha, entradas, itens)
+        achados = [*_conferir_nao_resolvida(batalha, entradas, rodadas, itens), *outros]
+        if achados and batalha.status == BattleStatus.LOBBY and _resolvida_depois_de_lida(batalha):
+            return []
+        return achados
     if batalha.case_id not in retratos:
         retratos[batalha.case_id] = _retrato_atual(batalha.case_id)
     jogadores = sorted(dados.jogadores[batalha.pk])
-    rodadas = dados.rodadas[batalha.pk]
+    jogadores_fora_da_faixa = not rules.MIN_PLAYERS <= len(jogadores) <= batalha.max_players
     problemas, retrato = _conferir_retrato(batalha, retratos[batalha.case_id])
     return [
+        *(
+            [f"{len(jogadores)} jogadores, esperado de {rules.MIN_PLAYERS} a {batalha.max_players}"]
+            if jogadores_fora_da_faixa
+            else []
+        ),
         *problemas,
         *_conferir_rodadas(batalha, jogadores, rodadas, itens, retrato),
         *_conferir_vencedor(batalha, jogadores, rodadas),
         *_conferir_cobranca(batalha, jogadores, entradas, dados.lancamentos),
+        *outros,
     ]
 
 
