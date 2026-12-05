@@ -1,4 +1,5 @@
-"""Rotas das batalhas de caixa: detalhe, criar, entrar, sair, cancelar e iniciar (ADR 0024).
+"""Rotas das batalhas de caixa: listar as de um grupo, detalhe, criar, entrar, sair, cancelar e
+iniciar (ADR 0024).
 
 A view só traduz HTTP: gravar, travar, cobrar e sortear é do serviço. `start_battle` deve rodar FORA
 de um `atomic()` de quem chama (as carteiras abrem antes de qualquer trava, ADR 0016); esta view não
@@ -26,6 +27,7 @@ import uuid
 from typing import cast
 
 from rest_framework import status
+from rest_framework.exceptions import NotFound
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -35,9 +37,9 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.rooms import selectors as rooms_selectors
 
-from . import services
+from . import selectors, services
 from .models import Battle, BattlePlayer
-from .serializers import InvalidInput, battle_data, parse_create_body
+from .serializers import InvalidInput, battle_data, battle_summary, parse_create_body
 
 IDEMPOTENCY_HEADER = "Idempotency-Key"
 
@@ -182,7 +184,13 @@ class BattleDetailView(APIView):
 
 
 class RoomBattlesView(APIView):
-    """Esqueleto (5.2d): a listagem ainda não existe."""
+    """As batalhas de um grupo (resumo): as em lobby e as últimas finalizadas (5.2d).
+
+    Só membro ativo de grupo não arquivado lista; quem não é (nunca entrou, saiu, foi banido, grupo
+    arquivado) recebe o mesmo 404 de um grupo que não existe, com a mesma consulta única. É o filtro
+    de `rooms.selectors.rooms_for_user`, o mesmo da sala e do detalhe da batalha. O jogador que
+    saiu do grupo continua vendo cada batalha dele pelo detalhe, mas não a lista do grupo.
+    """
 
     permission_classes = [IsAuthenticated]
     throttle_classes = [ScopedRateThrottle]
@@ -190,7 +198,9 @@ class RoomBattlesView(APIView):
     http_method_names = ["get", "head", "options"]
 
     def get(self, request: Request, room_id: uuid.UUID) -> Response:
-        return Response([])
+        if not rooms_selectors.rooms_for_user(_eu(request)).filter(pk=room_id).exists():
+            raise NotFound
+        return Response([battle_summary(b) for b in selectors.battles_of_room(room_id)])
 
 
 class CreateBattleView(APIView):

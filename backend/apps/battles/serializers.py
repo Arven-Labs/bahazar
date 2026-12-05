@@ -13,7 +13,7 @@ import re
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 from rest_framework import serializers
 
@@ -85,6 +85,31 @@ def parse_create_body(dados: object) -> CreateInput:
 def _skin(skin: Skin) -> dict[str, str]:
     """A skin como a vitrine das caixas a mostra: sem preço de referência nem faixa de float."""
     return {"id": str(skin.pk), "name": skin.name, "weapon": skin.weapon, "rarity": skin.rarity}
+
+
+def battle_summary(batalha: Battle) -> dict[str, Any]:
+    """A batalha na lista de um grupo: o detalhe sem jogadores nem rodadas, com `player_count`.
+
+    Espera `case`, `creator` e `winner` em `select_related` e `player_count` anotado
+    (`selectors.battles_of_room`). Quem quer saber quem joga e o que saiu abre o detalhe.
+    """
+    return {
+        "id": str(batalha.pk),
+        "room_id": str(batalha.room_id),
+        "case": {
+            "id": str(batalha.case_id),
+            "name": batalha.case.name,
+            "price": batalha.case.price,
+        },
+        "rounds": batalha.rounds,
+        "max_players": batalha.max_players,
+        "status": batalha.status,
+        "entry_price": rules.entry_price(batalha.case.price, batalha.rounds),
+        "creator": batalha.creator.username,
+        "created_at": serializers.DateTimeField().to_representation(batalha.created_at),
+        "player_count": cast(Any, batalha).player_count,
+        "winner": batalha.winner.username if batalha.winner is not None else None,
+    }
 
 
 def battle_data(batalha: Battle) -> dict[str, Any]:
