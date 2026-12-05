@@ -357,7 +357,7 @@ def _conferir_resolvida(
         retratos[batalha.case_id] = _retrato_atual(batalha.case_id)
     jogadores = sorted(dados.jogadores[batalha.pk])
     jogadores_fora_da_faixa = not rules.MIN_PLAYERS <= len(jogadores) <= batalha.max_players
-    problemas, retrato = _conferir_retrato(batalha, retratos[batalha.case_id])
+    problemas, retrato = _conferir_retrato(batalha, next(iter(retratos.values())))
     return [
         *(
             [f"{len(jogadores)} jogadores, esperado de {rules.MIN_PLAYERS} a {batalha.max_players}"]
