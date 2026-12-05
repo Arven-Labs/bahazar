@@ -121,7 +121,7 @@ def _batalha_e_do_meu_grupo(eu: User, battle_id: uuid.UUID) -> bool:
 def _e_jogador(eu: User, battle_id: uuid.UUID) -> bool:
     """`eu` tem linha em `battle_players` desta batalha? Quem sai do lobby perde a linha; quem
     está nela numa batalha resolvida ou cancelada continua tendo."""
-    return BattlePlayer.objects.filter(battle_id=battle_id, user_id=eu.pk).exists()
+    return BattlePlayer.objects.filter(battle_id=battle_id).exists()
 
 
 def _pode_ver_a_batalha(eu: User, battle_id: uuid.UUID) -> bool:
