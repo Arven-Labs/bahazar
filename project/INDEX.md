@@ -16,7 +16,7 @@ Mapa dos documentos de `project/`. Leia nesta ordem para revisar a primeira entr
 | - | [GUIDELINES.md](GUIDELINES.md) | Regras de código do projeto (rascunho) |
 | - | [SESSIONS.md](SESSIONS.md) | Registro de sessões (mais recente no topo) |
 
-ADRs ficam em `project/adr/` (0001 a 0024; o mais recente é o 0024, da batalha de caixa, aprovado em 2026-12-02; lobby (#836), `draw_drop` (#835), banco do início (#904), `start_battle` (#967) e a 5.2c (rotas #1026, `audit_battles` #1025, deadlock sala × batalha #1022) já mesclados; teto e `NOT EXISTS` do `audit_battles` (#1118) e a investigação do `FOR SHARE` (#1120) em rascunho, e o ciclo do `redeem_invite` reproduzido e ainda sem correção (#1121, vermelho de propósito, não mesclar); telas na 5.2d).
+ADRs ficam em `project/adr/` (0001 a 0024; o mais recente é o 0024, da batalha de caixa, aprovado em 2026-12-02; lobby (#836), `draw_drop` (#835), banco do início (#904), `start_battle` (#967) e a 5.2c (rotas #1026, `audit_battles` #1025, deadlock sala × batalha #1022) já mesclados; teto e `NOT EXISTS` do `audit_battles` (#1118) e a investigação do `FOR SHARE` (#1120) em rascunho, e o ciclo do `redeem_invite` reproduzido e corrigido (#1121, `no_key=True`); telas na 5.2d).
 
 ## Normas do workspace que valem aqui
 `AGENTS.md` (fluxo), `padrao/arquitetura.md` (simplicidade primeiro), `padrao/modularidade.md` (núcleo + módulos), `padrao/dependencias-novas.md` (procurar pronto e avaliar dependência), ADR 0017 do workspace (teste só no GitHub, build só no PC do dono, nada disso na VM do agente; atualiza a 0009).
