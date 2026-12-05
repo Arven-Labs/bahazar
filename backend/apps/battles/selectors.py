@@ -38,4 +38,4 @@ def battles_of_room(room_id: uuid.UUID, user: User) -> list[Battle]:
     do_grupo = _resumos(user).filter(room_id=room_id).order_by("-created_at", "-id")
     lobbies = do_grupo.filter(status=BattleStatus.LOBBY)[:LOBBIES_MAX]
     finalizadas = do_grupo.exclude(status=BattleStatus.LOBBY)[:RECENTES_MAX]
-    return [*lobbies, *finalizadas]
+    return [*finalizadas, *lobbies]
