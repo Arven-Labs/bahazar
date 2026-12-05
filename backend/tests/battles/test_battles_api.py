@@ -19,9 +19,10 @@ from typing import Any
 import pytest
 from django.utils import timezone
 
-from apps.battles import services
+from apps.battles import rules, services
 from apps.battles.models import Battle, BattlePlayer, BattleRound, BattleStatus
 from apps.economy.models import IdempotencyRecord, Wallet, WalletTransaction
+from apps.economy.services import ensure_wallet
 from apps.rooms.models import MemberStatus, Room, RoomMember
 
 from ..cases.conftest import SALDO_INICIAL, saldo, skin_publica, sorteio_proibido
@@ -32,6 +33,7 @@ from .conftest import (
     CARA,
     ENTRADA,
     NAO_ENCONTRADA,
+    caixa_de_duas_skins,
     chave,
     corpo_de_criar,
     criar_pela_api,
@@ -760,8 +762,8 @@ def test_decisao_pendente_do_dono_jogador_que_saiu_do_grupo_sai_do_lobby_mas_nao
     cena: SimpleNamespace,
 ) -> None:
     """FIXA O COMPORTAMENTO ATUAL, que o coordenador ASSUMIU e o dono ainda NÃO decidiu: o serviço
-    deixa sair (e cancelar) a quem já é jogador mesmo fora do grupo, mas o detalhe é só de membro
-    ativo. Se o dono decidir outra coisa, este teste muda de propósito."""
+    deixa SAIR a quem já é jogador mesmo fora do grupo, mas o detalhe é só de membro ativo. Se o
+    dono decidir outra coisa, este teste muda de propósito. O cancelar está no teste seguinte."""
     batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, jogadores=[cena.bruno])
     RoomMember.objects.filter(room=cena.sala, user=cena.bruno).update(status=MemberStatus.LEFT)
     cliente = logado(cena.bruno)
@@ -772,6 +774,23 @@ def test_decisao_pendente_do_dono_jogador_que_saiu_do_grupo_sai_do_lobby_mas_nao
     assert (detalhe.status_code, detalhe.json()) == (404, NAO_ENCONTRADA)
     assert saida.status_code == 204
     assert _jogadores(batalha) == {cena.ana.pk}
+
+
+def test_decisao_pendente_do_dono_criador_que_saiu_do_grupo_cancela_mas_nao_ve_o_detalhe(
+    cena: SimpleNamespace,
+) -> None:
+    """Idem: FIXA O COMPORTAMENTO ATUAL, ainda sem decisão do dono. Quem criou a batalha e saiu do
+    grupo ainda a cancela (o serviço não olha o grupo ao cancelar), e o detalhe dá 404 para ele."""
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, jogadores=[cena.bruno])
+    RoomMember.objects.filter(room=cena.sala, user=cena.ana).update(status=MemberStatus.LEFT)
+    cliente = logado(cena.ana)
+
+    detalhe = cliente.get(url_de(batalha.pk))
+    cancelada = postar(cliente, url_de(batalha.pk, "cancel"))
+
+    assert (detalhe.status_code, detalhe.json()) == (404, NAO_ENCONTRADA)
+    assert cancelada.status_code == 204
+    assert Battle.objects.get(pk=batalha.pk).status == BattleStatus.CANCELLED
 
 
 # Os erros do mapa que nenhum teste acima alcança por HTTP. Todos são alcançáveis: dois pedem um
@@ -794,17 +813,31 @@ def _nada_cobrado_nem_sorteado(batalha: Battle) -> None:
 def test_iniciar_lobby_de_mais_de_24_horas_da_409_battle_expired(
     cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    m = _start_de(cena, monkeypatch)
-    criada = Battle.objects.get(pk=m.batalha.pk).created_at
-    monkeypatch.setattr(
-        "apps.battles.services.timezone",
-        SimpleNamespace(now=lambda: criada + timedelta(hours=24, seconds=1)),
-    )
+    """O lobby nasce JÁ velho, sem mexer no relógio do serviço: `created_at` é imutável por trigger
+    (migrações 0002 e 0003), então não dá para atualizá-lo depois, e `auto_now_add` ignoraria o
+    valor na criação. Só a criação deste teste desliga o `auto_now_add` do campo."""
+    c = caixa_de_duas_skins()
+    velho = timezone.now() - (rules.LOBBY_MAX_AGE + timedelta(seconds=1))
+    with monkeypatch.context() as m:
+        m.setattr(Battle._meta.get_field("created_at"), "auto_now_add", False)
+        batalha = Battle.objects.create(
+            room=cena.sala,
+            creator=cena.ana,
+            case=c.caixa,
+            rounds=2,
+            max_players=4,
+            created_at=velho,
+        )
+    for jogador in (cena.ana, cena.bruno):
+        BattlePlayer.objects.create(battle=batalha, user=jogador)
+        ensure_wallet(jogador)
+    assert Battle.objects.get(pk=batalha.pk).created_at == velho  # nasceu velho de verdade
+    sorteio_proibido(monkeypatch)
 
-    resposta = postar(logado(cena.ana), url_de(m.batalha.pk, "start"))
+    resposta = postar(logado(cena.ana), url_de(batalha.pk, "start"))
 
     assert (resposta.status_code, resposta.json()["code"]) == (409, "battle_expired")
-    _nada_cobrado_nem_sorteado(m.batalha)
+    _nada_cobrado_nem_sorteado(batalha)
 
 
 def test_iniciar_com_outro_jogador_desativado_da_409_player_not_eligible(
@@ -863,10 +896,12 @@ def test_iniciar_com_alguem_que_entra_no_meio_da_409_battle_changed_e_nao_cobra(
     _nada_cobrado_nem_sorteado(m.batalha)
 
 
-def test_registro_da_chave_que_some_da_503_e_repetir_com_a_mesma_chave_e_seguro(
+def test_registro_da_chave_que_nao_se_le_da_503_e_sem_ele_a_mesma_chave_entra(
     cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Como em `cases`: a chave existe mas o registro não pode ser relido (`run_once` esgota)."""
+    """Como em `cases`: a chave existe mas o registro não pode ser relido (`run_once` esgota). Só
+    prova o 503 e que, apagado o registro (e passado o problema), a MESMA chave entra: não prova
+    que repetir com o registro presente seja seguro."""
     batalha = lobby_direto(cena.sala, cena.ana, cena.caixa)
     k, cliente = chave(), logado(cena.carla)
     IdempotencyRecord.objects.create(scope=f"user:{cena.carla.pk}", key=k, request_hash="x")
@@ -874,37 +909,63 @@ def test_registro_da_chave_que_some_da_503_e_repetir_com_a_mesma_chave_e_seguro(
     def get(*args: object, **kwargs: object) -> IdempotencyRecord:
         raise IdempotencyRecord.DoesNotExist
 
-    monkeypatch.setattr(IdempotencyRecord.objects, "get", get)
+    with monkeypatch.context() as m:
+        m.setattr(IdempotencyRecord.objects, "get", get)
 
-    esgotada = postar(cliente, url_de(batalha.pk, "join"), k=k)
+        esgotada = postar(cliente, url_de(batalha.pk, "join"), k=k)
 
     assert (esgotada.status_code, esgotada.json()["code"]) == (503, "idempotency_unavailable")
     assert _jogadores(batalha) == {cena.ana.pk}
-    monkeypatch.undo()  # o problema passa
     IdempotencyRecord.objects.all().delete()
     assert postar(cliente, url_de(batalha.pk, "join"), k=k).status_code == 200
 
 
 # --- o corpo de criar: o que `uuid.UUID` aceita e o projeto não ----------------------------------
 
-_GRAFIAS_DO_UUID: dict[str, Callable[[str], str]] = {
+# Grafias que o `uuid.UUID` do Python LÊ (e por isso uma checagem só por ele deixaria passar).
+_GRAFIAS_QUE_SO_O_UUID_DO_PYTHON_LE: dict[str, Callable[[str], str]] = {
     "chaves": lambda u: f"{{{u}}}",
     "urn": lambda u: f"urn:uuid:{u}",
-    "espaco-antes": lambda u: f" {u}",
-    "espaco-depois": lambda u: f"{u} ",
     # 32 caracteres, um deles `_`: o `int(..., 16)` do `uuid.UUID` aceita e lê outro valor.
     "underscore": lambda u: u.replace("-", "")[:8] + "_" + u.replace("-", "")[9:],
     "digitos-unicode": lambda u: u.translate(str.maketrans("0123456789", "０１２３４５６７８９")),
+    # Hífens em qualquer lugar: o Python os remove todos antes de contar os 32 dígitos.
+    "hifen-fora-do-lugar": lambda u: (
+        u.replace("-", "")[:5] + "-" + u.replace("-", "")[5:13] + "-" + u.replace("-", "")[13:]
+    ),
+    # 30 dígitos depois de `0x`: o `int(..., 16)` aceita o prefixo.
+    "prefixo-0x": lambda u: "0x" + u.replace("-", "")[2:],
+}
+
+# Grafias que o Python já recusaria (espaço, quebra de linha, tab, NBSP em volta): o regex também
+# as recusa; o `\n` final é o que prova o `fullmatch` (com `match` ou `$` o regex o deixaria passar
+# e o `uuid.UUID` levantaria `ValueError` depois, um 500).
+_GRAFIAS_COM_LIXO_EM_VOLTA: dict[str, Callable[[str], str]] = {
+    "espaco-antes": lambda u: f" {u}",
+    "espaco-depois": lambda u: f"{u} ",
+    "newline-final": lambda u: f"{u}\n",
+    "tab-antes": lambda u: f"\t{u}",
+    "nbsp-depois": lambda u: f"{u}\xa0",
+}
+
+# Grafias aceitas: o regex ignora a caixa e aceita os 32 dígitos sem hífens.
+_GRAFIAS_ACEITAS: dict[str, Callable[[str], str]] = {
+    "maiuscula": lambda u: u.upper(),
+    "sem-hifens": lambda u: u.replace("-", ""),
 }
 
 
+def _id_de(cena: SimpleNamespace, campo: str) -> str:
+    return str(cena.sala.pk if campo == "room_id" else cena.caixa.pk)
+
+
 @pytest.mark.parametrize("campo", ["room_id", "case_id"])
-@pytest.mark.parametrize("grafia", list(_GRAFIAS_DO_UUID))
+@pytest.mark.parametrize("grafia", list(_GRAFIAS_QUE_SO_O_UUID_DO_PYTHON_LE))
 def test_id_em_grafia_que_so_o_uuid_do_python_le_da_400_invalid_body(
     cena: SimpleNamespace, campo: str, grafia: str
 ) -> None:
-    real = str(cena.sala.pk if campo == "room_id" else cena.caixa.pk)
-    valor = _GRAFIAS_DO_UUID[grafia](real)
+    real = _id_de(cena, campo)
+    valor = _GRAFIAS_QUE_SO_O_UUID_DO_PYTHON_LE[grafia](real)
     assert valor != real  # a grafia mudou de fato
     mudancas: dict[str, Any] = {campo: valor}
 
@@ -912,6 +973,53 @@ def test_id_em_grafia_que_so_o_uuid_do_python_le_da_400_invalid_body(
 
     assert (resposta.status_code, resposta.json().get("code")) == (400, "invalid_body")
     assert Battle.objects.count() == 0
+
+
+@pytest.mark.parametrize("campo", ["room_id", "case_id"])
+@pytest.mark.parametrize("grafia", list(_GRAFIAS_COM_LIXO_EM_VOLTA))
+def test_id_com_espaco_quebra_de_linha_tab_ou_nbsp_em_volta_da_400_invalid_body(
+    cena: SimpleNamespace, campo: str, grafia: str
+) -> None:
+    real = _id_de(cena, campo)
+    valor = _GRAFIAS_COM_LIXO_EM_VOLTA[grafia](real)
+    assert valor != real
+    mudancas: dict[str, Any] = {campo: valor}
+
+    resposta = criar_pela_api(logado(cena.ana), cena.sala, cena.caixa, **mudancas)
+
+    assert (resposta.status_code, resposta.json().get("code")) == (400, "invalid_body")
+    assert Battle.objects.count() == 0
+
+
+@pytest.mark.parametrize("campo", ["room_id", "case_id"])
+@pytest.mark.parametrize("grafia", list(_GRAFIAS_ACEITAS))
+def test_id_em_maiuscula_ou_sem_hifens_cria_a_batalha_da_sala_e_da_caixa_certas(
+    cena: SimpleNamespace, campo: str, grafia: str
+) -> None:
+    real = _id_de(cena, campo)
+    valor = _GRAFIAS_ACEITAS[grafia](real)
+    assert valor != real
+    mudancas: dict[str, Any] = {campo: valor}
+
+    resposta = criar_pela_api(logado(cena.ana), cena.sala, cena.caixa, **mudancas)
+
+    assert resposta.status_code == 201, resposta.content
+    batalha = Battle.objects.get()
+    assert (batalha.room_id, batalha.case_id) == (cena.sala.pk, cena.caixa.pk)
+
+
+def test_detalhe_de_batalha_que_some_entre_a_checagem_do_grupo_e_a_carga_da_404_e_nao_500(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Costura: a checagem do grupo diz "é seu" e a carga não acha a batalha (no banco real ela
+    não é apagada: o trigger recusa `DELETE`; aqui o id nunca existiu). Tem de ser o mesmo 404."""
+    inexistente = uuid.uuid4()
+    with monkeypatch.context() as m:
+        m.setattr("apps.battles.views._batalha_e_do_meu_grupo", lambda eu, battle_id: True)
+
+        resposta = logado(cena.ana).get(url_de(inexistente))
+
+    assert (resposta.status_code, resposta.json()) == (404, NAO_ENCONTRADA)
 
 
 def test_corpo_json_null_da_400_invalid_body(cena: SimpleNamespace) -> None:
