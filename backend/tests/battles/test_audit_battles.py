@@ -1018,6 +1018,8 @@ def test_o_comando_com_omitidos_nao_chama_de_total_o_que_so_guardou(
         "Batalhas inconsistentes:",
         *(_acusacao_do_item(i) for i in itens[:2]),
         "... e mais 1 problema(s) guardado(s) (total guardado 3)",
+        "... entre os guardados não mostrados: 0 de batalha, 1 órfão(s) "
+        "(item de graça ou cobrança sem batalha)",
         _LINHA_DOS_OMITIDOS.format(2),
     ]
 
