@@ -85,6 +85,9 @@ def _erro_do_servico(erro: services.BattleError) -> Response:
     return _erro(erro.code, str(erro), _STATUS_DO_ERRO[type(erro)])
 
 
+_GRUPO_QUE_NAO_EXISTE = uuid.UUID(int=0)
+
+
 def _grupo_da_batalha(battle_id: uuid.UUID) -> uuid.UUID | None:
     """Só o `room_id` da batalha (uma consulta barata); `None` se ela não existe."""
     room_id: uuid.UUID | None = (
@@ -98,10 +101,11 @@ def _e_do_grupo(eu: User, room_id: uuid.UUID | None) -> bool:
     `rooms.selectors.rooms_for_user` (selectors.py:15-26), o mesmo de `services._membro_ativo`
     (services.py:209-217), com que entrar, criar e iniciar decidem.
 
-    `room_id=None` (batalha inexistente) NÃO é atalho: a consulta roda do mesmo jeito (`pk IS NULL`,
-    sem linha), para o inexistente e o de outro grupo custarem as mesmas consultas.
+    `room_id=None` (batalha inexistente) NÃO é atalho: a consulta roda do mesmo jeito, com o UUID
+    nulo (nenhum grupo o tem), para o inexistente e o de outro grupo custarem as mesmas consultas.
     """
-    return rooms_selectors.rooms_for_user(eu).filter(pk=room_id).exists()
+    alvo = _GRUPO_QUE_NAO_EXISTE if room_id is None else room_id
+    return rooms_selectors.rooms_for_user(eu).filter(pk=alvo).exists()
 
 
 def _batalha_e_do_meu_grupo(eu: User, battle_id: uuid.UUID) -> bool:
