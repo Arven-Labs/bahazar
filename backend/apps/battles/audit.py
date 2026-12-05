@@ -413,7 +413,7 @@ def _orfas() -> Iterator[str]:
     """
     itens = (
         SkinInstance.objects.filter(acquired_via=AcquiredVia.BATTLE_WIN)
-        .filter(~Exists(Battle.objects.filter(pk=OuterRef("acquired_ref_id"))))
+        .filter(Exists(Battle.objects.filter(pk=OuterRef("acquired_ref_id"))))
         .order_by("pk")
         .values_list("pk", flat=True)
     )
