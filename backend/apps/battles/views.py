@@ -68,7 +68,7 @@ _STATUS_DO_ERRO: dict[type[services.BattleError], int] = {
 
 # Erros que só existem porque a batalha existe e quem pede não cumpre o papel dela, e que o serviço
 # dá sem olhar o grupo: escondidos de quem não pode ver a batalha. `NotRoomMember` vai à parte.
-_SO_PARA_QUEM_VE_A_BATALHA = (services.NotAPlayer, services.NotBattleCreator)
+_SO_PARA_QUEM_VE_A_BATALHA = (services.NotBattleCreator,)
 
 
 def _eu(request: Request) -> User:
