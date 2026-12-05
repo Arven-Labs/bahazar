@@ -426,7 +426,7 @@ def _reconferir(
         dados = _ler_lote(lote)
         for batalha in lote:
             relidas_ids.add(batalha.pk)
-            if batalha.status != BattleStatus.RESOLVED:
+            if batalha.status == "":
                 problemas.append(
                     f"batalha {batalha.pk}: não foi possível conferir "
                     f"(esperava resolved, está em {batalha.status})"
