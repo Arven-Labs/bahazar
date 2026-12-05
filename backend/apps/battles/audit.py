@@ -340,7 +340,7 @@ def _conferir_batalha(
         ),
         *_lancamentos_de_outro_kind(dados.outros[batalha.pk], entradas),
     ]
-    if achados and batalha.status == BattleStatus.LOBBY and _resolvida_depois_de_lida(batalha):
+    if batalha.status == BattleStatus.LOBBY and _resolvida_depois_de_lida(batalha):
         return None
     return achados
 
