@@ -50,6 +50,13 @@ def caixa_publicada(nome: str) -> Case:
     return caixa_com_drops([(skin, 1_000_000)], price=500, status=CaseStatus.PUBLISHED, name=nome)
 
 
+def ids_em_ordem_inversa(quantos: int) -> list[uuid.UUID]:
+    """`quantos` ids fixos, do MAIOR ao menor: dados na ordem de entrada, o 1º jogador (o mais
+    antigo por `joined_at`) fica com o maior `pk`. Ordenar só por `pk` inverte a lista de jogadores,
+    o que um `uuid4` aleatório só faria por sorte."""
+    return [uuid.UUID(int=n) for n in range(quantos, 0, -1)]
+
+
 def lobby_direto(
     sala: Room,
     criador: User,
@@ -60,18 +67,24 @@ def lobby_direto(
     max_players: int = 4,
     status: str = BattleStatus.LOBBY,
     vencedor: User | None = None,
+    ids_de_jogador: Sequence[uuid.UUID] | None = None,
 ) -> Battle:
     """Grava a batalha e os jogadores pelo ORM. O criador entra como jogador, como no serviço.
 
     Nasce sempre em lobby, com os jogadores, e só depois vai ao estado pedido: o trigger de
     `battle_players` (0003) recusa jogador novo numa batalha final, e o de `battles_battle` exige
     que o vencedor seja um dos jogadores.
+
+    `ids_de_jogador` fixa o `pk` de cada linha de jogador, na ordem (criador, *jogadores). O `id` é
+    imutável depois (trigger), então só se escolhe aqui; ver `ids_em_ordem_inversa`.
     """
     batalha = Battle.objects.create(
         room=sala, creator=criador, case=caixa, rounds=rounds, max_players=max_players
     )
-    for jogador in (criador, *jogadores):
-        BattlePlayer.objects.create(battle=batalha, user=jogador)
+    quem = (criador, *jogadores)
+    ids = ids_de_jogador if ids_de_jogador is not None else [uuid.uuid4() for _ in quem]
+    for jogador, id_da_linha in zip(quem, ids, strict=True):
+        BattlePlayer.objects.create(id=id_da_linha, battle=batalha, user=jogador)
     if status != BattleStatus.LOBBY:
         Battle.objects.filter(pk=batalha.pk).update(status=status, winner=vencedor)
         batalha.status, batalha.winner = status, vencedor
@@ -225,10 +238,11 @@ def montar_inicio(
     faixa_cara: tuple[str, str] = ("0", "1"),
     faixa_barata: tuple[str, str] = ("0", "1"),
     abrir_carteiras: bool = True,
+    ids_de_jogador: Sequence[uuid.UUID] | None = None,
 ) -> SimpleNamespace:
     """Um lobby da ana com os jogadores dados (a ana tem de estar entre eles), as carteiras já
     abertas (salvo `abrir_carteiras=False`) e os sorteios fixados. `batalha`, `c` (a caixa) e
-    `chamadas` voltam no resultado."""
+    `chamadas` voltam no resultado. `ids_de_jogador` vai a `lobby_direto` (a ana primeiro)."""
     c = caixa_de_duas_skins(
         preco_cara=preco_cara,
         ev_override=ev_override,
@@ -242,6 +256,7 @@ def montar_inicio(
         jogadores=[u for u in por_jogador if u != cena.ana],
         rounds=rounds,
         max_players=4,
+        ids_de_jogador=ids_de_jogador,
     )
     if abrir_carteiras:
         for jogador in por_jogador:

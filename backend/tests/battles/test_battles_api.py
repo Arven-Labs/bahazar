@@ -42,6 +42,7 @@ from .conftest import (
     corpo_de_criar,
     criar_pela_api,
     estado,
+    ids_em_ordem_inversa,
     lobby_direto,
     montar_inicio,
     postar,
@@ -116,15 +117,19 @@ def test_o_criador_do_detalhe_e_quem_criou_a_batalha_e_nao_o_primeiro_jogador(
 ) -> None:
     """A ana criou, mas o bruno tem a linha de jogador mais antiga: ele é o primeiro da lista
     (a ordem é a de entrada) e a ana não. `creator` sai de `batalha.creator`, não de `players[0]`.
-    Montada à mão: o `lobby_direto` sempre grava o criador primeiro."""
+    Montada à mão: o `lobby_direto` sempre grava o criador primeiro. Os `pk` são fixos e em ordem
+    INVERSA à de entrada (o bruno, o mais antigo, tem o maior), então ordenar só por `pk` daria
+    ana, bruno: a lista só sai bruno, ana porque a ordem vem do `joined_at`."""
     batalha = Battle.objects.create(
         room=cena.sala, creator=cena.ana, case=cena.caixa, rounds=3, max_players=4
     )
-    BattlePlayer.objects.create(battle=batalha, user=cena.bruno)
-    BattlePlayer.objects.create(battle=batalha, user=cena.ana)
+    id_do_bruno, id_da_ana = ids_em_ordem_inversa(2)
+    BattlePlayer.objects.create(id=id_do_bruno, battle=batalha, user=cena.bruno)
+    BattlePlayer.objects.create(id=id_da_ana, battle=batalha, user=cena.ana)
 
     corpo = logado(cena.carla).get(url_de(batalha.pk)).json()
 
+    assert id_do_bruno > id_da_ana  # premissa: o `pk` ordena ao contrário do `joined_at`
     assert [p["username"] for p in corpo["players"]] == ["bruno_02", "ana_01"]  # premissa
     assert corpo["creator"] == "ana_01"
 
@@ -744,15 +749,22 @@ def test_o_detalhe_sai_com_jogadores_e_rodadas_na_ordem_crua_e_o_float_sem_notac
     cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Ana, bruno e carla entram nesta ordem: a lista de jogadores sai assim, SEM o teste ordenar a
-    resposta. As rodadas saem por id do jogador e número da rodada, a ordem do sorteio. Os floats
-    1e-9 e 0 (que o `Decimal` escreveria "1E-9" e "0E-9") saem com 9 casas."""
+    resposta. Os `pk` das linhas são fixos e em ordem INVERSA à de entrada (a ana, a mais antiga,
+    tem o maior), para que ordenar só por `pk` desse carla, bruno, ana: a ordem vem do `joined_at`.
+    As rodadas saem por id do jogador e número da rodada, a ordem do sorteio. Os floats 1e-9 e 0
+    (que o `Decimal` escreveria "1E-9" e "0E-9") saem com 9 casas."""
     m = montar_inicio(
         cena,
         monkeypatch,
         {cena.ana: [CARA, BARATA], cena.bruno: [CARA, BARATA], cena.carla: [CARA, BARATA]},
         passo=[1, 0, 1, 0, 1, 0],
         desempate=0,
+        ids_de_jogador=ids_em_ordem_inversa(3),
     )
+    # Premissas: a ordem de entrada é a esperada e os `pk` saem do maior ao menor nela.
+    por_entrada = list(BattlePlayer.objects.filter(battle=m.batalha).order_by("joined_at"))
+    assert [p.user.username for p in por_entrada] == ["ana_01", "bruno_02", "carla_03"]
+    assert [p.pk for p in por_entrada] == ids_em_ordem_inversa(3)
     services.start_battle(cena.ana, m.batalha.pk, idempotency_key=chave())
 
     corpo = logado(cena.dora).get(url_de(m.batalha.pk)).json()
