@@ -71,13 +71,30 @@ def test_battles_nao_importa_trades_mercado_nem_amigos() -> None:
     assert achados == []
 
 
-_ESCRITAS = (".save(", ".create(", ".update(", ".delete(", "bulk_", "select_for_update")
+_ESCRITAS = (
+    ".save(",
+    ".create(",
+    ".update(",
+    ".delete(",
+    "bulk_",
+    "select_for_update",
+    "_or_create(",
+    ".raw(",
+    ".execute(",
+    "post_entries",
+    "services import",
+    "import services",
+)
 _SO_LEEM = ("audit.py", "management/commands/audit_battles.py")
 
 
 def _escreve_ou_trava(fonte: str) -> list[str]:
-    """O que no texto grava, apaga, trava ou abre transação (busca por texto, como o teste de
-    `cases`: é rede contra o erro ACIDENTAL, não fronteira de segurança)."""
+    """O que no texto grava, apaga, trava, abre transação, roda SQL cru ou chama o serviço (o
+    dinheiro: `post_entries`, e qualquer `import` de `services`).
+
+    A busca é por SUBSTRING no texto, não por AST, como o teste de `cases`: é rede contra o erro
+    ACIDENTAL, não fronteira de segurança. Pega o nome em comentário e docstring também, e não
+    pega `getattr(m, "sav" + "e")`, `importlib` nem uma escrita por um helper de outro módulo."""
     return [p for p in (*_ESCRITAS, "transaction") if p in fonte]
 
 
@@ -104,6 +121,17 @@ def test_a_auditoria_e_o_comando_so_leem() -> None:
         ("WalletTransaction.objects.bulk_create(l)", ["bulk_"]),
         ("Battle.objects.select_for_update()", ["select_for_update"]),
         ("with transaction.atomic():\n    pass", ["transaction"]),
+        ("Battle.objects.get_or_create(room=r)", ["_or_create("]),
+        ("Battle.objects.update_or_create(room=r)", ["_or_create("]),
+        ("Battle.objects.raw('SELECT 1')", [".raw("]),
+        ("cursor.execute('DELETE FROM x')", [".execute("]),
+        ("post_entries(entradas)", ["post_entries"]),
+        ("from .services import start_battle", ["services import"]),
+        ("from apps.battles.services import start_battle", ["services import"]),
+        ("from . import services", ["import services"]),
+        ("from apps.battles import services", ["import services"]),
+        ("from apps.economy.services import post_entries", ["post_entries", "services import"]),
+        ("from .models import Battle", []),
         ("Battle.objects.filter(pk=1).values_list('status')", []),
     ],
 )
