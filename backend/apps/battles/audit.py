@@ -389,7 +389,7 @@ def _orfas() -> list[str]:
     )
     grupos = (
         WalletTransaction.objects.filter(kind=TransactionKind.BATTLE_ENTRY)
-        .filter(Q(ref_id__isnull=True) | ~Q(ref_id__in=batalhas))
+        .filter(~Q(ref_id__in=batalhas))
         .order_by("group_id")
         .values_list("group_id", flat=True)
         .distinct()
