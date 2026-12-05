@@ -34,6 +34,11 @@ Um tipo novo de lançamento que use o id da batalha como `ref_id` precisa entrar
 qualquer kind além de `battle_entry` com esse `ref_id` é acusado como "revisar", e sem isso viraria
 uma acusação permanente.
 
+Um lançamento `adjustment` (ou de outro kind) com o `ref_id` da batalha é acusado como "revisar"
+PARA SEMPRE: uma correção compensatória não limpa o achado original, e não há mecanismo de "achado
+reconhecido" nem convenção de `ref_id` para ajustes (um ajuste que não leve o id da batalha não é
+acusado). É pendência de produto e de operação, que esta auditoria não resolve.
+
 Corrida: a varredura lê a lista das batalhas e, depois, o que cada lote tem no banco, sem snapshot.
 Uma batalha lida em `lobby` que é resolvida no meio já tem cobrança, rodadas e itens, o que seria
 um falso positivo. Antes de acusá-la, relê-se o status: se ela virou `resolved` (estado final), a
@@ -411,13 +416,16 @@ def _reconferir(
 ) -> BattleScan:
     """Relê as batalhas que a corrida pegou (lidas em `lobby`, resolvidas no meio da varredura) e as
     confere como resolvidas, com o lote lido de novo. Uma que ainda não está `resolved` não é
-    descartada: vira o problema "não foi possível conferir" e não conta como verificada."""
+    descartada: vira o problema "não foi possível conferir" e não conta como verificada. Uma que
+    a releitura nem devolve vira "sumiu entre a leitura e a reconferência"."""
     problemas: list[str] = []
     verificadas = 0
+    relidas_ids: set[uuid.UUID] = set()
     relidas = Battle.objects.select_related("case").filter(pk__in=ids).order_by("created_at", "id")
     for lote in _em_lotes(relidas.iterator(chunk_size=_LOTE)):
         dados = _ler_lote(lote)
         for batalha in lote:
+            relidas_ids.add(batalha.pk)
             if batalha.status != BattleStatus.RESOLVED:
                 problemas.append(
                     f"batalha {batalha.pk}: não foi possível conferir "
@@ -427,6 +435,13 @@ def _reconferir(
             verificadas += 1
             achados = _conferir_resolvida(batalha, dados, retratos)
             problemas += [f"batalha {batalha.pk}: {p}" for p in achados]
+    # A linha sumiu entre a leitura e a releitura (só por `TRUNCATE` ou pelo dono da tabela: o
+    # trigger recusa o `DELETE`): não é silêncio nem verificada.
+    problemas += [
+        f"batalha {pk}: sumiu entre a leitura e a reconferência"
+        for pk in ids
+        if pk not in relidas_ids
+    ]
     return BattleScan(problemas, verificadas)
 
 

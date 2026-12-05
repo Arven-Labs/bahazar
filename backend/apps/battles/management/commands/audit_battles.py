@@ -16,6 +16,15 @@ _SEM_ORFAOS = (
     "Com --battle os órfãos (item battle_win ou lançamento battle_entry sem batalha) não foram "
     "varridos."
 )
+_LIMITES = (
+    "Também não confere o float contra a faixa da skin. O sorteio é reproduzido com a mesma "
+    "pick_index e o mesmo retrato do serviço: um erro comum às duas pontas passa. Batalhas "
+    "criadas depois do início da varredura podem ficar de fora. Lobby e cancelada contam em "
+    '"verificadas" com uma checagem menor (nada cobrado, sorteado nem entregue).'
+)
+_ZERO_NA_VARREDURA_GLOBAL = (
+    '"(0 verificadas)" na varredura global significa banco errado ou vazio: confira.'
+)
 
 
 class Command(BaseCommand):
@@ -29,7 +38,8 @@ class Command(BaseCommand):
         "não usa índice em WalletTransaction.ref_id nem em SkinInstance.acquired_ref_id e custa "
         "uma consulta por tabela (WalletTransaction e SkinInstance) por lote de 500 batalhas, "
         "cada uma varrendo a tabela inteira (não medido). Uma batalha resolvida durante a "
-        "varredura é reconferida no fim, já como resolvida."
+        "varredura é reconferida no fim, já como resolvida. "
+        f"{_LIMITES} {_ZERO_NA_VARREDURA_GLOBAL}"
     )
 
     def add_arguments(self, parser: CommandParser) -> None:
@@ -51,11 +61,23 @@ class Command(BaseCommand):
             resto = len(problemas) - len(mostradas)
             sufixo = f"\n... e mais {resto} problema(s) (total {len(problemas)})" if resto else ""
             raise CommandError("Batalhas inconsistentes:\n" + "\n".join(mostradas) + sufixo)
+        if battle_id is not None and varredura.verificadas == 0:
+            # A batalha existia no `exists()` e a varredura não conferiu nenhuma: "coerentes (0
+            # verificadas)" seria uma garantia falsa.
+            raise CommandError(
+                f"nenhuma batalha foi verificada para --battle {battle_id} "
+                "(sumiu depois da checagem?): nada a afirmar."
+            )
         # Sem problemas, toda batalha lida foi conferida (as resolvidas durante a varredura, na
         # reconferência): o sucesso só sai quando nada ficou por conferir. "Verificadas" é a
         # contagem da própria varredura, não um `count()` à parte.
         linhas = [
             f"Batalhas coerentes ({varredura.verificadas} verificadas).",
-            _NAO_PROVA if battle_id is None else f"{_NAO_PROVA}\n{_SEM_ORFAOS}",
+            _NAO_PROVA,
+            _LIMITES,
         ]
+        if battle_id is not None:
+            linhas.append(_SEM_ORFAOS)
+        elif varredura.verificadas == 0:
+            linhas.append(_ZERO_NA_VARREDURA_GLOBAL)
         self.stdout.write(self.style.SUCCESS("\n".join(linhas)))
