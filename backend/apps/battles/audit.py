@@ -233,7 +233,7 @@ def _conferir_vencedor(
     desempate = batalha.tiebreak_roll
     if len(lideres) == 1:
         return [] if desempate is None else [f"desempate {desempate} gravado, mas há um líder só"]
-    if desempate is None:
+    if not desempate:
         return [f"empate entre {len(lideres)} jogadores sem desempate gravado"]
     if not 0 <= desempate < len(lideres):
         return [
