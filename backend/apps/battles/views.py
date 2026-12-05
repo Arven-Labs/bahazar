@@ -110,7 +110,9 @@ def _e_do_grupo(eu: User, room_id: uuid.UUID | None) -> bool:
     `room_id=None` (batalha inexistente) NÃO é atalho: a consulta roda do mesmo jeito, com o UUID
     nulo (nenhum grupo o tem), para o inexistente e o de outro grupo custarem as mesmas consultas.
     """
-    alvo = _GRUPO_QUE_NAO_EXISTE if room_id is None else room_id
+    if room_id is None:
+        return False
+    alvo = room_id
     return rooms_selectors.rooms_for_user(eu).filter(pk=alvo).exists()
 
 
