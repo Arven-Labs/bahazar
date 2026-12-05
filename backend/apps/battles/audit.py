@@ -66,6 +66,7 @@ from . import rules
 from .models import Battle, BattlePlayer, BattleRound, BattleStatus
 
 _LOTE = 500  # batalhas por rodada: o que cada lote lê do banco vem em poucas consultas
+_TETO_DE_PROBLEMAS = 500  # ESQUELETO (sem uso ainda): problemas guardados; o resto só se conta
 
 _Retrato = tuple[list[str], list[int]]  # os ids e os pesos do retrato, na ordem gravada
 
@@ -409,6 +410,7 @@ class BattleScan:
 
     problemas: list[str]
     verificadas: int
+    omitidos: int = 0
 
 
 def _reconferir(
