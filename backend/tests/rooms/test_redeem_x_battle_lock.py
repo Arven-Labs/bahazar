@@ -1,48 +1,28 @@
 """`redeem_invite` x `create_battle` não deadlockam (anel de 4 transações; corrigido).
 
-Origem: o PENDING (5.2c, item e) registrava, sem reprodução, um "ciclo de 3 pontas com o
-`FOR UPDATE` de `redeem_invite`". A investigação (run 47555689216, headSha `21518af`) derivou do
-código e reproduziu no PostgreSQL do CI um anel de 4 transações, com `40P01`; a correção é a
-sala travada em `FOR NO KEY UPDATE` no resgate (`rooms/services.py::redeem_invite`). Os testes
-abaixo afirmam a ausência do ciclo; a descrição a seguir é a do estado ANTES da correção (os
-números de linha são os de `origin/main` naquele momento).
+Invariante: com o resgate travando a sala em `FOR NO KEY UPDATE`, nenhum cruzamento entre
+resgates de convite e criações de batalha de usuários e grupos distintos forma ciclo de espera:
+as batalhas concluem com os resgates ainda segurando a sala, e todas as transações terminam "ok"
+(nenhum `40P01`). A história da investigação (o que se leu, o run vermelho da versão antiga do
+teste, as candidatas descartadas) está no corpo do PR.
 
-O que cada operação segura e pede (arquivo:linha lidos; `KS` é `FOR KEY SHARE`, `FU` é
-`FOR UPDATE`):
+Arestas envolvidas (`KS` é `FOR KEY SHARE`, `FU` é `FOR UPDATE`):
+- `rooms.services.redeem_invite` trava o convite `FU` e depois a sala `NO KEY UPDATE`. Se o membro
+  é NOVO (nenhuma linha em `RoomMember`), grava um `RoomMember`, e a FK `user` pede `KS` na linha
+  do usuário que entra. Se é ex-membro (`status=left`), só faz UPDATE de `status`, `role` e
+  `joined_at`: nenhuma coluna de FK muda, então (premissa do PostgreSQL, não lida na documentação)
+  não se pede `KS` no usuário. Se já é ativo, volta cedo.
+- `battles.services.create_battle` trava o USUÁRIO `FU` e grava a `Battle`, cuja FK `room` pede `KS`
+  na sala. `KS` conflita com `FU` e não com `NO KEY UPDATE`.
+- O `KS` das FKs sai na gravação ou, se a FK é adiável (o Django as cria `DEFERRABLE INITIALLY
+  DEFERRED` no PostgreSQL: afirmação sobre o Django que NÃO foi lida aqui), só no COMMIT; muda
+  quando a espera começa, não o ciclo.
 
-- `rooms/services.py::redeem_invite`: trava o convite `FU` (:209) e depois a sala (:212, `FU`
-  antes da correção, `NO KEY UPDATE` agora); lê o membro sem trava (:213). Se o membro é NOVO
-  (nenhuma linha em `RoomMember`), faz INSERT (:233): a FK `user` (`rooms/models.py:63`) pede `KS`
-  na linha do usuário que entra. Se o membro já existe com `status=left`, faz UPDATE de `status`,
-  `role` e `joined_at` (:237-240): nenhuma coluna de FK muda, então o PostgreSQL não confere FK
-  e NÃO pede `KS` no usuário (premissa de leitura do PostgreSQL, não de código do projeto: é o
-  que o teste de ex-membro confere). Se o membro já é ativo, volta cedo (:218-219) sem pedir mais
-  nada.
-- `battles/services.py::create_battle`: trava o USUÁRIO `FU` (`_travar_jogador`, :203, chamado de
-  :254) e confere o membro ativo sem trava (:256); o INSERT de `Battle` (:265) pede `KS` na linha
-  do GRUPO (FK `room`, `battles/models.py:29`). `KS` conflita com `FU` e não com `NO KEY UPDATE`.
-- `rooms/services.py::create_invite` trava a sala `NO KEY UPDATE` (:150), depois de #1022: não
-  conflita com o `KS` da batalha, mas conflita com o `FU` que o resgate tinha na sala.
-
-Arestas de espera que isso sustenta (A -> B: A espera B):
-  E1: `create_battle(S, sala X)` -> `redeem_invite` que já travou a sala X (o `KS` da FK `room`
-      contra o `FU` do resgate);
-  E2: `redeem_invite(R)` de membro NOVO -> quem segura o usuário R `FU` (o `KS` da FK `user` do
-      INSERT de `RoomMember`), por exemplo `create_battle(R, outro grupo)`.
-O `KS` das FKs sai no INSERT ou, se a FK é adiável (o Django as cria `DEFERRABLE INITIALLY
-DEFERRED` no PostgreSQL: afirmação sobre o Django que NÃO foi lida aqui), só no COMMIT; o ciclo é
-o mesmo, muda quando a espera começa. Só `create_battle` tem aresta que sai de "segura usuário"
-para "pede sala", e só o resgate segura
-sala em `FU`. Logo um ciclo alterna resgate e batalha:
-  - de 2 pontas (`redeem(R -> X)` x `create_battle(R, X)`): pede que R seja novo em X e já
-    membro ativo de X ao mesmo tempo (`create_battle` confere o membro, :256, e o membro NOVO não
-    tem linha): o código não o sustenta, e por isso não há teste dele;
-  - de 4 pontas: `redeem(R -> X)`, `create_battle(R, Y)`, `redeem(Q -> Y)`, `create_battle(Q, X)`,
-    com R membro ativo de Y e novo em X, e Q ativo em X e novo em Y: o resgate de R espera o
-    usuário R (E2), a batalha de R espera a sala Y (E1), o resgate de Q espera o usuário Q (E2) e
-    a batalha de Q espera a sala X (E1). É o que `test_..._de_quem_nunca_foi_membro_...` monta.
-`create_invite`, `revoke_invite`, `leave_room`, `join`, `leave` e `cancel` de batalha e
-`start_battle` NÃO são testados aqui: ver o corpo do PR para o motivo de cada um.
+O anel que a trava `FU` na sala permitia, e que estes testes cobrem: `redeem(R -> X)`,
+`create_battle(R, Y)`, `redeem(Q -> Y)`, `create_battle(Q, X)`, com R membro ativo de Y e novo em
+X, e Q ativo em X e novo em Y (o resgate espera o usuário que a batalha do mesmo usuário segura, e
+a batalha espera a sala que o resgate do outro grupo segura). Ciclo de 2 pontas (o mesmo usuário
+novo e ativo no mesmo grupo) o código não sustenta: `create_battle` confere o membro ativo.
 
 Como o teste cruza as transações SEM tocar o código de produção e sem `sleep` como prova (a
 aparelhagem é a do `test_invite_x_battle_lock.py`, COPIADA e generalizada de 2 para N lados: o
@@ -52,10 +32,10 @@ serviço e antes do INSERT (ou do UPDATE), e ali a transação espera um evento.
 teste prova por `NOWAIT` que cada uma segura de fato a linha que a outra vai pedir (sala travada
 e convite `FU` no resgate; usuário `FU` na batalha) e que a sala do resgate segue livre para
 `FOR KEY SHARE`. Solta primeiro as batalhas, com os resgates ainda segurando a sala, e anota
-quem concluiu (com a correção, as batalhas concluem; antes dela esperavam o resgate, E1), e só
-depois solta os resgates e observa, em `pg_blocking_pids`, se as esperas fecham um ciclo. O
-desfecho de cada uma ("ok" ou o
-SQLSTATE: `40P01` é deadlock detectado) é lido da própria thread. O limite de tempo está dentro do
+quem concluiu (sem `no_key=True`, a batalha esperaria o resgate: previsão por leitura, não medida
+nesta versão do teste), e só depois solta os resgates e observa, em `pg_blocking_pids`, se as
+esperas fecham um ciclo. O desfecho de cada uma ("ok" ou o SQLSTATE: `40P01` é deadlock
+detectado) é lido da própria thread. O limite de tempo está dentro do
 teste: `lock_timeout` na conexão de cada thread (um ciclo não pode pendurar o CI) e
 `result(timeout=...)`.
 
@@ -377,16 +357,16 @@ def test_controle_o_anel_de_quatro_em_ordem_oposta_deadlocka_e_o_teste_enxerga()
 
 
 def test_resgate_de_quem_nunca_foi_membro_x_criar_batalha_em_cruz_nao_deadlocka() -> None:
-    """Candidata C1, 4 pontas. Rita é dona do grupo Y e nunca foi do X; Quim é dono do X e nunca
-    foi do Y. Rita resgata um convite do X (INSERT de `RoomMember`, FK `user` pede `KS` no usuário
+    """Anel de 4 pontas. Rita é dona do grupo Y e nunca foi do X; Quim é dono do X e nunca
+    foi do Y. Rita resgata um convite do X (grava `RoomMember`, FK `user` pede `KS` no usuário
     dela) enquanto cria uma batalha no Y; Quim faz o inverso. Premissa afirmada: no ponto de
     cruzamento cada resgate segura a sala (`FOR SHARE NOWAIT` falha) e o convite `FU`
     (`KEY SHARE NOWAIT` falha), cada batalha segura o usuário do criador `FU`. Soltas só as
     batalhas, com os resgates ainda segurando a sala, as duas têm de CONCLUIR "ok" (o `KS` da FK
     `room` não conflita com o `NO KEY UPDATE` do resgate); só então se soltam os resgates.
-    Invariante: nenhum ciclo e as quatro concluem "ok", sem `40P01`. Sem a correção (sala `FOR
-    UPDATE` no resgate) este teste caiu: run 47555689216, headSha `21518af`, com as batalhas
-    esperando o resgate (E1), ciclo de 4 lados e `batalha_rita_em_y: '40P01'`."""
+    Invariante: nenhum ciclo e as quatro concluem "ok", sem `40P01`. Sem `no_key=True` no resgate,
+    a batalha esperaria o resgate da sala dela e `concluidas_na_1a_leva` cairia (previsão por
+    leitura, não medida nesta versão do teste)."""
     rita = criar_usuario("rita_01")
     quim = criar_usuario("quim_02")
     sala_x = criar_sala("Grupo X", quim)
@@ -438,14 +418,13 @@ def test_resgate_de_quem_nunca_foi_membro_x_criar_batalha_em_cruz_nao_deadlocka(
 
 
 def test_resgate_de_ex_membro_x_criar_batalha_em_cruz_nao_deadlocka() -> None:
-    """Candidata C1b, a MESMA trinca da C1 com um só campo trocado: Rita já foi do X e saiu
-    (`status=left`), Quim já foi do Y e saiu. O resgate cai no UPDATE do membro (:237-240), sem
-    INSERT, sem E2 (o `KS` da FK `user` do INSERT). Premissa afirmada: as linhas `left` existem
-    antes; as duas batalhas concluem com os resgates ainda segurando a sala; e Rita e Quim
-    terminam `active` nos grupos novos (o caminho que de fato rodou foi o UPDATE). Invariante:
-    nenhum ciclo, quatro "ok". No run 47555689216 (`21518af`, sem a correção) este teste PASSOU
-    com as batalhas esperando o resgate (E1 vista, E2 ausente) e a C1 caiu: foi o que isolou o
-    INSERT como o que fecha o anel. Com a correção ele cobre só que o UPDATE segue funcionando."""
+    """O mesmo cenário do anel com um só campo trocado: Rita já foi do X e saiu (`status=left`),
+    Quim já foi do Y e saiu. O resgate cai no UPDATE do membro, sem gravar linha nova, então não
+    pede `KS` no usuário. Premissa afirmada: as linhas `left` existem antes; as duas batalhas
+    concluem com os resgates ainda segurando a sala; e Rita e Quim terminam `active` nos grupos
+    novos (o caminho que de fato rodou foi o UPDATE). Invariante: nenhum ciclo, quatro "ok".
+    Sem `no_key=True` no resgate, a batalha esperaria o resgate e `concluidas_na_1a_leva` cairia
+    (previsão por leitura, não medida nesta versão do teste)."""
     rita = criar_usuario("rita_01")
     quim = criar_usuario("quim_02")
     sala_x = criar_sala("Grupo X", quim, que_sairam=[rita])
@@ -498,13 +477,13 @@ def test_resgate_de_ex_membro_x_criar_batalha_em_cruz_nao_deadlocka() -> None:
 
 
 def test_resgate_x_criar_batalha_de_outro_membro_do_mesmo_grupo_so_espera_nao_deadlocka() -> None:
-    """Candidata C2, 2 pontas, a do PENDING: o resgate de Rita (nova no X) contra a batalha de
-    Quim (dono do X). Premissa afirmada: o resgate segura a sala X (`FOR SHARE NOWAIT` falha) e
-    a batalha segura o usuário de Quim `FU`. Soltando só a batalha, com o resgate ainda segurando
-    a sala, ela conclui "ok" (o `KS` da FK `room` não conflita com o `NO KEY UPDATE`); o resgate
-    pede só o usuário de Rita, que Quim não segura. Invariante: sem ciclo, as duas "ok". No run
-    47555689216 (`21518af`, sala `FU` no resgate) este teste PASSOU, com a batalha esperando o
-    resgate (mão única): a espera existia, o ciclo não."""
+    """Duas pontas: o resgate de Rita (nova no X) contra a batalha de Quim (dono do X). Premissa
+    afirmada: o resgate segura a sala X (`FOR SHARE NOWAIT` falha) e a batalha segura o usuário de
+    Quim `FU`. Soltando só a batalha, com o resgate ainda segurando a sala, ela conclui "ok" (o
+    `KS` da FK `room` não conflita com o `NO KEY UPDATE`); o resgate pede só o usuário de Rita,
+    que Quim não segura. Invariante: sem ciclo, as duas "ok". Sem `no_key=True` no resgate, a
+    batalha esperaria o resgate e `concluidas_na_1a_leva` cairia (previsão por leitura, não
+    medida nesta versão do teste)."""
     rita = criar_usuario("rita_01")
     quim = criar_usuario("quim_02")
     sala_x = criar_sala("Grupo X", quim)

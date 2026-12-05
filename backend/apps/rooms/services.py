@@ -131,13 +131,14 @@ def _admin_da_sala(user: User, room_id: uuid.UUID, *, travar_sala: bool) -> Room
     então quem trava sala e depois convite (revogar) abriria um deadlock.
 
     A trava é `FOR NO KEY UPDATE` (`no_key=True`), não `FOR UPDATE`: o INSERT de um filho com FK
-    para a sala (`Battle.room`, `RoomMember.room`) pede `KEY SHARE` nela, que conflita com
-    `FOR UPDATE` e não com `NO KEY UPDATE`. Com `FOR UPDATE`, criar convite e criar batalha do
-    mesmo admin no mesmo grupo formavam um ciclo (o convite segura a sala e pede o usuário
-    pela FK `created_by`; a batalha segura o usuário e pede a sala pela FK `room`), provado em
-    `tests/rooms/test_invite_x_battle_lock.py`. `NO KEY UPDATE` ainda conflita com ele mesmo e com
-    o `NO KEY UPDATE` do resgate (`redeem_invite`, que trava a sala do mesmo modo), então a
-    contagem do teto de convites segue serializada.
+    para a sala (`Battle.room`, `RoomMember.room`) pede `KEY SHARE` nela (ou só no COMMIT, se a
+    FK for adiada; não lido no Django), que conflita com `FOR UPDATE` e não com `NO KEY UPDATE`.
+    Com `FOR UPDATE`, criar convite e criar batalha do mesmo admin no mesmo grupo formavam um
+    ciclo (o convite segura a sala e pede o usuário pela FK `created_by`; a batalha segura o
+    usuário e pede a sala pela FK `room`), provado em `tests/rooms/test_invite_x_battle_lock.py`.
+    `NO KEY UPDATE` ainda conflita com ele mesmo e com o `NO KEY UPDATE` do resgate
+    (`redeem_invite`, que trava a sala do mesmo modo), então a contagem do teto de convites segue
+    serializada.
 
     Levanta `RoomMember.DoesNotExist` se não é membro ativo de uma sala ativa (a view responde
     404) e `NotRoomAdmin` se é membro comum (403).
@@ -201,15 +202,20 @@ def redeem_invite(user: User, code: str, now: datetime | None = None) -> Room:
     """Entra na sala pelo código. Ordem das travas: convite, depois sala (nunca o inverso).
 
     A sala é travada em `FOR NO KEY UPDATE` (`no_key=True`), não `FOR UPDATE`: o INSERT de
-    `Battle` (FK `room`, `battles/models.py:29`) pede `KEY SHARE` na sala, que conflita com
-    `FOR UPDATE` e não com `NO KEY UPDATE`. Com `FOR UPDATE`, dois resgates de membro novo e duas
-    criações de batalha em grupos cruzados formavam um anel de 4 transações (o INSERT de
-    `RoomMember` pede `KEY SHARE` no usuário que entra, que a batalha dele segura), reproduzido em
-    `tests/rooms/test_redeem_x_battle_lock.py` (run 47555689216, `40P01`). `NO KEY UPDATE` ainda
-    conflita com ele mesmo (regra de conflito do PostgreSQL), então dois resgates da mesma sala
-    seguem serializados na contagem de ativos contra `max_members` (a corrida está em
-    `tests/rooms/test_invites_concurrency.py`). O teto de usos do convite continua protegido pela
-    trava `FOR UPDATE` do próprio convite, que não mudou.
+    `Battle` (FK `room`, `battles/models.py:29`) pede `KEY SHARE` na sala (ou só no COMMIT, se a
+    FK for adiada; não lido no Django), que conflita com `FOR UPDATE` e não com `NO KEY UPDATE`.
+    Com `FOR UPDATE`, dois resgates de membro novo e duas criações de batalha em grupos
+    cruzados formavam um anel de 4 transações (o INSERT de `RoomMember` pede `KEY SHARE` no
+    usuário que entra, com a mesma ressalva, e a batalha dele o segura), reproduzido em
+    `tests/rooms/test_redeem_x_battle_lock.py` (run 47555689216, `40P01`, na versão antiga do
+    teste).
+
+    A contagem de ativos contra `max_members` é serializada pela trava da sala (`NO KEY UPDATE`
+    conflita com ele mesmo: regra do PostgreSQL, não lida na documentação nesta sessão). NÃO há
+    teste com dois convites diferentes da mesma sala resgatados juntos (lacuna anterior a esta
+    mudança): `tests/rooms/test_invites_concurrency.py` usa um convite só, que já serializa pelo
+    `FOR UPDATE` do convite. O teto de usos do convite continua protegido por essa trava do
+    próprio convite, que não mudou.
 
     Já ser membro ativo é sucesso sem gastar uso (idempotente). Quem saiu volta pela mesma linha
     de `RoomMember`. Convite inutilizável levanta o erro do motivo; código desconhecido e
