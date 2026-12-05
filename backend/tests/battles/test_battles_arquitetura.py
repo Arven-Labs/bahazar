@@ -105,7 +105,7 @@ def _escreve_ou_trava(fonte: str) -> list[str]:
     também, e não pega `getattr(m, "sav" + "e")`, `importlib` nem uma escrita por um helper de
     outro módulo."""
     achados = [p for p in (*_ESCRITAS, "transaction") if p in fonte]
-    if any(re.search(r"\bservices\b", m.group()) for m in _INSTRUCAO_DE_IMPORT.finditer(fonte)):
+    if any(re.search(r"services", m.group()) for m in _INSTRUCAO_DE_IMPORT.finditer(fonte)):
         achados.append(_IMPORT_DE_SERVICES)
     return achados
 
