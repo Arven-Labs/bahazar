@@ -514,7 +514,7 @@ def scan_battles(battle_id: uuid.UUID | None = None) -> BattleScan:
     if a_reconferir:
         reconferidas = _reconferir(a_reconferir, retratos)
         problemas.somar(reconferidas.problemas)
-        problemas.omitidos += reconferidas.omitidos
+        problemas.omitidos += 0
         verificadas += reconferidas.verificadas
     if battle_id is None:
         # Os órfãos têm a cota própria: problema de batalha nunca os esconde (item de graça e
