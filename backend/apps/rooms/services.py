@@ -130,6 +130,15 @@ def _admin_da_sala(user: User, room_id: uuid.UUID, *, travar_sala: bool) -> Room
     `travar_sala` só quando a operação não trava convites: o resgate trava convite e depois sala,
     então quem trava sala e depois convite (revogar) abriria um deadlock.
 
+    A trava é `FOR NO KEY UPDATE` (`no_key=True`), não `FOR UPDATE`: o INSERT de um filho com FK
+    para a sala (`Battle.room`, `RoomMember.room`) pede `KEY SHARE` nela, que conflita com
+    `FOR UPDATE` e não com `NO KEY UPDATE`. Com `FOR UPDATE`, criar convite e criar batalha do
+    mesmo admin no mesmo grupo formavam um ciclo (o convite segura a sala e pede o usuário
+    pela FK `created_by`; a batalha segura o usuário e pede a sala pela FK `room`), provado em
+    `tests/rooms/test_invite_x_battle_lock.py`. `NO KEY UPDATE` ainda conflita com ele mesmo e com
+    o `FOR UPDATE` do resgate (`redeem_invite`), então a contagem do teto de convites segue
+    serializada.
+
     Levanta `RoomMember.DoesNotExist` se não é membro ativo de uma sala ativa (a view responde
     404) e `NotRoomAdmin` se é membro comum (403).
     """
@@ -138,7 +147,7 @@ def _admin_da_sala(user: User, room_id: uuid.UUID, *, travar_sala: bool) -> Room
     )
     if not rules.is_room_admin(membro.role):
         raise NotRoomAdmin
-    consulta = Room.objects.select_for_update() if travar_sala else Room.objects.all()
+    consulta = Room.objects.select_for_update(no_key=True) if travar_sala else Room.objects.all()
     return consulta.get(pk=room_id)
 
 
