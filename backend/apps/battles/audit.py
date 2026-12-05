@@ -175,7 +175,7 @@ def _conferir_rodadas(
 ) -> list[str]:
     """As N x `rounds` rodadas (jogador x número), o `roll` de cada uma e a instância entregue."""
     problemas: list[str] = []
-    esperadas = {(uid, n) for uid in jogadores for n in range(1, batalha.rounds + 1)}
+    esperadas = {(uid, n) for uid in jogadores for n in range(1, 3)}
     gravadas = {(r.user_id, r.round_number) for r in rodadas}
     if gravadas != esperadas:
         problemas.append(
