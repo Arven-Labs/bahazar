@@ -440,11 +440,14 @@ class BattleScan:
     `problemas` guarda no máximo `_TETO_DE_PROBLEMAS` problemas de batalha e, à parte, no máximo
     `_TETO_DE_PROBLEMAS` de órfãos (primeiro as batalhas, depois os órfãos); `omitidos` é a soma do
     que passou de cada teto e não está na lista. A varredura continua depois do teto: `verificadas`
-    não é afetada, e `problemas` vazia com `omitidos` zero continua querendo dizer "coerente"."""
+    não é afetada, e `problemas` vazia com `omitidos` zero continua querendo dizer "coerente".
+    `orfaos` é quantos dos ÚLTIMOS itens de `problemas` são de órfãos (o comando o usa para dizer
+    quantos órfãos ficaram fora das linhas que mostra)."""
 
     problemas: list[str]
     verificadas: int
     omitidos: int = 0
+    orfaos: int = 0
 
 
 def _reconferir(
@@ -487,7 +490,11 @@ def scan_battles(battle_id: uuid.UUID | None = None) -> BattleScan:
     """Os problemas achados nas batalhas (todas, ou só a de `battle_id`) e a contagem.
 
     As batalhas resolvidas durante a varredura são reconferidas no fim (`_reconferir`). Sem
-    `battle_id` confere também o sentido inverso (`_orfas`)."""
+    `battle_id` confere também o sentido inverso (`_orfas`).
+
+    Limite conhecido: itens e lançamentos órfãos dividem UMA cota (`_TETO_DE_PROBLEMAS`), e os
+    itens vêm primeiro. Com 500 itens órfãos ou mais, as cobranças sem batalha não entram na lista
+    e só aparecem em `omitidos`."""
     batalhas = Battle.objects.select_related("case").order_by("created_at", "id")
     if battle_id is not None:
         batalhas = batalhas.filter(pk=battle_id)
@@ -515,7 +522,10 @@ def scan_battles(battle_id: uuid.UUID | None = None) -> BattleScan:
         orfaos = _Problemas()
         orfaos.somar(_orfas())
         return BattleScan(
-            [*problemas.lista, *orfaos.lista], verificadas, problemas.omitidos + orfaos.omitidos
+            [*problemas.lista, *orfaos.lista],
+            verificadas,
+            problemas.omitidos + orfaos.omitidos,
+            len(orfaos.lista),
         )
     return BattleScan(problemas.lista, verificadas, problemas.omitidos)
 

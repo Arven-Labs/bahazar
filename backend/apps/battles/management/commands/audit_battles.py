@@ -39,9 +39,9 @@ class Command(BaseCommand):
         "uma consulta por tabela (WalletTransaction e SkinInstance) por lote de 500 batalhas, "
         "cada uma varrendo a tabela inteira (não medido). Uma batalha resolvida durante a "
         "varredura é reconferida no fim, já como resolvida. "
-        "Guarda no máximo 500 problemas de batalhas e 500 de órfãos (o `_TETO_DE_PROBLEMAS` de "
-        "audit.py, fixado por teste): o que passar do teto só é contado e a lista pode vir "
-        "truncada (corrija os listados e rode de novo). "
+        "Guarda no máximo 500 problemas de batalhas e 500 de órfãos: o que passar do teto só é "
+        "contado e a lista pode vir truncada (corrija os listados e rode de novo). A mensagem de "
+        "erro mostra só as primeiras 50 linhas. "
         f"{_LIMITES} {_ZERO_NA_VARREDURA_GLOBAL}"
     )
 
@@ -72,6 +72,14 @@ class Command(BaseCommand):
                 )
             else:
                 sufixo = f"\n... e mais {resto} problema(s) (total {len(problemas)})"
+            # Os órfãos são os últimos da lista: os índices de `len(mostradas)` em diante, entre os
+            # órfãos, são os que a mensagem não mostra (item de graça não pode ficar invisível).
+            orfaos_ocultos = len(problemas) - max(len(mostradas), len(problemas) - varredura.orfaos)
+            if orfaos_ocultos:
+                sufixo += (
+                    f"\n... entre os guardados não mostrados: {resto - orfaos_ocultos} de batalha, "
+                    f"{orfaos_ocultos} órfão(s) (item de graça ou cobrança sem batalha)"
+                )
             if varredura.omitidos:
                 sufixo += (
                     f"\n... e mais {varredura.omitidos} problema(s) omitido(s) pelo teto; "
