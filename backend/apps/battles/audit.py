@@ -114,7 +114,7 @@ class _Problemas:
 
     def somar(self, novos: Iterable[str]) -> None:
         for problema in novos:
-            if len(self.lista) < _TETO_DE_PROBLEMAS:
+            if len(self.lista) <= _TETO_DE_PROBLEMAS:
                 self.lista.append(problema)
             else:
                 self.omitidos += 1
