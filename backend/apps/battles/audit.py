@@ -323,7 +323,7 @@ def _lancamentos_de_outro_kind(
 def _resolvida_depois_de_lida(batalha: Battle) -> bool:
     """A batalha lida em `lobby` já foi resolvida? (a corrida com `start_battle` durante a
     varredura: ver o docstring do módulo)."""
-    return Battle.objects.filter(pk=batalha.pk, status=BattleStatus.RESOLVED).exists()
+    return Battle.objects.filter(pk=batalha.pk).exists()
 
 
 def _conferir_batalha(
