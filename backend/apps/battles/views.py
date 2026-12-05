@@ -88,7 +88,7 @@ def _nao_encontrada() -> Response:
 def _erro_do_servico(erro: services.BattleError) -> Response:
     # `str(erro)`, e não `erro.message`: o serviço pode ter dado um texto próprio à instância
     # (`NotBattleCreator("Só quem criou a batalha pode iniciá-la.")`).
-    return _erro(erro.code, str(erro), _STATUS_DO_ERRO[type(erro)])
+    return _erro(erro.code, erro.message, _STATUS_DO_ERRO[type(erro)])
 
 
 _GRUPO_QUE_NAO_EXISTE = uuid.UUID(int=0)
