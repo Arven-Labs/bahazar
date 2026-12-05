@@ -145,7 +145,7 @@ def _erro_de_batalha(eu: User, battle_id: uuid.UUID, erro: services.BattleError)
     (membro ativo ou jogador) vê o motivo real, porque o detalhe já lhe mostra tudo.
     """
     if isinstance(erro, services.NotRoomMember):
-        esconde = not _batalha_e_do_meu_grupo(eu, battle_id)
+        esconde = not _pode_ver_a_batalha(eu, battle_id)
     elif isinstance(erro, _SO_PARA_QUEM_VE_A_BATALHA):
         esconde = not _pode_ver_a_batalha(eu, battle_id)
     else:
