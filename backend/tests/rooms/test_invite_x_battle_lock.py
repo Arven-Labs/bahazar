@@ -217,7 +217,7 @@ def test_controle_a_ordem_oposta_forcada_deadlocka_e_o_teste_enxerga() -> None:
 
     assert observacao.seguravam == {"usuario_primeiro": True, "grupo_primeiro": True}, observacao
     assert observacao.espera_mutua, observacao
-    assert sorted(observacao.resultados.values()) == ["ok", _DEADLOCK], observacao
+    assert sorted(observacao.resultados.values()) == sorted(["ok", _DEADLOCK]), observacao
 
 
 def test_criar_convite_e_criar_batalha_do_mesmo_admin_no_mesmo_grupo_nao_deadlockam() -> None:
