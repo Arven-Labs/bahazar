@@ -4,7 +4,7 @@ A view só traduz HTTP: gravar, travar, cobrar e sortear é do serviço. `start_
 de um `atomic()` de quem chama (as carteiras abrem antes de qualquer trava, ADR 0016); esta view não
 abre transação e captura os `BattleError`, então nada atravessa. Que o projeto não usa
 `ATOMIC_REQUESTS` (que abriria uma transação em volta da view) é pinado por
-`tests/cases/test_cases_api_limites.py:111-117`.
+`test_o_projeto_nao_usa_atomic_requests`, em `tests/cases/test_cases_api_limites.py`.
 
 Uma resposta só para "não existe" e "não é do seu grupo": quem não é membro ativo do grupo da
 batalha recebe o MESMO 404 `battle_not_found` de uma batalha inexistente, no detalhe e em toda ação.
@@ -98,8 +98,8 @@ def _grupo_da_batalha(battle_id: uuid.UUID) -> uuid.UUID | None:
 
 def _e_do_grupo(eu: User, room_id: uuid.UUID | None) -> bool:
     """`eu` é membro ativo do grupo `room_id`, e o grupo não foi arquivado? É o filtro de
-    `rooms.selectors.rooms_for_user` (selectors.py:15-26), o mesmo de `services._membro_ativo`
-    (services.py:209-217), com que entrar, criar e iniciar decidem.
+    `rooms.selectors.rooms_for_user`, o mesmo de `services._membro_ativo` (criar e entrar) e de
+    `services._membros_ativos` (iniciar): membro ativo de grupo não arquivado.
 
     `room_id=None` (batalha inexistente) NÃO é atalho: a consulta roda do mesmo jeito, com o UUID
     nulo (nenhum grupo o tem), para o inexistente e o de outro grupo custarem as mesmas consultas.
@@ -137,8 +137,11 @@ class BattleDetailView(APIView):
         batalha = (
             Battle.objects.select_related("case", "creator", "winner")
             .prefetch_related("players__user", "round_results__user", "round_results__skin")
-            .get(pk=battle_id)
+            .filter(pk=battle_id)
+            .first()
         )
+        if batalha is None:  # sumiu entre a checagem do grupo e a carga: o mesmo 404, nunca 500
+            return _nao_encontrada()
         return Response(battle_data(batalha))
 
 
@@ -196,7 +199,7 @@ class JoinBattleView(_AcaoDeBatalhaView):
 
     Repetir a chave DEPOIS de sair do lobby, enquanto o registro do `run_once` vale, devolve o 200
     do corpo gravado sem entrar de novo; depois que o registro expira, a repetição entra outra vez
-    (`services.py`, docstring do módulo, linhas 16-21).
+    (docstring do módulo de `services.py`).
     """
 
     throttle_scope = "battle_write"
