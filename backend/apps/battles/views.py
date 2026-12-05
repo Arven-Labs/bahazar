@@ -1,59 +1,219 @@
-"""ESQUELETO das rotas das batalhas (5.2c): toda rota responde 501 até a implementação.
+"""Rotas das batalhas de caixa: detalhe, criar, entrar, sair, cancelar e iniciar (ADR 0024).
 
-Existe só para os testes novos compilarem e falharem por asserção (e não por import). Sai inteiro
-no commit seguinte.
+A view só traduz HTTP: gravar, travar, cobrar e sortear é do serviço. `start_battle` deve rodar FORA
+de um `atomic()` de quem chama (as carteiras abrem antes de qualquer trava, ADR 0016); esta view não
+abre transação e captura os `BattleError`, então nada atravessa.
+
+Uma resposta só para "não existe" e "não é do seu grupo": quem não é membro ativo do grupo da
+batalha recebe o MESMO 404 `battle_not_found` de uma batalha inexistente, no detalhe e em toda ação.
+O serviço, sozinho, revelaria o id a quem o tem: `join_battle` e `start_battle` dizem
+`NotRoomMember`, `leave_battle` diz `NotAPlayer` e `cancel_battle` diz `NotBattleCreator` só quando
+a batalha existe (`services.py`, nas funções de mesmo nome). `_erro_de_batalha` troca esses três
+por o 404 quando quem pede não é do grupo; a quem é, o motivo real continua aparecendo.
+
+O corpo de entrar, sair, cancelar e iniciar é IGNORADO, e o de criar só define sala, caixa, rodadas
+e jogadores (`serializers.parse_create_body`): preço, jogadores e resultado vêm do servidor.
 """
 
-from typing import Any
+import uuid
+from typing import cast
 
 from rest_framework import status
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from apps.accounts.models import User
+from apps.rooms import selectors as rooms_selectors
+
 from . import services
+from .models import Battle
+from .serializers import InvalidInput, battle_data, parse_create_body
 
-_STATUS_DO_ERRO: dict[type[services.BattleError], int] = {}
+IDEMPOTENCY_HEADER = "Idempotency-Key"
 
+# Erro do serviço -> status HTTP. O mapa é exato por classe: um erro novo sem status vira 500
+# (`test_todo_erro_do_servico_tem_status` obriga a classificá-lo).
+_STATUS_DO_ERRO: dict[type[services.BattleError], int] = {
+    services.InvalidRounds: status.HTTP_400_BAD_REQUEST,
+    services.InvalidMaxPlayers: status.HTTP_400_BAD_REQUEST,
+    services.InvalidIdempotencyKey: status.HTTP_400_BAD_REQUEST,
+    services.NotRoomMember: status.HTTP_403_FORBIDDEN,
+    services.NotBattleCreator: status.HTTP_403_FORBIDDEN,
+    services.BattleNotFound: status.HTTP_404_NOT_FOUND,
+    services.CaseNotFound: status.HTTP_404_NOT_FOUND,
+    services.PlayerUnavailable: status.HTTP_409_CONFLICT,
+    services.CaseUnavailable: status.HTTP_409_CONFLICT,
+    services.BattleNotInLobby: status.HTTP_409_CONFLICT,
+    services.BattleFull: status.HTTP_409_CONFLICT,
+    services.AlreadyJoined: status.HTTP_409_CONFLICT,
+    services.NotAPlayer: status.HTTP_409_CONFLICT,
+    services.BattleExpired: status.HTTP_409_CONFLICT,
+    services.BattleChanged: status.HTTP_409_CONFLICT,
+    services.NotEnoughPlayers: status.HTTP_409_CONFLICT,
+    services.PlayerNotEligible: status.HTTP_409_CONFLICT,
+    services.InsufficientFunds: status.HTTP_422_UNPROCESSABLE_ENTITY,
+    services.IdempotencyKeyReused: status.HTTP_422_UNPROCESSABLE_ENTITY,
+    services.IdempotencyUnavailable: status.HTTP_503_SERVICE_UNAVAILABLE,
+}
 
-class _Esqueleto(APIView):
-    throttle_scope = ""
-
-    def get(self, request: Request, **kwargs: Any) -> Response:
-        return Response(status=status.HTTP_501_NOT_IMPLEMENTED)
-
-    def post(self, request: Request, **kwargs: Any) -> Response:
-        return Response(status=status.HTTP_501_NOT_IMPLEMENTED)
-
-    def put(self, request: Request, **kwargs: Any) -> Response:
-        return Response(status=status.HTTP_501_NOT_IMPLEMENTED)
-
-    def patch(self, request: Request, **kwargs: Any) -> Response:
-        return Response(status=status.HTTP_501_NOT_IMPLEMENTED)
-
-    def delete(self, request: Request, **kwargs: Any) -> Response:
-        return Response(status=status.HTTP_501_NOT_IMPLEMENTED)
-
-
-class CreateBattleView(_Esqueleto):
-    pass
-
-
-class BattleDetailView(_Esqueleto):
-    pass
-
-
-class JoinBattleView(_Esqueleto):
-    pass
-
-
-class LeaveBattleView(_Esqueleto):
-    pass
+# Os erros que só existem porque a batalha existe e quem pede não cumpre o papel dela.
+_REVELAM_A_BATALHA = (services.NotRoomMember, services.NotAPlayer, services.NotBattleCreator)
 
 
-class CancelBattleView(_Esqueleto):
-    pass
+def _eu(request: Request) -> User:
+    return cast(User, request.user)
 
 
-class StartBattleView(_Esqueleto):
-    pass
+def _erro(code: str, message: str, http_status: int) -> Response:
+    return Response({"code": code, "message": message}, status=http_status)
+
+
+def _nao_encontrada() -> Response:
+    return _erro(
+        services.BattleNotFound.code, services.BattleNotFound.message, status.HTTP_404_NOT_FOUND
+    )
+
+
+def _erro_do_servico(erro: services.BattleError) -> Response:
+    # `str(erro)`, e não `erro.message`: o serviço pode ter dado um texto próprio à instância
+    # (`NotBattleCreator("Só quem criou a batalha pode iniciá-la.")`).
+    return _erro(erro.code, str(erro), _STATUS_DO_ERRO[type(erro)])
+
+
+def _e_do_grupo(eu: User, room_id: uuid.UUID) -> bool:
+    """`eu` é membro ativo do grupo `room_id`, e o grupo não foi arquivado? É o filtro de
+    `rooms.selectors.rooms_for_user` (selectors.py:15-26), o mesmo de `services._membro_ativo`
+    (services.py:209-217), com que entrar, criar e iniciar decidem."""
+    return rooms_selectors.rooms_for_user(eu).filter(pk=room_id).exists()
+
+
+def _batalha_e_do_meu_grupo(eu: User, battle_id: uuid.UUID) -> bool:
+    room_id = Battle.objects.filter(pk=battle_id).values_list("room_id", flat=True).first()
+    return room_id is not None and _e_do_grupo(eu, room_id)
+
+
+def _erro_de_batalha(eu: User, battle_id: uuid.UUID, erro: services.BattleError) -> Response:
+    """O erro do serviço de uma ação sobre uma batalha já existente (ou não): quem não é do grupo
+    não recebe resposta que o distinga de "não existe"."""
+    if isinstance(erro, _REVELAM_A_BATALHA) and not _batalha_e_do_meu_grupo(eu, battle_id):
+        return _nao_encontrada()
+    return _erro_do_servico(erro)
+
+
+class BattleDetailView(APIView):
+    """Uma batalha: o lobby, ou o resultado de cada rodada depois de resolvida. Quem não é do grupo
+    dela recebe o mesmo 404 de uma batalha que não existe."""
+
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "battle_read"
+    http_method_names = ["get", "head", "options"]
+
+    def get(self, request: Request, battle_id: uuid.UUID) -> Response:
+        batalha = (
+            Battle.objects.select_related("case", "creator", "winner")
+            .prefetch_related("players__user", "round_results__user", "round_results__skin")
+            .filter(pk=battle_id)
+            .first()
+        )
+        if batalha is None or not _e_do_grupo(_eu(request), batalha.room_id):
+            return _nao_encontrada()
+        return Response(battle_data(batalha))
+
+
+class CreateBattleView(APIView):
+    """Cria a batalha em lobby e põe quem pede como jogador. Exige `Idempotency-Key` (um UUID).
+
+    Repetir a chave devolve a mesma batalha, também com 201. Exceção aceita no ADR 0024: depois que
+    o registro da chave expira, repetir cria OUTRA batalha (a linha não guarda a chave).
+    """
+
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "battle_write"
+    http_method_names = ["post", "options"]
+
+    def post(self, request: Request) -> Response:
+        try:
+            dados = parse_create_body(request.data)
+        except InvalidInput as erro:
+            return _erro(erro.code, erro.message, status.HTTP_400_BAD_REQUEST)
+        try:
+            criada = services.create_battle(
+                _eu(request),
+                dados.room_id,
+                dados.case_id,
+                dados.rounds,
+                dados.max_players,
+                idempotency_key=request.headers.get(IDEMPOTENCY_HEADER, ""),
+            )
+        except services.BattleError as erro:
+            return _erro_do_servico(erro)
+        return Response({"id": str(criada.id)}, status=status.HTTP_201_CREATED)
+
+
+class _AcaoDeBatalhaView(APIView):
+    """Base de entrar, sair, cancelar e iniciar: um POST sobre a batalha da URL, sem corpo."""
+
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    http_method_names = ["post", "options"]
+
+    def post(self, request: Request, battle_id: uuid.UUID) -> Response:
+        eu = _eu(request)
+        try:
+            return self.agir(request, eu, battle_id)
+        except services.BattleError as erro:
+            return _erro_de_batalha(eu, battle_id, erro)
+
+    def agir(self, request: Request, eu: User, battle_id: uuid.UUID) -> Response:
+        raise NotImplementedError
+
+
+class JoinBattleView(_AcaoDeBatalhaView):
+    """Entra no lobby de um grupo seu, se houver vaga. Exige `Idempotency-Key`."""
+
+    throttle_scope = "battle_write"
+
+    def agir(self, request: Request, eu: User, battle_id: uuid.UUID) -> Response:
+        entrada = services.join_battle(
+            eu, battle_id, idempotency_key=request.headers.get(IDEMPOTENCY_HEADER, "")
+        )
+        return Response({"id": str(entrada.id)}, status=status.HTTP_200_OK)
+
+
+class LeaveBattleView(_AcaoDeBatalhaView):
+    """Sai do lobby sem custo. Quem criou e sai, cancela a batalha."""
+
+    throttle_scope = "battle_write"
+
+    def agir(self, request: Request, eu: User, battle_id: uuid.UUID) -> Response:
+        services.leave_battle(eu, battle_id)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class CancelBattleView(_AcaoDeBatalhaView):
+    """Quem criou cancela o lobby. Os jogadores continuam gravados."""
+
+    throttle_scope = "battle_write"
+
+    def agir(self, request: Request, eu: User, battle_id: uuid.UUID) -> Response:
+        services.cancel_battle(eu, battle_id)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class StartBattleView(_AcaoDeBatalhaView):
+    """Quem criou inicia e resolve a batalha: cobra, sorteia e entrega os itens ao vencedor. O
+    corpo é IGNORADO. Exige `Idempotency-Key`: repetir a chave devolve o mesmo 201, sem cobrar nem
+    sortear de novo. O resultado (vencedor, rodadas) está no detalhe."""
+
+    throttle_scope = "battle_start"
+
+    def agir(self, request: Request, eu: User, battle_id: uuid.UUID) -> Response:
+        iniciada = services.start_battle(
+            eu, battle_id, idempotency_key=request.headers.get(IDEMPOTENCY_HEADER, "")
+        )
+        return Response({"id": str(iniciada.id)}, status=status.HTTP_201_CREATED)
