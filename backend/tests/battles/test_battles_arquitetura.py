@@ -6,6 +6,7 @@ Ao fim: quem pode usar `cases.services.draw_drop` (o sorteio), no `apps/` inteir
 """
 
 import ast
+import re
 from pathlib import Path, PurePosixPath
 
 import pytest
@@ -69,6 +70,117 @@ def test_battles_nao_importa_trades_mercado_nem_amigos() -> None:
     ]
 
     assert achados == []
+
+
+_ESCRITAS = (
+    ".save(",
+    ".create(",
+    ".update(",
+    ".delete(",
+    "bulk_",
+    "select_for_update",
+    "_or_create(",
+    ".raw(",
+    ".execute(",
+    "post_entries",
+)
+_SO_LEEM = ("audit.py", "management/commands/audit_battles.py")
+
+# Uma instrução `from ...`/`import ...` inteira: o resto da linha e, se abre parêntese, até fechá-lo
+# (`from . import (\n    models,\n    services,\n)`).
+_INSTRUCAO_DE_IMPORT = re.compile(
+    r"^[ \t]*(?:from|import)\b[^\n(]*(?:\([^)]*\))?[^\n]*", re.MULTILINE
+)
+_IMPORT_DE_SERVICES = "import de services"
+
+
+def _escreve_ou_trava(fonte: str) -> list[str]:
+    """O que no texto grava, apaga, trava, abre transação, roda SQL cru ou chama o serviço (o
+    dinheiro: `post_entries`, e qualquer instrução de `import` que cite a palavra `services`).
+
+    A busca é por SUBSTRING no texto (e, para o import, por uma regex com `\\bservices\\b` em cada
+    instrução de `import`, de modo que `from . import models, services` e `import
+    apps.battles.services as s` também sejam pegos), não por AST, como o teste de `cases`: é rede
+    contra o erro ACIDENTAL, não fronteira de segurança. Pega o nome em comentário e docstring
+    também, e não pega `getattr(m, "sav" + "e")`, `importlib` nem uma escrita por um helper de
+    outro módulo."""
+    achados = [p for p in (*_ESCRITAS, "transaction") if p in fonte]
+    if any(re.search(r"\bservices\b", m.group()) for m in _INSTRUCAO_DE_IMPORT.finditer(fonte)):
+        achados.append(_IMPORT_DE_SERVICES)
+    return achados
+
+
+def test_a_auditoria_e_o_comando_so_leem() -> None:
+    """GUIDELINES 2: a auditoria só lê; gravar, travar e abrir transação é do serviço. Copiado de
+    `test_views_e_auditoria_so_leem...` de `tests/cases/test_cases_arquitetura.py`. Não há
+    `transaction.atomic()` nem `SET TRANSACTION`: a corrida lobby -> resolvida é tratada relendo o
+    status (`audit._conferir_batalha`), e não por snapshot."""
+    codigo = _codigo()
+    assert set(_SO_LEEM) <= set(codigo), "a auditoria ou o comando mudou de lugar"
+
+    achados = {nome: _escreve_ou_trava(codigo[nome]) for nome in _SO_LEEM}
+
+    assert achados == {nome: [] for nome in _SO_LEEM}
+
+
+@pytest.mark.parametrize(
+    "acrescimo",
+    [
+        pytest.param("\nfrom . import services\n", id="import-no-fim-do-arquivo"),
+        pytest.param("\n\ndef _f() -> None:\n    from . import services\n", id="import-recuado"),
+        pytest.param("\nimport apps.battles.services as s\n", id="import-absoluto-com-apelido"),
+    ],
+)
+def test_a_regra_pega_o_import_de_services_nos_arquivos_reais(acrescimo: str) -> None:
+    """A regra roda sobre o TEXTO REAL da auditoria e do comando (que começam por um docstring, e
+    não por uma linha de import): um `import` de `services` colocado depois dele tem de ser
+    denunciado. Sem isto a regra poderia passar nos casos curtos da tabela e nunca casar nos
+    arquivos de verdade."""
+    codigo = _codigo()
+
+    achados = {nome: _escreve_ou_trava(codigo[nome] + acrescimo) for nome in _SO_LEEM}
+
+    assert achados == {nome: [_IMPORT_DE_SERVICES] for nome in _SO_LEEM}
+
+
+@pytest.mark.parametrize(
+    ("fonte", "esperado"),
+    [
+        ("Battle.objects.filter(pk=1).update(status='x')", [".update("]),
+        ("batalha.save()", [".save("]),
+        ("Battle.objects.create(room=r)", [".create("]),
+        ("x.delete()", [".delete("]),
+        ("WalletTransaction.objects.bulk_create(l)", ["bulk_"]),
+        ("Battle.objects.select_for_update()", ["select_for_update"]),
+        ("with transaction.atomic():\n    pass", ["transaction"]),
+        ("Battle.objects.get_or_create(room=r)", ["_or_create("]),
+        ("Battle.objects.update_or_create(room=r)", ["_or_create("]),
+        ("Battle.objects.raw('SELECT 1')", [".raw("]),
+        ("cursor.execute('DELETE FROM x')", [".execute("]),
+        ("post_entries(entradas)", ["post_entries"]),
+        ("from .services import start_battle", [_IMPORT_DE_SERVICES]),
+        ("from apps.battles.services import start_battle", [_IMPORT_DE_SERVICES]),
+        ("from . import services", [_IMPORT_DE_SERVICES]),
+        ("from apps.battles import services", [_IMPORT_DE_SERVICES]),
+        ("from . import models, services", [_IMPORT_DE_SERVICES]),
+        ("import apps.battles.services as s", [_IMPORT_DE_SERVICES]),
+        ("from . import (\n    models,\n    services,\n)", [_IMPORT_DE_SERVICES]),
+        # O import que não está na 1ª linha do texto (o `^` precisa de `re.MULTILINE`) e o que vem
+        # recuado dentro de função (o `^[ \t]*` precisa aceitar o recuo): os arquivos reais começam
+        # por um docstring, então só estes casos provam as duas coisas.
+        ('"""x"""\nfrom . import services', [_IMPORT_DE_SERVICES]),
+        ("def f() -> None:\n    from . import services", [_IMPORT_DE_SERVICES]),
+        ("def f() -> None:\n\tfrom . import services", [_IMPORT_DE_SERVICES]),
+        ('"""x"""\nfrom . import models', []),
+        ("from apps.economy.services import post_entries", ["post_entries", _IMPORT_DE_SERVICES]),
+        ("from .models import Battle", []),
+        ("from . import models, services_extra", []),
+        ("Battle.objects.filter(pk=1).values_list('status')", []),
+    ],
+)
+def test_a_regra_de_somente_leitura_pega_o_que_deve(fonte: str, esperado: list[str]) -> None:
+    """A regra não passa vazia: cada escrita, trava ou transação é denunciada, e uma leitura não."""
+    assert _escreve_ou_trava(fonte) == esperado
 
 
 @pytest.mark.parametrize(
