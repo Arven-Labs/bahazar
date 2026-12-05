@@ -4,10 +4,13 @@ Cena (`cena`, conftest): a ana é dona do grupo; bruno, carla e dora são membro
 entrou, `saiu` e `banido` estão no grupo sem serem ativos; a `outra_sala` é do bruno, com a ana
 nela. A caixa publicada custa 500.
 
-Decisões do coordenador (5.2c): quem não é membro ativo do grupo da batalha recebe o MESMO 404 de
-batalha inexistente em TODA rota, inclusive o detalhe (nenhuma revela que o id existe); o corpo do
-pedido nunca define preço, jogadores nem resultado. A ação recusada de quem É do grupo continua
-mostrando o motivo real (`not_a_player`, `not_battle_creator`...).
+Decisões do coordenador (5.2c): quem não pode ver a batalha (não é membro ativo do grupo dela e não
+é, ou não é mais, jogador) recebe o MESMO 404 de batalha inexistente em TODA rota, inclusive o
+detalhe (nenhuma revela que o id existe); o corpo do pedido nunca define preço, jogadores nem
+resultado. A ação recusada de quem PODE ver a batalha continua mostrando o motivo real
+(`not_a_player`, `not_battle_creator`...). Decisão do dono (C2): quem é jogador (tem linha em
+`battle_players`) vê o detalhe mesmo fora do grupo, banido ou com o grupo arquivado; entrar e
+iniciar seguem exigindo membro ativo (404 para o jogador que saiu do grupo: limite conhecido).
 """
 
 import uuid
@@ -193,14 +196,18 @@ def test_quem_nao_e_do_grupo_recebe_no_detalhe_o_mesmo_404_de_batalha_inexistent
 
 
 def test_grupo_arquivado_esconde_a_batalha_ate_dos_membros(cena: SimpleNamespace) -> None:
-    """Como `rooms`: a sala arquivada some para todos, e o serviço também recusa o início nela."""
+    """Como `rooms`: a sala arquivada some para os membros que não jogam (o bruno é membro e não
+    joga aqui), e o serviço também recusa o início nela. Quem JOGA continua vendo (C2): a ana, que
+    criou a batalha e tem linha em `battle_players`, recebe 200 mesmo com a sala arquivada."""
     batalha = lobby_direto(cena.sala, cena.ana, cena.caixa)
     assert logado(cena.bruno).get(url_de(batalha.pk)).status_code == 200
     Room.objects.filter(pk=cena.sala.pk).update(archived_at=timezone.now())
 
     resposta = logado(cena.bruno).get(url_de(batalha.pk))
+    da_jogadora = logado(cena.ana).get(url_de(batalha.pk))
 
     assert (resposta.status_code, resposta.json()) == (404, NAO_ENCONTRADA)
+    assert da_jogadora.status_code == 200, da_jogadora.content
 
 
 @pytest.mark.parametrize("acao", ["join", "leave", "cancel", "start"])
@@ -903,6 +910,50 @@ def test_quem_nao_e_jogador_e_saiu_do_grupo_leva_404_igual_ao_inexistente_ao_can
     assert estado() == antes
 
 
+@pytest.mark.parametrize("onde_esta_a_b", ["mesmo_grupo", "outro_grupo"])
+@pytest.mark.parametrize("quem", ["bruno", "carla"])
+def test_ser_jogador_de_uma_batalha_nao_da_acesso_a_outra_em_que_nao_joga(
+    cena: SimpleNamespace, quem: str, onde_esta_a_b: str
+) -> None:
+    """Caracteriza o ESCOPO da regra de jogador (C2): é jogador DESTA batalha, não de alguma. O
+    bruno e a carla jogam na A e estão fora do grupo (saíram da sala e da `outra_sala`); a B
+    existe, e eles não jogam nela. A A dá 200; a B (detalhe, cancelar e sair) dá o 404 do
+    inexistente. Sem o filtro `battle_id` quem joga na A veria a B; sem o `user_id`, qualquer um
+    veria a B, que tem o criador como jogador."""
+    usuario = getattr(cena, quem)
+    a = lobby_direto(cena.sala, cena.ana, cena.caixa, jogadores=[cena.bruno, cena.carla])
+    if onde_esta_a_b == "mesmo_grupo":
+        b = lobby_direto(cena.sala, cena.dora, cena.outra_caixa)
+    else:
+        b = lobby_direto(cena.outra_sala, cena.ana, cena.outra_caixa)
+    RoomMember.objects.filter(room__in=[cena.sala, cena.outra_sala], user=usuario).update(
+        status=MemberStatus.LEFT
+    )
+    assert BattlePlayer.objects.filter(battle=a, user=usuario).exists()  # premissas
+    assert Battle.objects.filter(pk=b.pk).exists()
+    assert not BattlePlayer.objects.filter(battle=b, user=usuario).exists()
+    cliente = logado(usuario)
+    antes = estado()
+
+    da_a = cliente.get(url_de(a.pk))
+    da_b = [
+        cliente.get(url_de(b.pk)),
+        postar(cliente, url_de(b.pk, "cancel")),
+        postar(cliente, url_de(b.pk, "leave")),
+    ]
+    inexistente = uuid.uuid4()
+    do_inexistente = [
+        cliente.get(url_de(inexistente)),
+        postar(cliente, url_de(inexistente, "cancel")),
+        postar(cliente, url_de(inexistente, "leave")),
+    ]
+
+    assert da_a.status_code == 200, da_a.content
+    assert [(r.status_code, r.json()) for r in da_b] == [(404, NAO_ENCONTRADA)] * 3
+    assert [(r.status_code, r.json()) for r in do_inexistente] == [(404, NAO_ENCONTRADA)] * 3
+    assert estado() == antes
+
+
 def test_criador_que_saiu_do_grupo_ve_o_detalhe_mas_leva_404_ao_iniciar(
     cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1139,14 +1190,15 @@ def test_id_em_maiuscula_ou_sem_hifens_cria_a_batalha_da_sala_e_da_caixa_certas(
     assert (batalha.room_id, batalha.case_id) == (cena.sala.pk, cena.caixa.pk)
 
 
-def test_detalhe_de_batalha_que_some_entre_a_checagem_do_grupo_e_a_carga_da_404_e_nao_500(
+def test_detalhe_de_batalha_que_some_entre_a_autorizacao_e_a_carga_da_404_e_nao_500(
     cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Costura: a checagem do grupo diz "é seu" e a carga não acha a batalha (no banco real ela
-    não é apagada: o trigger recusa `DELETE`; aqui o id nunca existiu). Tem de ser o mesmo 404."""
+    """Costura: a autorização (`_pode_ver_a_batalha`, o que o detalhe chama) diz "pode ver" e a
+    carga não acha a batalha (no banco real ela não é apagada: o trigger recusa `DELETE`; aqui o id
+    nunca existiu). Tem de ser o mesmo 404."""
     inexistente = uuid.uuid4()
     with monkeypatch.context() as m:
-        m.setattr("apps.battles.views._batalha_e_do_meu_grupo", lambda eu, battle_id: True)
+        m.setattr("apps.battles.views._pode_ver_a_batalha", lambda eu, battle_id: True)
 
         resposta = logado(cena.ana).get(url_de(inexistente))
 

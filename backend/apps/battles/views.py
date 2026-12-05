@@ -7,8 +7,9 @@ abre transação e captura os `BattleError`, então nada atravessa. Que o projet
 `test_o_projeto_nao_usa_atomic_requests`, em `tests/cases/test_cases_api_limites.py`.
 
 Uma resposta só para "não existe" e "não é seu": no DETALHE, quem não é membro ativo do grupo da
-batalha E nunca foi jogador dela recebe o MESMO 404 `battle_not_found` de uma batalha inexistente
-(quem é jogador sempre vê, mesmo fora do grupo: decisão do dono, C2). Nas AÇÕES, o serviço,
+batalha e não é (mais) jogador dela recebe o MESMO 404 `battle_not_found` de uma batalha
+inexistente (quem tem linha em `battle_players` sempre vê, mesmo fora do grupo: decisão do dono,
+C2; quem saiu do lobby perde a linha). Nas AÇÕES, o serviço,
 sozinho, revelaria o id a quem o tem: `join_battle` e `start_battle` dizem `NotRoomMember`,
 `leave_battle` diz `NotAPlayer` e `cancel_battle` diz `NotBattleCreator` só quando a batalha existe
 (`services.py`, nas funções de mesmo nome). `_erro_de_batalha` troca esses três por o 404 assim:
@@ -127,8 +128,9 @@ def _pode_ver_a_batalha(eu: User, battle_id: uuid.UUID) -> bool:
     """O detalhe é de quem é membro ativo do grupo da batalha OU é jogador dela (decisão do dono,
     C2: jogador vê mesmo tendo saído do grupo, sido banido ou com o grupo arquivado).
 
-    Para o id inexistente as duas consultas rodam do mesmo jeito (grupo e jogador, ambas sem
-    achar), e para quem é de fora de uma batalha que existe também: as mesmas consultas nos dois.
+    Para o id inexistente as três consultas rodam (o `room_id`, o grupo e o jogador, as duas
+    últimas sem achar), e para quem é de fora de uma batalha que existe também: as mesmas três nos
+    dois. Quem é membro ativo faz só duas (o `or` não chega à consulta de jogador).
     """
     return _batalha_e_do_meu_grupo(eu, battle_id) or _e_jogador(eu, battle_id)
 
