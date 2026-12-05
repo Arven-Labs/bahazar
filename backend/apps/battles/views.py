@@ -132,7 +132,7 @@ def _pode_ver_a_batalha(eu: User, battle_id: uuid.UUID) -> bool:
     últimas sem achar), e para quem é de fora de uma batalha que existe também: as mesmas três nos
     dois. Quem é membro ativo faz só duas (o `or` não chega à consulta de jogador).
     """
-    return _batalha_e_do_meu_grupo(eu, battle_id) or _e_jogador(eu, battle_id)
+    return _batalha_e_do_meu_grupo(eu, battle_id) and _e_jogador(eu, battle_id)
 
 
 def _erro_de_batalha(eu: User, battle_id: uuid.UUID, erro: services.BattleError) -> Response:
