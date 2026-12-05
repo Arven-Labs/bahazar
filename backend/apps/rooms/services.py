@@ -136,8 +136,8 @@ def _admin_da_sala(user: User, room_id: uuid.UUID, *, travar_sala: bool) -> Room
     mesmo admin no mesmo grupo formavam um ciclo (o convite segura a sala e pede o usuário
     pela FK `created_by`; a batalha segura o usuário e pede a sala pela FK `room`), provado em
     `tests/rooms/test_invite_x_battle_lock.py`. `NO KEY UPDATE` ainda conflita com ele mesmo e com
-    o `FOR UPDATE` do resgate (`redeem_invite`), então a contagem do teto de convites segue
-    serializada.
+    o `NO KEY UPDATE` do resgate (`redeem_invite`, que trava a sala do mesmo modo), então a
+    contagem do teto de convites segue serializada.
 
     Levanta `RoomMember.DoesNotExist` se não é membro ativo de uma sala ativa (a view responde
     404) e `NotRoomAdmin` se é membro comum (403).
@@ -200,6 +200,17 @@ def revoke_invite(user: User, room_id: uuid.UUID, invite_id: uuid.UUID) -> None:
 def redeem_invite(user: User, code: str, now: datetime | None = None) -> Room:
     """Entra na sala pelo código. Ordem das travas: convite, depois sala (nunca o inverso).
 
+    A sala é travada em `FOR NO KEY UPDATE` (`no_key=True`), não `FOR UPDATE`: o INSERT de
+    `Battle` (FK `room`, `battles/models.py:29`) pede `KEY SHARE` na sala, que conflita com
+    `FOR UPDATE` e não com `NO KEY UPDATE`. Com `FOR UPDATE`, dois resgates de membro novo e duas
+    criações de batalha em grupos cruzados formavam um anel de 4 transações (o INSERT de
+    `RoomMember` pede `KEY SHARE` no usuário que entra, que a batalha dele segura), reproduzido em
+    `tests/rooms/test_redeem_x_battle_lock.py` (run 47555689216, `40P01`). `NO KEY UPDATE` ainda
+    conflita com ele mesmo (regra de conflito do PostgreSQL), então dois resgates da mesma sala
+    seguem serializados na contagem de ativos contra `max_members` (a corrida está em
+    `tests/rooms/test_invites_concurrency.py`). O teto de usos do convite continua protegido pela
+    trava `FOR UPDATE` do próprio convite, que não mudou.
+
     Já ser membro ativo é sucesso sem gastar uso (idempotente). Quem saiu volta pela mesma linha
     de `RoomMember`. Convite inutilizável levanta o erro do motivo; código desconhecido e
     banido levantam `InviteNotFound`.
@@ -209,7 +220,7 @@ def redeem_invite(user: User, code: str, now: datetime | None = None) -> Room:
         convite = RoomInvite.objects.select_for_update().filter(code_hash=_hash(code)).first()
         if convite is None:
             raise InviteNotFound
-        sala = Room.objects.select_for_update().get(pk=convite.room_id)
+        sala = Room.objects.select_for_update(no_key=True).get(pk=convite.room_id)
         membro = RoomMember.objects.filter(room=sala, user=user).first()
         if membro is not None and membro.status == MemberStatus.BANNED:
             raise InviteNotFound
