@@ -13,9 +13,12 @@ linha, e o ciclo existiu: `create_invite` do mesmo admin no mesmo grupo segurava
 `FOR UPDATE` e pedia o usuário pela FK `created_by`, enquanto esta criação segura o usuário e pede
 a sala; o PostgreSQL derrubou o convite com `deadlock detected` (provado em
 `tests/rooms/test_invite_x_battle_lock.py`). O convite passou a travar a sala em
-`FOR NO KEY UPDATE` (`rooms.services._admin_da_sala`). Outras operações que travam o jogador ou a
-sala em `FOR UPDATE` contra o INSERT de `Battle` NÃO foram testadas. O `test_lock_order.py` fixa
-só a ordem dos `FOR UPDATE` emitidos e não vê o `KEY SHARE` das FKs. Travar a batalha em entrar,
+`FOR NO KEY UPDATE` (`rooms.services._admin_da_sala`), e o resgate de convite também
+(`redeem_invite`: o anel de 4 transações com esta criação está em
+`tests/rooms/test_redeem_x_battle_lock.py`). Pela leitura do auditor do #1121 não sobrou
+`FOR UPDATE` em sala em `apps/`; as operações que seguram o jogador em `FOR UPDATE` (mercado,
+trocas, caixas) contra o INSERT de `Battle` NÃO foram testadas. O `test_lock_order.py` fixa só a
+ordem dos `FOR UPDATE` emitidos e não vê o `KEY SHARE` das FKs. Travar a batalha em entrar,
 sair e cancelar é o que serializa a checagem de vaga (duas entradas simultâneas não passam do
 `max_players`) e o cancelamento.
 
