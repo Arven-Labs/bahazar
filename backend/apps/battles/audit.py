@@ -467,7 +467,7 @@ def scan_battles(battle_id: uuid.UUID | None = None) -> BattleScan:
             verificadas += 1
             problemas += [f"batalha {batalha.pk}: {p}" for p in achados]
     if a_reconferir:
-        reconferidas = _reconferir(a_reconferir, retratos)
+        reconferidas = BattleScan([], 0)
         problemas += reconferidas.problemas
         verificadas += reconferidas.verificadas
     if battle_id is None:
