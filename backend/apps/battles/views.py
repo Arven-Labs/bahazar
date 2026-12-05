@@ -1,4 +1,5 @@
-"""Rotas das batalhas de caixa: detalhe, criar, entrar, sair, cancelar e iniciar (ADR 0024).
+"""Rotas das batalhas de caixa: listar as de um grupo, detalhe, criar, entrar, sair, cancelar e
+iniciar (ADR 0024).
 
 A view só traduz HTTP: gravar, travar, cobrar e sortear é do serviço. `start_battle` deve rodar FORA
 de um `atomic()` de quem chama (as carteiras abrem antes de qualquer trava, ADR 0016); esta view não
@@ -25,7 +26,9 @@ e jogadores (`serializers.parse_create_body`): preço, jogadores e resultado vê
 import uuid
 from typing import cast
 
+from django.utils import timezone
 from rest_framework import status
+from rest_framework.exceptions import NotFound
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -35,9 +38,9 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.rooms import selectors as rooms_selectors
 
-from . import services
+from . import selectors, services
 from .models import Battle, BattlePlayer
-from .serializers import InvalidInput, battle_data, parse_create_body
+from .serializers import InvalidInput, battle_data, battle_summary, parse_create_body
 
 IDEMPOTENCY_HEADER = "Idempotency-Key"
 
@@ -179,6 +182,28 @@ class BattleDetailView(APIView):
         if batalha is None:  # sumiu entre a autorização e a carga: o mesmo 404, nunca 500
             return _nao_encontrada()
         return Response(battle_data(batalha))
+
+
+class RoomBattlesView(APIView):
+    """As batalhas de um grupo (resumo): as em lobby e as últimas finalizadas (5.2d).
+
+    Só membro ativo de grupo não arquivado lista; quem não é (nunca entrou, saiu, foi banido, grupo
+    arquivado) recebe o mesmo 404 de um grupo que não existe, com a mesma consulta única. É o filtro
+    de `rooms.selectors.rooms_for_user`, o mesmo da sala e do detalhe da batalha. O jogador que
+    saiu do grupo continua vendo cada batalha dele pelo detalhe, mas não a lista do grupo.
+    """
+
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "battle_read"
+    http_method_names = ["get", "head", "options"]
+
+    def get(self, request: Request, room_id: uuid.UUID) -> Response:
+        eu = _eu(request)
+        if not rooms_selectors.rooms_for_user(eu).filter(pk=room_id).exists():
+            raise NotFound
+        agora = timezone.now()
+        return Response([battle_summary(b, agora) for b in selectors.battles_of_room(room_id, eu)])
 
 
 class CreateBattleView(APIView):

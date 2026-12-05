@@ -13,14 +13,15 @@ import re
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
+from datetime import datetime
+from typing import Any, cast
 
 from rest_framework import serializers
 
 from apps.catalog.models import Skin
 
 from . import rules
-from .models import Battle
+from .models import Battle, BattleStatus
 
 _CAMPOS_DO_CORPO = frozenset({"room_id", "case_id", "rounds", "max_players"})
 # 32 dígitos hexadecimais ASCII, com ou sem hífens, em qualquer caixa (o de
@@ -85,6 +86,37 @@ def parse_create_body(dados: object) -> CreateInput:
 def _skin(skin: Skin) -> dict[str, str]:
     """A skin como a vitrine das caixas a mostra: sem preço de referência nem faixa de float."""
     return {"id": str(skin.pk), "name": skin.name, "weapon": skin.weapon, "rarity": skin.rarity}
+
+
+def battle_summary(batalha: Battle, agora: datetime) -> dict[str, Any]:
+    """A batalha na lista de um grupo: o detalhe sem jogadores nem rodadas, com `player_count`.
+
+    Espera `case`, `creator` e `winner` em `select_related` e `player_count` e `is_player`
+    anotados (`selectors.battles_of_room`). `expired` é só de lobby: passou de
+    `rules.LOBBY_MAX_AGE` em `agora` (o servidor decide, a tela não refaz a conta). Só o `start`
+    recusa lobby vencido (409 `battle_expired`); o `join` HOJE NÃO confere a idade. Quem quer
+    saber quem joga e o que saiu abre o detalhe.
+    """
+    return {
+        "id": str(batalha.pk),
+        "room_id": str(batalha.room_id),
+        "case": {
+            "id": str(batalha.case_id),
+            "name": batalha.case.name,
+            "price": batalha.case.price,
+        },
+        "rounds": batalha.rounds,
+        "max_players": batalha.max_players,
+        "status": batalha.status,
+        "entry_price": rules.entry_price(batalha.case.price, batalha.rounds),
+        "creator": batalha.creator.username,
+        "created_at": serializers.DateTimeField().to_representation(batalha.created_at),
+        "player_count": cast(Any, batalha).player_count,
+        "winner": batalha.winner.username if batalha.winner is not None else None,
+        "expired": batalha.status == BattleStatus.LOBBY
+        and rules.lobby_expired(batalha.created_at, agora),
+        "is_player": cast(Any, batalha).is_player,
+    }
 
 
 def battle_data(batalha: Battle) -> dict[str, Any]:

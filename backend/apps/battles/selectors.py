@@ -1,0 +1,41 @@
+"""Leitura das batalhas de um grupo (5.2d). A view só chama isto depois de conferir que quem pede é
+membro ativo do grupo (`rooms.selectors.rooms_for_user`); aqui não há checagem de acesso.
+
+A lista é de duas partes, cada uma com teto (hipótese minha, sem fonte): as batalhas em lobby (as
+`LOBBIES_MAX` mais novas) e as finalizadas (as `RECENTES_MAX` mais novas), nessa ordem. Ordenar
+as finalizadas por `created_at` e não pela resolução é limite conhecido: a batalha não guarda
+quando foi resolvida. O desempate por `id` só dá ordem estável a datas iguais.
+
+Limites conhecidos: um membro pode criar lobbies sem teto e empurrar os dos outros para fora dos
+50 (não há teto de lobbies abertos por grupo ou criador); lobby vencido continua `lobby` (nada o
+cancela sozinho) e ocupa vaga do teto (o resumo o marca com `expired`); a consulta agrega os
+jogadores de todas as batalhas do grupo antes do corte (custo não medido, sem índice composto).
+"""
+
+import uuid
+
+from django.db.models import Count, Exists, OuterRef, QuerySet
+
+from apps.accounts.models import User
+
+from .models import Battle, BattlePlayer, BattleStatus
+
+LOBBIES_MAX = 50
+RECENTES_MAX = 20
+
+
+def _resumos(user: User) -> QuerySet[Battle]:
+    """Caixa, criador e vencedor vêm na mesma consulta; `player_count` é contado nela e
+    `is_player` diz se `user` tem linha de jogador na batalha (sem consulta a mais)."""
+    sou_jogador = BattlePlayer.objects.filter(battle=OuterRef("pk"), user=user)
+    return Battle.objects.select_related("case", "creator", "winner").annotate(
+        player_count=Count("players"), is_player=Exists(sou_jogador)
+    )
+
+
+def battles_of_room(room_id: uuid.UUID, user: User) -> list[Battle]:
+    """As batalhas em lobby do grupo, depois as últimas finalizadas (duas consultas)."""
+    do_grupo = _resumos(user).filter(room_id=room_id).order_by("-created_at", "-id")
+    lobbies = do_grupo.filter(status=BattleStatus.LOBBY)[:LOBBIES_MAX]
+    finalizadas = do_grupo.exclude(status=BattleStatus.LOBBY)[:RECENTES_MAX]
+    return [*lobbies, *finalizadas]
