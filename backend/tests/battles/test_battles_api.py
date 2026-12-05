@@ -688,17 +688,18 @@ def test_a_mesma_chave_em_outra_batalha_nao_inicia_a_segunda(
 # --- revisão da 5.2c: consultas, ordem, float, o 404 único em mais situações, erros raros -------
 
 
-def test_o_detalhe_faz_o_mesmo_numero_de_consultas_para_id_inexistente_e_de_nao_membro(
+def test_o_detalhe_faz_o_mesmo_numero_de_consultas_para_id_inexistente_e_de_quem_nunca_jogou(
     cena: SimpleNamespace, django_assert_num_queries: Any
 ) -> None:
-    """Dois: ler o `room_id` e checar o grupo. Sem isso, o não-membro de uma batalha que existe
-    carregaria jogadores, rodadas e skins (e o tempo e as consultas denunciariam o id)."""
+    """Três: ler o `room_id`, checar o grupo e checar se é jogador (C2). Sem isso, quem é de fora
+    de uma batalha que existe carregaria jogadores, rodadas e skins (e o tempo e as consultas
+    denunciariam o id). A mesma conta vale para o id inexistente."""
     batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, jogadores=[cena.bruno])
     cliente = logado(cena.eva)
 
-    with django_assert_num_queries(2):
+    with django_assert_num_queries(3):
         existente = cliente.get(url_de(batalha.pk))
-    with django_assert_num_queries(2):
+    with django_assert_num_queries(3):
         inexistente = cliente.get(url_de(uuid.uuid4()))
 
     assert (existente.status_code, existente.json()) == (404, NAO_ENCONTRADA)
@@ -758,12 +759,12 @@ def test_acao_de_banido_de_outro_grupo_e_de_grupo_arquivado_da_o_404_unico(
     assert not WalletTransaction.objects.filter(kind="battle_entry").exists()
 
 
-def test_decisao_pendente_do_dono_jogador_que_saiu_do_grupo_sai_do_lobby_mas_nao_ve_o_detalhe(
+def test_jogador_que_saiu_do_grupo_ainda_ve_o_detalhe_e_sai_do_lobby(
     cena: SimpleNamespace,
 ) -> None:
-    """FIXA O COMPORTAMENTO ATUAL, que o coordenador ASSUMIU e o dono ainda NÃO decidiu: o serviço
-    deixa SAIR a quem já é jogador mesmo fora do grupo, mas o detalhe é só de membro ativo. Se o
-    dono decidir outra coisa, este teste muda de propósito. O cancelar está no teste seguinte."""
+    """Decisão do dono (C2): quem é jogador da batalha vê o detalhe mesmo fora do grupo, e o
+    serviço já o deixava sair do lobby. Depois de sair deixa de ser jogador: o detalhe volta a 404
+    (teste mais abaixo)."""
     batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, jogadores=[cena.bruno])
     RoomMember.objects.filter(room=cena.sala, user=cena.bruno).update(status=MemberStatus.LEFT)
     cliente = logado(cena.bruno)
@@ -771,26 +772,90 @@ def test_decisao_pendente_do_dono_jogador_que_saiu_do_grupo_sai_do_lobby_mas_nao
     detalhe = cliente.get(url_de(batalha.pk))
     saida = postar(cliente, url_de(batalha.pk, "leave"))
 
-    assert (detalhe.status_code, detalhe.json()) == (404, NAO_ENCONTRADA)
+    assert detalhe.status_code == 200, detalhe.content
+    assert detalhe.json()["id"] == str(batalha.pk)
     assert saida.status_code == 204
     assert _jogadores(batalha) == {cena.ana.pk}
 
 
-def test_decisao_pendente_do_dono_criador_que_saiu_do_grupo_cancela_mas_nao_ve_o_detalhe(
+def test_criador_que_saiu_do_grupo_ainda_ve_o_detalhe_e_cancela_a_batalha(
     cena: SimpleNamespace,
 ) -> None:
-    """Idem: FIXA O COMPORTAMENTO ATUAL, ainda sem decisão do dono. Quem criou a batalha e saiu do
-    grupo ainda a cancela (o serviço não olha o grupo ao cancelar), e o detalhe dá 404 para ele."""
+    """Decisão do dono (C2): quem criou (e é jogador) vê o detalhe fora do grupo e cancela; depois
+    de cancelada a linha dele em `battle_players` continua, então ele ainda a vê."""
     batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, jogadores=[cena.bruno])
     RoomMember.objects.filter(room=cena.sala, user=cena.ana).update(status=MemberStatus.LEFT)
     cliente = logado(cena.ana)
 
-    detalhe = cliente.get(url_de(batalha.pk))
+    antes = cliente.get(url_de(batalha.pk))
     cancelada = postar(cliente, url_de(batalha.pk, "cancel"))
+    depois = cliente.get(url_de(batalha.pk))
 
-    assert (detalhe.status_code, detalhe.json()) == (404, NAO_ENCONTRADA)
+    assert antes.status_code == 200, antes.content
     assert cancelada.status_code == 204
-    assert Battle.objects.get(pk=batalha.pk).status == BattleStatus.CANCELLED
+    assert (depois.status_code, depois.json()["status"]) == (200, "cancelled")
+
+
+@pytest.mark.parametrize("como", ["saiu", "banido", "grupo_arquivado"])
+def test_jogador_do_lobby_fora_do_grupo_ve_o_detalhe(cena: SimpleNamespace, como: str) -> None:
+    """Decisão do dono (C2): saiu do grupo, foi banido ou o grupo foi arquivado, e ainda assim ele
+    é jogador: 200, com ele na lista."""
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, jogadores=[cena.bruno])
+    if como == "grupo_arquivado":
+        Room.objects.filter(pk=cena.sala.pk).update(archived_at=timezone.now())
+    else:
+        estado_novo = MemberStatus.LEFT if como == "saiu" else MemberStatus.BANNED
+        RoomMember.objects.filter(room=cena.sala, user=cena.bruno).update(status=estado_novo)
+
+    resposta = logado(cena.bruno).get(url_de(batalha.pk))
+
+    assert resposta.status_code == 200, resposta.content
+    corpo = resposta.json()
+    assert corpo["id"] == str(batalha.pk)
+    assert {p["username"] for p in corpo["players"]} == {"ana_01", "bruno_02"}
+
+
+@pytest.mark.parametrize("como", [MemberStatus.LEFT, MemberStatus.BANNED])
+@pytest.mark.parametrize("quem", ["perdedor", "vencedor"])
+def test_jogador_fora_do_grupo_ve_o_resultado_da_batalha_resolvida(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, quem: str, como: str
+) -> None:
+    """A ana vence (800 + 100 contra 200) e o bruno perde; quem sai ou é banido do grupo DEPOIS de
+    resolvida, vencedor ou não, ainda vê o vencedor e as 4 rodadas."""
+    m = montar_inicio(cena, monkeypatch, {cena.ana: [CARA, BARATA], cena.bruno: [BARATA, BARATA]})
+    services.start_battle(cena.ana, m.batalha.pk, idempotency_key=chave())
+    jogador = cena.ana if quem == "vencedor" else cena.bruno
+    RoomMember.objects.filter(room=cena.sala, user=jogador).update(status=como)
+
+    resposta = logado(jogador).get(url_de(m.batalha.pk))
+
+    assert resposta.status_code == 200, resposta.content
+    corpo = resposta.json()
+    assert (corpo["status"], corpo["winner"]) == ("resolved", "ana_01")
+    assert len(corpo["results"]) == 4
+
+
+@pytest.mark.parametrize("como", ["nunca_jogou_e_saiu", "saiu_do_lobby_e_depois_do_grupo"])
+def test_quem_nao_e_jogador_e_nao_e_do_grupo_leva_o_mesmo_404_de_inexistente(
+    cena: SimpleNamespace, como: str
+) -> None:
+    """Decisão do dono (C2): o 404 único continua para quem nunca foi jogador. Quem entrou e SAIU
+    do lobby também não é mais jogador (a saída apaga a linha) e, fora do grupo, volta ao 404."""
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, jogadores=[cena.bruno])
+    if como == "saiu_do_lobby_e_depois_do_grupo":
+        services.leave_battle(cena.bruno, batalha.pk)
+        quem = cena.bruno
+    else:
+        quem = cena.carla  # membro que nunca entrou na batalha
+    assert logado(quem).get(url_de(batalha.pk)).status_code == 200  # premissa: ainda é do grupo
+    RoomMember.objects.filter(room=cena.sala, user=quem).update(status=MemberStatus.LEFT)
+    cliente = logado(quem)
+
+    existente = cliente.get(url_de(batalha.pk))
+    inexistente = cliente.get(url_de(uuid.uuid4()))
+
+    assert (existente.status_code, existente.json()) == (404, NAO_ENCONTRADA)
+    assert (inexistente.status_code, inexistente.json()) == (404, NAO_ENCONTRADA)
 
 
 # Os erros do mapa que nenhum teste acima alcança por HTTP. Todos são alcançáveis: dois pedem um
