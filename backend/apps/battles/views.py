@@ -190,7 +190,7 @@ class CreateBattleView(APIView):
 
     permission_classes = [IsAuthenticated]
     throttle_classes = [ScopedRateThrottle]
-    throttle_scope = "battle_write"
+    throttle_scope = "case_open"
     http_method_names = ["post", "options"]
 
     def post(self, request: Request) -> Response:
