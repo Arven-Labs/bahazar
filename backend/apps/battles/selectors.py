@@ -35,7 +35,7 @@ def _resumos(user: User) -> QuerySet[Battle]:
 
 def battles_of_room(room_id: uuid.UUID, user: User) -> list[Battle]:
     """As batalhas em lobby do grupo, depois as últimas finalizadas (duas consultas)."""
-    do_grupo = _resumos(user).filter(room_id=room_id).order_by("-created_at", "-id")
+    do_grupo = _resumos(user).filter(room_id=room_id).order_by("-created_at")
     lobbies = do_grupo.filter(status=BattleStatus.LOBBY)[:LOBBIES_MAX]
     finalizadas = do_grupo.exclude(status=BattleStatus.LOBBY)[:RECENTES_MAX]
     return [*lobbies, *finalizadas]
