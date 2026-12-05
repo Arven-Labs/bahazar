@@ -383,7 +383,7 @@ def _orfas() -> list[str]:
     batalhas = Battle.objects.values("id")
     itens = (
         SkinInstance.objects.filter(acquired_via=AcquiredVia.BATTLE_WIN)
-        .filter(Q(acquired_ref_id__isnull=True) | ~Q(acquired_ref_id__in=batalhas))
+        .filter(~Q(acquired_ref_id__in=batalhas))
         .order_by("pk")
         .values_list("pk", flat=True)
     )
