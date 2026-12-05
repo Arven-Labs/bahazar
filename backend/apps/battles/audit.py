@@ -390,3 +390,18 @@ def audit_battles(battle_id: uuid.UUID | None = None) -> list[str]:
     if battle_id is None:
         problemas += _orfas()
     return problemas
+
+
+@dataclass
+class BattleScan:
+    """O resultado de uma varredura: os problemas e quantas batalhas foram conferidas e
+    descartadas (esqueleto: as contagens ainda não são calculadas)."""
+
+    problemas: list[str]
+    verificadas: int
+    descartadas: int
+
+
+def scan_battles(battle_id: uuid.UUID | None = None) -> BattleScan:
+    """`audit_battles` com as contagens (esqueleto)."""
+    return BattleScan(audit_battles(battle_id), 0, 0)
