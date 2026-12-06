@@ -24,13 +24,15 @@ describe("intervaloDoLobby: só um lobby aberto é relido sozinho", () => {
     expect(intervaloDoLobby(undefined)).toBe(false);
   });
 
-  // Repetir um 4xx não muda a resposta (404 de quem saiu do grupo, 401, 429) e, no 429, piora o
-  // bloqueio; o dado velho continua `lobby`, então só o erro desliga o polling.
-  it.each([401, 403, 404, 429])("última leitura com erro %i: para de rereler", (status) => {
+  // Repetir não muda a resposta (404 de quem saiu do grupo, 401 e 403); o dado velho continua
+  // `lobby`, então só o erro desliga o polling.
+  it.each([401, 403, 404])("última leitura com erro %i: para de reler", (status) => {
     expect(intervaloDoLobby(DETALHE_LOBBY, new ApiError(status, { code: "x" }))).toBe(false);
   });
 
   it.each([
+    ["429 (passageiro: o limite é por minuto)", new ApiError(429, null)],
+    ["400 (nenhuma leitura devolve isto; não é terminal)", new ApiError(400, null)],
     ["5xx (passageiro)", new ApiError(503, null)],
     ["falha de rede (não é ApiError)", new TypeError("Failed to fetch")],
   ])("última leitura com %s: continua relendo", (_nome, erro) => {

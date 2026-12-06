@@ -651,11 +651,66 @@ describe("BatalhaPage: não repete a ação enquanto ela corre ou acabou de dar 
     fireEvent.click(await screen.findByRole("button", { name: "Iniciar Caixa Fênix" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirmar Iniciar Caixa Fênix" }));
 
-    await waitFor(() => expect(m.callsTo(INICIAR(B1))).toHaveLength(1));
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Iniciar Caixa Fênix" })).toBeDisabled(),
-    );
+    // Espera o POST responder (`isSuccess`) E a releitura da mutação terminar: só então `isPending`
+    // já é falso e o que mantém o botão desligado é o `isSuccess`.
+    await screen.findByText("Batalha iniciada. Atualizando…");
+    await waitFor(() => expect(m.callsTo(DETALHE(B1))).toHaveLength(2));
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(screen.getByRole("button", { name: "Iniciar Caixa Fênix" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Cancelar lobby Caixa Fênix" })).toBeDisabled();
     expect(m.callsTo(INICIAR(B1))).toHaveLength(1);
+  });
+
+  it("201 e a releitura seguinte falha (404): o criador tem o botão Atualizar e a batalha finalizada aparece", async () => {
+    // Sem a saída, Iniciar e Cancelar ficam desligados e o dinheiro já foi cobrado.
+    let leituras = 0;
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [ME]: { status: 200, body: ME_OK },
+      [DETALHE(B1)]: () => {
+        leituras += 1;
+        if (leituras === 1) return { status: 200, body: DETALHE_LOBBY };
+        if (leituras === 2) return ERRO(404, "battle_not_found")();
+        return { status: 200, body: DETALHE_RESOLVIDA };
+      },
+      [INICIAR(B1)]: { status: 201, body: { id: B1 } },
+    });
+
+    renderApp(`/batalhas/${B1}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Iniciar Caixa Fênix" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar Iniciar Caixa Fênix" }));
+    const atualizar = await screen.findByRole("button", { name: "Atualizar" });
+    await screen.findByText("Não foi possível atualizar. Mostrando a última leitura.");
+    fireEvent.click(atualizar);
+
+    expect(await screen.findByText("Vencedor: bia_02")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Atualizar" })).not.toBeInTheDocument();
+  });
+
+  it("depois de sair, o aviso de que não atualizou não aparece junto de 'Você saiu'", async () => {
+    let leituras = 0;
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_BIA },
+      [ME]: { status: 200, body: ME_OK },
+      [DETALHE(B1)]: () => {
+        leituras += 1;
+        return leituras === 1 ? { status: 200, body: DETALHE_LOBBY } : ERRO(404, "battle_not_found")();
+      },
+      [SAIR(B1)]: { status: 204 },
+    });
+
+    renderApp(`/batalhas/${B1}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Sair Caixa Fênix" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar Sair Caixa Fênix" }));
+
+    await screen.findByText("Você saiu da batalha.");
+    await waitFor(() => expect(leituras).toBeGreaterThanOrEqual(2));
+    expect(
+      screen.queryByText("Não foi possível atualizar. Mostrando a última leitura."),
+    ).not.toBeInTheDocument();
   });
 
   it.each([

@@ -144,7 +144,21 @@ function Lobby({ id }: { id: string }) {
         {b.status === "lobby" && <p className="text-sm text-muted-foreground">{NOTA_DE_24H}</p>}
       </header>
 
-      {batalha.isError && <p className="text-sm text-primary">{NAO_ATUALIZOU}</p>}
+      {batalha.isError && encerrou === null && (
+        <p className="text-sm text-primary">{NAO_ATUALIZOU}</p>
+      )}
+
+      {/* O 201 já cobrou, mas a releitura ainda não trouxe a batalha finalizada (ou falhou e o
+          polling parou): sem este botão o criador ficaria sem saída (Iniciar e Cancelar ficam
+          desligados por `ocupado`). */}
+      {iniciar.isSuccess && b.status === "lobby" && (
+        <div className="flex items-center gap-3">
+          <p className="text-sm">Batalha iniciada. Atualizando…</p>
+          <Button variant="outline" size="sm" onClick={() => void batalha.refetch()}>
+            Atualizar
+          </Button>
+        </div>
+      )}
 
       <ul aria-label="Jogadores" className="flex flex-col gap-3">
         {b.players.map((p) => (
