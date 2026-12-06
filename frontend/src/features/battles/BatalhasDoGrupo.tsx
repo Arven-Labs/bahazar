@@ -25,7 +25,7 @@ export default function BatalhasDoGrupo({ roomId }: { roomId: string }) {
       >
         Batalhas
       </h2>
-      <Link to={`/grupos/${roomId}/batalhas/nova`} className="text-sm underline">
+      <Link to={`/grupos/${roomId}/batalhas`} className="text-sm underline">
         Nova batalha
       </Link>
       {batalhas.isPending && <p className="text-sm text-muted-foreground">Carregando batalhas.</p>}
