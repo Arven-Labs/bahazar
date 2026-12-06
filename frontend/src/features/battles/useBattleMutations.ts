@@ -49,7 +49,6 @@ const escopoDeCriar = (c: BattleCreateBody) =>
     "criar",
     uuidNormalizado(c.room_id),
     uuidNormalizado(c.case_id),
-    c.rounds,
     c.max_players,
   ]);
 
