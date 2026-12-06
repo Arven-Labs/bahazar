@@ -64,7 +64,7 @@ describe("useRoomBattles e useBattle", () => {
   }
 
   it.each(HOOKS.flatMap((h) => [404, 429].map((s) => [...h, s] as const)))(
-    "%s: erro %s do servidor não é repetido",
+    "%s: 4xx do servidor não é repetido (caso %#)",
     async (_n, hook, rota, _corpo, status) => {
       const m = mockFetch({ [rota]: { status } });
       const { result } = renderHook(hook as () => { isError: boolean }, {
