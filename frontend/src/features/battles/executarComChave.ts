@@ -74,7 +74,7 @@ export async function executarComChave<T>(
     if (chaves.ler(usuario, escopo) === chave) chaves.apagar(usuario, escopo);
     return resultado;
   } catch (erro) {
-    if (chaveRecusada(erro) && chaves.ler(usuario, escopo) === chave) chaves.apagar(usuario, escopo);
+    if (chaveRecusada(erro)) chaves.apagar(usuario, escopo);
     throw erro;
   }
 }
