@@ -60,7 +60,7 @@ export default function App() {
           }
         />
         <Route
-          path="/batalhas/:battleId"
+          path="/batalha/:battleId"
           element={
             <RequireAuth>
               <BatalhaPage />
