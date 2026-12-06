@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -405,7 +405,8 @@ describe("BatalhaPage: erro de leitura", () => {
 
     renderApp("/batalhas/abc");
 
-    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    // Não é erro de uma ação: o texto diz que o endereço é inválido.
+    expect(await screen.findByRole("alert")).toHaveTextContent("Endereço de batalha inválido.");
     expect(m.calls.filter((c) => c.url.includes("/battles/"))).toHaveLength(0);
   });
 });
@@ -529,5 +530,221 @@ describe("BatalhaPage: acompanha o lobby sozinha", () => {
     const chaves = espiao.mock.calls.map((c) => JSON.stringify(c[0]?.queryKey));
     expect(chaves).not.toContain(JSON.stringify(WALLET_KEY));
     expect(chaves).not.toContain(JSON.stringify(INVENTORY_ROOT_KEY));
+  });
+});
+
+// ---- reforços da auditoria e da 1ª revisão (textos falsos, estado que não some, polling) -------
+const AVISO_SEM_ELEGIBILIDADE =
+  "O lobby continua aberto, sem cobrança. Um jogador não pode participar (conta inativa ou fora do grupo): cancele e crie outra batalha.";
+const COBRANCA_DE_QUEM_ENTRA = "Quando o criador iniciar, serão cobrados US$ 60,00 de você.";
+
+describe("BatalhaPage: avisos que dizem a verdade", () => {
+  it("jogador que não pode participar (player_not_eligible): o aviso manda cancelar e não fala de saldo", async () => {
+    servidor(SESSION_AUTENTICADA, { valor: DETALHE_LOBBY }, {
+      [INICIAR(B1)]: ERRO(409, "player_not_eligible"),
+    });
+
+    renderApp(`/batalhas/${B1}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Iniciar Caixa Fênix" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar Iniciar Caixa Fênix" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "A batalha não começou: um dos jogadores não pode participar agora.",
+    );
+    expect(screen.getByText(AVISO_SEM_ELEGIBILIDADE)).toBeInTheDocument();
+    expect(screen.queryByText(AVISO_DO_LOBBY_ABERTO)).not.toBeInTheDocument();
+  });
+
+  it("quem ainda vai entrar vê quanto será cobrado quando o criador iniciar; quem já está dentro não vê", async () => {
+    servidor(SESSION_CRIS, { valor: DETALHE_LOBBY });
+    const fora = renderApp(`/batalhas/${B1}`);
+    expect(await screen.findByText(COBRANCA_DE_QUEM_ENTRA)).toBeInTheDocument();
+    fora.unmount();
+
+    servidor(SESSION_BIA, { valor: DETALHE_LOBBY });
+    renderApp(`/batalhas/${B1}`);
+    await screen.findByRole("button", { name: "Sair Caixa Fênix" });
+    expect(screen.queryByText(COBRANCA_DE_QUEM_ENTRA)).not.toBeInTheDocument();
+  });
+
+  it("o erro e o aviso somem quando o polling mostra que a batalha deixou de estar aberta", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const atual = { valor: DETALHE_LOBBY };
+    servidor(SESSION_AUTENTICADA, atual, { [INICIAR(B1)]: ERRO(422, "insufficient_funds") });
+
+    renderApp(`/batalhas/${B1}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Iniciar Caixa Fênix" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar Iniciar Caixa Fênix" }));
+    await screen.findByRole("alert");
+    expect(screen.getByText(AVISO_DO_LOBBY_ABERTO)).toBeInTheDocument();
+    atual.valor = { ...DETALHE_LOBBY, status: "cancelled" };
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_500);
+    });
+
+    expect(await screen.findByText("Status: Cancelada")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText(AVISO_DO_LOBBY_ABERTO)).not.toBeInTheDocument();
+  });
+
+});
+
+describe("BatalhaPage: não repete a ação enquanto ela corre ou acabou de dar certo", () => {
+  // O servidor responde só quando `liberar()` roda: prova o estado "em andamento" da tela.
+  it.each([
+    {
+      acao: "iniciar",
+      sessao: SESSION_AUTENTICADA,
+      rota: INICIAR(B1),
+      cliques: ["Iniciar Caixa Fênix", "Confirmar Iniciar Caixa Fênix"],
+      desligados: ["Iniciar Caixa Fênix", "Cancelar lobby Caixa Fênix"],
+    },
+    {
+      acao: "cancelar",
+      sessao: SESSION_AUTENTICADA,
+      rota: CANCELAR(B1),
+      cliques: ["Cancelar lobby Caixa Fênix", "Confirmar Cancelar lobby Caixa Fênix"],
+      desligados: ["Iniciar Caixa Fênix", "Cancelar lobby Caixa Fênix"],
+    },
+    {
+      acao: "sair",
+      sessao: SESSION_BIA,
+      rota: SAIR(B1),
+      cliques: ["Sair Caixa Fênix", "Confirmar Sair Caixa Fênix"],
+      desligados: ["Sair Caixa Fênix"],
+    },
+    {
+      acao: "entrar",
+      sessao: SESSION_CRIS,
+      rota: ENTRAR(B1),
+      cliques: ["Entrar"],
+      desligados: ["Entrar"],
+    },
+  ])("$acao em andamento: os botões do papel ficam desligados", async (c) => {
+    let liberar: () => void = () => {};
+    const espera = new Promise<void>((r) => {
+      liberar = r;
+    });
+    const m = servidor(c.sessao, { valor: DETALHE_LOBBY }, {
+      [c.rota]: { status: 200, body: { id: B1 }, wait: espera },
+    });
+
+    renderApp(`/batalhas/${B1}`);
+    for (const nome of c.cliques) {
+      fireEvent.click(await screen.findByRole("button", { name: nome }));
+    }
+
+    await waitFor(() => expect(m.callsTo(c.rota)).toHaveLength(1));
+    for (const nome of c.desligados) {
+      expect(screen.getByRole("button", { name: nome }), nome).toBeDisabled();
+    }
+    liberar();
+  });
+
+  it("depois do iniciar dar certo, o botão fica desligado até a releitura mostrar a batalha finalizada", async () => {
+    // A releitura (aqui, sempre `lobby`) ainda não trouxe o estado novo: um 2º Iniciar sairia.
+    const m = servidor(SESSION_AUTENTICADA, { valor: DETALHE_LOBBY }, {
+      [INICIAR(B1)]: { status: 201, body: { id: B1 } },
+    });
+
+    renderApp(`/batalhas/${B1}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Iniciar Caixa Fênix" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar Iniciar Caixa Fênix" }));
+
+    await waitFor(() => expect(m.callsTo(INICIAR(B1))).toHaveLength(1));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Iniciar Caixa Fênix" })).toBeDisabled(),
+    );
+    expect(m.callsTo(INICIAR(B1))).toHaveLength(1);
+  });
+
+  it.each([
+    {
+      acao: "entrar",
+      sessao: SESSION_CRIS,
+      rota: ENTRAR(B1),
+      cliques: ["Entrar"],
+      de_novo: ["Entrar"],
+    },
+    {
+      acao: "sair",
+      sessao: SESSION_BIA,
+      rota: SAIR(B1),
+      cliques: ["Sair Caixa Fênix", "Confirmar Sair Caixa Fênix"],
+      de_novo: ["Sair Caixa Fênix", "Confirmar Sair Caixa Fênix"],
+    },
+    {
+      acao: "cancelar",
+      sessao: SESSION_AUTENTICADA,
+      rota: CANCELAR(B1),
+      cliques: ["Cancelar lobby Caixa Fênix", "Confirmar Cancelar lobby Caixa Fênix"],
+      de_novo: ["Cancelar lobby Caixa Fênix", "Confirmar Cancelar lobby Caixa Fênix"],
+    },
+  ])("$acao: o erro da 1ª tentativa some quando a 2ª dá certo", async (c) => {
+    let chamadas = 0;
+    servidor(c.sessao, { valor: DETALHE_LOBBY }, {
+      [c.rota]: () => {
+        chamadas += 1;
+        return chamadas === 1 ? ERRO(409, "battle_not_in_lobby")() : { status: 200, body: { id: B1 } };
+      },
+    });
+
+    renderApp(`/batalhas/${B1}`);
+    for (const nome of c.cliques) {
+      fireEvent.click(await screen.findByRole("button", { name: nome }));
+    }
+    await screen.findByRole("alert");
+    for (const nome of c.de_novo) {
+      fireEvent.click(await screen.findByRole("button", { name: nome }));
+    }
+
+    await waitFor(() => expect(chamadas).toBe(2));
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+  });
+});
+
+describe("BatalhaPage: o polling para quando reler não adianta", () => {
+  it("depois de uma releitura com 404 (saiu do grupo), não relê mais", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let falhar = false;
+    const m = mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [ME]: { status: 200, body: ME_OK },
+      [DETALHE(B1)]: () =>
+        falhar ? ERRO(404, "battle_not_found")() : { status: 200, body: DETALHE_LOBBY },
+    });
+
+    renderApp(`/batalhas/${B1}`);
+    await screen.findByText("2 de 4 jogadores");
+    falhar = true;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_500);
+    });
+    await screen.findByText("Não foi possível atualizar. Mostrando a última leitura.");
+    const leituras = m.callsTo(DETALHE(B1)).length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+
+    expect(m.callsTo(DETALHE(B1))).toHaveLength(leituras);
+  });
+
+  it("depois de sair da batalha, não relê mais", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const m = servidor(SESSION_BIA, { valor: DETALHE_LOBBY }, { [SAIR(B1)]: { status: 204 } });
+
+    renderApp(`/batalhas/${B1}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Sair Caixa Fênix" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar Sair Caixa Fênix" }));
+    await screen.findByText("Você saiu da batalha.");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000); // deixa a releitura da mutação terminar
+    });
+    const leituras = m.callsTo(DETALHE(B1)).length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+
+    expect(m.callsTo(DETALHE(B1))).toHaveLength(leituras);
   });
 });

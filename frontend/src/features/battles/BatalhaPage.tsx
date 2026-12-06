@@ -29,14 +29,20 @@ const ESTADO: Record<BattleStatus, string> = {
 };
 
 const NOTA_DE_24H = "Só dá para iniciar até 24 horas depois de criada.";
-const AVISO_DO_LOBBY_ABERTO =
+const AVISO_SEM_SALDO =
   "O lobby continua aberto, sem cobrança. Tente de novo quando todos tiverem saldo, ou cancele.";
+const AVISO_SEM_ELEGIBILIDADE =
+  "O lobby continua aberto, sem cobrança. Um jogador não pode participar (conta inativa ou fora do grupo): cancele e crie outra batalha.";
 const CHEIA = "A batalha já está cheia.";
 const NAO_ATUALIZOU = "Não foi possível atualizar. Mostrando a última leitura.";
 
 // Falhas de `start` em que NADA foi cobrado e o lobby segue como estava (a transação do servidor
-// desfaz tudo): são as que ganham o aviso de que o lobby continua aberto.
-const SEM_COBRANCA = new Set(["insufficient_funds", "player_not_eligible"]);
+// desfaz tudo): ganham o aviso de que o lobby continua aberto, com a saída que vale para cada uma
+// (recarregar saldo não resolve o jogador inativo ou fora do grupo).
+const AVISO_POR_CODIGO = new Map([
+  ["insufficient_funds", AVISO_SEM_SALDO],
+  ["player_not_eligible", AVISO_SEM_ELEGIBILIDADE],
+]);
 
 function idValido(id: string): boolean {
   try {
@@ -47,11 +53,12 @@ function idValido(id: string): boolean {
   }
 }
 
+/** `erro` é um erro da leitura (vira o texto fixo da tabela) ou, já pronto, o texto a mostrar. */
 function SemAcesso({ erro }: { erro: unknown }) {
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-12">
       <p role="alert" className="text-sm text-primary">
-        {mensagemDoErro(erro)}
+        {typeof erro === "string" ? erro : mensagemDoErro(erro)}
       </p>
       <Link to="/grupos" className="text-sm hover:underline">
         Voltar aos grupos
@@ -63,20 +70,23 @@ function SemAcesso({ erro }: { erro: unknown }) {
 export default function BatalhaPage() {
   const { battleId = "" } = useParams();
   // Id que não é UUID nem vira requisição: o texto fixo da leitura que falha.
-  if (!idValido(battleId)) return <SemAcesso erro={new Error("id inválido")} />;
-  return <Lobby id={battleId} />;
+  if (!idValido(battleId)) return <SemAcesso erro="Endereço de batalha inválido." />;
+  // `key`: navegar de uma batalha para outra não herda erro, "saiu" nem a marca da virada.
+  return <Lobby key={battleId} id={battleId} />;
 }
 
 function Lobby({ id }: { id: string }) {
   const queryClient = useQueryClient();
   const { user } = useSession();
-  const batalha = useBattle(id, { acompanhar: true });
+  const [erro, setErro] = useState<unknown>(null);
+  const [encerrou, setEncerrou] = useState<"saiu" | "cancelou" | null>(null);
+  // Depois de sair ou cancelar a página não age mais sobre a batalha (e quem saiu pode já não a
+  // ver, 404): não há por que continuar relendo.
+  const batalha = useBattle(id, { acompanhar: encerrou === null });
   const entrar = useJoinBattle();
   const sair = useLeaveBattle();
   const cancelar = useCancelBattle();
   const iniciar = useStartBattle();
-  const [erro, setErro] = useState<unknown>(null);
-  const [encerrou, setEncerrou] = useState<"saiu" | "cancelou" | null>(null);
 
   // Quem não clicou em Iniciar também foi debitado e ganhou itens, e a mutação dele não rodou
   // neste navegador: só a virada de "aberta" para "finalizada" avisa que o saldo mudou.
@@ -101,15 +111,24 @@ function Lobby({ id }: { id: string }) {
   const souCriador = b.creator === usuario;
   const estouDentro = b.players.some((p) => p.username === usuario);
   const aberta = b.status === "lobby" && encerrou === null;
-  const ocupado = entrar.isPending || sair.isPending || cancelar.isPending || iniciar.isPending;
+  // `iniciar.isSuccess`: entre o 201 e a releitura a batalha ainda aparece aberta; sem isso um
+  // 2º Iniciar sairia (o servidor recusa, sem cobrar, mas o criador veria um erro depois do êxito).
+  const ocupado =
+    entrar.isPending ||
+    sair.isPending ||
+    cancelar.isPending ||
+    iniciar.isPending ||
+    iniciar.isSuccess;
   const pouca = b.players.length < 2;
 
-  function falhou(e: unknown) {
-    setErro(e);
-  }
-
-  const mensagem = erro === null ? null : mensagemDoErro(erro);
-  const semCobranca = erro instanceof ApiError && erro.code !== null && SEM_COBRANCA.has(erro.code);
+  // O erro e o aviso falam do lobby aberto: depois da virada (finalizada, cancelada em outra aba)
+  // seriam falsos, e nada mais os apagaria.
+  const mostraErro = erro !== null && b.status === "lobby";
+  const mensagem = mostraErro ? mensagemDoErro(erro) : null;
+  const aviso =
+    mostraErro && erro instanceof ApiError && erro.code !== null
+      ? AVISO_POR_CODIGO.get(erro.code)
+      : undefined;
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-12">
@@ -163,7 +182,7 @@ function Lobby({ id }: { id: string }) {
               disabled={pouca || ocupado}
               onConfirm={() => {
                 setErro(null);
-                iniciar.mutate(id, { onError: falhou });
+                iniciar.mutate(id, { onError: setErro });
               }}
             />
             <ConfirmButton
@@ -172,7 +191,7 @@ function Lobby({ id }: { id: string }) {
               disabled={ocupado}
               onConfirm={() => {
                 setErro(null);
-                cancelar.mutate(id, { onSuccess: () => setEncerrou("cancelou"), onError: falhou });
+                cancelar.mutate(id, { onSuccess: () => setEncerrou("cancelou"), onError: setErro });
               }}
             />
           </div>
@@ -187,7 +206,7 @@ function Lobby({ id }: { id: string }) {
             disabled={ocupado}
             onConfirm={() => {
               setErro(null);
-              sair.mutate(id, { onSuccess: () => setEncerrou("saiu"), onError: falhou });
+              sair.mutate(id, { onSuccess: () => setEncerrou("saiu"), onError: setErro });
             }}
           />
         </div>
@@ -195,16 +214,21 @@ function Lobby({ id }: { id: string }) {
 
       {aberta && !estouDentro &&
         (b.players.length < b.max_players ? (
-          <div>
-            <Button
-              disabled={ocupado}
-              onClick={() => {
-                setErro(null);
-                entrar.mutate(id, { onError: falhou });
-              }}
-            >
-              Entrar
-            </Button>
+          <div className="flex flex-col gap-2">
+            <p className="text-sm text-muted-foreground">
+              {`Quando o criador iniciar, serão cobrados ${formatUsd(b.entry_price)} de você.`}
+            </p>
+            <div>
+              <Button
+                disabled={ocupado}
+                onClick={() => {
+                  setErro(null);
+                  entrar.mutate(id, { onError: setErro });
+                }}
+              >
+                Entrar
+              </Button>
+            </div>
           </div>
         ) : (
           <p className="text-sm text-muted-foreground">{CHEIA}</p>
@@ -215,7 +239,7 @@ function Lobby({ id }: { id: string }) {
           {mensagem}
         </p>
       )}
-      {semCobranca && <p className="text-sm text-muted-foreground">{AVISO_DO_LOBBY_ABERTO}</p>}
+      {aviso !== undefined && <p className="text-sm text-muted-foreground">{aviso}</p>}
 
       {!aberta && (
         <Link to={`/grupos/${b.room_id}`} className="text-sm hover:underline">
