@@ -205,6 +205,9 @@ describe("BatalhaPage: iniciar (cobra a entrada de todos)", () => {
 
     expect(await screen.findByText("Vencedor: bia_02")).toBeInTheDocument();
     expect(screen.getByText("Status: Finalizada")).toBeInTheDocument();
+    // A releitura trouxe as rodadas: o Resultado aparece sem recarregar a página.
+    expect(screen.getByRole("heading", { name: "Resultado" })).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Rodadas de ana_01" })).toBeInTheDocument();
     const [chamada] = m.callsTo(INICIAR(B1));
     expect(m.callsTo(INICIAR(B1))).toHaveLength(1);
     expect(chamada!.body).toBeUndefined();
@@ -802,9 +805,11 @@ describe("BatalhaPage: o resultado da batalha finalizada", () => {
     expect(lista).toHaveTextContent("AWP Asiimov (Covert)");
   });
 
+  // `results` preenchido de propósito (o servidor só o preenche depois de resolvida): é o que isola o
+  // gate de status; com `results` vazio o componente já não renderiza nada e o teste passaria sem ele.
   it.each([
-    ["lobby aberto", DETALHE_LOBBY, "Status: Aberta"],
-    ["cancelada", { ...DETALHE_LOBBY, status: "cancelled" as const }, "Status: Cancelada"],
+    ["lobby aberto", { ...DETALHE_DUAS_RODADAS, status: "lobby" as const, winner: null }, "Status: Aberta"],
+    ["cancelada", { ...DETALHE_DUAS_RODADAS, status: "cancelled" as const, winner: null }, "Status: Cancelada"],
   ])("batalha %s: não mostra o Resultado", async (_nome, detalhe, estado) => {
     servidor(SESSION_AUTENTICADA, { valor: detalhe });
 

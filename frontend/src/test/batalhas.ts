@@ -136,5 +136,48 @@ export const DETALHE_DUAS_RODADAS: BattleDetail = {
   ],
 };
 
-/** A mesma batalha, mas o servidor sorteou o vencedor entre líderes empatados (`tiebreak_roll`). */
-export const DETALHE_EMPATE: BattleDetail = { ...DETALHE_DUAS_RODADAS, tiebreak_roll: 1 };
+/**
+ * Empate de verdade: ana e bia somam 5600 (1500 + 4100 e 2800 + 2800), e o servidor sorteou o
+ * vencedor entre os líderes (`tiebreak_roll` é o ÍNDICE na lista de líderes, 0 ou 1 com 2 líderes).
+ * O índice vale na lista ordenada por id de usuário (`rules.leaders`), que o detalhe não traz: aqui
+ * `winner` e `tiebreak_roll` não são amarrados um ao outro, e os testes variam o índice.
+ */
+export const DETALHE_EMPATE: BattleDetail = {
+  ...DETALHE_DUAS_RODADAS,
+  winner: "ana_01",
+  tiebreak_roll: 0,
+  results: [
+    {
+      username: "ana_01",
+      round_number: 1,
+      roll: 120_000,
+      skin: { id: "k1", name: "Redline", weapon: "AK-47", rarity: "Classified" },
+      float_value: "0.153200",
+      value: 1500,
+    },
+    {
+      username: "ana_01",
+      round_number: 2,
+      roll: 990_000,
+      skin: { id: "k5", name: "Hyper Beast", weapon: "M4A1-S", rarity: "Covert" },
+      float_value: "0.250000",
+      value: 4100,
+    },
+    {
+      username: "bia_02",
+      round_number: 1,
+      roll: 500_000,
+      skin: { id: "k6", name: "Blaze", weapon: "Desert Eagle", rarity: "Classified" },
+      float_value: "0.010000",
+      value: 2800,
+    },
+    {
+      username: "bia_02",
+      round_number: 2,
+      roll: 510_000,
+      skin: { id: "k7", name: "Kill Confirmed", weapon: "USP-S", rarity: "Covert" },
+      float_value: "0.090000",
+      value: 2800,
+    },
+  ],
+};

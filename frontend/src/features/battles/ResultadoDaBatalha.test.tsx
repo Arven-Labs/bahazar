@@ -6,7 +6,7 @@ import { renderComponent } from "../../test/renderApp";
 import type { BattleDetail } from "../../types/api";
 import ResultadoDaBatalha from "./ResultadoDaBatalha";
 
-// ---- os textos que a tela afirma (assumidos pelo plano; o teste os fixa) -------------------------
+// ---- os textos que a tela afirma (conferidos em services.py:489 e :496-505) ----------------------
 const EMPATE = "Empate no total: o vencedor foi sorteado entre os líderes.";
 const ITENS = "Todos os itens sorteados foram para o inventário do vencedor.";
 
@@ -52,9 +52,9 @@ describe("ResultadoDaBatalha: o que saiu para cada jogador", () => {
 
     // A tela está montada (o valor de UMA rodada aparece), mas nenhuma soma.
     expect(screen.getAllByText(/US\$\s15,00/)).toHaveLength(1);
-    expect(screen.queryByText(/US\$\s19,10/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/US\$\s58,00/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/total/i)).not.toBeInTheDocument();
+    // 19,10 (ana), 58,00 (bia) e 77,10 (todas as rodadas).
+    expect(screen.queryByText(/US\$\s(19,10|58,00|77,10)/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/total|soma/i)).not.toBeInTheDocument();
   });
 
   it("diz que todos os itens foram para o inventário do vencedor", () => {
@@ -70,11 +70,15 @@ describe("ResultadoDaBatalha: o que saiu para cada jogador", () => {
     expect(screen.queryByText(EMPATE)).not.toBeInTheDocument();
   });
 
-  it("com sorteio de desempate (tiebreak_roll preenchido), diz que o vencedor foi sorteado entre os líderes", () => {
-    renderizar(DETALHE_EMPATE);
+  // O índice sorteado é 0 em metade dos empates de 2 líderes: 0 é "preenchido", não "ausente".
+  it.each([0, 1])(
+    "com sorteio de desempate (tiebreak_roll = %i), diz que o vencedor foi sorteado entre os líderes",
+    (indice) => {
+      renderizar({ ...DETALHE_EMPATE, tiebreak_roll: indice });
 
-    expect(screen.getByText(EMPATE)).toBeInTheDocument();
-  });
+      expect(screen.getByText(EMPATE)).toBeInTheDocument();
+    },
+  );
 
   it("um jogador sem nenhuma rodada em `results` aparece com o bloco vazio, sem erro, e o outro segue com as suas", () => {
     const soBia = DETALHE_DUAS_RODADAS.results.filter((r) => r.username === "bia_02");
