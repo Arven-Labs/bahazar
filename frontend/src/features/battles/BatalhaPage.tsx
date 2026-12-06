@@ -151,7 +151,7 @@ function Lobby({ id }: { id: string }) {
       {/* O 201 já cobrou, mas a releitura ainda não trouxe a batalha finalizada (ou falhou e o
           polling parou): sem este botão o criador ficaria sem saída (Iniciar e Cancelar ficam
           desligados por `ocupado`). */}
-      {iniciar.isSuccess && b.status === "lobby" && (
+      {iniciar.isSuccess && (
         <div className="flex items-center gap-3">
           <p className="text-sm">Batalha iniciada. Atualizando…</p>
           <Button variant="outline" size="sm" onClick={() => void batalha.refetch()}>
