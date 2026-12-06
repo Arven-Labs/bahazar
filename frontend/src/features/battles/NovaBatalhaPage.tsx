@@ -71,7 +71,7 @@ function Formulario({ roomId }: { roomId: string }) {
     if (escolhida === null) return;
     setErro(null);
     criar.mutate(
-      { room_id: roomId, case_id: escolhida.id, rounds: rodadas, max_players: jogadores },
+      { room_id: roomId, case_id: escolhida.id, rounds: rodadas, max_players: 2 },
       {
         onSuccess: (batalha) => navigate(`/batalhas/${batalha.id}`),
         onError: (e) => {
