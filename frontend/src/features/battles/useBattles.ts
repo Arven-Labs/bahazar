@@ -53,7 +53,7 @@ export function useBattle(id: string, opcoes: { acompanhar?: boolean } = {}) {
     queryFn: () => getBattle(id),
     retry: tentarDeNovo,
     refetchInterval: opcoes.acompanhar
-      ? (query) => intervaloDoLobby(query.state.data, query.state.error)
+      ? (query) => intervaloDoLobby(query.state.data)
       : false,
   });
 }
