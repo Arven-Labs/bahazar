@@ -14,7 +14,7 @@ import { criarChaves } from "../cases/chavePendente";
 import { INVENTORY_ROOT_KEY } from "../inventory/useInventory";
 import { TRANSACTIONS_ROOT_KEY } from "../wallet/useTransactions";
 import { WALLET_KEY } from "../wallet/useWallet";
-import { executarComChave } from "./executarComChave";
+import { apagarChavePendente, executarComChave } from "./executarComChave";
 import { BATTLES_ROOT_KEY } from "./useBattles";
 
 /*
@@ -36,9 +36,20 @@ import { BATTLES_ROOT_KEY } from "./useBattles";
  * iniciar a mesma batalha não compartilham chave, e nenhum colide com o escopo das caixas (um UUID).
  */
 
+/** O mesmo UUID em grafias que o servidor aceita (maiúsculas, sem hífen) tem o mesmo escopo. */
+const uuidNormalizado = (id: string) => id.toLowerCase().replaceAll("-", "");
+
 /** Escopo da chave de criar: o pedido INTEIRO, como o servidor o reconhece. */
 const escopoDeCriar = (c: BattleCreateBody) =>
-  JSON.stringify(["criar", c.room_id, c.case_id, c.rounds, c.max_players]);
+  JSON.stringify([
+    "criar",
+    uuidNormalizado(c.room_id),
+    uuidNormalizado(c.case_id),
+    c.rounds,
+    c.max_players,
+  ]);
+
+const escopoDeEntrar = (id: string) => `entrar:${id}`;
 
 export function useCreateBattle() {
   const queryClient = useQueryClient();
@@ -63,7 +74,7 @@ export function useJoinBattle() {
     mutationFn: async (idBruto: string) => {
       // Antes de tocar nas chaves: id inválido lança aqui e não deixa entrada nem gera chave.
       const id = idNoCaminho(idBruto);
-      return executarComChave(queryClient, chaves, `entrar:${id}`, (chave) =>
+      return executarComChave(queryClient, chaves, escopoDeEntrar(id), (chave) =>
         joinBattle(id, chave),
       );
     },
@@ -99,9 +110,18 @@ export function useStartBattle() {
 
 export function useLeaveBattle() {
   const queryClient = useQueryClient();
+  const [chaves] = useState(() => criarChaves(new Map()));
 
   return useMutation({
-    mutationFn: (id: string) => leaveBattle(id),
+    mutationFn: async (idBruto: string) => {
+      const id = idNoCaminho(idBruto);
+      await leaveBattle(id);
+      // Sair desfaz o entrar: uma chave de `entrar` que ficou pendente (timeout) reenviada depois
+      // devolveria o 200 gravado sem entrar de novo. Limite que fica: a chave de `criar` de uma
+      // batalha cancelada (o hook não conhece o corpo) e as de escopos abandonados duram até a aba
+      // fechar ou o registro do servidor expirar (auditoria do PR, A1 e A3).
+      apagarChavePendente(queryClient, chaves, escopoDeEntrar(id));
+    },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: BATTLES_ROOT_KEY });
     },

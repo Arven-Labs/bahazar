@@ -214,6 +214,24 @@ describe("useCreateBattle: a chave vale para o corpo inteiro", () => {
     expect(k2).not.toBe(k1);
   });
 
+  // O servidor aceita o UUID em maiúsculas e sem hífen e o trata como o mesmo pedido
+  // (`_uuid`, apps/battles/serializers.py, lido em 2026-12-05): a retentativa com outra grafia
+  // tem de reenviar a MESMA chave, senão cria uma 2ª batalha.
+  it.each<[string, (id: string) => string]>([
+    ["maiúsculas", (id) => id.toUpperCase()],
+    ["sem hífen", (id) => id.replaceAll("-", "")],
+  ])("o mesmo UUID do grupo e da caixa em outra grafia (%s) reutiliza a chave", async (_g, grafia) => {
+    const m = mockFetch({ [CRIAR]: sequencia(REDE, OK()) });
+    const { disparar } = montar(() => useCreateBattle());
+
+    await disparar(CORPO);
+    await disparar({ ...CORPO, room_id: grafia(SALA1), case_id: grafia(C1) });
+
+    const [k1, k2] = chavesDe(m, CRIAR);
+    expect(k1).toMatch(UUID);
+    expect(k2).toBe(k1);
+  });
+
   it("voltar ao corpo A depois de tentar o B reenvia a chave de A (cada corpo guarda a sua)", async () => {
     const m = mockFetch({ [CRIAR]: sequencia(REDE, REDE, OK()) });
     const { disparar } = montar(() => useCreateBattle());
@@ -446,6 +464,54 @@ describe("useLeaveBattle e useCancelBattle: sem chave, sem custo", () => {
     expect(chamada!.body).toBeUndefined();
     expect(chamada!.headers["Idempotency-Key"]).toBeUndefined();
     expect(sessionStorage.length).toBe(0);
+  });
+
+  // Sair desfaz o entrar: a chave de `entrar` que ficou pendente (timeout) não pode ser reenviada,
+  // senão o servidor devolve o 200 gravado sem executar e a tela mostra sucesso sem a pessoa estar
+  // na batalha (auditoria do PR, A1).
+  it("sair com sucesso apaga a chave pendente de entrar nessa batalha", async () => {
+    const m = mockFetch({ [ENTRAR(B1)]: sequencia(REDE, OK(B1, 200)), [SAIR(B1)]: sequencia(OK_204) });
+    const entrar = montar(() => useJoinBattle());
+    await entrar.disparar(B1);
+    const sair = montar(() => useLeaveBattle());
+    await sair.disparar(B1);
+
+    await entrar.disparar(B1);
+
+    const [k1, k2] = chavesDe(m, ENTRAR(B1));
+    expect(k1).toMatch(UUID);
+    expect(k2).not.toBe(k1);
+  });
+
+  it("sair que falha mantém a chave de entrar (nada foi desfeito)", async () => {
+    const m = mockFetch({ [ENTRAR(B1)]: sequencia(REDE, OK(B1, 200)), [SAIR(B1)]: sequencia(ERRO_CHEIA) });
+    const entrar = montar(() => useJoinBattle());
+    await entrar.disparar(B1);
+    const sair = montar(() => useLeaveBattle());
+    await sair.disparar(B1);
+
+    await entrar.disparar(B1);
+
+    const [k1, k2] = chavesDe(m, ENTRAR(B1));
+    expect(k1).toMatch(UUID);
+    expect(k2).toBe(k1);
+  });
+
+  it("sair de uma batalha não apaga a chave de entrar em outra", async () => {
+    const m = mockFetch({
+      [ENTRAR(B2)]: sequencia(REDE, OK(B2, 200)),
+      [SAIR(B1)]: sequencia(OK_204),
+    });
+    const entrar = montar(() => useJoinBattle());
+    await entrar.disparar(B2);
+    const sair = montar(() => useLeaveBattle());
+    await sair.disparar(B1);
+
+    await entrar.disparar(B2);
+
+    const [k1, k2] = chavesDe(m, ENTRAR(B2));
+    expect(k1).toMatch(UUID);
+    expect(k2).toBe(k1);
   });
 
   it.each(CASOS)("%s: erro ou sucesso, a lista e o detalhe das batalhas são relidos", async (_n, hook, rota) => {

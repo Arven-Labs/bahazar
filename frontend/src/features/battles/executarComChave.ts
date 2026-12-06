@@ -6,6 +6,16 @@ import { chaveRecusada } from "../marketplace/idempotencia";
 import type { Chaves } from "../cases/chavePendente";
 
 /**
+ * Apaga a chave pendente de `(jogador, escopo)`. Usado por quem DESFAZ o efeito de uma operação
+ * que tem chave (sair desfaz entrar): reenviar a chave velha devolveria o 200 gravado sem executar
+ * nada, e a tela mostraria sucesso sem a pessoa estar na batalha (auditoria do PR, A1).
+ */
+export function apagarChavePendente(queryClient: QueryClient, chaves: Chaves, escopo: string): void {
+  const usuario = queryClient.getQueryData<SessionUser | null>(SESSION_KEY)?.id ?? null;
+  chaves.apagar(usuario, escopo);
+}
+
+/**
  * Roda `enviar(chave)` com a `Idempotency-Key` PENDENTE de `(jogador, escopo)`: lê a guardada ou
  * sorteia uma nova, guarda ANTES de enviar e a apaga depois de um sucesso ou de uma recusa da
  * própria chave (`chaveRecusada`, conferida pelo `code`, não pelo status: `insufficient_funds`
