@@ -114,7 +114,6 @@ function Lobby({ id }: { id: string }) {
   // `iniciar.isSuccess`: entre o 201 e a releitura a batalha ainda aparece aberta; sem isso um
   // 2º Iniciar sairia (o servidor recusa, sem cobrar, mas o criador veria um erro depois do êxito).
   const ocupado =
-    entrar.isPending ||
     sair.isPending ||
     cancelar.isPending ||
     iniciar.isPending ||
