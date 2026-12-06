@@ -61,11 +61,7 @@ export default function App() {
         />
         <Route
           path="/batalhas/:battleId"
-          element={
-            <RequireAuth>
-              <BatalhaPage />
-            </RequireAuth>
-          }
+          element={<BatalhaPage />}
         />
         <Route
           path="/skins"
