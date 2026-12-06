@@ -13,11 +13,8 @@ const MEMORIAS = new WeakMap<QueryClient, Map<string, string>>();
  * hook de entrar a acha na memória dele (`chavePendente.ler` cai nela).
  */
 export function chavesDaBatalha(queryClient: QueryClient): Chaves {
-  let memoria = MEMORIAS.get(queryClient);
-  if (!memoria) {
-    memoria = new Map();
-    MEMORIAS.set(queryClient, memoria);
-  }
+  const memoria = new Map<string, string>();
+  MEMORIAS.set(queryClient, memoria);
   return criarChaves(memoria);
 }
 
