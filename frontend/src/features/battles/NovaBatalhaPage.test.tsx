@@ -99,7 +99,10 @@ describe("NovaBatalhaPage: a tela", () => {
     fireEvent.click(await caixa("Caixa Fênix"));
     fireEvent.change(screen.getByLabelText("Rodadas"), { target: { value: "3" } });
 
-    expect(screen.queryByText(/US\$ 60,00/)).not.toBeInTheDocument();
+    // A tela está montada (o preço de UMA caixa aparece), mas nenhum múltiplo dele.
+    expect(await caixa("Caixa Fênix")).toHaveAccessibleName(/US\$\s20,00/);
+    expect(screen.queryByText(/US\$\s60,00/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/US\$\s40,00/)).not.toBeInTheDocument();
     expect(screen.getByText(NOTA_DA_ENTRADA)).toBeInTheDocument();
   });
 
@@ -171,7 +174,7 @@ describe("NovaBatalhaPage: criar", () => {
   });
 
   it("recusa do servidor (não é membro): texto fixo, nunca o do servidor, e fica na página", async () => {
-    servidor({ [CRIAR]: erroDoServidor(409, "not_room_member") });
+    servidor({ [CRIAR]: erroDoServidor(403, "not_room_member") });
 
     renderApp(CAMINHO);
     fireEvent.click(await caixa("Caixa Fênix"));
@@ -181,6 +184,65 @@ describe("NovaBatalhaPage: criar", () => {
     expect(alerta).toHaveTextContent(NAO_MEMBRO);
     expect(alerta).not.toHaveTextContent("TEXTO CRU DO SERVIDOR");
     expect(screen.getByRole("heading", { name: "Nova batalha" })).toBeInTheDocument();
+  });
+
+  it("a caixa saiu de venda (case_unavailable): avisa, desmarca a escolha e desliga o botão até escolher outra", async () => {
+    servidor({ [CRIAR]: erroDoServidor(409, "case_unavailable") });
+
+    renderApp(CAMINHO);
+    fireEvent.click(await caixa("Caixa Fênix"));
+    fireEvent.click(criar());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Essa caixa não está disponível.");
+    expect(screen.getByText(ESCOLHA)).toBeInTheDocument();
+    expect(screen.queryByText(/Caixa escolhida/)).not.toBeInTheDocument();
+    expect(criar()).toBeDisabled();
+  });
+
+  it("outro erro (5xx) mantém a caixa escolhida e o botão ligado para tentar de novo", async () => {
+    servidor({ [CRIAR]: erroDoServidor(500, "erro_do_servidor") });
+
+    renderApp(CAMINHO);
+    fireEvent.click(await caixa("Caixa Fênix"));
+    fireEvent.click(criar());
+
+    await screen.findByRole("alert");
+    expect(screen.getByText("Caixa escolhida: Caixa Fênix")).toBeInTheDocument();
+    expect(criar()).toBeEnabled();
+  });
+
+  it("enquanto cria, as caixas, as rodadas e os jogadores ficam travados (o pedido não muda no meio do envio)", async () => {
+    let liberar: () => void = () => {};
+    const espera = new Promise<void>((r) => {
+      liberar = r;
+    });
+    const m = servidor({ [CRIAR]: { status: 201, body: { id: B1 }, wait: espera } });
+
+    renderApp(CAMINHO);
+    fireEvent.click(await caixa("Caixa Fênix"));
+    fireEvent.click(criar());
+
+    await waitFor(() => expect(m.callsTo(CRIAR)).toHaveLength(1));
+    expect(await caixa("Caixa Gelo")).toBeDisabled();
+    expect(screen.getByLabelText("Rodadas")).toBeDisabled();
+    expect(screen.getByLabelText("Jogadores")).toBeDisabled();
+    liberar();
+    await screen.findByRole("heading", { name: "Batalha: Caixa Fênix" });
+  });
+
+  it("o id do grupo em maiúsculas vai como veio no corpo e no link de volta", async () => {
+    const m = servidor({ [CRIAR]: { status: 201, body: { id: B1 } } });
+
+    renderApp(`/grupos/${SALA1.toUpperCase()}/batalhas/nova`);
+    fireEvent.click(await caixa("Caixa Fênix"));
+    expect(screen.getByRole("link", { name: "Voltar ao grupo" })).toHaveAttribute(
+      "href",
+      `/grupos/${SALA1.toUpperCase()}`,
+    );
+    fireEvent.click(criar());
+
+    await screen.findByRole("heading", { name: "Batalha: Caixa Fênix" });
+    expect(m.callsTo(CRIAR)[0]!.body).toMatchObject({ room_id: SALA1.toUpperCase() });
   });
 
   it("falha sem causa conhecida (5xx): texto genérico", async () => {
@@ -260,6 +322,71 @@ describe("NovaBatalhaPage: a lista de caixas", () => {
     expect(screen.queryByRole("radio", { name: /Caixa Fênix/ })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Próxima" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Anterior" })).toBeEnabled();
+  });
+
+  it("enquanto a página pedida carrega, Anterior e Próxima ficam travados (dois cliques não pulam uma página)", async () => {
+    let liberar: () => void = () => {};
+    const segurada = new Promise<void>((r) => {
+      liberar = r;
+    });
+    const meio = pagina([CAIXA_GELO], {
+      count: 3,
+      previous: "https://api.exemplo/api/v1/cases/?page=1",
+      next: "https://api.exemplo/api/v1/cases/?page=3",
+    });
+    servidor({
+      [CASES(1)]: { status: 200, body: PAG1 },
+      [CASES(2)]: { status: 200, body: meio, wait: segurada },
+    });
+
+    renderApp(CAMINHO);
+    await caixa("Caixa Fênix");
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+
+    // A página 1 segue na tela com o `next` e o `previous` DELA: sem travar, dois cliques pulariam.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Próxima" })).toBeDisabled());
+    expect(screen.getByRole("button", { name: "Anterior" })).toBeDisabled();
+    liberar();
+    await caixa("Caixa Gelo");
+    expect(screen.getByRole("button", { name: "Anterior" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Próxima" })).toBeEnabled();
+  });
+
+  it("na página do meio, os dois botões travam enquanto a seguinte carrega (o Anterior só pelo placeholder)", async () => {
+    let liberar: () => void = () => {};
+    const segurada = new Promise<void>((r) => {
+      liberar = r;
+    });
+    const final = { ...CAIXA_GELO, id: "9c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f", name: "Caixa Final" };
+    servidor({
+      [CASES(1)]: { status: 200, body: PAG1 },
+      [CASES(2)]: {
+        status: 200,
+        body: pagina([CAIXA_GELO], {
+          count: 3,
+          previous: "https://api.exemplo/api/v1/cases/?page=1",
+          next: "https://api.exemplo/api/v1/cases/?page=3",
+        }),
+      },
+      [CASES(3)]: {
+        status: 200,
+        body: pagina([final], { count: 3, previous: "https://api.exemplo/api/v1/cases/?page=2" }),
+        wait: segurada,
+      },
+    });
+
+    renderApp(CAMINHO);
+    await caixa("Caixa Fênix");
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await caixa("Caixa Gelo");
+    // Aqui a página tem `previous` e `next`: só o carregamento da 3ª pode travar os dois botões.
+    expect(screen.getByRole("button", { name: "Anterior" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Próxima" })).toBeDisabled());
+    expect(screen.getByRole("button", { name: "Anterior" })).toBeDisabled();
+    liberar();
+    await caixa("Caixa Final");
   });
 
   it("a caixa escolhida numa página continua escolhida (e é a enviada) depois de mudar de página", async () => {

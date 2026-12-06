@@ -63,12 +63,26 @@ function Formulario({ roomId }: { roomId: string }) {
     setEscolhida({ id: caixa.id, nome: caixa.name });
   }
 
+  // Depois do 201 o botão segue desligado até a navegação trocar a tela: um clique nessa janela
+  // criaria OUTRA batalha (a chave pendente já foi apagada pelo sucesso).
+  const ocupado = criar.isPending || criar.isSuccess;
+
   function enviar() {
     if (escolhida === null) return;
     setErro(null);
     criar.mutate(
       { room_id: roomId, case_id: escolhida.id, rounds: rodadas, max_players: jogadores },
-      { onSuccess: (batalha) => navigate(`/batalhas/${batalha.id}`), onError: setErro },
+      {
+        onSuccess: (batalha) => navigate(`/batalhas/${batalha.id}`),
+        onError: (e) => {
+          setErro(e);
+          // O servidor disse que a caixa não existe mais: manter a escolha deixaria o botão ligado
+          // para repetir o mesmo erro a cada clique.
+          if (e instanceof ApiError && (e.code === "case_not_found" || e.code === "case_unavailable")) {
+            setEscolhida(null);
+          }
+        },
+      },
     );
   }
 
@@ -80,8 +94,10 @@ function Formulario({ roomId }: { roomId: string }) {
       </Link>
       <p className="text-sm text-muted-foreground">{NOTA_DA_ENTRADA}</p>
 
-      <fieldset className="flex flex-col gap-3">
-        <legend className="mb-2 text-sm font-semibold">Caixa</legend>
+      {/* Durante o envio nada do pedido muda (caixa, rodadas, jogadores, página): um erro tardio
+          falaria da escolha antiga ao lado da nova. */}
+      <fieldset disabled={ocupado} className="flex min-w-0 flex-col gap-6">
+      <div className="flex flex-col gap-3">
         {caixas.isPending && <p className="text-sm text-muted-foreground">Carregando caixas.</p>}
         {caixas.isError && (
           <div className="flex flex-col items-start gap-3">
@@ -112,20 +128,25 @@ function Formulario({ roomId }: { roomId: string }) {
         {dados?.results.length === 0 && (
           <p className="text-sm text-muted-foreground">Nenhuma caixa à venda.</p>
         )}
-        {dados?.results.map((caixa) => (
-          <label
-            key={caixa.id}
-            className="flex items-center gap-3 rounded-lg border border-border bg-card p-4"
-          >
-            <input
-              type="radio"
-              name="caixa"
-              checked={escolhida?.id === caixa.id}
-              onChange={() => escolher(caixa)}
-            />
-            <span>{`${caixa.name} ${formatUsd(caixa.price)}`}</span>
-          </label>
-        ))}
+        {dados && dados.results.length > 0 && (
+          <fieldset className="flex flex-col gap-3">
+            <legend className="mb-2 text-sm font-semibold">Caixa</legend>
+            {dados.results.map((caixa) => (
+              <label
+                key={caixa.id}
+                className="flex items-center gap-3 rounded-lg border border-border bg-card p-4"
+              >
+                <input
+                  type="radio"
+                  name="caixa"
+                  checked={escolhida?.id === caixa.id}
+                  onChange={() => escolher(caixa)}
+                />
+                <span>{`${caixa.name} ${formatUsd(caixa.price)}`}</span>
+              </label>
+            ))}
+          </fieldset>
+        )}
         {/* Enquanto a página pedida carrega, `keepPreviousData` deixa a anterior na tela com o
             `next` e o `previous` DELA: sem travar, dois cliques pulariam uma página. */}
         {dados && (dados.next || dados.previous) && (
@@ -150,7 +171,7 @@ function Formulario({ roomId }: { roomId: string }) {
             </Button>
           </nav>
         )}
-      </fieldset>
+      </div>
 
       <div className="flex flex-wrap gap-6">
         <div className="flex flex-col gap-1">
@@ -194,6 +215,7 @@ function Formulario({ roomId }: { roomId: string }) {
           </select>
         </div>
       </div>
+      </fieldset>
 
       {escolhida ? (
         <p className="text-sm">{`Caixa escolhida: ${escolhida.nome}`}</p>
@@ -211,7 +233,7 @@ function Formulario({ roomId }: { roomId: string }) {
         </p>
       )}
       <div>
-        <Button type="button" disabled={escolhida === null || criar.isPending} onClick={enviar}>
+        <Button type="button" disabled={escolhida === null || ocupado} onClick={enviar}>
           Criar batalha
         </Button>
       </div>
