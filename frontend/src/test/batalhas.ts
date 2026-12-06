@@ -90,3 +90,94 @@ export const DETALHE_RESOLVIDA: BattleDetail = {
     },
   ],
 };
+
+/**
+ * Finalizada com 2 rodadas por jogador, com `results` na ordem que a API devolve (por `user_id`, e
+ * não a de entrada): a bia vem ANTES da ana, e a tela tem de agrupar pela ordem de `players`.
+ * Valores, floats e skins todos diferentes, para cada texto da tela vir de um campo só.
+ */
+export const DETALHE_DUAS_RODADAS: BattleDetail = {
+  ...DETALHE_RESOLVIDA,
+  rounds: 2,
+  entry_price: 4000,
+  results: [
+    {
+      username: "bia_02",
+      round_number: 1,
+      roll: 700_000,
+      skin: { id: "k2", name: "Asiimov", weapon: "AWP", rarity: "Covert" },
+      float_value: "0.402100",
+      value: 3100,
+    },
+    {
+      username: "bia_02",
+      round_number: 2,
+      roll: 640_000,
+      skin: { id: "k3", name: "Vulcan", weapon: "AK-47", rarity: "Covert" },
+      float_value: "0.071000",
+      value: 2700,
+    },
+    {
+      username: "ana_01",
+      round_number: 1,
+      roll: 120_000,
+      skin: { id: "k1", name: "Redline", weapon: "AK-47", rarity: "Classified" },
+      float_value: "0.153200",
+      value: 1500,
+    },
+    {
+      username: "ana_01",
+      round_number: 2,
+      roll: 90_000,
+      skin: { id: "k4", name: "Fade", weapon: "Glock-18", rarity: "Restricted" },
+      float_value: "0.030000",
+      value: 410,
+    },
+  ],
+};
+
+/**
+ * Empate de verdade: ana e bia somam 5600 (1500 + 4100 e 2800 + 2800), e o servidor sorteou o
+ * vencedor entre os líderes (`tiebreak_roll` é o ÍNDICE na lista de líderes, 0 ou 1 com 2 líderes).
+ * O índice vale na lista ordenada por id de usuário (`rules.leaders`), que o detalhe não traz: aqui
+ * `winner` e `tiebreak_roll` não são amarrados um ao outro, e os testes variam o índice.
+ */
+export const DETALHE_EMPATE: BattleDetail = {
+  ...DETALHE_DUAS_RODADAS,
+  winner: "ana_01",
+  tiebreak_roll: 0,
+  results: [
+    {
+      username: "ana_01",
+      round_number: 1,
+      roll: 120_000,
+      skin: { id: "k1", name: "Redline", weapon: "AK-47", rarity: "Classified" },
+      float_value: "0.153200",
+      value: 1500,
+    },
+    {
+      username: "ana_01",
+      round_number: 2,
+      roll: 990_000,
+      skin: { id: "k5", name: "Hyper Beast", weapon: "M4A1-S", rarity: "Covert" },
+      float_value: "0.250000",
+      value: 4100,
+    },
+    {
+      username: "bia_02",
+      round_number: 1,
+      roll: 500_000,
+      skin: { id: "k6", name: "Blaze", weapon: "Desert Eagle", rarity: "Classified" },
+      float_value: "0.010000",
+      value: 2800,
+    },
+    {
+      username: "bia_02",
+      round_number: 2,
+      roll: 510_000,
+      skin: { id: "k7", name: "Kill Confirmed", weapon: "USP-S", rarity: "Covert" },
+      float_value: "0.090000",
+      value: 2800,
+    },
+  ],
+};
