@@ -115,7 +115,6 @@ function Lobby({ id }: { id: string }) {
   // 2º Iniciar sairia (o servidor recusa, sem cobrar, mas o criador veria um erro depois do êxito).
   const ocupado =
     entrar.isPending ||
-    sair.isPending ||
     cancelar.isPending ||
     iniciar.isPending ||
     iniciar.isSuccess;
