@@ -186,7 +186,7 @@ function Lobby({ id }: { id: string }) {
             </p>
           ) : (
             <p className="text-sm text-muted-foreground">
-              {`Iniciar cobra ${formatUsd(b.entry_price)} de cada um dos ${b.players.length} jogadores.`}
+              {`Iniciar cobra ${formatUsd(b.entry_price)} de cada um dos ${b.max_players} jogadores.`}
             </p>
           )}
           <div className="flex gap-2">
