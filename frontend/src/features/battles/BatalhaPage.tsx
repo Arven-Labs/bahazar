@@ -116,7 +116,6 @@ function Lobby({ id }: { id: string }) {
   const ocupado =
     entrar.isPending ||
     sair.isPending ||
-    cancelar.isPending ||
     iniciar.isPending ||
     iniciar.isSuccess;
   const pouca = b.players.length < 2;
