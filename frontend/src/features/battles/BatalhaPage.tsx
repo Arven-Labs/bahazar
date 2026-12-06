@@ -141,7 +141,7 @@ function Lobby({ id }: { id: string }) {
         <p className="text-sm text-muted-foreground">{`${b.players.length} de ${b.max_players} jogadores`}</p>
         <p className="text-sm text-muted-foreground">{`Status: ${ESTADO[b.status]}`}</p>
         <p className="text-sm text-muted-foreground">{`Criada por ${b.creator}`}</p>
-        {b.status === "lobby" && <p className="text-sm text-muted-foreground">{NOTA_DE_24H}</p>}
+        <p className="text-sm text-muted-foreground">{NOTA_DE_24H}</p>
       </header>
 
       {batalha.isError && encerrou === null && (
