@@ -167,6 +167,8 @@ describe("BatalhaPage: o lobby", () => {
 
     expect(await screen.findByText(estado)).toBeInTheDocument();
     expect(screen.getByText(texto)).toBeInTheDocument();
+    // A regra das 24 h só vale para quem ainda vai iniciar.
+    expect(screen.queryByText(NOTA_DE_24H)).not.toBeInTheDocument();
     for (const nome of ["Iniciar Caixa Fênix", "Cancelar lobby Caixa Fênix", "Sair Caixa Fênix", "Entrar"]) {
       expect(botao(nome), nome).not.toBeInTheDocument();
     }
@@ -555,6 +557,34 @@ describe("BatalhaPage: avisos que dizem a verdade", () => {
     expect(screen.queryByText(AVISO_DO_LOBBY_ABERTO)).not.toBeInTheDocument();
   });
 
+  it("o erro e o aviso do Iniciar somem assim que a próxima tentativa começa, antes de ela terminar", async () => {
+    let chamadas = 0;
+    let liberar: () => void = () => {};
+    const espera = new Promise<void>((r) => {
+      liberar = r;
+    });
+    servidor(SESSION_AUTENTICADA, { valor: DETALHE_LOBBY }, {
+      [INICIAR(B1)]: () => {
+        chamadas += 1;
+        return chamadas === 1
+          ? ERRO(422, "insufficient_funds")()
+          : { status: 201, body: { id: B1 }, wait: espera };
+      },
+    });
+
+    renderApp(`/batalhas/${B1}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Iniciar Caixa Fênix" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar Iniciar Caixa Fênix" }));
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "Iniciar Caixa Fênix" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar Iniciar Caixa Fênix" }));
+
+    await waitFor(() => expect(chamadas).toBe(2));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText(AVISO_DO_LOBBY_ABERTO)).not.toBeInTheDocument();
+    liberar();
+  });
+
   it("quem ainda vai entrar vê quanto será cobrado quando o criador iniciar; quem já está dentro não vê", async () => {
     servidor(SESSION_CRIS, { valor: DETALHE_LOBBY });
     const fora = renderApp(`/batalhas/${B1}`);
@@ -784,14 +814,30 @@ describe("BatalhaPage: o polling para quando reler não adianta", () => {
     expect(m.callsTo(DETALHE(B1))).toHaveLength(leituras);
   });
 
-  it("depois de sair da batalha, não relê mais", async () => {
+  it.each([
+    {
+      acao: "sair",
+      sessao: SESSION_BIA,
+      rota: SAIR(B1),
+      cliques: ["Sair Caixa Fênix", "Confirmar Sair Caixa Fênix"],
+      texto: "Você saiu da batalha.",
+    },
+    {
+      acao: "cancelar",
+      sessao: SESSION_AUTENTICADA,
+      rota: CANCELAR(B1),
+      cliques: ["Cancelar lobby Caixa Fênix", "Confirmar Cancelar lobby Caixa Fênix"],
+      texto: "Batalha cancelada.",
+    },
+  ])("depois de $acao, não relê mais", async (c) => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    const m = servidor(SESSION_BIA, { valor: DETALHE_LOBBY }, { [SAIR(B1)]: { status: 204 } });
+    const m = servidor(c.sessao, { valor: DETALHE_LOBBY }, { [c.rota]: { status: 204 } });
 
     renderApp(`/batalhas/${B1}`);
-    fireEvent.click(await screen.findByRole("button", { name: "Sair Caixa Fênix" }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar Sair Caixa Fênix" }));
-    await screen.findByText("Você saiu da batalha.");
+    for (const nome of c.cliques) {
+      fireEvent.click(await screen.findByRole("button", { name: nome }));
+    }
+    await screen.findByText(c.texto);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1_000); // deixa a releitura da mutação terminar
     });
