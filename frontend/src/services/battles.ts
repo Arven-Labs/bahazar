@@ -18,7 +18,7 @@ const FORMATO_DE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
  */
 export function idNoCaminho(id: string): string {
   if (!FORMATO_DE_UUID.test(id)) throw new Error("id inválido");
-  return id.toLowerCase();
+  return id;
 }
 
 /** As batalhas de um grupo: em lobby primeiro, depois as últimas finalizadas (resumo, sem jogadores). */
