@@ -195,7 +195,6 @@ function Lobby({ id }: { id: string }) {
               name={b.case.name}
               disabled={pouca || ocupado}
               onConfirm={() => {
-                setErro(null);
                 iniciar.mutate(id, { onError: setErro });
               }}
             />
