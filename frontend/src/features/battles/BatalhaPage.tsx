@@ -93,7 +93,7 @@ function Lobby({ id }: { id: string }) {
   const status = batalha.data?.status;
   const anterior = useRef(status);
   useEffect(() => {
-    if (anterior.current === "lobby" && status === "resolved") {
+    if (anterior.current === "lobby" && status !== "lobby" && status !== undefined) {
       void Promise.all([
         queryClient.invalidateQueries({ queryKey: WALLET_KEY }),
         queryClient.invalidateQueries({ queryKey: TRANSACTIONS_ROOT_KEY }),
