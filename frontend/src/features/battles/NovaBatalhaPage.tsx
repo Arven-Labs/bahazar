@@ -164,7 +164,7 @@ function Formulario({ roomId }: { roomId: string }) {
               type="button"
               variant="outline"
               size="sm"
-              disabled={!dados.next || caixas.isPlaceholderData}
+              disabled={!dados.next}
               onClick={() => setPagina((p) => p + 1)}
             >
               Próxima
