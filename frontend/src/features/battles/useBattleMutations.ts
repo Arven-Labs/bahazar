@@ -41,7 +41,7 @@ import { BATTLES_ROOT_KEY } from "./useBattles";
  */
 
 /** O mesmo UUID em grafias que o servidor aceita (maiúsculas, sem hífen) tem o mesmo escopo. */
-const uuidNormalizado = (id: string) => id.toLowerCase().replaceAll("-", "");
+const uuidNormalizado = (id: string) => id;
 
 /** Escopo da chave de criar: o pedido INTEIRO, como o servidor o reconhece. */
 const escopoDeCriar = (c: BattleCreateBody) =>
