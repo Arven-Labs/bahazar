@@ -22,12 +22,12 @@ export function idNoCaminho(id: string): string {
 }
 
 /** As batalhas de um grupo: em lobby primeiro, depois as últimas finalizadas (resumo, sem jogadores). */
-export function getRoomBattles(roomId: string): Promise<BattleSummary[]> {
+export async function getRoomBattles(roomId: string): Promise<BattleSummary[]> {
   return request<BattleSummary[]>(`/api/v1/rooms/${idNoCaminho(roomId)}/battles/`);
 }
 
 /** O detalhe de uma batalha: jogadores e, depois de resolvida, as rodadas e o vencedor. */
-export function getBattle(id: string): Promise<BattleDetail> {
+export async function getBattle(id: string): Promise<BattleDetail> {
   return request<BattleDetail>(`${base}${idNoCaminho(id)}/`);
 }
 
@@ -37,7 +37,7 @@ export function getBattle(id: string): Promise<BattleDetail> {
  * jogadores) (`create_battle`, apps/battles/services.py, lido em 2026-12-05): a mesma chave com
  * outro corpo é 422 `idempotency_key_reused` (ver `useCreateBattle`).
  */
-export function createBattle(corpo: BattleCreateBody, chave: string): Promise<BattleRef> {
+export async function createBattle(corpo: BattleCreateBody, chave: string): Promise<BattleRef> {
   return request<BattleRef>(base, {
     method: "POST",
     body: corpo,
@@ -46,7 +46,7 @@ export function createBattle(corpo: BattleCreateBody, chave: string): Promise<Ba
 }
 
 /** Entrar num lobby (200 `{id}`). Sem corpo; `Idempotency-Key` obrigatória. */
-export function joinBattle(id: string, chave: string): Promise<BattleRef> {
+export async function joinBattle(id: string, chave: string): Promise<BattleRef> {
   return request<BattleRef>(`${base}${idNoCaminho(id)}/join/`, {
     method: "POST",
     headers: { "Idempotency-Key": chave },
@@ -57,7 +57,7 @@ export function joinBattle(id: string, chave: string): Promise<BattleRef> {
  * Iniciar a batalha (201 `{id}`): só o criador; cobra a entrada de cada jogador e sorteia as
  * rodadas no servidor. Sem corpo; `Idempotency-Key` obrigatória.
  */
-export function startBattle(id: string, chave: string): Promise<BattleRef> {
+export async function startBattle(id: string, chave: string): Promise<BattleRef> {
   return request<BattleRef>(`${base}${idNoCaminho(id)}/start/`, {
     method: "POST",
     headers: { "Idempotency-Key": chave },

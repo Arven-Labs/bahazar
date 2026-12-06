@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider, type UseMutationResult } from "@tanstack/react-query";
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -130,7 +130,7 @@ describe("useCreateBattle: a chave vale para o corpo inteiro", () => {
     expect(m.callsTo(CRIAR)).toHaveLength(1);
     expect(m.callsTo(CRIAR)[0]!.body).toEqual(CORPO);
     expect(chavesDe(m, CRIAR)[0]).toMatch(UUID);
-    expect(result.current.data).toEqual({ id: B1 });
+    await waitFor(() => expect(result.current.data).toEqual({ id: B1 }));
   });
 
   it.each<[string, () => MockReply]>([
@@ -268,7 +268,7 @@ describe("useJoinBattle e useStartBattle: a chave é por jogador, batalha e oper
     expect(m.callsTo(rota(B1))).toHaveLength(1);
     expect(m.callsTo(rota(B1))[0]!.body).toBeUndefined();
     expect(chavesDe(m, rota(B1))[0]).toMatch(UUID);
-    expect(result.current.data).toEqual({ id: B1 });
+    await waitFor(() => expect(result.current.data).toEqual({ id: B1 }));
   });
 
   it.each(CASOS)("%s: tentar a MESMA batalha de novo depois de timeout reutiliza a chave", async (_n, hook, rota, status) => {
