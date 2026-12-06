@@ -212,7 +212,7 @@ function Lobby({ id }: { id: string }) {
         </div>
       )}
 
-      {aberta && !souCriador && estouDentro && (
+      {aberta && estouDentro && (
         <div>
           <ConfirmButton
             label="Sair"
