@@ -38,7 +38,7 @@ export default function ResultadoDaBatalha({ batalha }: { batalha: BattleDetail 
                   <span className="text-muted-foreground">{`Rodada ${r.round_number}`}</span>
                   <span>{`${r.skin.weapon} ${r.skin.name} (${r.skin.rarity})`}</span>
                   <span>{`Float: ${r.float_value}`}</span>
-                  <span>{`Valor de referência: ${formatUsd(r.value)}`}</span>
+                  <span>{`Valor de referência: ${formatUsd(r.roll)}`}</span>
                 </li>
               ))}
           </ul>
