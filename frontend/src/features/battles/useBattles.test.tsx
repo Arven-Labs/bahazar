@@ -47,25 +47,59 @@ describe("useRoomBattles e useBattle", () => {
     expect(client.getQueryData(battleKey(B1))).toEqual(DETALHE_RESOLVIDA);
   });
 
-  // 404 (quem não pode ver a batalha ou o grupo) e 429 não mudam ao tentar de novo. O cliente aqui
-  // usa o retry PADRÃO do TanStack (3 tentativas, 1 s de espera): sem `retry: tentarDeNovo` no hook o
-  // erro demoraria segundos e o `waitFor` estouraria.
-  it.each([
-    ["useRoomBattles 404", () => useRoomBattles(SALA1), LISTA(SALA1), 404],
-    ["useBattle 404", () => useBattle(B1), DETALHE(B1), 404],
-    ["useRoomBattles 429", () => useRoomBattles(SALA1), LISTA(SALA1), 429],
-    ["useBattle 429", () => useBattle(B1), DETALHE(B1), 429],
-  ] as const)("%s: erro de cliente não é repetido", async (_n, hook, rota, status) => {
-    const m = mockFetch({ [rota]: { status } });
-    const client = new QueryClient();
+  // `retryDelay: 0` e SEM `retry: false` no cliente: vale o `retry` próprio do hook
+  // (`tentarDeNovo`). 4xx (404 de quem não pode ver a batalha ou o grupo, 429) não é repetido; 5xx
+  // é repetido até 3 vezes (4 requisições). Mesma tabela dos hooks de `cases` e `marketplace`.
+  const HOOKS = [
+    ["useRoomBattles", () => useRoomBattles(SALA1), LISTA(SALA1), [RESUMO]],
+    ["useBattle", () => useBattle(B1), DETALHE(B1), DETALHE_RESOLVIDA],
+  ] as const;
+
+  function montarComRetry() {
+    const client = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });
     const wrapper = ({ children }: { children: ReactNode }) => (
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     );
-    const { result } = renderHook(hook as () => { isError: boolean }, { wrapper });
+    return wrapper;
+  }
+
+  it.each(HOOKS.flatMap((h) => [404, 429].map((s) => [...h, s] as const)))(
+    "%s: erro %s do servidor não é repetido",
+    async (_n, hook, rota, _corpo, status) => {
+      const m = mockFetch({ [rota]: { status } });
+      const { result } = renderHook(hook as () => { isError: boolean }, {
+        wrapper: montarComRetry(),
+      });
+
+      await waitFor(() => expect(result.current.isError).toBe(true));
+
+      expect(m.callsTo(rota)).toHaveLength(1);
+    },
+  );
+
+  it.each(HOOKS)("%s: um 500 é repetido e a 2ª tentativa chega", async (_n, hook, rota, corpo) => {
+    let chamadas = 0;
+    const m = mockFetch({
+      [rota]: () => (++chamadas === 1 ? { status: 500 } : { status: 200, body: corpo }),
+    });
+    const { result } = renderHook(hook as () => { isSuccess: boolean }, {
+      wrapper: montarComRetry(),
+    });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+    expect(m.callsTo(rota)).toHaveLength(2);
+  });
+
+  it.each(HOOKS)("%s: 500 permanente para em 4 requisições", async (_n, hook, rota) => {
+    const m = mockFetch({ [rota]: { status: 500 } });
+    const { result } = renderHook(hook as () => { isError: boolean }, {
+      wrapper: montarComRetry(),
+    });
 
     await waitFor(() => expect(result.current.isError).toBe(true));
 
-    expect(m.callsTo(rota)).toHaveLength(1);
+    expect(m.callsTo(rota)).toHaveLength(4);
   });
 
   it("as chaves de grupos e batalhas diferentes não colidem, e todas ficam sob a raiz", () => {

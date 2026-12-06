@@ -100,6 +100,7 @@ function montar<D, V>(
   /** Faz toda releitura (`invalidateQueries`) ficar presa até a promessa resolver. */
   leituraPresa?: Promise<void>,
 ) {
+  if (mesmoCliente && leituraPresa) throw new Error("leituraPresa não vale em cliente reaproveitado");
   const client =
     mesmoCliente ??
     new QueryClient({
@@ -642,7 +643,7 @@ describe("executarComChave: tentativas que se sobrepõem e o ambiente que falha"
     const doStorage = criarChaves(new Map());
     doStorage.gravar(BIA.id, `entrar:${B1}`, K_BIA);
     const { espera, liberar } = presa();
-    mockFetch({
+    const m = mockFetch({
       [ENTRAR(B1)]: sequencia(REDE),
       [SAIR(B1)]: () => ({ status: 204, wait: espera }),
     });
@@ -655,7 +656,7 @@ describe("executarComChave: tentativas que se sobrepõem e o ambiente que falha"
     act(() => {
       saida = sair.result.current.mutateAsync(B1);
     });
-    await waitFor(() => expect(sair.result.current.isPending).toBe(true));
+    await waitFor(() => expect(m.callsTo(SAIR(B1))).toHaveLength(1)); // a requisição já saiu
     sair.client.setQueryData(SESSION_KEY, BIA); // a sessão muda DEPOIS do envio
     await act(async () => {
       liberar();
@@ -665,6 +666,44 @@ describe("executarComChave: tentativas que se sobrepõem e o ambiente que falha"
     expect(doStorage.ler(ANA.id, `entrar:${B1}`)).toBeUndefined();
     expect(doStorage.ler(BIA.id, `entrar:${B1}`)).toBe(K_BIA);
   });
+
+  // A sessão que muda com a requisição em voo não troca o dono da chave também em criar, entrar e
+  // iniciar (revisão do delta, Importante 2): a chave a apagar é a de quem ENVIOU.
+  it.each([
+    ["criar", () => useCreateBattle(), CRIAR, CORPO],
+    ["entrar", () => useJoinBattle(), ENTRAR(B1), B1],
+    ["iniciar", () => useStartBattle(), INICIAR(B1), B1],
+  ] as const)(
+    "%s: sessão trocada em voo apaga a chave da Ana, não a da Bia",
+    async (_n, hook, rota, entrada) => {
+      const { espera, liberar } = presa();
+      const m = mockFetch({
+        [rota]: sequencia(() => ({ status: 201, body: { id: B1 }, wait: espera })),
+      });
+      const { client, result } = montar(hook as () => UseMutationResult<unknown, Error, unknown>, ANA);
+
+      let envio!: Promise<unknown>;
+      act(() => {
+        envio = result.current.mutateAsync(entrada as never);
+      });
+      await waitFor(() => expect(m.callsTo(rota)).toHaveLength(1));
+      const kAna = chavesDe(m, rota)[0];
+      client.setQueryData(SESSION_KEY, BIA); // a sessão muda DEPOIS do envio
+      await act(async () => {
+        liberar();
+        await envio;
+      });
+
+      // O sucesso apagou a chave da Ana: voltando a ser a Ana, o próximo envio sai com chave nova.
+      client.setQueryData(SESSION_KEY, ANA);
+      const m2 = mockFetch({ [rota]: sequencia(OK(B1, 201)) });
+      await act(async () => {
+        await result.current.mutateAsync(entrada as never);
+      });
+      expect(kAna).toMatch(UUID);
+      expect(chavesDe(m2, rota)[0]).not.toBe(kAna);
+    },
+  );
 
   it("sair não apaga a chave pendente de iniciar a mesma batalha", async () => {
     const m = mockFetch({
