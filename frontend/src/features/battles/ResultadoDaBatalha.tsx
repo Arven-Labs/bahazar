@@ -27,7 +27,7 @@ export default function ResultadoDaBatalha({ batalha }: { batalha: BattleDetail 
       >
         Resultado
       </h2>
-      {batalha.players.map((jogador) => (
+      {[...batalha.players].reverse().map((jogador) => (
         <div key={jogador.username} className="flex flex-col gap-2">
           <h3 className="font-medium">{jogador.username}</h3>
           <ul aria-label={`Rodadas de ${jogador.username}`} className="flex flex-col gap-2">
