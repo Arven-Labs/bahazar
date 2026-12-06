@@ -82,7 +82,7 @@ function Lobby({ id }: { id: string }) {
   const [encerrou, setEncerrou] = useState<"saiu" | "cancelou" | null>(null);
   // Depois de sair ou cancelar a página não age mais sobre a batalha (e quem saiu pode já não a
   // ver, 404): não há por que continuar relendo.
-  const batalha = useBattle(id, { acompanhar: encerrou === null });
+  const batalha = useBattle(id, { acompanhar: true });
   const entrar = useJoinBattle();
   const sair = useLeaveBattle();
   const cancelar = useCancelBattle();
