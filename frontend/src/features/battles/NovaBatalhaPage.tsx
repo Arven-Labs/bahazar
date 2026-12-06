@@ -50,7 +50,7 @@ function Formulario({ roomId }: { roomId: string }) {
   const criar = useCreateBattle();
   const [escolhida, setEscolhida] = useState<Escolhida | null>(null);
   const [rodadas, setRodadas] = useState(1);
-  const [jogadores, setJogadores] = useState(2);
+  const [jogadores, setJogadores] = useState(3);
   const [erro, setErro] = useState<unknown>(null);
 
   // Só um sucesso mostra caixas (um refetch que falha mantém `data`: ver `CaixasPage`).
