@@ -233,7 +233,7 @@ function Formulario({ roomId }: { roomId: string }) {
         </p>
       )}
       <div>
-        <Button type="button" disabled={escolhida === null || ocupado} onClick={enviar}>
+        <Button type="button" disabled={escolhida === null || criar.isSuccess} onClick={enviar}>
           Criar batalha
         </Button>
       </div>
