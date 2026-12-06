@@ -103,7 +103,7 @@ function Lobby({ id }: { id: string }) {
     anterior.current = status;
   }, [status, queryClient]);
 
-  if (batalha.isError && !batalha.data) return <SemAcesso erro={batalha.error} />;
+  if (batalha.isError) return <SemAcesso erro={batalha.error} />;
   if (!batalha.data) return <p className="px-4 py-12 text-sm">Carregando batalha.</p>;
 
   const b: BattleDetail = batalha.data;
