@@ -119,8 +119,8 @@ export function useLeaveBattle() {
   return useMutation({
     mutationFn: async (idBruto: string) => {
       const id = idNoCaminho(idBruto);
-      const usuario = jogadorDaSessao(queryClient); // ANTES do await (ver `jogadorDaSessao`)
       await leaveBattle(id);
+      const usuario = jogadorDaSessao(queryClient);
       // Sair desfaz o entrar: uma chave de `entrar` que ficou pendente (timeout) reenviada depois
       // devolveria o 200 gravado sem entrar de novo. Limite que fica: a chave de `criar` de uma
       // batalha cancelada (o hook não conhece o corpo) e as de escopos abandonados duram até a aba
