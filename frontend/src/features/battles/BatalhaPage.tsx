@@ -14,6 +14,7 @@ import { TRANSACTIONS_ROOT_KEY } from "../wallet/useTransactions";
 import { WALLET_KEY } from "../wallet/useWallet";
 import { idValido } from "./idValido";
 import { mensagemDoErro } from "./mensagens";
+import ResultadoDaBatalha from "./ResultadoDaBatalha";
 import {
   useCancelBattle,
   useJoinBattle,
@@ -165,6 +166,7 @@ function Lobby({ id }: { id: string }) {
       {encerrou === null && b.status === "resolved" && b.winner && (
         <p className="text-sm">{`Vencedor: ${b.winner}`}</p>
       )}
+      {encerrou === null && b.status === "resolved" && <ResultadoDaBatalha batalha={b} />}
       {encerrou === null && b.status === "cancelled" && (
         <p className="text-sm">Batalha cancelada.</p>
       )}

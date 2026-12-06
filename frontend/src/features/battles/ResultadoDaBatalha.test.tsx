@@ -1,0 +1,97 @@
+import { screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+
+import { DETALHE_DUAS_RODADAS, DETALHE_EMPATE, DETALHE_RESOLVIDA } from "../../test/batalhas";
+import { renderComponent } from "../../test/renderApp";
+import type { BattleDetail } from "../../types/api";
+import ResultadoDaBatalha from "./ResultadoDaBatalha";
+
+// ---- os textos que a tela afirma (assumidos pelo plano; o teste os fixa) -------------------------
+const EMPATE = "Empate no total: o vencedor foi sorteado entre os líderes.";
+const ITENS = "Todos os itens sorteados foram para o inventário do vencedor.";
+
+const renderizar = (batalha: BattleDetail) => renderComponent(<ResultadoDaBatalha batalha={batalha} />);
+const rodadasDe = (nome: string) =>
+  within(screen.getByRole("list", { name: `Rodadas de ${nome}` })).getAllByRole("listitem");
+
+describe("ResultadoDaBatalha: o que saiu para cada jogador", () => {
+  it("mostra o título Resultado e um bloco por jogador, na ordem de entrada (não na ordem em que a API devolve as rodadas)", () => {
+    // `results` vem com a bia ANTES da ana (ordem por user_id); `players` tem a ana primeiro.
+    renderizar(DETALHE_DUAS_RODADAS);
+
+    expect(screen.getByRole("heading", { name: "Resultado" })).toBeInTheDocument();
+    const nomes = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+    expect(nomes).toEqual(["ana_01", "bia_02"]);
+  });
+
+  it("cada rodada mostra a arma, a skin, a raridade, o float e o valor de referência, no bloco do jogador que a tirou", () => {
+    renderizar(DETALHE_DUAS_RODADAS);
+
+    const ana = rodadasDe("ana_01");
+    expect(ana).toHaveLength(2);
+    expect(ana[0]).toHaveTextContent("Rodada 1");
+    expect(ana[0]).toHaveTextContent("AK-47 Redline (Classified)");
+    expect(ana[0]).toHaveTextContent("Float: 0.153200");
+    expect(ana[0]).toHaveTextContent("Valor de referência: US$ 15,00");
+    expect(ana[1]).toHaveTextContent("Rodada 2");
+    expect(ana[1]).toHaveTextContent("Glock-18 Fade (Restricted)");
+    expect(ana[1]).toHaveTextContent("Float: 0.030000");
+    expect(ana[1]).toHaveTextContent("Valor de referência: US$ 4,10");
+    const bia = rodadasDe("bia_02");
+    expect(bia).toHaveLength(2);
+    expect(bia[0]).toHaveTextContent("AWP Asiimov (Covert)");
+    expect(bia[0]).toHaveTextContent("Float: 0.402100");
+    expect(bia[0]).toHaveTextContent("Valor de referência: US$ 31,00");
+    expect(bia[1]).toHaveTextContent("AK-47 Vulcan (Covert)");
+    expect(bia[1]).toHaveTextContent("Float: 0.071000");
+    expect(bia[1]).toHaveTextContent("Valor de referência: US$ 27,00");
+  });
+
+  it("a tela não faz conta de dinheiro: nenhum total por jogador aparece (nem 19,10 da ana nem 58,00 da bia)", () => {
+    renderizar(DETALHE_DUAS_RODADAS);
+
+    // A tela está montada (o valor de UMA rodada aparece), mas nenhuma soma.
+    expect(screen.getAllByText(/US\$\s15,00/)).toHaveLength(1);
+    expect(screen.queryByText(/US\$\s19,10/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/US\$\s58,00/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/total/i)).not.toBeInTheDocument();
+  });
+
+  it("diz que todos os itens foram para o inventário do vencedor", () => {
+    renderizar(DETALHE_DUAS_RODADAS);
+
+    expect(screen.getByText(ITENS)).toBeInTheDocument();
+  });
+
+  it("sem sorteio de desempate (tiebreak_roll nulo), não fala em empate", () => {
+    renderizar(DETALHE_DUAS_RODADAS);
+
+    expect(screen.getByRole("heading", { name: "Resultado" })).toBeInTheDocument();
+    expect(screen.queryByText(EMPATE)).not.toBeInTheDocument();
+  });
+
+  it("com sorteio de desempate (tiebreak_roll preenchido), diz que o vencedor foi sorteado entre os líderes", () => {
+    renderizar(DETALHE_EMPATE);
+
+    expect(screen.getByText(EMPATE)).toBeInTheDocument();
+  });
+
+  it("um jogador sem nenhuma rodada em `results` aparece com o bloco vazio, sem erro, e o outro segue com as suas", () => {
+    const soBia = DETALHE_DUAS_RODADAS.results.filter((r) => r.username === "bia_02");
+
+    renderizar({ ...DETALHE_DUAS_RODADAS, results: soBia });
+
+    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
+      "ana_01",
+      "bia_02",
+    ]);
+    expect(within(screen.getByRole("list", { name: "Rodadas de ana_01" })).queryAllByRole("listitem")).toHaveLength(0);
+    expect(rodadasDe("bia_02")).toHaveLength(2);
+  });
+
+  it("sem nenhuma rodada em `results` (não deveria ocorrer), não mostra a seção nem promete itens", () => {
+    const { container } = renderizar({ ...DETALHE_RESOLVIDA, results: [] });
+
+    expect(container).toBeEmptyDOMElement();
+  });
+});

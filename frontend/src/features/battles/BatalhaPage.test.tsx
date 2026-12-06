@@ -6,6 +6,7 @@ import {
   CANCELAR,
   DETALHE,
   DETALHE_LOBBY,
+  DETALHE_DUAS_RODADAS,
   DETALHE_RESOLVIDA,
   ENTRAR,
   INICIAR,
@@ -785,6 +786,32 @@ describe("BatalhaPage: não repete a ação enquanto ela corre ou acabou de dar 
 
     await waitFor(() => expect(chamadas).toBe(2));
     await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+  });
+});
+
+describe("BatalhaPage: o resultado da batalha finalizada", () => {
+  it("a página da batalha finalizada mostra o Resultado, com as rodadas de cada jogador, e mantém o vencedor", async () => {
+    servidor(SESSION_AUTENTICADA, { valor: DETALHE_DUAS_RODADAS });
+
+    renderApp(`/batalhas/${B1}`);
+
+    expect(await screen.findByRole("heading", { name: "Resultado" })).toBeInTheDocument();
+    expect(screen.getByText("Vencedor: bia_02")).toBeInTheDocument();
+    const lista = screen.getByRole("list", { name: "Rodadas de bia_02" });
+    expect(within(lista).getAllByRole("listitem")).toHaveLength(2);
+    expect(lista).toHaveTextContent("AWP Asiimov (Covert)");
+  });
+
+  it.each([
+    ["lobby aberto", DETALHE_LOBBY, "Status: Aberta"],
+    ["cancelada", { ...DETALHE_LOBBY, status: "cancelled" as const }, "Status: Cancelada"],
+  ])("batalha %s: não mostra o Resultado", async (_nome, detalhe, estado) => {
+    servidor(SESSION_AUTENTICADA, { valor: detalhe });
+
+    renderApp(`/batalhas/${B1}`);
+
+    expect(await screen.findByText(estado)).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Resultado" })).not.toBeInTheDocument();
   });
 });
 
