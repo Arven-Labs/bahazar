@@ -144,7 +144,7 @@ function Lobby({ id }: { id: string }) {
         {b.status === "lobby" && <p className="text-sm text-muted-foreground">{NOTA_DE_24H}</p>}
       </header>
 
-      {batalha.isError && encerrou === null && (
+      {batalha.isError && (
         <p className="text-sm text-primary">{NAO_ATUALIZOU}</p>
       )}
 
