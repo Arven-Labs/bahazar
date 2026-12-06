@@ -77,6 +77,21 @@ describe("BatalhasDoGrupo: as batalhas de um grupo", () => {
     expect(screen.queryByRole("listitem")).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["com batalhas", { status: 200, body: [RESUMO] }],
+    ["sem batalhas", { status: 200, body: [] }],
+    ["com erro ao carregar", { status: 404, body: { code: "not_found", message: "x" } }],
+  ])("o link Nova batalha leva à página de criar, %s", async (_nome, resposta) => {
+    mockFetch({ [LISTA(SALA1)]: resposta });
+
+    renderComponent(<BatalhasDoGrupo roomId={SALA1} />);
+
+    expect(await screen.findByRole("link", { name: "Nova batalha" })).toHaveAttribute(
+      "href",
+      `/grupos/${SALA1}/batalhas/nova`,
+    );
+  });
+
   it("enquanto lê, diz que está carregando", async () => {
     mockFetch({ [LISTA(SALA1)]: { status: 200, body: [RESUMO], wait: new Promise(() => {}) } });
 
