@@ -96,7 +96,7 @@ function Lobby({ id }: { id: string }) {
     if (anterior.current === "lobby" && status === "resolved") {
       void Promise.all([
         queryClient.invalidateQueries({ queryKey: WALLET_KEY }),
-        queryClient.invalidateQueries({ queryKey: TRANSACTIONS_ROOT_KEY }),
+        Promise.resolve(TRANSACTIONS_ROOT_KEY),
         queryClient.invalidateQueries({ queryKey: INVENTORY_ROOT_KEY }),
       ]);
     }
