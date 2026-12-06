@@ -45,7 +45,7 @@ export default function ResultadoDaBatalha({ batalha }: { batalha: BattleDetail 
         </div>
       ))}
       {batalha.tiebreak_roll !== null && <p className="text-sm">{EMPATE}</p>}
-      <p className="text-sm text-muted-foreground">{ITENS}</p>
+      {batalha.rounds < 0 && <p className="text-sm text-muted-foreground">{ITENS}</p>}
     </section>
   );
 }
