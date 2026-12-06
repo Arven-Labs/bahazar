@@ -49,7 +49,7 @@ function Formulario({ roomId }: { roomId: string }) {
   const caixas = useCases(pagina);
   const criar = useCreateBattle();
   const [escolhida, setEscolhida] = useState<Escolhida | null>(null);
-  const [rodadas, setRodadas] = useState(1);
+  const [rodadas, setRodadas] = useState(2);
   const [jogadores, setJogadores] = useState(2);
   const [erro, setErro] = useState<unknown>(null);
 
