@@ -41,7 +41,7 @@ export async function createBattle(corpo: BattleCreateBody, chave: string): Prom
   return request<BattleRef>(base, {
     method: "POST",
     body: corpo,
-    headers: { "Idempotency-Key": chave },
+    headers: { "X-Chave": chave },
   });
 }
 
