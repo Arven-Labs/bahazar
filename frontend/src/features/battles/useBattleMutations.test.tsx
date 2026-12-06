@@ -91,10 +91,17 @@ const CORPO: BattleCreateBody = { room_id: SALA1, case_id: C1, rounds: 3, max_pl
  * carregada": cliente novo, memória nova. O `sessionStorage` da aba é o mesmo entre as chamadas
  * (limpo no `beforeEach`), e é ele que faz a chave sobreviver à recarga.
  */
-function montar<D, V>(usar: () => UseMutationResult<D, Error, V>, usuario: SessionUser | null = ANA) {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
+function montar<D, V>(
+  usar: () => UseMutationResult<D, Error, V>,
+  usuario: SessionUser | null = ANA,
+  /** Outro hook da MESMA página (mesmo cliente, mesma memória de chaves): entrar e sair. */
+  mesmoCliente?: QueryClient,
+) {
+  const client =
+    mesmoCliente ??
+    new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
   client.setQueryData(SESSION_KEY, usuario);
   const invalidadas: unknown[] = [];
   const original = client.invalidateQueries.bind(client);
@@ -473,7 +480,7 @@ describe("useLeaveBattle e useCancelBattle: sem chave, sem custo", () => {
     const m = mockFetch({ [ENTRAR(B1)]: sequencia(REDE, OK(B1, 200)), [SAIR(B1)]: sequencia(OK_204) });
     const entrar = montar(() => useJoinBattle());
     await entrar.disparar(B1);
-    const sair = montar(() => useLeaveBattle());
+    const sair = montar(() => useLeaveBattle(), ANA, entrar.client);
     await sair.disparar(B1);
 
     await entrar.disparar(B1);
@@ -487,7 +494,7 @@ describe("useLeaveBattle e useCancelBattle: sem chave, sem custo", () => {
     const m = mockFetch({ [ENTRAR(B1)]: sequencia(REDE, OK(B1, 200)), [SAIR(B1)]: sequencia(ERRO_CHEIA) });
     const entrar = montar(() => useJoinBattle());
     await entrar.disparar(B1);
-    const sair = montar(() => useLeaveBattle());
+    const sair = montar(() => useLeaveBattle(), ANA, entrar.client);
     await sair.disparar(B1);
 
     await entrar.disparar(B1);
@@ -504,7 +511,7 @@ describe("useLeaveBattle e useCancelBattle: sem chave, sem custo", () => {
     });
     const entrar = montar(() => useJoinBattle());
     await entrar.disparar(B2);
-    const sair = montar(() => useLeaveBattle());
+    const sair = montar(() => useLeaveBattle(), ANA, entrar.client);
     await sair.disparar(B1);
 
     await entrar.disparar(B2);

@@ -10,11 +10,10 @@ import {
   startBattle,
 } from "../../services/battles";
 import type { BattleCreateBody } from "../../types/api";
-import { criarChaves } from "../cases/chavePendente";
 import { INVENTORY_ROOT_KEY } from "../inventory/useInventory";
 import { TRANSACTIONS_ROOT_KEY } from "../wallet/useTransactions";
 import { WALLET_KEY } from "../wallet/useWallet";
-import { apagarChavePendente, executarComChave } from "./executarComChave";
+import { apagarChavePendente, chavesDaBatalha, executarComChave } from "./executarComChave";
 import { BATTLES_ROOT_KEY } from "./useBattles";
 
 /*
@@ -53,7 +52,7 @@ const escopoDeEntrar = (id: string) => `entrar:${id}`;
 
 export function useCreateBattle() {
   const queryClient = useQueryClient();
-  const [chaves] = useState(() => criarChaves(new Map()));
+  const [chaves] = useState(() => chavesDaBatalha(queryClient));
 
   return useMutation({
     mutationFn: (corpo: BattleCreateBody) =>
@@ -68,7 +67,7 @@ export function useCreateBattle() {
 
 export function useJoinBattle() {
   const queryClient = useQueryClient();
-  const [chaves] = useState(() => criarChaves(new Map()));
+  const [chaves] = useState(() => chavesDaBatalha(queryClient));
 
   return useMutation({
     mutationFn: async (idBruto: string) => {
@@ -86,7 +85,7 @@ export function useJoinBattle() {
 
 export function useStartBattle() {
   const queryClient = useQueryClient();
-  const [chaves] = useState(() => criarChaves(new Map()));
+  const [chaves] = useState(() => chavesDaBatalha(queryClient));
 
   return useMutation({
     mutationFn: async (idBruto: string) => {
@@ -110,7 +109,7 @@ export function useStartBattle() {
 
 export function useLeaveBattle() {
   const queryClient = useQueryClient();
-  const [chaves] = useState(() => criarChaves(new Map()));
+  const [chaves] = useState(() => chavesDaBatalha(queryClient));
 
   return useMutation({
     mutationFn: async (idBruto: string) => {

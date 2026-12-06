@@ -3,7 +3,23 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { SessionUser } from "../../types/api";
 import { SESSION_KEY } from "../auth/sessionKey";
 import { chaveRecusada } from "../marketplace/idempotencia";
-import type { Chaves } from "../cases/chavePendente";
+import { type Chaves, criarChaves } from "../cases/chavePendente";
+
+const MEMORIAS = new WeakMap<QueryClient, Map<string, string>>();
+
+/**
+ * As chaves pendentes de todos os hooks de batalha de um `QueryClient`: o storage já é comum, e a
+ * reserva em memória também precisa ser, senão `sair` apaga a chave de `entrar` do storage e o
+ * hook de entrar a acha na memória dele (`chavePendente.ler` cai nela).
+ */
+export function chavesDaBatalha(queryClient: QueryClient): Chaves {
+  let memoria = MEMORIAS.get(queryClient);
+  if (!memoria) {
+    memoria = new Map();
+    MEMORIAS.set(queryClient, memoria);
+  }
+  return criarChaves(memoria);
+}
 
 /**
  * Apaga a chave pendente de `(jogador, escopo)`. Usado por quem DESFAZ o efeito de uma operação
