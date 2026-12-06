@@ -73,7 +73,7 @@ function Formulario({ roomId }: { roomId: string }) {
     criar.mutate(
       { room_id: roomId, case_id: escolhida.id, rounds: rodadas, max_players: jogadores },
       {
-        onSuccess: (batalha) => navigate(`/batalhas/${batalha.id}`),
+        onSuccess: (batalha) => navigate(`/batalhas/${batalha.id}x`),
         onError: (e) => {
           setErro(e);
           // O servidor disse que a caixa não existe mais: manter a escolha deixaria o botão ligado
