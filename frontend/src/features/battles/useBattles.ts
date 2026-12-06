@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { getBattle, getRoomBattles } from "../../services/battles";
 import { ApiError } from "../../services/http";
+import type { BattleDetail } from "../../types/api";
 
 /** Raiz de toda leitura de batalha: invalidar por ela relê a lista e o detalhe. */
 export const BATTLES_ROOT_KEY = ["battles"] as const;
@@ -25,8 +26,18 @@ export function useRoomBattles(roomId: string) {
   });
 }
 
-/** O detalhe de uma batalha. Sem polling: o intervalo é decisão da tela. */
-export function useBattle(id: string) {
+/** De quanto em quanto tempo o lobby aberto é relido (HIPÓTESE: nada foi medido). */
+export const INTERVALO_DO_LOBBY_MS = 10_000;
+
+/** ESQUELETO (5.2d, PR 2a): nunca acompanha. */
+export function intervaloDoLobby(batalha: BattleDetail | undefined): number | false {
+  void batalha;
+  return false;
+}
+
+/** O detalhe de uma batalha. Só acompanha (polling) quando a tela pede. */
+export function useBattle(id: string, opcoes: { acompanhar?: boolean } = {}) {
+  void opcoes;
   return useQuery({
     queryKey: battleKey(id),
     queryFn: () => getBattle(id),
