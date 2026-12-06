@@ -66,7 +66,7 @@ export async function executarComChave<T>(
   const usuario = jogadorDaSessao(queryClient);
   // `crypto.randomUUID` só existe em contexto seguro (HTTPS ou localhost): em HTTP puro lança
   // `TypeError` aqui, antes de gravar, e a tela mostra o texto genérico (mesmo limite de `useOpenCase`).
-  const chave = chaves.ler(usuario, escopo) ?? crypto.randomUUID();
+  const chave = (chaves.ler(usuario, escopo), crypto.randomUUID());
   chaves.gravar(usuario, escopo, chave);
 
   try {
