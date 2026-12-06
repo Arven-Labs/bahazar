@@ -166,7 +166,7 @@ function Lobby({ id }: { id: string }) {
       {encerrou === null && b.status === "resolved" && b.winner && (
         <p className="text-sm">{`Vencedor: ${b.winner}`}</p>
       )}
-      {encerrou === null && b.status === "resolved" && <ResultadoDaBatalha batalha={b} />}
+      {encerrou === null && <ResultadoDaBatalha batalha={b} />}
       {encerrou === null && b.status === "cancelled" && (
         <p className="text-sm">Batalha cancelada.</p>
       )}
