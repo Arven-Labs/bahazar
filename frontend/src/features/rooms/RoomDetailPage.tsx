@@ -7,6 +7,7 @@ import { ConfirmButton } from "../../components/ui/ConfirmButton";
 import { ApiError } from "../../services/http";
 import { leaveRoom } from "../../services/rooms";
 import type { Room } from "../../types/api";
+import BatalhasDoGrupo from "../battles/BatalhasDoGrupo";
 import InvitesSection from "./InvitesSection";
 import RenameRoomForm from "./RenameRoomForm";
 import { PAPEL, ROOMS_LIST_KEY, membersKey, podeGerenciar, roomKey, useMembers, useRoom } from "./useRooms";
@@ -129,6 +130,8 @@ export default function RoomDetailPage() {
           </>
         )}
       </Secao>
+
+      <BatalhasDoGrupo roomId={grupo.id} />
 
       {podeGerenciar(grupo.role) && (
         <Secao id="sec-renomear" titulo="Renomear grupo">

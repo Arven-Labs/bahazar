@@ -106,7 +106,10 @@ describe("BatalhaPage: o lobby", () => {
     expect(screen.getByText("Criada por ana_01")).toBeInTheDocument();
     expect(screen.getByText(NOTA_DE_24H)).toBeInTheDocument();
     const jogadores = within(screen.getByRole("list", { name: "Jogadores" })).getAllByRole("listitem");
-    expect(jogadores.map((j) => j.textContent)).toEqual(["ana_01", "bia_02"]);
+    // O avatar põe a inicial dentro do `li` (decorativa, aria-hidden): confere o nome, não o texto todo.
+    expect(jogadores).toHaveLength(2);
+    expect(jogadores[0]).toHaveTextContent("ana_01");
+    expect(jogadores[1]).toHaveTextContent("bia_02");
   });
 
   // Quem vê o quê: o papel sai do `username` da sessão contra `creator` e `players` do detalhe.

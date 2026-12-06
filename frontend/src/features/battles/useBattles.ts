@@ -29,18 +29,23 @@ export function useRoomBattles(roomId: string) {
 /** De quanto em quanto tempo o lobby aberto é relido (HIPÓTESE: nada foi medido). */
 export const INTERVALO_DO_LOBBY_MS = 10_000;
 
-/** ESQUELETO (5.2d, PR 2a): nunca acompanha. */
+/**
+ * Só um lobby aberto é relido sozinho; qualquer estado final (ou ainda sem dado) devolve `false`,
+ * que desliga o polling do TanStack.
+ */
 export function intervaloDoLobby(batalha: BattleDetail | undefined): number | false {
-  void batalha;
-  return false;
+  return batalha?.status === "lobby" ? INTERVALO_DO_LOBBY_MS : false;
 }
 
-/** O detalhe de uma batalha. Só acompanha (polling) quando a tela pede. */
+/**
+ * O detalhe de uma batalha. Só acompanha (polling) quando a tela pede; com a aba oculta o
+ * TanStack pausa (`refetchIntervalInBackground` é `false` por padrão).
+ */
 export function useBattle(id: string, opcoes: { acompanhar?: boolean } = {}) {
-  void opcoes;
   return useQuery({
     queryKey: battleKey(id),
     queryFn: () => getBattle(id),
     retry: tentarDeNovo,
+    refetchInterval: opcoes.acompanhar ? (query) => intervaloDoLobby(query.state.data) : false,
   });
 }
