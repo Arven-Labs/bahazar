@@ -25,6 +25,7 @@ from django.utils import timezone
 
 from apps.battles import rules, services
 from apps.battles.models import Battle, BattlePlayer, BattleRound, BattleStatus
+from apps.catalog.models import Skin
 from apps.economy.models import IdempotencyRecord, Wallet, WalletTransaction
 from apps.economy.services import ensure_wallet
 from apps.rooms.models import MemberStatus, Room, RoomMember
@@ -199,6 +200,21 @@ def test_o_detalhe_da_batalha_resolvida_traz_o_total_de_cada_jogador(
     assert _totais(corpo) == {"ana_01": 900, "bruno_02": 200}
     assert all(set(p) == {"username", "avatar", "total"} for p in corpo["players"])
     assert corpo["winner"] == "ana_01"
+
+
+def test_o_total_nao_muda_quando_o_preco_de_referencia_da_skin_muda_depois(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """O total sai do `value` gravado na rodada (o preço da hora do sorteio), não do preço de hoje
+    da skin (que o importer muda): a cara passa de 800 para 50 e os totais seguem 900 e 200, os que
+    decidiram o vencedor."""
+    m = montar_inicio(cena, monkeypatch, {cena.ana: [CARA, BARATA], cena.bruno: [BARATA, BARATA]})
+    services.start_battle(cena.ana, m.batalha.pk, idempotency_key=chave())
+    Skin.objects.filter(pk=m.c.cara.pk).update(reference_price=50)
+
+    corpo = logado(cena.carla).get(url_de(m.batalha.pk)).json()
+
+    assert _totais(corpo) == {"ana_01": 900, "bruno_02": 200}
 
 
 def test_cada_total_soma_so_as_rodadas_do_proprio_jogador(

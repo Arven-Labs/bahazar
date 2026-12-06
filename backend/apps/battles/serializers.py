@@ -5,8 +5,8 @@ AQUI, antes de qualquer consulta. Campo que a API não define é recusado, nunca
 (SEGURANCA §8): preço, vencedor, criador e status moram no servidor. Só a FORMA é conferida aqui; o
 intervalo de rodadas e de jogadores é regra do serviço (`rules`), para ela viver num lugar só.
 
-A saída mostra os jogadores só pelo nome e pelo avatar, como `rooms` mostra os membros (sem e-mail
-e sem id).
+A saída mostra os jogadores só pelo nome, pelo avatar e pelo total (como `rooms` mostra os membros,
+sem e-mail e sem id).
 """
 
 import re
@@ -132,7 +132,7 @@ def battle_data(batalha: Battle) -> dict[str, Any]:
     rodadas = sorted(batalha.round_results.all(), key=lambda r: (r.user_id, r.round_number))
     # O total de cada jogador é a soma do `value` gravado nas rodadas dele: o mesmo dado que decidiu
     # o vencedor (`rules.leaders`). Sem rodada (lobby, cancelada) o jogador não tem total: `None`.
-    totais: dict[Any, int] = {}
+    totais: dict[uuid.UUID, int] = {}
     for r in rodadas:
         totais[r.user_id] = totais.get(r.user_id, 0) + r.value
     return {
