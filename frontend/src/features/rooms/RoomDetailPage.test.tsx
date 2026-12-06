@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { B1, LISTA, RESUMO, SALA1 } from "../../test/batalhas";
 import { mockFetch } from "../../test/fetchMock";
 import {
   invitesRoute,
@@ -226,6 +227,25 @@ describe("RoomDetailPage", () => {
       expect(screen.getByRole("alert")).toHaveTextContent(
         "Não foi possível carregar os membros. Tente novamente.",
       ),
+    );
+  });
+
+  it("mostra a seção Batalhas com as batalhas do grupo e o link para cada lobby", async () => {
+    const sala = { ...SALA_DONO, id: SALA1 };
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [roomRoute(SALA1)]: { status: 200, body: sala },
+      [membersRoute(SALA1)]: { status: 200, body: MEMBROS_DA_S1 },
+      [invitesRoute(SALA1)]: { status: 200, body: [] },
+      [LISTA(SALA1)]: { status: 200, body: [RESUMO] },
+    });
+
+    renderApp(`/grupos/${SALA1}`);
+
+    const batalhas = await screen.findByRole("region", { name: "Batalhas" });
+    expect(await within(batalhas).findByRole("link", { name: "Caixa Fênix" })).toHaveAttribute(
+      "href",
+      `/batalhas/${B1}`,
     );
   });
 });

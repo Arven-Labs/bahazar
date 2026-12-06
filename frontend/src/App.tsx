@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from "react-router";
 
 import Header from "./components/layout/Header";
+import BatalhaPage from "./features/battles/BatalhaPage";
 import CaixasPage from "./features/cases/CaixasPage";
 import LoginPage from "./features/auth/LoginPage";
 import RequireAuth from "./features/auth/RequireAuth";
@@ -55,6 +56,14 @@ export default function App() {
           element={
             <RequireAuth>
               <RoomDetailPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/batalhas/:battleId"
+          element={
+            <RequireAuth>
+              <BatalhaPage />
             </RequireAuth>
           }
         />

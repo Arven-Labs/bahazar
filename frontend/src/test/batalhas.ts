@@ -35,6 +35,26 @@ export const RESUMO: BattleSummary = {
   is_player: true,
 };
 
+/** O lobby da `RESUMO` em detalhe: a ana (criadora) e a bia, 2 de 4 vagas, 3 rodadas, entrada de US$ 60,00. */
+export const DETALHE_LOBBY: BattleDetail = {
+  id: B1,
+  room_id: SALA1,
+  case: { id: C1, name: "Caixa Fênix", price: 2000 },
+  rounds: 3,
+  max_players: 4,
+  status: "lobby",
+  entry_price: 6000,
+  creator: "ana_01",
+  created_at: "2026-12-05T12:00:00Z",
+  players: [
+    { username: "ana_01", avatar: "ember" },
+    { username: "bia_02", avatar: "glacier" },
+  ],
+  winner: null,
+  tiebreak_roll: null,
+  results: [],
+};
+
 export const DETALHE_RESOLVIDA: BattleDetail = {
   id: B1,
   room_id: SALA1,
