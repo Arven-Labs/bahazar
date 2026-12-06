@@ -123,7 +123,7 @@ function Lobby({ id }: { id: string }) {
 
   // O erro e o aviso falam do lobby aberto: depois da virada (finalizada, cancelada em outra aba)
   // seriam falsos, e nada mais os apagaria.
-  const mostraErro = erro !== null && b.status === "lobby";
+  const mostraErro = erro !== null;
   const mensagem = mostraErro ? mensagemDoErro(erro) : null;
   const aviso =
     mostraErro && erro instanceof ApiError && erro.code !== null
