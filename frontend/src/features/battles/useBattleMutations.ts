@@ -95,7 +95,7 @@ export function useStartBattle() {
   return useMutation({
     mutationFn: async (idBruto: string) => {
       const id = idNoCaminho(idBruto);
-      return executarComChave(queryClient, chaves, `iniciar:${id}`, (chave) =>
+      return executarComChave(queryClient, chaves, escopoDeEntrar(id), (chave) =>
         startBattle(id, chave),
       );
     },
