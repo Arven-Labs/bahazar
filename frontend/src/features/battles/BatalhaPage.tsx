@@ -117,8 +117,7 @@ function Lobby({ id }: { id: string }) {
     entrar.isPending ||
     sair.isPending ||
     cancelar.isPending ||
-    iniciar.isPending ||
-    iniciar.isSuccess;
+    iniciar.isPending;
   const pouca = b.players.length < 2;
 
   // O erro e o aviso falam do lobby aberto: depois da virada (finalizada, cancelada em outra aba)
