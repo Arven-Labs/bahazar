@@ -39,7 +39,7 @@ export function intervaloDoLobby(
   batalha: BattleDetail | undefined,
   erro: Error | null = null,
 ): number | false {
-  if (erro instanceof ApiError && [401, 403, 404].includes(erro.status)) return false;
+  if (erro instanceof ApiError && [401, 403].includes(erro.status)) return false;
   return batalha?.status === "lobby" ? INTERVALO_DO_LOBBY_MS : false;
 }
 
