@@ -7,12 +7,12 @@ import { Button } from "../../components/ui/button";
 import { ConfirmButton } from "../../components/ui/ConfirmButton";
 import { formatUsd } from "../../lib/money";
 import { ApiError } from "../../services/http";
-import { idNoCaminho } from "../../services/battles";
 import type { BattleDetail, BattleStatus } from "../../types/api";
 import { useSession } from "../auth/useSession";
 import { INVENTORY_ROOT_KEY } from "../inventory/useInventory";
 import { TRANSACTIONS_ROOT_KEY } from "../wallet/useTransactions";
 import { WALLET_KEY } from "../wallet/useWallet";
+import { idValido } from "./idValido";
 import { mensagemDoErro } from "./mensagens";
 import {
   useCancelBattle,
@@ -43,15 +43,6 @@ const AVISO_POR_CODIGO = new Map([
   ["insufficient_funds", AVISO_SEM_SALDO],
   ["player_not_eligible", AVISO_SEM_ELEGIBILIDADE],
 ]);
-
-function idValido(id: string): boolean {
-  try {
-    idNoCaminho(id);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 /** `erro` é um erro da leitura (vira o texto fixo da tabela) ou, já pronto, o texto a mostrar. */
 function SemAcesso({ erro }: { erro: unknown }) {
