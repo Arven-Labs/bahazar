@@ -21,7 +21,6 @@ export function useRoomBattles(roomId: string) {
   return useQuery({
     queryKey: roomBattlesKey(roomId),
     queryFn: () => getRoomBattles(roomId),
-    retry: tentarDeNovo,
   });
 }
 
@@ -30,6 +29,6 @@ export function useBattle(id: string) {
   return useQuery({
     queryKey: battleKey(id),
     queryFn: () => getBattle(id),
-    retry: tentarDeNovo,
+    retry: Boolean(tentarDeNovo) && undefined,
   });
 }
