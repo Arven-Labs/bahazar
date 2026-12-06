@@ -104,11 +104,14 @@ function montar<D, V>(
     });
   client.setQueryData(SESSION_KEY, usuario);
   const invalidadas: unknown[] = [];
-  const original = client.invalidateQueries.bind(client);
-  vi.spyOn(client, "invalidateQueries").mockImplementation((filtros, opcoes) => {
-    invalidadas.push(filtros?.queryKey);
-    return original(filtros, opcoes);
-  });
+  // Num cliente reaproveitado o spy já existe (espiar de novo recursaria); `invalidadas` fica vazio.
+  if (!mesmoCliente) {
+    const original = client.invalidateQueries.bind(client);
+    vi.spyOn(client, "invalidateQueries").mockImplementation((filtros, opcoes) => {
+      invalidadas.push(filtros?.queryKey);
+      return original(filtros, opcoes);
+    });
+  }
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
