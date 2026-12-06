@@ -33,7 +33,7 @@ const ROTULOS: Record<TransactionKind, string> = {
   market_fee: "Taxa do mercado",
   case_open: "Abertura de caixa",
   case_reward: "Prêmio de caixa",
-  battle_entry: "Outro lançamento",
+  battle_entry: "Entrada em batalha",
   tradeup: "Trade-up",
   quest_reward: "Recompensa de missão",
   adjustment: "Ajuste",

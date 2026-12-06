@@ -1,49 +1,120 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 
-import type { BattleCreateBody, BattleRef } from "../../types/api";
+import {
+  cancelBattle,
+  createBattle,
+  idNoCaminho,
+  joinBattle,
+  leaveBattle,
+  startBattle,
+} from "../../services/battles";
+import type { BattleCreateBody } from "../../types/api";
+import { criarChaves } from "../cases/chavePendente";
+import { INVENTORY_ROOT_KEY } from "../inventory/useInventory";
+import { TRANSACTIONS_ROOT_KEY } from "../wallet/useTransactions";
+import { WALLET_KEY } from "../wallet/useWallet";
+import { executarComChave } from "./executarComChave";
+import { BATTLES_ROOT_KEY } from "./useBattles";
 
-// ESQUELETO (Etapa D do PR 1 da 5.2d): nenhuma requisição, para os testes falharem por asserção.
-// (`void x` mantém o parâmetro "usado" para o ESLint, que não ignora o prefixo `_`.)
+/*
+ * As mutações da batalha. Criar, entrar e iniciar levam `Idempotency-Key` pendente por escopo
+ * (`executarComChave`); sair e cancelar não levam chave (o servidor não a pede e a operação é
+ * barata e repetível). Nenhuma tem `retry` (regra do ESLint): a retentativa é do jogador, com a
+ * mesma chave.
+ *
+ * Só INICIAR move saldo e itens (`_iniciar_sob_trava` debita cada jogador, `battle_entry`, e cria
+ * os itens do vencedor; apps/battles/services.py, lido em 2026-12-05). Criar e entrar não cobram.
+ * Todas relêem as batalhas também em ERRO: um timeout pode ter mudado a batalha no servidor. As
+ * leituras correm em segundo plano (`void`): a mutação termina quando o POST responde.
+ *
+ * Limite do servidor: depois que o registro do `run_once` expira, repetir a chave ao criar cria
+ * OUTRA batalha, e ao entrar (se a pessoa saiu no meio) entra de novo em silêncio
+ * (`services.py`, docstring do módulo). Chaves guardadas no `sessionStorage` por (jogador, escopo)
+ * morrem com a aba; o prefixo de armazenamento é o de `chavePendente` (cases), e os escopos daqui
+ * levam a operação na frente (`["criar", ...]`, `entrar:<id>`, `iniciar:<id>`), então entrar e
+ * iniciar a mesma batalha não compartilham chave, e nenhum colide com o escopo das caixas (um UUID).
+ */
+
+/** Escopo da chave de criar: o pedido INTEIRO, como o servidor o reconhece. */
+const escopoDeCriar = (c: BattleCreateBody) =>
+  JSON.stringify(["criar", c.room_id, c.case_id, c.rounds, c.max_players]);
 
 export function useCreateBattle() {
+  const queryClient = useQueryClient();
+  const [chaves] = useState(() => criarChaves(new Map()));
+
   return useMutation({
-    mutationFn: async (corpo: BattleCreateBody): Promise<BattleRef> => {
-      void corpo;
-      return { id: "" };
+    mutationFn: (corpo: BattleCreateBody) =>
+      executarComChave(queryClient, chaves, escopoDeCriar(corpo), (chave) =>
+        createBattle(corpo, chave),
+      ),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: BATTLES_ROOT_KEY });
     },
   });
 }
 
 export function useJoinBattle() {
+  const queryClient = useQueryClient();
+  const [chaves] = useState(() => criarChaves(new Map()));
+
   return useMutation({
-    mutationFn: async (id: string): Promise<BattleRef> => {
-      void id;
-      return { id: "" };
+    mutationFn: async (idBruto: string) => {
+      // Antes de tocar nas chaves: id inválido lança aqui e não deixa entrada nem gera chave.
+      const id = idNoCaminho(idBruto);
+      return executarComChave(queryClient, chaves, `entrar:${id}`, (chave) =>
+        joinBattle(id, chave),
+      );
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: BATTLES_ROOT_KEY });
     },
   });
 }
 
 export function useStartBattle() {
+  const queryClient = useQueryClient();
+  const [chaves] = useState(() => criarChaves(new Map()));
+
   return useMutation({
-    mutationFn: async (id: string): Promise<BattleRef> => {
-      void id;
-      return { id: "" };
+    mutationFn: async (idBruto: string) => {
+      const id = idNoCaminho(idBruto);
+      return executarComChave(queryClient, chaves, `iniciar:${id}`, (chave) =>
+        startBattle(id, chave),
+      );
+    },
+    onSettled: () => {
+      // Iniciar cobra a entrada e entrega os itens: saldo, extrato e inventário também, e em
+      // ERRO também (um timeout pode ter cobrado).
+      void Promise.all([
+        queryClient.invalidateQueries({ queryKey: BATTLES_ROOT_KEY }),
+        queryClient.invalidateQueries({ queryKey: WALLET_KEY }),
+        queryClient.invalidateQueries({ queryKey: TRANSACTIONS_ROOT_KEY }),
+        queryClient.invalidateQueries({ queryKey: INVENTORY_ROOT_KEY }),
+      ]);
     },
   });
 }
 
 export function useLeaveBattle() {
+  const queryClient = useQueryClient();
+
   return useMutation({
-    mutationFn: async (id: string): Promise<void> => {
-      void id;
+    mutationFn: (id: string) => leaveBattle(id),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: BATTLES_ROOT_KEY });
     },
   });
 }
 
 export function useCancelBattle() {
+  const queryClient = useQueryClient();
+
   return useMutation({
-    mutationFn: async (id: string): Promise<void> => {
-      void id;
+    mutationFn: (id: string) => cancelBattle(id),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: BATTLES_ROOT_KEY });
     },
   });
 }
