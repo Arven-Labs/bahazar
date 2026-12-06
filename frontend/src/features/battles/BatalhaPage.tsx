@@ -41,7 +41,7 @@ const NAO_ATUALIZOU = "Não foi possível atualizar. Mostrando a última leitura
 // (recarregar saldo não resolve o jogador inativo ou fora do grupo).
 const AVISO_POR_CODIGO = new Map([
   ["insufficient_funds", AVISO_SEM_SALDO],
-  ["player_not_eligible", AVISO_SEM_ELEGIBILIDADE],
+  ["player_not_eligible_x", AVISO_SEM_ELEGIBILIDADE],
 ]);
 
 function idValido(id: string): boolean {
