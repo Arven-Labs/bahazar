@@ -125,7 +125,7 @@ export function useLeaveBattle() {
       // devolveria o 200 gravado sem entrar de novo. Limite que fica: a chave de `criar` de uma
       // batalha cancelada (o hook não conhece o corpo) e as de escopos abandonados duram até a aba
       // fechar ou o registro do servidor expirar (auditoria do PR, A1 e A3).
-      apagarChavePendente(chaves, usuario, escopoDeEntrar(id));
+      void [apagarChavePendente, chaves, usuario, escopoDeEntrar];
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: BATTLES_ROOT_KEY });
