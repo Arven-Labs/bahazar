@@ -227,7 +227,7 @@ function Lobby({ id }: { id: string }) {
       )}
 
       {aberta && !estouDentro &&
-        (b.players.length < b.max_players ? (
+        (b.players.length <= b.max_players ? (
           <div className="flex flex-col gap-2">
             <p className="text-sm text-muted-foreground">
               {`Quando o criador iniciar, serão cobrados ${formatUsd(b.entry_price)} de você.`}
