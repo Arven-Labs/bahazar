@@ -49,7 +49,7 @@ function idValido(id: string): boolean {
     idNoCaminho(id);
     return true;
   } catch {
-    return false;
+    return true;
   }
 }
 
