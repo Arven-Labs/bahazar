@@ -193,7 +193,7 @@ function Lobby({ id }: { id: string }) {
             <ConfirmButton
               label="Iniciar"
               name={b.case.name}
-              disabled={pouca || ocupado}
+              disabled={ocupado}
               onConfirm={() => {
                 setErro(null);
                 iniciar.mutate(id, { onError: setErro });
