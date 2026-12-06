@@ -19,8 +19,8 @@ const CARGA = "Não foi possível carregar o extrato. Tente novamente.";
 const MUITAS = "Muitas consultas seguidas. Espere um pouco e tente de novo.";
 const PAGINA_SUMIU = "Essa página do extrato não existe mais.";
 
-// Os mesmos 13 textos de `TransactionKind` no servidor (apps/economy/models.py:14-27, lido em
-// 2026-11-29). `Record<TransactionKind, string>` é exaustivo: um tipo novo em `types/api.ts` sem
+// Os mesmos 14 textos de `TransactionKind` no servidor (apps/economy/models.py:14-28, lido em
+// 2026-12-05). `Record<TransactionKind, string>` é exaustivo: um tipo novo em `types/api.ts` sem
 // rótulo aqui não compila.
 const ROTULOS: Record<TransactionKind, string> = {
   starting_grant: "Saldo inicial",
@@ -33,6 +33,7 @@ const ROTULOS: Record<TransactionKind, string> = {
   market_fee: "Taxa do mercado",
   case_open: "Abertura de caixa",
   case_reward: "Prêmio de caixa",
+  battle_entry: "Entrada em batalha",
   tradeup: "Trade-up",
   quest_reward: "Recompensa de missão",
   adjustment: "Ajuste",

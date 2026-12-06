@@ -48,9 +48,11 @@ export interface DailyClaimResult {
 }
 
 /**
- * Natureza de uma linha do extrato: os 13 valores de `TransactionKind`
- * (apps/economy/models.py:14-27, lido em 2026-11-29). O servidor pode ganhar um valor novo sem o
+ * Natureza de uma linha do extrato: os 14 valores de `TransactionKind`
+ * (apps/economy/models.py:14-28, lido em 2026-12-05). O servidor pode ganhar um valor novo sem o
  * frontend saber: a tela trata o desconhecido (ver `features/wallet/TransactionsCard.tsx`).
+ * `battle_win` NÃO está aqui de propósito: é a origem do ITEM que o vencedor leva
+ * (`AcquiredVia.BATTLE_WIN`, apps/inventory/models.py:11), não um lançamento de saldo.
  */
 export type TransactionKind =
   | "starting_grant"
@@ -63,6 +65,7 @@ export type TransactionKind =
   | "market_fee"
   | "case_open"
   | "case_reward"
+  | "battle_entry"
   | "tradeup"
   | "quest_reward"
   | "adjustment";
@@ -317,6 +320,78 @@ export interface OpeningResult {
   price_paid: number;
   roll: number;
   ledger_group_id: string;
+}
+
+/** Estado da batalha de caixa (`BattleStatus`, apps/battles/models.py, lido em 2026-12-05). */
+export type BattleStatus = "lobby" | "resolved" | "cancelled";
+
+/**
+ * Um item de `GET /api/v1/rooms/<id>/battles/` (`battle_summary`, apps/battles/serializers.py, lido
+ * em 2026-12-05): a batalha SEM jogadores nem rodadas (o detalhe é `BattleDetail`). `entry_price` é
+ * o que cada jogador paga ao COMEÇAR (preço da caixa vezes as rodadas, em centavos de USD).
+ * `expired`: lobby com mais de 24 h, calculado pelo servidor; só o `start` o recusa (409
+ * `battle_expired`), o `join` hoje não confere a idade. `is_player`: quem pede está na batalha.
+ */
+export interface BattleSummary {
+  id: string;
+  room_id: string;
+  case: { id: string; name: string; price: number };
+  rounds: number;
+  max_players: number;
+  status: BattleStatus;
+  entry_price: number;
+  creator: string;
+  created_at: string;
+  player_count: number;
+  winner: string | null;
+  expired: boolean;
+  is_player: boolean;
+}
+
+/** Um jogador da batalha: só nome e avatar, sem e-mail nem id (`battle_data`). */
+export interface BattlePlayer {
+  username: string;
+  avatar: AvatarKey;
+}
+
+/** Uma rodada sorteada de um jogador (`battle_data`); `float_value` é TEXTO, como na abertura. */
+export interface BattleRoundResult {
+  username: string;
+  round_number: number;
+  roll: number;
+  skin: CaseDropSkin;
+  float_value: string;
+  value: number;
+}
+
+/** `GET /api/v1/battles/<id>/` (`battle_data`, apps/battles/serializers.py, lido em 2026-12-05). */
+export interface BattleDetail {
+  id: string;
+  room_id: string;
+  case: { id: string; name: string; price: number };
+  rounds: number;
+  max_players: number;
+  status: BattleStatus;
+  entry_price: number;
+  creator: string;
+  created_at: string;
+  players: BattlePlayer[];
+  winner: string | null;
+  tiebreak_roll: number | null;
+  results: BattleRoundResult[];
+}
+
+/** Corpo de `POST /api/v1/battles/`: preço, vencedor, criador e status moram no servidor. */
+export interface BattleCreateBody {
+  room_id: string;
+  case_id: string;
+  rounds: number;
+  max_players: number;
+}
+
+/** Resposta de criar (201), entrar (200) e iniciar (201): só o id da batalha. */
+export interface BattleRef {
+  id: string;
 }
 
 /** O que o frontend guarda do usuário da sessão (o allauth devolve mais campos). */
