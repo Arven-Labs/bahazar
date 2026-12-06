@@ -24,7 +24,8 @@ const POR_CODIGO = new Map([
   ["invalid_idempotency_key", CHAVE],
   ["idempotency_key_reused", CHAVE],
   ["idempotency_unavailable", "O servidor está ocupado. Tente de novo em instantes."],
-  ["not_room_member", "Você não faz parte deste grupo."],
+  // `NotRoomMember` também sai para grupo ARQUIVADO (`_membro_ativo`, services.py).
+  ["not_room_member", "Você não é membro ativo deste grupo, ou ele foi arquivado."],
   ["not_battle_creator", "Só quem criou a batalha pode fazer isso."],
   [
     "battle_not_found",
@@ -32,7 +33,10 @@ const POR_CODIGO = new Map([
   ],
   ["case_not_found", INDISPONIVEL],
   ["case_unavailable", INDISPONIVEL],
-  ["player_unavailable", "Um jogador não está disponível para esta ação."],
+  // O inativo é QUEM PEDE (o outro jogador inativo sai como `player_not_eligible`).
+  ["player_unavailable", "Sua conta não está disponível para esta ação."],
+  // 400 de corpo malformado (ex.: `rounds: 2.5`): `InvalidInput`, serializers.py.
+  ["invalid_body", "Confira os dados e tente de novo."],
   ["battle_not_in_lobby", "Esta batalha não está mais aberta."],
   ["battle_full", "A batalha já está cheia."],
   ["already_joined", "Você já está nesta batalha."],

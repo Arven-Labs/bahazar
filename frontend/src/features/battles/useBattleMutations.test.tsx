@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../../services/http";
+import { criarChaves } from "../cases/chavePendente";
 import {
   B1,
   B2,
@@ -96,6 +97,8 @@ function montar<D, V>(
   usuario: SessionUser | null = ANA,
   /** Outro hook da MESMA página (mesmo cliente, mesma memória de chaves): entrar e sair. */
   mesmoCliente?: QueryClient,
+  /** Faz toda releitura (`invalidateQueries`) ficar presa até a promessa resolver. */
+  leituraPresa?: Promise<void>,
 ) {
   const client =
     mesmoCliente ??
@@ -109,7 +112,7 @@ function montar<D, V>(
     const original = client.invalidateQueries.bind(client);
     vi.spyOn(client, "invalidateQueries").mockImplementation((filtros, opcoes) => {
       invalidadas.push(filtros?.queryKey);
-      return original(filtros, opcoes);
+      return leituraPresa ?? original(filtros, opcoes);
     });
   }
   const wrapper = ({ children }: { children: ReactNode }) => (
@@ -545,5 +548,180 @@ describe("useLeaveBattle e useCancelBattle: sem chave, sem custo", () => {
     await disparar("../x");
 
     expect(m.calls).toHaveLength(1);
+  });
+});
+
+// Provas que o `useOpenCase` já tem e a extração para `executarComChave` precisa repetir (revisão
+// do PR, I2 e I3): tentativas que se sobrepõem, jogador que muda, storage ausente ou quebrado.
+describe("executarComChave: tentativas que se sobrepõem e o ambiente que falha", () => {
+  const K_BIA = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+
+  function presa() {
+    let liberar: () => void = () => {};
+    const espera = new Promise<void>((resolve) => {
+      liberar = resolve;
+    });
+    return { espera, liberar: () => liberar() };
+  }
+
+  it("uma recusa de chave atrasada não apaga a chave de uma tentativa mais nova do mesmo corpo", async () => {
+    const { espera, liberar } = presa();
+    // 1 (presa, depois 422 da chave), 2 (reutiliza a chave e cria), 3 (chave nova, rede), 4 (reutiliza a 3).
+    const m = mockFetch({
+      [CRIAR]: sequencia(() => ({ ...ERRO_CHAVE_REUSADA(), wait: espera }), OK(B1), REDE, OK(B2)),
+    });
+    const { disparar, result } = montar(() => useCreateBattle());
+
+    let primeira: Promise<unknown> = Promise.resolve();
+    act(() => {
+      primeira = result.current.mutateAsync(CORPO).catch((e: unknown) => e);
+    });
+    await waitFor(() => expect(m.callsTo(CRIAR)).toHaveLength(1));
+    await disparar(CORPO); // 2
+    await disparar(CORPO); // 3
+    let erroDaPrimeira: unknown;
+    await act(async () => {
+      liberar();
+      erroDaPrimeira = await primeira;
+    });
+    expect(erroDaPrimeira).toMatchObject({ status: 422, code: "idempotency_key_reused" }); // premissa
+    await disparar(CORPO); // 4
+
+    const [k1, k2, k3, k4] = chavesDe(m, CRIAR);
+    expect(m.callsTo(CRIAR)).toHaveLength(4);
+    expect(k1).toMatch(UUID);
+    expect(k2).toBe(k1);
+    expect(k3).not.toBe(k1);
+    expect(k4).toBe(k3);
+  });
+
+  it("um sucesso atrasado não apaga a chave de uma tentativa mais nova do mesmo corpo", async () => {
+    const { espera, liberar } = presa();
+    const m = mockFetch({
+      [CRIAR]: sequencia(() => ({ status: 201, body: { id: B1 }, wait: espera }), OK(B1), REDE, OK(B2)),
+    });
+    const { disparar, result } = montar(() => useCreateBattle());
+
+    let primeira: Promise<unknown> = Promise.resolve();
+    act(() => {
+      primeira = result.current.mutateAsync(CORPO);
+    });
+    await waitFor(() => expect(m.callsTo(CRIAR)).toHaveLength(1));
+    await disparar(CORPO); // 2
+    await disparar(CORPO); // 3
+    let daPrimeira: unknown;
+    await act(async () => {
+      liberar();
+      daPrimeira = await primeira;
+    });
+    expect(daPrimeira).toEqual({ id: B1 }); // premissa: a 1 terminou em sucesso
+    await disparar(CORPO); // 4
+
+    const [k1, k2, k3, k4] = chavesDe(m, CRIAR);
+    expect(m.callsTo(CRIAR)).toHaveLength(4);
+    expect(k2).toBe(k1);
+    expect(k3).not.toBe(k1);
+    expect(k4).toBe(k3);
+  });
+
+  it("dois cliques ao mesmo tempo no mesmo corpo compartilham a chave", async () => {
+    const m = mockFetch({ [CRIAR]: sequencia(OK(B1), OK(B1)) });
+    const { result } = montar(() => useCreateBattle());
+
+    await act(async () => {
+      await Promise.all([result.current.mutateAsync(CORPO), result.current.mutateAsync(CORPO)]);
+    });
+
+    const [k1, k2] = chavesDe(m, CRIAR);
+    expect(m.callsTo(CRIAR)).toHaveLength(2);
+    expect(k1).toMatch(UUID);
+    expect(k2).toBe(k1);
+  });
+
+  it("sair com a sessão mudando em voo apaga a chave de quem enviou (Ana) e não toca a da Bia", async () => {
+    const doStorage = criarChaves(new Map());
+    doStorage.gravar(BIA.id, `entrar:${B1}`, K_BIA);
+    const { espera, liberar } = presa();
+    mockFetch({
+      [ENTRAR(B1)]: sequencia(REDE),
+      [SAIR(B1)]: () => ({ status: 204, wait: espera }),
+    });
+    const entrar = montar(() => useJoinBattle(), ANA);
+    await entrar.disparar(B1); // timeout: a chave da Ana fica pendente
+    expect(doStorage.ler(ANA.id, `entrar:${B1}`)).toMatch(UUID); // premissa
+    const sair = montar(() => useLeaveBattle(), ANA, entrar.client);
+
+    let saida!: Promise<unknown>;
+    act(() => {
+      saida = sair.result.current.mutateAsync(B1);
+    });
+    await waitFor(() => expect(sair.result.current.isPending).toBe(true));
+    sair.client.setQueryData(SESSION_KEY, BIA); // a sessão muda DEPOIS do envio
+    await act(async () => {
+      liberar();
+      await saida;
+    });
+
+    expect(doStorage.ler(ANA.id, `entrar:${B1}`)).toBeUndefined();
+    expect(doStorage.ler(BIA.id, `entrar:${B1}`)).toBe(K_BIA);
+  });
+
+  it("sair não apaga a chave pendente de iniciar a mesma batalha", async () => {
+    const m = mockFetch({
+      [INICIAR(B1)]: sequencia(REDE, OK()),
+      [SAIR(B1)]: sequencia(OK_204),
+    });
+    const iniciar = montar(() => useStartBattle());
+    await iniciar.disparar(B1);
+    const sair = montar(() => useLeaveBattle(), ANA, iniciar.client);
+    await sair.disparar(B1);
+
+    await iniciar.disparar(B1);
+
+    const [k1, k2] = chavesDe(m, INICIAR(B1));
+    expect(k1).toMatch(UUID);
+    expect(k2).toBe(k1);
+  });
+
+  it("sem jogador na sessão a chave dura só na memória: reutilizada na mesma montagem, fora do storage", async () => {
+    const m = mockFetch({ [CRIAR]: sequencia(REDE, OK()) });
+    const { disparar } = montar(() => useCreateBattle(), null);
+
+    await disparar(CORPO);
+    await disparar(CORPO);
+
+    const [k1, k2] = chavesDe(m, CRIAR);
+    expect(k1).toMatch(UUID);
+    expect(k2).toBe(k1);
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it("com o sessionStorage quebrado, dentro da mesma montagem a chave ainda é reutilizada", async () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("cota", "QuotaExceededError");
+    });
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new DOMException("negado", "SecurityError");
+    });
+    const m = mockFetch({ [CRIAR]: sequencia(REDE, OK()) });
+    const { disparar } = montar(() => useCreateBattle());
+
+    await disparar(CORPO);
+    await disparar(CORPO);
+
+    const [k1, k2] = chavesDe(m, CRIAR);
+    expect(k1).toMatch(UUID);
+    expect(k2).toBe(k1);
+  });
+
+  it("a mutação de iniciar NÃO espera as leituras: termina com o POST, mesmo com a releitura presa", async () => {
+    const { espera } = presa(); // nunca liberada: se a mutação a esperasse, o teste estouraria o prazo
+    mockFetch({ [INICIAR(B1)]: sequencia(OK()) });
+    const { disparar, result } = montar(() => useStartBattle(), ANA, undefined, espera);
+
+    await disparar(B1);
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.isPending).toBe(false);
   });
 });

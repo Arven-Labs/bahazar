@@ -110,7 +110,18 @@ describe("services/battles: o id no caminho", () => {
     expect(m.callsTo(DETALHE(B1))).toHaveLength(1);
   });
 
-  const INVALIDOS = ["", "x", "..", "../open", `${B1}/../${B2}`, `${B1}?x=1`];
+  // O UUID sem hífen vale no corpo de criar, mas o conversor de URL do Django não o casa; e o `$` do
+  // JS não casa antes de um `\n` final.
+  const INVALIDOS = [
+    "",
+    "x",
+    "..",
+    "../open",
+    `${B1}/../${B2}`,
+    `${B1}?x=1`,
+    B1.replaceAll("-", ""),
+    `${B1}\n`,
+  ];
 
   it.each([
     ["getBattle", (id: string) => getBattle(id)],

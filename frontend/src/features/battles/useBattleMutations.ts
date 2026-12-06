@@ -13,7 +13,12 @@ import type { BattleCreateBody } from "../../types/api";
 import { INVENTORY_ROOT_KEY } from "../inventory/useInventory";
 import { TRANSACTIONS_ROOT_KEY } from "../wallet/useTransactions";
 import { WALLET_KEY } from "../wallet/useWallet";
-import { apagarChavePendente, chavesDaBatalha, executarComChave } from "./executarComChave";
+import {
+  apagarChavePendente,
+  chavesDaBatalha,
+  executarComChave,
+  jogadorDaSessao,
+} from "./executarComChave";
 import { BATTLES_ROOT_KEY } from "./useBattles";
 
 /*
@@ -114,12 +119,13 @@ export function useLeaveBattle() {
   return useMutation({
     mutationFn: async (idBruto: string) => {
       const id = idNoCaminho(idBruto);
+      const usuario = jogadorDaSessao(queryClient); // ANTES do await (ver `jogadorDaSessao`)
       await leaveBattle(id);
       // Sair desfaz o entrar: uma chave de `entrar` que ficou pendente (timeout) reenviada depois
       // devolveria o 200 gravado sem entrar de novo. Limite que fica: a chave de `criar` de uma
       // batalha cancelada (o hook não conhece o corpo) e as de escopos abandonados duram até a aba
       // fechar ou o registro do servidor expirar (auditoria do PR, A1 e A3).
-      apagarChavePendente(queryClient, chaves, escopoDeEntrar(id));
+      apagarChavePendente(chaves, usuario, escopoDeEntrar(id));
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: BATTLES_ROOT_KEY });

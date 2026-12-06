@@ -26,9 +26,18 @@ export function chavesDaBatalha(queryClient: QueryClient): Chaves {
  * que tem chave (sair desfaz entrar): reenviar a chave velha devolveria o 200 gravado sem executar
  * nada, e a tela mostraria sucesso sem a pessoa estar na batalha (auditoria do PR, A1).
  */
-export function apagarChavePendente(queryClient: QueryClient, chaves: Chaves, escopo: string): void {
-  const usuario = queryClient.getQueryData<SessionUser | null>(SESSION_KEY)?.id ?? null;
+export function apagarChavePendente(
+  chaves: Chaves,
+  usuario: string | null,
+  escopo: string,
+): void {
   chaves.apagar(usuario, escopo);
+}
+
+/** O jogador da sessão no cache AGORA. Quem apaga uma chave depois de um `await` lê isto ANTES
+ * dele: se a sessão mudar com a requisição em voo, a chave a apagar é a de quem enviou. */
+export function jogadorDaSessao(queryClient: QueryClient): string | null {
+  return queryClient.getQueryData<SessionUser | null>(SESSION_KEY)?.id ?? null;
 }
 
 /**
@@ -54,7 +63,9 @@ export async function executarComChave<T>(
   escopo: string,
   enviar: (chave: string) => Promise<T>,
 ): Promise<T> {
-  const usuario = queryClient.getQueryData<SessionUser | null>(SESSION_KEY)?.id ?? null;
+  const usuario = jogadorDaSessao(queryClient);
+  // `crypto.randomUUID` só existe em contexto seguro (HTTPS ou localhost): em HTTP puro lança
+  // `TypeError` aqui, antes de gravar, e a tela mostra o texto genérico (mesmo limite de `useOpenCase`).
   const chave = chaves.ler(usuario, escopo) ?? crypto.randomUUID();
   chaves.gravar(usuario, escopo, chave);
 

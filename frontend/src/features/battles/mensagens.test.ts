@@ -18,7 +18,8 @@ const POR_CODIGO: Array<[number, string, string]> = [
   [400, "invalid_rounds", "O número de rodadas precisa ficar entre 1 e 5."],
   [400, "invalid_max_players", "O número de jogadores precisa ficar entre 2 e 4."],
   [400, "invalid_idempotency_key", CHAVE],
-  [403, "not_room_member", "Você não faz parte deste grupo."],
+  [400, "invalid_body", "Confira os dados e tente de novo."],
+  [403, "not_room_member", "Você não é membro ativo deste grupo, ou ele foi arquivado."],
   [403, "not_battle_creator", "Só quem criou a batalha pode fazer isso."],
   [
     404,
@@ -26,7 +27,7 @@ const POR_CODIGO: Array<[number, string, string]> = [
     "Não foi possível abrir esta batalha. Confira se você ainda faz parte do grupo.",
   ],
   [404, "case_not_found", INDISPONIVEL],
-  [409, "player_unavailable", "Um jogador não está disponível para esta ação."],
+  [409, "player_unavailable", "Sua conta não está disponível para esta ação."],
   [409, "case_unavailable", INDISPONIVEL],
   [409, "battle_not_in_lobby", "Esta batalha não está mais aberta."],
   [409, "battle_full", "A batalha já está cheia."],
@@ -50,8 +51,10 @@ const POR_CODIGO: Array<[number, string, string]> = [
 ];
 
 describe("mensagemDoErro: um texto por code, nunca o do servidor", () => {
-  it("são 20 codes conhecidos, e cada texto é o da tabela", () => {
-    expect(POR_CODIGO).toHaveLength(20);
+  // 20 classes de `BattleError` em services.py + `invalid_body` do serializer. O teste só prende a
+  // tabela ao código do front: um erro novo no back não o faz falhar (limite do que o front prova).
+  it("são 21 codes conhecidos, e cada texto é o da tabela", () => {
+    expect(POR_CODIGO).toHaveLength(21);
     const falhas = POR_CODIGO.filter(
       ([status, code, texto]) => mensagemDoErro(erro(status, code)) !== texto,
     ).map(([status, code, texto]) => `${status} ${code}: esperado "${texto}"`);

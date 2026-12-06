@@ -47,6 +47,27 @@ describe("useRoomBattles e useBattle", () => {
     expect(client.getQueryData(battleKey(B1))).toEqual(DETALHE_RESOLVIDA);
   });
 
+  // 404 (quem não pode ver a batalha ou o grupo) e 429 não mudam ao tentar de novo. O cliente aqui
+  // usa o retry PADRÃO do TanStack (3 tentativas, 1 s de espera): sem `retry: tentarDeNovo` no hook o
+  // erro demoraria segundos e o `waitFor` estouraria.
+  it.each([
+    ["useRoomBattles 404", () => useRoomBattles(SALA1), LISTA(SALA1), 404],
+    ["useBattle 404", () => useBattle(B1), DETALHE(B1), 404],
+    ["useRoomBattles 429", () => useRoomBattles(SALA1), LISTA(SALA1), 429],
+    ["useBattle 429", () => useBattle(B1), DETALHE(B1), 429],
+  ] as const)("%s: erro de cliente não é repetido", async (_n, hook, rota, status) => {
+    const m = mockFetch({ [rota]: { status } });
+    const client = new QueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(hook as () => { isError: boolean }, { wrapper });
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+
+    expect(m.callsTo(rota)).toHaveLength(1);
+  });
+
   it("as chaves de grupos e batalhas diferentes não colidem, e todas ficam sob a raiz", () => {
     const chaves = [roomBattlesKey(SALA1), roomBattlesKey(SALA2), battleKey(B1), battleKey(B2)];
 
