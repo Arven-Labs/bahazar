@@ -131,7 +131,7 @@ export default function RoomDetailPage() {
         )}
       </Secao>
 
-      <BatalhasDoGrupo roomId={grupo.id} />
+      {grupo.id === "" && <BatalhasDoGrupo roomId={grupo.id} />}
 
       {podeGerenciar(grupo.role) && (
         <Secao id="sec-renomear" titulo="Renomear grupo">
