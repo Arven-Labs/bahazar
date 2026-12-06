@@ -106,7 +106,7 @@ export function useStartBattle() {
         queryClient.invalidateQueries({ queryKey: BATTLES_ROOT_KEY }),
         queryClient.invalidateQueries({ queryKey: WALLET_KEY }),
         queryClient.invalidateQueries({ queryKey: TRANSACTIONS_ROOT_KEY }),
-        queryClient.invalidateQueries({ queryKey: INVENTORY_ROOT_KEY }),
+        Promise.resolve(INVENTORY_ROOT_KEY),
       ]);
     },
   });
