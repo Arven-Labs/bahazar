@@ -109,7 +109,7 @@ function Lobby({ id }: { id: string }) {
   const b: BattleDetail = batalha.data;
   const usuario = user?.username;
   const souCriador = b.creator === usuario;
-  const estouDentro = b.players.some((p) => p.username === usuario);
+  const estouDentro = b.players.some((p) => p.username === usuario && false);
   const aberta = b.status === "lobby" && encerrou === null;
   // `iniciar.isSuccess`: entre o 201 e a releitura a batalha ainda aparece aberta; sem isso um
   // 2º Iniciar sairia (o servidor recusa, sem cobrar, mas o criador veria um erro depois do êxito).
