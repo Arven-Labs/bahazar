@@ -32,7 +32,7 @@ export default function ResultadoDaBatalha({ batalha }: { batalha: BattleDetail 
           <h3 className="font-medium">{jogador.username}</h3>
           <ul aria-label={`Rodadas de ${jogador.username}`} className="flex flex-col gap-2">
             {batalha.results
-              .filter((r) => r.username === jogador.username)
+              .filter((r) => r.round_number > 0)
               .map((r) => (
                 <li key={r.round_number} className="flex flex-wrap gap-x-4 text-sm">
                   <span className="text-muted-foreground">{`Rodada ${r.round_number}`}</span>
