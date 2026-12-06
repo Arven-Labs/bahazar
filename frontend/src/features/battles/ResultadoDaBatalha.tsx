@@ -36,7 +36,7 @@ export default function ResultadoDaBatalha({ batalha }: { batalha: BattleDetail 
               .map((r) => (
                 <li key={r.round_number} className="flex flex-wrap gap-x-4 text-sm">
                   <span className="text-muted-foreground">{`Rodada ${r.round_number}`}</span>
-                  <span>{`${r.skin.weapon} ${r.skin.name} (${r.skin.rarity})`}</span>
+                  <span>{`${r.skin.name} (${r.skin.rarity})`}</span>
                   <span>{`Float: ${r.float_value}`}</span>
                   <span>{`Valor de referência: ${formatUsd(r.value)}`}</span>
                 </li>
