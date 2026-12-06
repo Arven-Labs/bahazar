@@ -96,7 +96,7 @@ function Formulario({ roomId }: { roomId: string }) {
 
       {/* Durante o envio nada do pedido muda (caixa, rodadas, jogadores, página): um erro tardio
           falaria da escolha antiga ao lado da nova. */}
-      <fieldset disabled={ocupado} className="flex min-w-0 flex-col gap-6">
+      <fieldset disabled={false} className="flex min-w-0 flex-col gap-6">
       <div className="flex flex-col gap-3">
         {caixas.isPending && <p className="text-sm text-muted-foreground">Carregando caixas.</p>}
         {caixas.isError && (
