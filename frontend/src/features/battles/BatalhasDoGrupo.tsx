@@ -37,7 +37,7 @@ export default function BatalhasDoGrupo({ roomId }: { roomId: string }) {
         <ul className="flex flex-col gap-3">
           {batalhas.data.map((b) => (
             <li key={b.id} className="flex flex-col gap-1">
-              <Link to={`/batalhas/${b.id}`} className="font-medium hover:underline">
+              <Link to={`/batalhas/${b.room_id}`} className="font-medium hover:underline">
                 {b.case.name}
               </Link>
               <span className="text-sm text-muted-foreground">
