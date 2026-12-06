@@ -155,7 +155,7 @@ function Formulario({ roomId }: { roomId: string }) {
               type="button"
               variant="outline"
               size="sm"
-              disabled={!dados.previous || caixas.isPlaceholderData}
+              disabled={!dados.previous}
               onClick={() => setPagina((p) => p - 1)}
             >
               Anterior
