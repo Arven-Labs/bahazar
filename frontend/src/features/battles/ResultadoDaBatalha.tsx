@@ -1,7 +1,51 @@
+import { formatUsd } from "../../lib/money";
 import type { BattleDetail } from "../../types/api";
 
-// ESQUELETO (5.2d, PR 3): compila e não mostra nada, para os testes falharem por asserção.
+const EMPATE = "Empate no total: o vencedor foi sorteado entre os líderes.";
+const ITENS = "Todos os itens sorteados foram para o inventário do vencedor.";
+
+/**
+ * O que saiu para cada jogador numa batalha finalizada. Sem total por jogador: quem soma é o
+ * servidor (`rules.leaders`), e o detalhe não o devolve; o cliente só formata (GUIDELINES 11).
+ *
+ * `results` vem na ordem do servidor (por `user_id` e rodada), que NÃO é a de entrada: o bloco de
+ * cada jogador segue `players`, e dentro dele as rodadas ficam na ordem recebida.
+ */
 export default function ResultadoDaBatalha({ batalha }: { batalha: BattleDetail }) {
-  void batalha;
-  return null;
+  // O servidor grava as rodadas junto com o fechamento: sem nenhuma, não há o que mostrar nem o que
+  // prometer sobre os itens.
+  if (batalha.results.length === 0) return null;
+
+  return (
+    <section
+      aria-labelledby="sec-resultado"
+      className="flex flex-col gap-4 rounded-lg border border-border bg-card p-6"
+    >
+      <h2
+        id="sec-resultado"
+        className="text-sm font-semibold uppercase tracking-wide text-muted-foreground"
+      >
+        Resultado
+      </h2>
+      {batalha.players.map((jogador) => (
+        <div key={jogador.username} className="flex flex-col gap-2">
+          <h3 className="font-medium">{jogador.username}</h3>
+          <ul aria-label={`Rodadas de ${jogador.username}`} className="flex flex-col gap-2">
+            {batalha.results
+              .filter((r) => r.username === jogador.username)
+              .map((r) => (
+                <li key={r.round_number} className="flex flex-wrap gap-x-4 text-sm">
+                  <span className="text-muted-foreground">{`Rodada ${r.round_number}`}</span>
+                  <span>{`${r.skin.weapon} ${r.skin.name} (${r.skin.rarity})`}</span>
+                  <span>{`Float: ${r.float_value}`}</span>
+                  <span>{`Valor de referência: ${formatUsd(r.value)}`}</span>
+                </li>
+              ))}
+          </ul>
+        </div>
+      ))}
+      {batalha.tiebreak_roll !== null && <p className="text-sm">{EMPATE}</p>}
+      <p className="text-sm text-muted-foreground">{ITENS}</p>
+    </section>
+  );
 }
