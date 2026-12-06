@@ -1,5 +1,220 @@
-// ESQUELETO (5.2d, PR 2b): compila e não mostra nada, para os testes falharem por asserção.
-// A implementação vem depois do vermelho lido.
+import { useState } from "react";
+import { Link, useNavigate, useParams } from "react-router";
+
+import { Button } from "../../components/ui/button";
+import { formatUsd } from "../../lib/money";
+import { ApiError } from "../../services/http";
+import type { GameCase } from "../../types/api";
+import { useCases } from "../cases/useCases";
+import { idValido } from "./idValido";
+import { mensagemDoErro } from "./mensagens";
+import { useCreateBattle } from "./useBattleMutations";
+
+const NOTA_DA_ENTRADA = "A entrada de cada jogador aparece no lobby, calculada pelo servidor.";
+const ESCOLHA = "Escolha uma caixa.";
+const CARGA = "Não foi possível carregar as caixas. Tente novamente.";
+const PAGINA_SUMIU = "Essa página não existe mais.";
+
+// O formulário só oferece estas faixas (as do servidor: `rules.rounds_are_valid` e
+// `max_players_are_valid`); o servidor as confere de novo.
+const RODADAS = [1, 2, 3, 4, 5];
+const JOGADORES = [2, 3, 4];
+
+/** A caixa que o jogador escolheu: o nome é lido no clique, a vitrine pode mudar depois. */
+interface Escolhida {
+  id: string;
+  nome: string;
+}
+
 export default function NovaBatalhaPage() {
-  return null;
+  const { roomId = "" } = useParams();
+  if (!idValido(roomId)) {
+    return (
+      <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-12">
+        <p role="alert" className="text-sm text-primary">
+          Endereço de grupo inválido.
+        </p>
+        <Link to="/grupos" className="text-sm hover:underline">
+          Voltar aos grupos
+        </Link>
+      </main>
+    );
+  }
+  return <Formulario key={roomId} roomId={roomId} />;
+}
+
+function Formulario({ roomId }: { roomId: string }) {
+  const navigate = useNavigate();
+  const [pagina, setPagina] = useState(1);
+  const caixas = useCases(pagina);
+  const criar = useCreateBattle();
+  const [escolhida, setEscolhida] = useState<Escolhida | null>(null);
+  const [rodadas, setRodadas] = useState(1);
+  const [jogadores, setJogadores] = useState(2);
+  const [erro, setErro] = useState<unknown>(null);
+
+  // Só um sucesso mostra caixas (um refetch que falha mantém `data`: ver `CaixasPage`).
+  const dados = caixas.isSuccess ? caixas.data : null;
+  const status = caixas.error instanceof ApiError ? caixas.error.status : null;
+  const paginaSumiu = status === 404 && pagina > 1;
+
+  function escolher(caixa: GameCase) {
+    setErro(null);
+    setEscolhida({ id: caixa.id, nome: caixa.name });
+  }
+
+  function enviar() {
+    if (escolhida === null) return;
+    setErro(null);
+    criar.mutate(
+      { room_id: roomId, case_id: escolhida.id, rounds: rodadas, max_players: jogadores },
+      { onSuccess: (batalha) => navigate(`/batalhas/${batalha.id}`), onError: setErro },
+    );
+  }
+
+  return (
+    <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-12">
+      <h1 className="text-2xl font-bold tracking-tight">Nova batalha</h1>
+      <Link to={`/grupos/${roomId}`} className="text-sm hover:underline">
+        Voltar ao grupo
+      </Link>
+      <p className="text-sm text-muted-foreground">{NOTA_DA_ENTRADA}</p>
+
+      <fieldset className="flex flex-col gap-3">
+        <legend className="mb-2 text-sm font-semibold">Caixa</legend>
+        {caixas.isPending && <p className="text-sm text-muted-foreground">Carregando caixas.</p>}
+        {caixas.isError && (
+          <div className="flex flex-col items-start gap-3">
+            <p role="alert" className="text-sm text-primary">
+              {paginaSumiu ? PAGINA_SUMIU : CARGA}
+            </p>
+            <div className="flex gap-2">
+              {/* Retentar uma página que sumiu (404 depois da 1ª) não ajuda: só voltar à primeira. */}
+              {!paginaSumiu && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={caixas.isFetching}
+                  onClick={() => void caixas.refetch()}
+                >
+                  Tentar novamente
+                </Button>
+              )}
+              {pagina > 1 && (
+                <Button type="button" variant="outline" size="sm" onClick={() => setPagina(1)}>
+                  Voltar à primeira página
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
+        {dados?.results.length === 0 && (
+          <p className="text-sm text-muted-foreground">Nenhuma caixa à venda.</p>
+        )}
+        {dados?.results.map((caixa) => (
+          <label
+            key={caixa.id}
+            className="flex items-center gap-3 rounded-lg border border-border bg-card p-4"
+          >
+            <input
+              type="radio"
+              name="caixa"
+              checked={escolhida?.id === caixa.id}
+              onChange={() => escolher(caixa)}
+            />
+            <span>{`${caixa.name} ${formatUsd(caixa.price)}`}</span>
+          </label>
+        ))}
+        {/* Enquanto a página pedida carrega, `keepPreviousData` deixa a anterior na tela com o
+            `next` e o `previous` DELA: sem travar, dois cliques pulariam uma página. */}
+        {dados && (dados.next || dados.previous) && (
+          <nav aria-label="Páginas" className="flex gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!dados.previous || caixas.isPlaceholderData}
+              onClick={() => setPagina((p) => p - 1)}
+            >
+              Anterior
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!dados.next || caixas.isPlaceholderData}
+              onClick={() => setPagina((p) => p + 1)}
+            >
+              Próxima
+            </Button>
+          </nav>
+        )}
+      </fieldset>
+
+      <div className="flex flex-wrap gap-6">
+        <div className="flex flex-col gap-1">
+          <label htmlFor="rodadas" className="text-sm font-semibold">
+            Rodadas
+          </label>
+          <select
+            id="rodadas"
+            value={rodadas}
+            onChange={(e) => {
+              setErro(null);
+              setRodadas(Number(e.target.value));
+            }}
+            className="h-10 rounded-md border border-border bg-background px-3"
+          >
+            {RODADAS.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex flex-col gap-1">
+          <label htmlFor="jogadores" className="text-sm font-semibold">
+            Jogadores
+          </label>
+          <select
+            id="jogadores"
+            value={jogadores}
+            onChange={(e) => {
+              setErro(null);
+              setJogadores(Number(e.target.value));
+            }}
+            className="h-10 rounded-md border border-border bg-background px-3"
+          >
+            {JOGADORES.map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {escolhida ? (
+        <p className="text-sm">{`Caixa escolhida: ${escolhida.nome}`}</p>
+      ) : (
+        <p className="text-sm text-muted-foreground">{ESCOLHA}</p>
+      )}
+      {criar.isPending && (
+        <p aria-live="polite" className="text-sm text-muted-foreground">
+          Criando a batalha.
+        </p>
+      )}
+      {erro !== null && (
+        <p role="alert" className="text-sm text-primary">
+          {mensagemDoErro(erro)}
+        </p>
+      )}
+      <div>
+        <Button type="button" disabled={escolhida === null || criar.isPending} onClick={enviar}>
+          Criar batalha
+        </Button>
+      </div>
+    </main>
+  );
 }

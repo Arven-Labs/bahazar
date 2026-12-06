@@ -61,8 +61,9 @@ describe("NovaBatalhaPage: a tela", () => {
       `/grupos/${SALA1}`,
     );
     expect(screen.getByText(NOTA_DA_ENTRADA)).toBeInTheDocument();
-    expect(await caixa("Caixa Fênix")).toHaveAccessibleName(/US\$ 20,00/);
-    expect(await caixa("Caixa Gelo")).toHaveAccessibleName(/US\$ 0,05/);
+    // `\s` e não espaço: o `Intl` põe um espaço sem quebra depois de "US$".
+    expect(await caixa("Caixa Fênix")).toHaveAccessibleName(/US\$\s20,00/);
+    expect(await caixa("Caixa Gelo")).toHaveAccessibleName(/US\$\s0,05/);
   });
 
   it("começa com 1 rodada, 2 jogadores e o botão Criar desligado, pedindo a caixa", async () => {

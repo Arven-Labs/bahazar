@@ -25,6 +25,9 @@ export default function BatalhasDoGrupo({ roomId }: { roomId: string }) {
       >
         Batalhas
       </h2>
+      <Link to={`/grupos/${roomId}/batalhas/nova`} className="text-sm underline">
+        Nova batalha
+      </Link>
       {batalhas.isPending && <p className="text-sm text-muted-foreground">Carregando batalhas.</p>}
       {batalhas.isError && (
         // Sem `role="alert"`: a página do grupo já tem os seus avisos.
