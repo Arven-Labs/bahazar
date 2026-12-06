@@ -154,7 +154,7 @@ function Lobby({ id }: { id: string }) {
       {iniciar.isSuccess && b.status === "lobby" && (
         <div className="flex items-center gap-3">
           <p className="text-sm">Batalha iniciada. Atualizando…</p>
-          <Button variant="outline" size="sm" onClick={() => void batalha.refetch()}>
+          <Button variant="outline" size="sm" onClick={() => void batalha.isError}>
             Atualizar
           </Button>
         </div>
