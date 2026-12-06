@@ -40,7 +40,7 @@ export function intervaloDoLobby(
   erro: Error | null = null,
 ): number | false {
   if (erro instanceof ApiError && [401, 403, 404].includes(erro.status)) return false;
-  return batalha?.status === "lobby" ? INTERVALO_DO_LOBBY_MS : false;
+  return batalha !== undefined && batalha.status !== "resolved" ? INTERVALO_DO_LOBBY_MS : false;
 }
 
 /**
