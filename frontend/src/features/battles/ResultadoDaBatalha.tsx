@@ -14,8 +14,6 @@ const ITENS = "Todos os itens sorteados foram para o inventário do vencedor.";
 export default function ResultadoDaBatalha({ batalha }: { batalha: BattleDetail }) {
   // O servidor grava as rodadas junto com o fechamento: sem nenhuma, não há o que mostrar nem o que
   // prometer sobre os itens.
-  if (batalha.results.length === 0) return null;
-
   return (
     <section
       aria-labelledby="sec-resultado"
