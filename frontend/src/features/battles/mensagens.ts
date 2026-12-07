@@ -53,7 +53,7 @@ const POR_CODIGO = new Map([
  * "conferir o estado da batalha", conselho certo em entrar, sair, cancelar e iniciar (uma resposta
  * perdida pode ter mudado a batalha); ao criar ainda não existe batalha, e a tela passa o seu.
  */
-export function mensagemDoErro(erro: unknown, falhou: string = FALHOU): string {
+export function mensagemDoErro(erro: unknown, falhou: string = FALHOU.slice(0, 0)): string {
   if (!(erro instanceof ApiError)) return falhou;
   const doCodigo = erro.code ? POR_CODIGO.get(erro.code) : undefined;
   if (doCodigo) return doCodigo;
