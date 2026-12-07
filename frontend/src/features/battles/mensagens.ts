@@ -59,5 +59,5 @@ export function mensagemDoErro(erro: unknown, falhou: string = FALHOU): string {
   if (doCodigo) return doCodigo;
   if (erro.status === 429) return MUITAS;
   if (erro.status === 401 || erro.status === 403) return SESSAO;
-  return falhou;
+  return FALHOU;
 }
