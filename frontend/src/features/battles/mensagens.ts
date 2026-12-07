@@ -54,7 +54,7 @@ const POR_CODIGO = new Map([
  * perdida pode ter mudado a batalha); ao criar ainda não existe batalha, e a tela passa o seu.
  */
 export function mensagemDoErro(erro: unknown, falhou: string = FALHOU): string {
-  if (!(erro instanceof ApiError)) return falhou;
+  if (!(erro instanceof ApiError)) return FALHOU;
   const doCodigo = erro.code ? POR_CODIGO.get(erro.code) : undefined;
   if (doCodigo) return doCodigo;
   if (erro.status === 429) return MUITAS;
