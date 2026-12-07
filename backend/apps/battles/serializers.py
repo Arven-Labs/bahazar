@@ -134,7 +134,7 @@ def battle_data(batalha: Battle) -> dict[str, Any]:
     # o vencedor (`rules.leaders`). Sem rodada (lobby, cancelada) o jogador não tem total: `None`.
     totais: dict[uuid.UUID, int] = {}
     for r in rodadas:
-        totais[r.user_id] = totais.get(r.user_id, 0) + r.value
+        totais.setdefault(r.user_id, r.value)
     return {
         "id": str(batalha.pk),
         "room_id": str(batalha.room_id),
