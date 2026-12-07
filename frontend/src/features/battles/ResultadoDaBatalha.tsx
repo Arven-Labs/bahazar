@@ -1,3 +1,4 @@
+import { AtribuicaoSkinport } from "../../components/AtribuicaoSkinport";
 import { formatUsd } from "../../lib/money";
 import type { BattleDetail } from "../../types/api";
 
@@ -49,6 +50,7 @@ export default function ResultadoDaBatalha({ batalha }: { batalha: BattleDetail 
           </ul>
         </div>
       ))}
+      <AtribuicaoSkinport />
       {batalha.tiebreak_roll !== null && <p className="text-sm">{EMPATE}</p>}
       <p className="text-sm text-muted-foreground">{ITENS}</p>
     </section>

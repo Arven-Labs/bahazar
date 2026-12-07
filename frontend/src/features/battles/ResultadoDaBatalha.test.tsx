@@ -149,3 +149,54 @@ describe("ResultadoDaBatalha: o que saiu para cada jogador", () => {
     expect(container).toBeEmptyDOMElement();
   });
 });
+
+// ADR 0015, ponto 4: o valor de cada rodada é o `reference_price` da skin, que vem da Skinport, e
+// toda tela que o mostra diz isso. O preço da caixa (lobby, Nova batalha) é da plataforma e não pede.
+describe("ResultadoDaBatalha: atribuição do preço de referência (Skinport)", () => {
+  const skinport = () => screen.getAllByRole("link", { name: "Skinport" });
+
+  it("diz que o preço é 'via Skinport', com link para skinport.com que sai sem entregar a janela", () => {
+    renderizar(DETALHE_DUAS_RODADAS);
+
+    expect(screen.getByText(/Preço de referência via/)).toBeInTheDocument();
+    const [link] = skinport();
+    expect(link).toHaveAttribute("href", "https://skinport.com");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", expect.stringContaining("noopener"));
+  });
+
+  it("aparece uma vez no Resultado, não por jogador nem por rodada (2 jogadores × 2 rodadas)", () => {
+    renderizar(DETALHE_DUAS_RODADAS);
+
+    // Premissa: há 2 blocos de jogador e 4 rodadas na tela.
+    expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(2);
+    expect(screen.getAllByText(/Valor de referência:/)).toHaveLength(4);
+    expect(skinport()).toHaveLength(1);
+  });
+
+  it.each([
+    ["sem empate", DETALHE_DUAS_RODADAS],
+    ["com empate (tiebreak_roll = 1)", { ...DETALHE_EMPATE, tiebreak_roll: 1 }],
+  ])("aparece também %s", (_nome, batalha) => {
+    renderizar(batalha);
+
+    expect(skinport()).toHaveLength(1);
+  });
+
+  it("aparece mesmo quando o `total` de um jogador é nulo: as rodadas dele ainda mostram valor", () => {
+    const [ana, bia] = DETALHE_DUAS_RODADAS.players;
+
+    renderizar({ ...DETALHE_DUAS_RODADAS, players: [ana!, { ...bia!, total: null }] });
+
+    // Premissa: a linha de total do `bia_02` sumiu e o valor das rodadas dela continua.
+    expect(blocoDe("bia_02")).not.toHaveTextContent("Total de referência");
+    expect(within(blocoDe("bia_02")).getAllByText(/Valor de referência:/)).toHaveLength(2);
+    expect(skinport()).toHaveLength(1);
+  });
+
+  it("sem nenhuma rodada em `results`, não há valor na tela e nem a atribuição", () => {
+    renderizar({ ...DETALHE_RESOLVIDA, results: [] });
+
+    expect(screen.queryByRole("link", { name: "Skinport" })).not.toBeInTheDocument();
+  });
+});
