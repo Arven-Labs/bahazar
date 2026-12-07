@@ -55,13 +55,13 @@ const SESSION_CRIS = {
   },
 };
 
-const CRIS = { username: "cris_03", avatar: "verdant" as const };
+const CRIS = { username: "cris_03", avatar: "verdant" as const, total: null };
 const DETALHE_CHEIO: BattleDetail = {
   ...DETALHE_LOBBY,
   players: [
     ...DETALHE_LOBBY.players,
     CRIS,
-    { username: "davi_04", avatar: "violet" as const },
+    { username: "davi_04", avatar: "violet" as const, total: null },
   ],
 };
 
@@ -208,6 +208,7 @@ describe("BatalhaPage: iniciar (cobra a entrada de todos)", () => {
     // A releitura trouxe as rodadas: o Resultado aparece sem recarregar a página.
     expect(screen.getByRole("heading", { name: "Resultado" })).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "Rodadas de ana_01" })).toBeInTheDocument();
+    expect(screen.getByText("Total de referência: US$ 31,00")).toBeInTheDocument();
     const [chamada] = m.callsTo(INICIAR(B1));
     expect(m.callsTo(INICIAR(B1))).toHaveLength(1);
     expect(chamada!.body).toBeUndefined();
@@ -803,6 +804,8 @@ describe("BatalhaPage: o resultado da batalha finalizada", () => {
     const lista = screen.getByRole("list", { name: "Rodadas de bia_02" });
     expect(within(lista).getAllByRole("listitem")).toHaveLength(2);
     expect(lista).toHaveTextContent("AWP Asiimov (Covert)");
+    expect(screen.getByText("Total de referência: US$ 19,10")).toBeInTheDocument();
+    expect(screen.getByText("Total de referência: US$ 58,00")).toBeInTheDocument();
   });
 
   // `results` preenchido de propósito (o servidor só o preenche depois de resolvida): é o que isola o

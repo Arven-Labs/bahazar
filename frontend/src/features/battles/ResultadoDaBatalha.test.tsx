@@ -11,6 +11,8 @@ const EMPATE = "Empate no total: o vencedor foi sorteado entre os líderes.";
 const ITENS = "Todos os itens sorteados foram para o inventário do vencedor.";
 
 const renderizar = (batalha: BattleDetail) => renderComponent(<ResultadoDaBatalha batalha={batalha} />);
+// O bloco do jogador é o pai do `<h3>` com o nome dele.
+const blocoDe = (nome: string) => screen.getByRole("heading", { name: nome }).parentElement!;
 const rodadasDe = (nome: string) =>
   within(screen.getByRole("list", { name: `Rodadas de ${nome}` })).getAllByRole("listitem");
 
@@ -47,14 +49,43 @@ describe("ResultadoDaBatalha: o que saiu para cada jogador", () => {
     expect(bia[1]).toHaveTextContent("Valor de referência: US$ 27,00");
   });
 
-  it("a tela não faz conta de dinheiro: nenhum total por jogador aparece (nem 19,10 da ana nem 58,00 da bia)", () => {
+  it("mostra o total de referência de cada jogador, no bloco dele", () => {
     renderizar(DETALHE_DUAS_RODADAS);
 
-    // A tela está montada (o valor de UMA rodada aparece), mas nenhuma soma.
-    expect(screen.getAllByText(/US\$\s15,00/)).toHaveLength(1);
-    // 19,10 (ana), 58,00 (bia) e 77,10 (todas as rodadas).
-    expect(screen.queryByText(/US\$\s(19,10|58,00|77,10)/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/total|soma/i)).not.toBeInTheDocument();
+    // Ana: 15,00 + 4,10; bia: 31,00 + 27,00. Cada total só no bloco de quem o fez.
+    expect(within(blocoDe("ana_01")).getByText("Total de referência: US$ 19,10")).toBeInTheDocument();
+    expect(within(blocoDe("bia_02")).getByText("Total de referência: US$ 58,00")).toBeInTheDocument();
+    expect(blocoDe("ana_01")).not.toHaveTextContent("US$ 58,00");
+    expect(blocoDe("bia_02")).not.toHaveTextContent("US$ 19,10");
+  });
+
+  it("o total vem do campo `total` do servidor: a tela não soma as rodadas (GUIDELINES 11)", () => {
+    // O servidor diz 99,99 para a ana, e as rodadas dela somam 19,10: se a tela somasse, mostraria 19,10.
+    const [ana, bia] = DETALHE_DUAS_RODADAS.players;
+
+    renderizar({ ...DETALHE_DUAS_RODADAS, players: [{ ...ana!, total: 9999 }, bia!] });
+
+    expect(within(blocoDe("ana_01")).getByText("Total de referência: US$ 99,99")).toBeInTheDocument();
+    expect(screen.queryByText(/US\$\s19,10/)).not.toBeInTheDocument();
+  });
+
+  it("no empate, os dois totais iguais aparecem (US$ 56,00) junto da frase do sorteio", () => {
+    renderizar(DETALHE_EMPATE);
+
+    expect(within(blocoDe("ana_01")).getByText("Total de referência: US$ 56,00")).toBeInTheDocument();
+    expect(within(blocoDe("bia_02")).getByText("Total de referência: US$ 56,00")).toBeInTheDocument();
+    expect(screen.getByText(EMPATE)).toBeInTheDocument();
+  });
+
+  it("jogador com `total` nulo (dado corrompido) fica sem a linha de total, nunca com US$ 0,00; as rodadas e o total do outro seguem", () => {
+    const [ana, bia] = DETALHE_DUAS_RODADAS.players;
+
+    renderizar({ ...DETALHE_DUAS_RODADAS, players: [ana!, { ...bia!, total: null }] });
+
+    expect(within(blocoDe("ana_01")).getByText("Total de referência: US$ 19,10")).toBeInTheDocument();
+    expect(blocoDe("bia_02")).not.toHaveTextContent("Total de referência");
+    expect(blocoDe("bia_02")).not.toHaveTextContent("US$ 0,00");
+    expect(rodadasDe("bia_02")).toHaveLength(2);
   });
 
   it("diz que todos os itens foram para o inventário do vencedor", () => {

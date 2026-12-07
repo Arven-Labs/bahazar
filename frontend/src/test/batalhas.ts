@@ -47,8 +47,8 @@ export const DETALHE_LOBBY: BattleDetail = {
   creator: "ana_01",
   created_at: "2026-12-05T12:00:00Z",
   players: [
-    { username: "ana_01", avatar: "ember" },
-    { username: "bia_02", avatar: "glacier" },
+    { username: "ana_01", avatar: "ember", total: null },
+    { username: "bia_02", avatar: "glacier", total: null },
   ],
   winner: null,
   tiebreak_roll: null,
@@ -66,8 +66,8 @@ export const DETALHE_RESOLVIDA: BattleDetail = {
   creator: "ana_01",
   created_at: "2026-12-05T12:00:00Z",
   players: [
-    { username: "ana_01", avatar: "ember" },
-    { username: "bia_02", avatar: "glacier" },
+    { username: "ana_01", avatar: "ember", total: 1500 },
+    { username: "bia_02", avatar: "glacier", total: 3100 },
   ],
   winner: "bia_02",
   tiebreak_roll: null,
@@ -100,6 +100,11 @@ export const DETALHE_DUAS_RODADAS: BattleDetail = {
   ...DETALHE_RESOLVIDA,
   rounds: 2,
   entry_price: 4000,
+  // Os totais são a soma dos `value` abaixo (ana 1500 + 410, bia 3100 + 2700), como o servidor os dá.
+  players: [
+    { username: "ana_01", avatar: "ember", total: 1910 },
+    { username: "bia_02", avatar: "glacier", total: 5800 },
+  ],
   results: [
     {
       username: "bia_02",
@@ -146,6 +151,10 @@ export const DETALHE_EMPATE: BattleDetail = {
   ...DETALHE_DUAS_RODADAS,
   winner: "ana_01",
   tiebreak_roll: 0,
+  players: [
+    { username: "ana_01", avatar: "ember", total: 5600 },
+    { username: "bia_02", avatar: "glacier", total: 5600 },
+  ],
   results: [
     {
       username: "ana_01",
