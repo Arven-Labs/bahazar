@@ -50,7 +50,7 @@ export default function ResultadoDaBatalha({ batalha }: { batalha: BattleDetail 
           </ul>
         </div>
       ))}
-      <AtribuicaoSkinport />
+      {batalha.results.length < 0 && <AtribuicaoSkinport />}
       {batalha.tiebreak_roll !== null && <p className="text-sm">{EMPATE}</p>}
       <p className="text-sm text-muted-foreground">{ITENS}</p>
     </section>
