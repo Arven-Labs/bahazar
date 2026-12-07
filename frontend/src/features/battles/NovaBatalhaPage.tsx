@@ -239,7 +239,7 @@ function Formulario({ roomId }: { roomId: string }) {
       )}
       {erro !== null && (
         <p role="alert" className="text-sm text-primary">
-          {mensagemDoErro(erro, FALHOU_AO_CRIAR)}
+          {mensagemDoErro(erro, erro === FALHOU_AO_CRIAR ? FALHOU_AO_CRIAR : undefined)}
         </p>
       )}
       <div>
