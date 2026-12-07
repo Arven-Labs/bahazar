@@ -10,7 +10,14 @@ import { idValido } from "./idValido";
 import { mensagemDoErro } from "./mensagens";
 import { useCreateBattle } from "./useBattleMutations";
 
-const NOTA_DA_ENTRADA = "A entrada de cada jogador aparece no lobby, calculada pelo servidor.";
+// Fontes: `create_battle` e `join_battle` não cobram (services.py:275-335); só `start_battle` cobra
+// (`post_entries`, services.py:511), e só o criador inicia. Se um dia o `join` passar a cobrar, esta
+// nota fica falsa.
+const NOTA_DA_ENTRADA =
+  "Criar não cobra nada. A entrada de cada jogador, calculada pelo servidor, aparece no lobby e só é cobrada quando o criador iniciar.";
+// Ao criar não há batalha para "conferir o estado" (o genérico de `mensagens.ts`). Tentar de novo é
+// seguro: a chave de idempotência pendente devolve a mesma batalha.
+const FALHOU_AO_CRIAR = "Não foi possível criar a batalha. Tente de novo.";
 const ESCOLHA = "Escolha uma caixa.";
 const CARGA = "Não foi possível carregar as caixas. Tente novamente.";
 const PAGINA_SUMIU = "Essa página não existe mais.";
@@ -229,7 +236,7 @@ function Formulario({ roomId }: { roomId: string }) {
       )}
       {erro !== null && (
         <p role="alert" className="text-sm text-primary">
-          {mensagemDoErro(erro)}
+          {mensagemDoErro(erro, FALHOU_AO_CRIAR)}
         </p>
       )}
       <div>

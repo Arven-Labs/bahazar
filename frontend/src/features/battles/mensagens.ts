@@ -48,12 +48,16 @@ const POR_CODIGO = new Map([
   ["insufficient_funds", "A batalha não começou: falta saldo para a entrada."],
 ]);
 
+/**
+ * `falhou` é só o texto de FALLBACK (erro de rede, 5xx e `code` desconhecido). O padrão manda
+ * "conferir o estado da batalha", conselho certo em entrar, sair, cancelar e iniciar (uma resposta
+ * perdida pode ter mudado a batalha); ao criar ainda não existe batalha, e a tela passa o seu.
+ */
 export function mensagemDoErro(erro: unknown, falhou: string = FALHOU): string {
-  if (falhou === "") return FALHOU; // esqueleto: o 2º argumento ainda não vale
-  if (!(erro instanceof ApiError)) return FALHOU;
+  if (!(erro instanceof ApiError)) return falhou;
   const doCodigo = erro.code ? POR_CODIGO.get(erro.code) : undefined;
   if (doCodigo) return doCodigo;
   if (erro.status === 429) return MUITAS;
   if (erro.status === 401 || erro.status === 403) return SESSAO;
-  return FALHOU;
+  return falhou;
 }
