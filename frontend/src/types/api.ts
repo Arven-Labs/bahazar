@@ -348,10 +348,15 @@ export interface BattleSummary {
   is_player: boolean;
 }
 
-/** Um jogador da batalha: só nome e avatar, sem e-mail nem id (`battle_data`). */
+/**
+ * Um jogador da batalha (`battle_data`): nome, avatar e total, sem e-mail nem id. `total` é a soma
+ * do `value` das rodadas dele, em centavos, calculada pelo servidor (o cliente só formata, GUIDELINES
+ * 11); `null` enquanto não há rodada (lobby e cancelada).
+ */
 export interface BattlePlayer {
   username: string;
   avatar: AvatarKey;
+  total: number | null;
 }
 
 /** Uma rodada sorteada de um jogador (`battle_data`); `float_value` é TEXTO, como na abertura. */
