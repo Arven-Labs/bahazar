@@ -808,6 +808,19 @@ describe("BatalhaPage: o resultado da batalha finalizada", () => {
     expect(screen.getByText("Total de referência: US$ 58,00")).toBeInTheDocument();
   });
 
+  // ADR 0015, ponto 4: o Resultado mostra valores da Skinport e diz isso, uma vez, dentro da seção.
+  it("a página da batalha finalizada diz que o preço de referência é via Skinport, uma vez, dentro do Resultado", async () => {
+    servidor(SESSION_AUTENTICADA, { valor: DETALHE_DUAS_RODADAS });
+
+    renderApp(`/batalhas/${B1}`);
+
+    const resultado = (await screen.findByRole("heading", { name: "Resultado" })).closest("section")!;
+    const links = screen.getAllByRole("link", { name: "Skinport" });
+    expect(links).toHaveLength(1);
+    expect(resultado).toContainElement(links[0]!);
+    expect(links[0]).toHaveAttribute("href", "https://skinport.com");
+  });
+
   // `results` preenchido de propósito (o servidor só o preenche depois de resolvida): é o que isola o
   // gate de status; com `results` vazio o componente já não renderiza nada e o teste passaria sem ele.
   it.each([
@@ -820,6 +833,8 @@ describe("BatalhaPage: o resultado da batalha finalizada", () => {
 
     expect(await screen.findByText(estado)).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Resultado" })).not.toBeInTheDocument();
+    // O lobby mostra o preço da caixa e a entrada (da plataforma), não valores da Skinport.
+    expect(screen.queryByRole("link", { name: "Skinport" })).not.toBeInTheDocument();
   });
 });
 

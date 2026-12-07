@@ -111,6 +111,17 @@ describe("NovaBatalhaPage: a tela", () => {
     expect(screen.getByText(NOTA_DA_ENTRADA)).toBeInTheDocument();
   });
 
+  it("o preço da caixa é da plataforma: a tela não cita a Skinport", async () => {
+    servidor();
+
+    renderApp(CAMINHO);
+
+    // Premissa: as caixas com preço já estão na tela.
+    expect(await caixa("Caixa Fênix")).toHaveAccessibleName(/US\$\s20,00/);
+    expect(screen.queryByRole("link", { name: "Skinport" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Skinport/)).not.toBeInTheDocument();
+  });
+
   it("escolher a caixa liga o botão, tira o pedido de escolha e mostra qual foi escolhida", async () => {
     servidor();
 
