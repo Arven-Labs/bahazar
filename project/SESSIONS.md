@@ -2,6 +2,16 @@
 
 Mais recente no topo.
 
+### 2026-12-07 — Sessão 91 (total por jogador no detalhe da batalha; individual, 1 PR de backend)
+
+- **Modo:** individual, plan mode (plano aprovado pelo `ExitPlanMode`). Decisão do dono (2026-12-06, na Sessão 90): o servidor expõe o total por jogador, o cliente não soma. O front é um 2º PR, ainda não feito.
+- **PR #1243 (backend):** `battle_data` devolve `players[].total` = soma do `value` gravado nas rodadas do jogador (centavos), `null` enquanto não há rodada (lobby, cancelada). Só `serializers.py` e `test_battles_api.py`; sem query nova (as rodadas já vêm em `prefetch_related`); `rules`, `services` e `audit` intactos. §4: só lê, não move dinheiro; **sem `security-auditor`** (aprovado no plano).
+- **Prova:** esqueleto `5e975b8`: 3 testes novos caíram por asserção, 2701 passaram (o 1º push, `0fb01bc`, caiu no `ruff format` antes dos testes: nenhuma asserção rodou, erro meu de formato). Os testes do lobby (ajustado) e da cancelada passam sobre o esqueleto (esperam `null`) e só as mutações os provam. Implementação `f027358`; revisão adversarial sem crítico; reforço `17cba65` (teste de que o preço atual da skin não entra no total), CI verde (SHA conferido no PR).
+- **Mutações sobre `17cba65`** (PRs #1244, #1245, #1247, #1248 e #1249, fechados), todas caíram nos testes previstos: M1 soma só a 1ª rodada (4 testes: resolvida, 3 jogadores, empate, preço mudado depois); M2 conta rodadas em vez do valor (os mesmos 4); M3b `0` no lugar de `null` (lobby e cancelada); M4 preço atual da skin no lugar do `value` (só "preço mudado depois"); M5 total só do vencedor (os mesmos 4 de M1). A 1ª M3 (#1246) saiu com linha de 101 caracteres e foi fechada sem ler o CI, porque o `ruff format` a reprovaria antes dos testes; refeita como M3b.
+- **Não rodei** `totais.get(...) or None`: só difere com total 0, e `skin_reference_price_positive` (`catalog/models.py:34`) impede total 0 em batalha finalizada. Equivalente; nenhum teste a prova.
+- **Não verificado:** navegador e o front (o campo novo ainda não é lido); o `ruff` não existe na VM, então o formato só é conferido no CI.
+- **Aprender:** o `ruff format` quebra a linha por comprimento (100): mutação que acrescenta caracteres a uma linha de 98 vira dict em várias linhas, senão cai no formato e não prova nada.
+
 ### 2026-12-06 — Sessão 90 (5.2d: telas da batalha de caixa; individual, 5 PRs; §4 por dinheiro no PR 2a)
 
 - **Modo:** individual, plan mode em cada PR (plano aprovado pelo `ExitPlanMode`), um PR por intenção. Decisões do dono: dividir o front em **dois PRs (2a lobby, 2b criar)**; caixa escolhida numa **lista paginada na própria página**; lobby vencido: **aviso fixo + recusa do servidor** (o detalhe não traz `expired`); **sem conta de dinheiro no cliente** (a tela de criar diz que a entrada aparece no lobby, calculada pelo servidor; 2026-12-06); **resultado sem total por jogador** (o detalhe não o traz; 2026-12-06); `expired` e `is_player` no resumo da listagem (2026-12-05). Aprovadas as tabelas de testes de cada PR.
