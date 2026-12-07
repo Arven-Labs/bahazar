@@ -7,7 +7,8 @@ const ITENS = "Todos os itens sorteados foram para o inventário do vencedor.";
 /**
  * O que saiu para cada jogador numa batalha finalizada, com o total dele. Quem soma é o servidor
  * (`players[].total`, o mesmo dado de `rules.leaders`); o cliente só formata (GUIDELINES 11). `null`
- * não vira "US$ 0,00": a linha some.
+ * não vira "US$ 0,00": a linha some. Também some se o campo faltar (servidor mais antigo que o
+ * #1243): `formatUsd(undefined)` lança e não há `ErrorBoundary`, o que deixaria a tela em branco.
  *
  * `results` vem na ordem do servidor (por `user_id` e rodada), que NÃO é a de entrada: o bloco de
  * cada jogador segue `players`, e dentro dele as rodadas ficam na ordem recebida.
@@ -31,7 +32,7 @@ export default function ResultadoDaBatalha({ batalha }: { batalha: BattleDetail 
       {batalha.players.map((jogador) => (
         <div key={jogador.username} className="flex flex-col gap-2">
           <h3 className="font-medium">{jogador.username}</h3>
-          {jogador.total !== null && (
+          {typeof jogador.total === "number" && (
             <p className="text-sm">{`Total de referência: ${formatUsd(jogador.total)}`}</p>
           )}
           <ul aria-label={`Rodadas de ${jogador.username}`} className="flex flex-col gap-2">

@@ -88,6 +88,25 @@ describe("ResultadoDaBatalha: o que saiu para cada jogador", () => {
     expect(rodadasDe("bia_02")).toHaveLength(2);
   });
 
+  it("`total` 0 mostra a linha com US$ 0,00 (0 não é ausente)", () => {
+    const [ana, bia] = DETALHE_DUAS_RODADAS.players;
+
+    renderizar({ ...DETALHE_DUAS_RODADAS, players: [{ ...ana!, total: 0 }, bia!] });
+
+    expect(within(blocoDe("ana_01")).getByText("Total de referência: US$ 0,00")).toBeInTheDocument();
+  });
+
+  it("servidor sem o campo `total` (mais antigo que o #1243): a linha some e a tela não quebra", () => {
+    const semCampo = DETALHE_DUAS_RODADAS.players.map(({ username, avatar }) => ({ username, avatar }));
+
+    renderizar({ ...DETALHE_DUAS_RODADAS, players: semCampo as unknown as BattleDetail["players"] });
+
+    expect(screen.getByRole("heading", { name: "Resultado" })).toBeInTheDocument();
+    expect(screen.queryByText(/Total de referência/)).not.toBeInTheDocument();
+    expect(rodadasDe("ana_01")).toHaveLength(2);
+    expect(rodadasDe("bia_02")).toHaveLength(2);
+  });
+
   it("diz que todos os itens foram para o inventário do vencedor", () => {
     renderizar(DETALHE_DUAS_RODADAS);
 
