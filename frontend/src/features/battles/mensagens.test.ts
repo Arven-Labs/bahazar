@@ -94,6 +94,33 @@ describe("mensagemDoErro: um texto por code, nunca o do servidor", () => {
     expect(mensagemDoErro(new TypeError("Failed to fetch"))).toBe(FALHOU);
   });
 
+  // O 2º argumento só troca o texto de FALLBACK (a tela de criar usa um próprio: ao criar, não há
+  // batalha para "conferir o estado").
+  describe("com texto de fallback próprio", () => {
+    const PROPRIO = "TEXTO PROPRIO DA TELA";
+
+    it("o devolve para erro de rede, 5xx sem corpo e code desconhecido (nunca o do servidor)", () => {
+      expect(mensagemDoErro(new TypeError("Failed to fetch"), PROPRIO)).toBe(PROPRIO);
+      expect(mensagemDoErro(new ApiError(500, null), PROPRIO)).toBe(PROPRIO);
+      expect(mensagemDoErro(erro(409, "code_que_ninguem_conhece", "VAZOU"), PROPRIO)).toBe(PROPRIO);
+    });
+
+    it("não troca o texto de code conhecido, de 429 nem de 401/403", () => {
+      expect(mensagemDoErro(erro(409, "battle_full"), PROPRIO)).toBe("A batalha já está cheia.");
+      expect(mensagemDoErro(erro(409, "case_unavailable"), PROPRIO)).toBe(INDISPONIVEL);
+      expect(mensagemDoErro(new ApiError(429, { code: "throttled", message: "x" }), PROPRIO)).toBe(
+        "Muitas tentativas. Espere um pouco e tente de novo.",
+      );
+      expect(mensagemDoErro(new ApiError(401, null), PROPRIO)).toBe(
+        "Sua sessão expirou. Entre de novo e confira sua conta.",
+      );
+    });
+
+    it("sem o 2º argumento continua o texto genérico compartilhado (entrar, sair, cancelar, iniciar)", () => {
+      expect(mensagemDoErro(new ApiError(500, null))).toBe(FALHOU);
+    });
+  });
+
   it("429 do throttle pede para esperar", () => {
     expect(mensagemDoErro(new ApiError(429, { code: "throttled", message: "x" }))).toBe(
       "Muitas tentativas. Espere um pouco e tente de novo.",
