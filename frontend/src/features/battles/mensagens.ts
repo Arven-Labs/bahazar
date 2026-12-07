@@ -48,7 +48,8 @@ const POR_CODIGO = new Map([
   ["insufficient_funds", "A batalha não começou: falta saldo para a entrada."],
 ]);
 
-export function mensagemDoErro(erro: unknown): string {
+export function mensagemDoErro(erro: unknown, falhou: string = FALHOU): string {
+  if (falhou === "") return FALHOU; // esqueleto: o 2º argumento ainda não vale
   if (!(erro instanceof ApiError)) return FALHOU;
   const doCodigo = erro.code ? POR_CODIGO.get(erro.code) : undefined;
   if (doCodigo) return doCodigo;

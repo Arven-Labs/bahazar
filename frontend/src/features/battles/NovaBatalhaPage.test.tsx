@@ -15,13 +15,18 @@ beforeEach(() => {
 const CAMINHO = `/grupos/${SALA1}/batalhas/nova`;
 
 // ---- os textos que a tela mostra (assumidos pelo plano; o teste os fixa) -------------------------
-const NOTA_DA_ENTRADA = "A entrada de cada jogador aparece no lobby, calculada pelo servidor.";
+// Fontes: `create_battle` e `join_battle` não cobram (services.py:275-335); só `start_battle` cobra
+// (`post_entries`, services.py:511), e só o criador inicia.
+const NOTA_DA_ENTRADA =
+  "Criar não cobra nada. A entrada de cada jogador, calculada pelo servidor, aparece no lobby e só é cobrada quando o criador iniciar.";
 const ESCOLHA = "Escolha uma caixa.";
 const CARGA = "Não foi possível carregar as caixas. Tente novamente.";
 const PAGINA_SUMIU = "Essa página não existe mais.";
 const NAO_MEMBRO = "Você não é membro ativo deste grupo, ou ele foi arquivado.";
-const GENERICO =
-  "Não foi possível concluir a ação. Confira o estado da batalha antes de tentar de novo.";
+// Ao criar não há batalha para conferir: o genérico da criação não manda "conferir o estado".
+const FALHOU_AO_CRIAR = "Não foi possível criar a batalha. Tente de novo.";
+const MUITAS = "Muitas tentativas. Espere um pouco e tente de novo.";
+const SESSAO = "Sua sessão expirou. Entre de novo e confira sua conta.";
 
 /** Servidor simulado: a ana logada, a vitrine (página 1 com as duas caixas) e o lobby de destino. */
 function servidor(extras: Record<string, MockHandler> = {}) {
@@ -245,14 +250,47 @@ describe("NovaBatalhaPage: criar", () => {
     expect(m.callsTo(CRIAR)[0]!.body).toMatchObject({ room_id: SALA1.toUpperCase() });
   });
 
-  it("falha sem causa conhecida (5xx): texto genérico", async () => {
+  it("falha sem causa conhecida (5xx): texto próprio de criar, que não manda conferir uma batalha que não existe", async () => {
     servidor({ [CRIAR]: erroDoServidor(500, "erro_do_servidor") });
 
     renderApp(CAMINHO);
     fireEvent.click(await caixa("Caixa Fênix"));
     fireEvent.click(criar());
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(GENERICO);
+    const alerta = await screen.findByRole("alert");
+    expect(alerta).toHaveTextContent(FALHOU_AO_CRIAR);
+    expect(alerta).not.toHaveTextContent(/Confira o estado da batalha/);
+    expect(alerta).not.toHaveTextContent("TEXTO CRU DO SERVIDOR");
+  });
+
+  it("falha de rede (o fetch rejeita): o mesmo texto de criar", async () => {
+    servidor({
+      [CRIAR]: () => {
+        throw new TypeError("Failed to fetch");
+      },
+    });
+
+    renderApp(CAMINHO);
+    fireEvent.click(await caixa("Caixa Fênix"));
+    fireEvent.click(criar());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(FALHOU_AO_CRIAR);
+  });
+
+  // Caracterização: o fallback de criar não cobre 429 nem 401/403 (passam sobre o esqueleto).
+  it.each([
+    [429, "throttled", MUITAS],
+    [403, "csrf", SESSAO],
+  ])("criar com %i %s: o texto do status, não o genérico de criar", async (status, code, texto) => {
+    servidor({ [CRIAR]: erroDoServidor(status, code) });
+
+    renderApp(CAMINHO);
+    fireEvent.click(await caixa("Caixa Fênix"));
+    fireEvent.click(criar());
+
+    const alerta = await screen.findByRole("alert");
+    expect(alerta).toHaveTextContent(texto);
+    expect(alerta).not.toHaveTextContent(FALHOU_AO_CRIAR);
   });
 
   it("depois de uma falha, tentar de novo reusa a mesma chave; mudar as rodadas usa outra", async () => {
