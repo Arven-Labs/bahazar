@@ -25,6 +25,7 @@ from django.utils import timezone
 
 from apps.battles import rules, services
 from apps.battles.models import Battle, BattlePlayer, BattleRound, BattleStatus
+from apps.catalog.models import Skin
 from apps.economy.models import IdempotencyRecord, Wallet, WalletTransaction
 from apps.economy.services import ensure_wallet
 from apps.rooms.models import MemberStatus, Room, RoomMember
@@ -106,8 +107,8 @@ def test_o_detalhe_do_lobby_mostra_a_batalha_o_preco_de_entrada_e_os_jogadores(
     assert corpo["created_at"].endswith("Z")
     assert datetime.fromisoformat(corpo["created_at"]) == batalha.created_at
     assert sorted(corpo["players"], key=lambda p: p["username"]) == [
-        {"username": "ana_01", "avatar": cena.ana.avatar},
-        {"username": "bruno_02", "avatar": cena.bruno.avatar},
+        {"username": "ana_01", "avatar": cena.ana.avatar, "total": None},
+        {"username": "bruno_02", "avatar": cena.bruno.avatar, "total": None},
     ]
     assert (corpo["winner"], corpo["tiebreak_roll"], corpo["results"]) == (None, None, [])
 
@@ -180,6 +181,88 @@ def test_o_detalhe_da_batalha_resolvida_mostra_o_vencedor_e_cada_rodada(
         "float_value",
         "value",
     }
+
+
+def _totais(corpo: dict[str, Any]) -> dict[str, int | None]:
+    return {p["username"]: p["total"] for p in corpo["players"]}
+
+
+def test_o_detalhe_da_batalha_resolvida_traz_o_total_de_cada_jogador(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A ana tira a cara (800) e a barata (100); o bruno, duas baratas: 900 contra 200, e quem tem o
+    maior total é o vencedor. O total é um inteiro em centavos, soma do `value` gravado."""
+    m = montar_inicio(cena, monkeypatch, {cena.ana: [CARA, BARATA], cena.bruno: [BARATA, BARATA]})
+    services.start_battle(cena.ana, m.batalha.pk, idempotency_key=chave())
+
+    corpo = logado(cena.carla).get(url_de(m.batalha.pk)).json()
+
+    assert _totais(corpo) == {"ana_01": 900, "bruno_02": 200}
+    assert all(set(p) == {"username", "avatar", "total"} for p in corpo["players"])
+    assert corpo["winner"] == "ana_01"
+
+
+def test_o_total_nao_muda_quando_o_preco_de_referencia_da_skin_muda_depois(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """O total sai do `value` gravado na rodada (o preço da hora do sorteio), não do preço de hoje
+    da skin (que o importer muda): a cara passa de 800 para 50 e os totais seguem 900 e 200, os que
+    decidiram o vencedor."""
+    m = montar_inicio(cena, monkeypatch, {cena.ana: [CARA, BARATA], cena.bruno: [BARATA, BARATA]})
+    services.start_battle(cena.ana, m.batalha.pk, idempotency_key=chave())
+    Skin.objects.filter(pk=m.c.cara.pk).update(reference_price=50)
+
+    corpo = logado(cena.carla).get(url_de(m.batalha.pk)).json()
+
+    assert _totais(corpo) == {"ana_01": 900, "bruno_02": 200}
+
+
+def test_cada_total_soma_so_as_rodadas_do_proprio_jogador(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Três jogadores com totais DIFERENTES entre si e do número de rodadas (2): ana 1.600 (duas
+    caras), bruno 200 (duas baratas), carla 900 (uma de cada). Soma errada de quem quer que seja
+    (só a 1ª rodada, as de outro jogador, a contagem) muda pelo menos um dos três."""
+    m = montar_inicio(
+        cena,
+        monkeypatch,
+        {cena.ana: [CARA, CARA], cena.bruno: [BARATA, BARATA], cena.carla: [CARA, BARATA]},
+    )
+    services.start_battle(cena.ana, m.batalha.pk, idempotency_key=chave())
+
+    corpo = logado(cena.dora).get(url_de(m.batalha.pk)).json()
+
+    assert _totais(corpo) == {"ana_01": 1_600, "bruno_02": 200, "carla_03": 900}
+    assert corpo["winner"] == "ana_01"
+
+
+def test_no_empate_os_totais_dos_lideres_sao_iguais(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Os dois com cara e barata: 900 cada. O vencedor (sorteado) é um deles."""
+    m = montar_inicio(
+        cena,
+        monkeypatch,
+        {cena.ana: [CARA, BARATA], cena.bruno: [CARA, BARATA]},
+        desempate=0,
+    )
+    services.start_battle(cena.ana, m.batalha.pk, idempotency_key=chave())
+
+    corpo = logado(cena.carla).get(url_de(m.batalha.pk)).json()
+
+    assert _totais(corpo) == {"ana_01": 900, "bruno_02": 900}
+    assert corpo["winner"] in {"ana_01", "bruno_02"}
+
+
+def test_batalha_cancelada_nao_tem_total(cena: SimpleNamespace) -> None:
+    """Cancelada nunca teve rodada: o total é `null` (não 0), como no lobby."""
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, jogadores=[cena.bruno])
+    services.cancel_battle(cena.ana, batalha.pk)
+
+    corpo = logado(cena.carla).get(url_de(batalha.pk)).json()
+
+    assert corpo["status"] == "cancelled"
+    assert _totais(corpo) == {"ana_01": None, "bruno_02": None}
 
 
 def test_no_empate_o_detalhe_mostra_o_sorteio_e_o_vencedor_que_ele_deu(
