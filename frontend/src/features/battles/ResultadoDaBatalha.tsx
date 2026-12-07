@@ -32,7 +32,7 @@ export default function ResultadoDaBatalha({ batalha }: { batalha: BattleDetail 
       {batalha.players.map((jogador) => (
         <div key={jogador.username} className="flex flex-col gap-2">
           <h3 className="font-medium">{jogador.username}</h3>
-          {typeof jogador.total === "number" && (
+          {jogador.total !== null && (
             <p className="text-sm">{`Total de referência: ${formatUsd(jogador.total)}`}</p>
           )}
           <ul aria-label={`Rodadas de ${jogador.username}`} className="flex flex-col gap-2">
