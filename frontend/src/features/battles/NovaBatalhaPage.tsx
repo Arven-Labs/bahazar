@@ -15,8 +15,11 @@ import { useCreateBattle } from "./useBattleMutations";
 // nota fica falsa.
 const NOTA_DA_ENTRADA =
   "Criar não cobra nada. A entrada de cada jogador, calculada pelo servidor, aparece no lobby e só é cobrada quando o criador iniciar.";
-// Ao criar não há batalha para "conferir o estado" (o genérico de `mensagens.ts`). Tentar de novo é
-// seguro: a chave de idempotência pendente devolve a mesma batalha.
+// Ao criar não há batalha para "conferir o estado" (o genérico de `mensagens.ts`). Tentar de novo
+// com as MESMAS escolhas reusa a chave de idempotência pendente e devolve a mesma batalha; mudar
+// caixa, rodadas ou jogadores renova a chave (pode sair um 2º lobby, sem cobrança), e se a batalha
+// já foi cancelada o replay a devolve (limite do PR 1, no PENDING). Erro permanente (rota, 422 sem
+// `code`) também cai aqui e repetir não resolve.
 const FALHOU_AO_CRIAR = "Não foi possível criar a batalha. Tente de novo.";
 const ESCOLHA = "Escolha uma caixa.";
 const CARGA = "Não foi possível carregar as caixas. Tente novamente.";
