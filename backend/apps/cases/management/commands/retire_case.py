@@ -13,7 +13,7 @@ class Command(BaseCommand):
         "outra, crie uma nova). Vale também para a caixa publicada com --allow-ev-above-price, "
         "que a recheca automática da margem nunca aposenta. Uma batalha em lobby com essa caixa "
         "não consegue mais iniciar, mas outros jogadores ainda podem entrar nela: avise o "
-        "criador, que a cancela. As aberturas já feitas ficam."
+        "criador da batalha, que a cancela. As aberturas já feitas ficam."
     )
 
     def add_arguments(self, parser: CommandParser) -> None:
