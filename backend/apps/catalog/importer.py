@@ -199,8 +199,6 @@ def _avisar_faixa(existente: Skin, campos: dict[str, Any], relatorio: ImportRepo
         total=Count("pk"),
         fora=Count("pk", filter=Q(float_value__lt=nova[0]) | Q(float_value__gt=nova[1])),
     )
-    if contagem["total"] == 0:
-        return
     relatorio.range_changed.append(
         RangeChange(existente.name, antiga, nova, contagem["total"], contagem["fora"])
     )
