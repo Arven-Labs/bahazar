@@ -421,7 +421,7 @@ def retire_case(case_id: uuid.UUID) -> Case:
         caixa = Case.objects.select_for_update().filter(pk=case_id).first()
         if caixa is None:
             raise CaseNotFound
-        if caixa.status != CaseStatus.PUBLISHED:
+        if caixa.status == CaseStatus.DRAFT:
             raise NotPublished(
                 f"Estado da caixa: {caixa.get_status_display()}. {NotPublished.message}"
             )
