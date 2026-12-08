@@ -28,7 +28,7 @@ function DailyCard({ daily }: { daily: Wallet["daily"] }) {
     // Os dois trechos foram lidos pelo revisor, não por mim (não li o `node_modules`).
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: TRANSACTIONS_ROOT_KEY });
-      return queryClient.invalidateQueries({ queryKey: WALLET_KEY });
+      return queryClient.invalidateQueries({ queryKey: WALLET_KEY, refetchType: "none" });
     },
   });
 
