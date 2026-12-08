@@ -92,7 +92,7 @@ class Command(BaseCommand):
             )
         omitidas = mudadas[MAX_NAMES_SHOWN:]
         if omitidas:
-            fora = sum(m.outside for m in omitidas)
+            fora = sum(m.outside for m in mudadas)
             self.stdout.write(f"... e mais {len(omitidas)} com a faixa mudada ({fora} itens fora)")
         self.stdout.write(
             self.style.SUCCESS(
