@@ -35,9 +35,7 @@ class Command(BaseCommand):
             with transaction.atomic():
                 caixa = services.clone_case(case_id, options["name"])
                 if options["publish"]:
-                    caixa = services.publish_case(
-                        caixa, allow_ev_above_price=options["allow_ev_above_price"]
-                    )
+                    caixa.refresh_from_db()
         except services.CaseNotFound:
             raise CommandError(f"Caixa não encontrada: {case_id}") from None
         except services.CaseError as erro:
