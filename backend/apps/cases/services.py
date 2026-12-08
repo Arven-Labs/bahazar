@@ -455,7 +455,7 @@ def clone_case(case_id: uuid.UUID, name: str) -> Case:
         raise CaseNotFound
     if origem.status != CaseStatus.RETIRED:
         raise NotRetired(f"Estado da caixa: {origem.get_status_display()}. {NotRetired.message}")
-    return create_case(name, origem.price, [(d.skin, d.weight) for d in _ordered_drops(origem)])
+    return create_case(name, origem.price, [(d.skin, 500_000) for d in _ordered_drops(origem)])
 
 
 def open_case(user: User, case_id: uuid.UUID, *, idempotency_key: str) -> OpeningResult:
