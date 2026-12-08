@@ -18,7 +18,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 
 from . import rules
 from .models import Skin
@@ -185,19 +185,24 @@ def _avisar_faixa(existente: Skin, campos: dict[str, Any], relatorio: ImportRepo
     """Anota no relatório a skin com itens em jogo cuja faixa de float vai mudar.
 
     O trigger do banco só confere o float quando o ITEM muda, não quando a faixa da skin muda: o
-    import é o único ponto em que dá para ver. Lê os itens pela relação inversa (`instances`),
-    sem importar o app de inventário.
+    import é o único ponto em que dá para ver. Lê os itens pela relação inversa (`instances`) e
+    pelo campo `consumed_at`, sem importar o app de inventário (ele depende do catálogo pela FK;
+    importar o inverso criaria ciclo). O contrato por nome é implícito: se o campo mudar, os
+    testes de `test_import_faixa.py` quebram. Sem trava: um item criado durante o import escapa.
     """
     antiga = (existente.min_float, existente.max_float)
     nova = (campos["min_float"], campos["max_float"])
     if antiga == nova:
         return
-    em_jogo = existente.instances.filter(consumed_at__isnull=True)
-    total = em_jogo.count()
-    if total == 0:
+    contagem = existente.instances.filter(consumed_at__isnull=True).aggregate(
+        total=Count("pk"),
+        fora=Count("pk", filter=Q(float_value__lt=nova[0]) | Q(float_value__gt=nova[1])),
+    )
+    if contagem["total"] == 0:
         return
-    fora = em_jogo.filter(Q(float_value__lt=nova[0]) | Q(float_value__gt=nova[1])).count()
-    relatorio.range_changed.append(RangeChange(existente.name, antiga, nova, total, fora))
+    relatorio.range_changed.append(
+        RangeChange(existente.name, antiga, nova, contagem["total"], contagem["fora"])
+    )
 
 
 def _gravar(

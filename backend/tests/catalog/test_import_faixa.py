@@ -163,8 +163,10 @@ def test_o_comando_imprime_o_aviso_da_faixa(escrever: Escrever, dono: Any, capsy
 
     saida = capsys.readouterr().out
     linha = next(x for x in saida.splitlines() if x.startswith("faixa de float mudou"))
-    assert NOME in linha
-    assert "1 de 2 itens fora da faixa nova" in linha
+    assert linha == (
+        f"faixa de float mudou: {NOME} [0, 1] -> [0, 0.5], 1 de 2 itens fora da faixa nova "
+        "(os itens não foram alterados)"
+    )
 
 
 def test_o_comando_sem_mudanca_de_faixa_nao_imprime_o_aviso(
@@ -180,9 +182,10 @@ def test_o_comando_sem_mudanca_de_faixa_nao_imprime_o_aviso(
     assert "faixa de float mudou" not in capsys.readouterr().out
 
 
-def test_o_comando_mostra_so_as_primeiras_20_e_conta_o_resto(
+def test_o_corte_de_20_mostra_primeiro_as_skins_com_item_fora_e_soma_o_resto(
     escrever: Escrever, dono: Any, capsys: Any
 ) -> None:
+    """21 skins mudam de faixa; só a ÚLTIMA do catálogo tem item fora (a 2ª tem 2 dentro)."""
     from apps.catalog.importer import import_catalog
 
     nomes = [f"AK-47 | T{i:02d}" for i in range(21)]
@@ -194,13 +197,39 @@ def test_o_comando_mostra_so_as_primeiras_20_e_conta_o_resto(
         )
 
     import_catalog(*_catalogo(1.0))
-    for i in range(21):
+    for i in range(20):
         _item("0.100000000", dono, skin_id=f"skin-{i}")
+    _item("0.900000000", dono, skin_id="skin-20")
     c, p = _catalogo(0.5)
     capsys.readouterr()
 
     call_command("import_catalog", catalog=str(c), prices=str(p))
 
     linhas = capsys.readouterr().out.splitlines()
-    assert sum(x.startswith("faixa de float mudou") for x in linhas) == 20
-    assert "... e mais 1 com a faixa mudada" in linhas
+    avisos = [x for x in linhas if x.startswith("faixa de float mudou")]
+    assert len(avisos) == 20
+    assert nomes[20] in avisos[0]
+    assert "... e mais 1 com a faixa mudada (0 itens fora)" in linhas
+
+
+def test_o_resto_omitido_soma_os_itens_fora(escrever: Escrever, dono: Any, capsys: Any) -> None:
+    """22 skins, todas com 1 item fora: 20 mostradas, 2 omitidas, 2 itens fora nas omitidas."""
+    from apps.catalog.importer import import_catalog
+
+    nomes = [f"AK-47 | T{i:02d}" for i in range(22)]
+
+    def _catalogo(maximo: float) -> tuple[Path, Path]:
+        return escrever(
+            [skin(f"skin-{i}", n, max_float=maximo) for i, n in enumerate(nomes)],
+            [preco(n, "Field-Tested", 10.0) for n in nomes],
+        )
+
+    import_catalog(*_catalogo(1.0))
+    for i in range(22):
+        _item("0.900000000", dono, skin_id=f"skin-{i}")
+    c, p = _catalogo(0.5)
+    capsys.readouterr()
+
+    call_command("import_catalog", catalog=str(c), prices=str(p))
+
+    assert "... e mais 2 com a faixa mudada (2 itens fora)" in capsys.readouterr().out.splitlines()

@@ -80,7 +80,9 @@ class Command(BaseCommand):
             self.stdout.write(f"sem preço: {nome}")
         if len(r.no_price) > MAX_NAMES_SHOWN:
             self.stdout.write(f"... e mais {len(r.no_price) - MAX_NAMES_SHOWN} sem preço")
-        for m in r.range_changed[:MAX_NAMES_SHOWN]:
+        # Os que têm item fora vêm primeiro: o corte não pode esconder justamente o caso perigoso.
+        mudadas = sorted(r.range_changed, key=lambda m: -m.outside)
+        for m in mudadas[:MAX_NAMES_SHOWN]:
             self.stdout.write(
                 self.style.WARNING(
                     f"faixa de float mudou: {m.name} [{_num(m.old[0])}, {_num(m.old[1])}] -> "
@@ -88,9 +90,10 @@ class Command(BaseCommand):
                     "fora da faixa nova (os itens não foram alterados)"
                 )
             )
-        if len(r.range_changed) > MAX_NAMES_SHOWN:
-            resto = len(r.range_changed) - MAX_NAMES_SHOWN
-            self.stdout.write(f"... e mais {resto} com a faixa mudada")
+        omitidas = mudadas[MAX_NAMES_SHOWN:]
+        if omitidas:
+            fora = sum(m.outside for m in omitidas)
+            self.stdout.write(f"... e mais {len(omitidas)} com a faixa mudada ({fora} itens fora)")
         self.stdout.write(
             self.style.SUCCESS(
                 f"{r.created} criadas, {r.updated} atualizadas, {r.unchanged} sem mudança, "
