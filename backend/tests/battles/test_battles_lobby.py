@@ -6,6 +6,7 @@ chaves de idempotência), e que o erro tem o `code` que o frontend vai traduzir.
 
 import uuid
 from collections.abc import Callable
+from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any
 
@@ -13,7 +14,7 @@ import pytest
 from django.utils import timezone
 
 from apps.accounts.models import User
-from apps.battles import services
+from apps.battles import rules, services
 from apps.battles.models import Battle, BattlePlayer, BattleStatus
 from apps.rooms.models import Room
 
@@ -252,6 +253,107 @@ def test_entrar_recusa_quem_ja_esta_na_batalha(cena: SimpleNamespace, quem: str)
 def test_entrar_recusa_batalha_que_nao_esta_em_lobby(cena: SimpleNamespace, status: str) -> None:
     vencedor = cena.ana if status == BattleStatus.RESOLVED else None
     batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, status=status, vencedor=vencedor)
+
+    recusa(
+        services.BattleNotInLobby, "battle_not_in_lobby", lambda: _entrar(cena.bruno, batalha.pk)
+    )
+
+    assert _jogadores(batalha) == {cena.ana.pk}
+
+
+def _daqui_a(monkeypatch: pytest.MonkeyPatch, batalha: Battle, depois: timedelta) -> None:
+    """Põe o relógio do serviço `depois` do nascimento da batalha (`created_at` é imutável por
+    trigger, então o lobby não se envelhece: é o `now` do serviço que anda, como no `start`)."""
+    criada = Battle.objects.get(pk=batalha.pk).created_at
+    monkeypatch.setattr(
+        "apps.battles.services.timezone", SimpleNamespace(now=lambda: criada + depois)
+    )
+
+
+@pytest.mark.parametrize(
+    ("depois", "entra"),
+    [
+        pytest.param(rules.LOBBY_MAX_AGE, True, id="24 h exatas ainda entra"),
+        pytest.param(rules.LOBBY_MAX_AGE + timedelta(seconds=1), False, id="24 h e 1 s expira"),
+    ],
+)
+def test_o_lobby_de_mais_de_24_horas_nao_aceita_quem_entra(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, depois: timedelta, entra: bool
+) -> None:
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, max_players=4)
+    assert _jogadores(batalha) == {cena.ana.pk}  # há um lobby em que entrar
+    _daqui_a(monkeypatch, batalha, depois)
+
+    if entra:
+        assert _entrar(cena.bruno, batalha.pk).id == batalha.pk
+        assert _jogadores(batalha) == {cena.ana.pk, cena.bruno.pk}
+    else:
+        recusa(services.BattleExpired, "battle_expired", lambda: _entrar(cena.bruno, batalha.pk))
+        assert _jogadores(batalha) == {cena.ana.pk}
+        assert Battle.objects.get(pk=batalha.pk).status == BattleStatus.LOBBY
+
+
+@pytest.mark.parametrize("quem", ["ana", "bruno"], ids=["o criador", "quem já entrou"])
+def test_lobby_vencido_diz_vencido_a_quem_ja_esta_nele(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, quem: str
+) -> None:
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, jogadores=[cena.bruno], max_players=4)
+    _daqui_a(monkeypatch, batalha, rules.LOBBY_MAX_AGE + timedelta(seconds=1))
+
+    recusa(
+        services.BattleExpired, "battle_expired", lambda: _entrar(getattr(cena, quem), batalha.pk)
+    )
+
+    assert _jogadores(batalha) == {cena.ana.pk, cena.bruno.pk}
+
+
+def test_lobby_vencido_e_lotado_diz_vencido_e_nao_lotado(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, jogadores=[cena.bruno], max_players=2)
+    _daqui_a(monkeypatch, batalha, rules.LOBBY_MAX_AGE + timedelta(seconds=1))
+
+    recusa(services.BattleExpired, "battle_expired", lambda: _entrar(cena.carla, batalha.pk))
+
+    assert _jogadores(batalha) == {cena.ana.pk, cena.bruno.pk}
+
+
+def test_repetir_o_join_ja_gravado_depois_do_vencimento_devolve_o_resultado_gravado(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A resposta perdida na rede é o uso da chave: o replay vem do `run_once`, antes de a regra
+    do vencimento rodar. Uma chave NOVA do mesmo jogador, no mesmo lobby vencido, é recusada."""
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, max_players=4)
+    k = chave()
+    primeira = services.join_battle(cena.bruno, batalha.pk, idempotency_key=k)
+    assert (primeira.id, primeira.replayed) == (batalha.pk, False)
+    _daqui_a(monkeypatch, batalha, rules.LOBBY_MAX_AGE + timedelta(seconds=1))
+
+    repetida = services.join_battle(cena.bruno, batalha.pk, idempotency_key=k)
+
+    assert (repetida.id, repetida.replayed) == (batalha.pk, True)
+    recusa(services.BattleExpired, "battle_expired", lambda: _entrar(cena.bruno, batalha.pk))
+    assert _jogadores(batalha) == {cena.ana.pk, cena.bruno.pk}
+
+
+def test_quem_nao_e_do_grupo_continua_vendo_nao_membro_no_lobby_vencido(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, max_players=4)
+    _daqui_a(monkeypatch, batalha, rules.LOBBY_MAX_AGE + timedelta(seconds=1))
+
+    recusa(services.NotRoomMember, "not_room_member", lambda: _entrar(cena.eva, batalha.pk))
+
+    assert _jogadores(batalha) == {cena.ana.pk}
+
+
+@pytest.mark.parametrize("status", [BattleStatus.RESOLVED, BattleStatus.CANCELLED])
+def test_batalha_velha_que_nao_e_lobby_diz_que_nao_esta_em_lobby(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, status: str
+) -> None:
+    vencedor = cena.ana if status == BattleStatus.RESOLVED else None
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, status=status, vencedor=vencedor)
+    _daqui_a(monkeypatch, batalha, rules.LOBBY_MAX_AGE + timedelta(days=1))
 
     recusa(
         services.BattleNotInLobby, "battle_not_in_lobby", lambda: _entrar(cena.bruno, batalha.pk)

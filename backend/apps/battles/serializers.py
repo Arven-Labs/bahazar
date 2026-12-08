@@ -93,9 +93,9 @@ def battle_summary(batalha: Battle, agora: datetime) -> dict[str, Any]:
 
     Espera `case`, `creator` e `winner` em `select_related` e `player_count` e `is_player`
     anotados (`selectors.battles_of_room`). `expired` é só de lobby: passou de
-    `rules.LOBBY_MAX_AGE` em `agora` (o servidor decide, a tela não refaz a conta). Só o `start`
-    recusa lobby vencido (409 `battle_expired`); o `join` HOJE NÃO confere a idade. Quem quer
-    saber quem joga e o que saiu abre o detalhe.
+    `rules.LOBBY_MAX_AGE` em `agora` (o servidor decide, a tela não refaz a conta). O `start` e o
+    `join` recusam lobby vencido (409 `battle_expired`). Quem quer saber quem joga e o que saiu
+    abre o detalhe.
     """
     return {
         "id": str(batalha.pk),
@@ -119,14 +119,15 @@ def battle_summary(batalha: Battle, agora: datetime) -> dict[str, Any]:
     }
 
 
-def battle_data(batalha: Battle) -> dict[str, Any]:
+def battle_data(batalha: Battle, agora: datetime) -> dict[str, Any]:
     """A batalha como a API a mostra. Espera `case`, `creator` e `winner` em `select_related` e
     `players__user`, `round_results__user` e `round_results__skin` em `prefetch_related`.
 
     `entry_price` é `rules.entry_price(preço da caixa, rodadas)`: o que cada jogador paga ao
     começar. `results` só tem linhas depois de resolvida. A ordem dos jogadores é a de entrada; a
     das rodadas, por jogador (id) e número da rodada, a mesma do sorteio. `players[].total` é a soma
-    do `value` das rodadas do jogador (centavos), ou `None` enquanto não há rodada.
+    do `value` das rodadas do jogador (centavos), ou `None` enquanto não há rodada. `expired` é o da
+    lista (`battle_summary`): só de lobby, passou de `rules.LOBBY_MAX_AGE` em `agora`.
     """
     jogadores = sorted(batalha.players.all(), key=lambda p: (p.joined_at, p.pk))
     rodadas = sorted(batalha.round_results.all(), key=lambda r: (r.user_id, r.round_number))
@@ -149,6 +150,8 @@ def battle_data(batalha: Battle) -> dict[str, Any]:
         "entry_price": rules.entry_price(batalha.case.price, batalha.rounds),
         "creator": batalha.creator.username,
         "created_at": serializers.DateTimeField().to_representation(batalha.created_at),
+        "expired": batalha.status == BattleStatus.LOBBY
+        and rules.lobby_expired(batalha.created_at, agora),
         "players": [
             {"username": p.user.username, "avatar": p.user.avatar, "total": totais.get(p.user_id)}
             for p in jogadores

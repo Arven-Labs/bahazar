@@ -148,7 +148,7 @@ class IdempotencyUnavailable(BattleError):
 
 class BattleExpired(BattleError):
     code = "battle_expired"
-    message = "Este lobby passou de 24 horas. Cancele a batalha e crie outra."
+    message = "Este lobby passou de 24 horas. O criador precisa cancelar a batalha e criar outra."
 
 
 class BattleChanged(BattleError):
@@ -311,6 +311,8 @@ def _entrar_sob_trava(user: User, battle_id: uuid.UUID) -> tuple[int, dict[str, 
         raise NotRoomMember
     if batalha.status != BattleStatus.LOBBY:
         raise BattleNotInLobby
+    if rules.lobby_expired(batalha.created_at, timezone.now()):
+        raise BattleExpired
     if BattlePlayer.objects.filter(battle=batalha, user=user).exists():
         raise AlreadyJoined
     if BattlePlayer.objects.filter(battle=batalha).count() >= batalha.max_players:
@@ -323,8 +325,9 @@ def join_battle(user: User, battle_id: uuid.UUID, *, idempotency_key: str) -> Ba
     """Entra numa batalha em lobby do grupo, se houver vaga.
 
     Erros: `InvalidIdempotencyKey`, `IdempotencyKeyReused`, `PlayerUnavailable`, `BattleNotFound`,
-    `NotRoomMember` (inclui grupo arquivado), `BattleNotInLobby`, `AlreadyJoined` e `BattleFull`.
-    Nenhum deles grava nada.
+    `NotRoomMember` (inclui grupo arquivado), `BattleNotInLobby`, `BattleExpired` (lobby de mais
+    de 24 h, como no início; vem antes de `AlreadyJoined` e `BattleFull`), `AlreadyJoined` e
+    `BattleFull`. Nenhum deles grava nada.
     """
     chave = _chave_valida(idempotency_key)
     pedido = request_fingerprint("battle_join", str(user.pk), str(battle_id))
