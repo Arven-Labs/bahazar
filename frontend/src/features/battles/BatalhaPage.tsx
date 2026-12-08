@@ -220,7 +220,7 @@ function Lobby({ id }: { id: string }) {
         </div>
       )}
 
-      {aberta && !estouDentro && b.expired && (
+      {aberta && !estouDentro && b.expired !== undefined && (
         <p className="text-sm text-muted-foreground">{AVISO_DO_VENCIMENTO}</p>
       )}
 
