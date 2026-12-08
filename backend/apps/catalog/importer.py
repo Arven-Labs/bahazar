@@ -197,7 +197,7 @@ def _avisar_faixa(existente: Skin, campos: dict[str, Any], relatorio: ImportRepo
         return
     contagem = existente.instances.filter(consumed_at__isnull=True).aggregate(
         total=Count("pk"),
-        fora=Count("pk", filter=Q(float_value__lt=nova[0]) | Q(float_value__gt=nova[1])),
+        fora=Count("pk", filter=Q(float_value__lt=nova[0]) & Q(float_value__gt=nova[1])),
     )
     if contagem["total"] == 0:
         return
