@@ -329,8 +329,8 @@ export type BattleStatus = "lobby" | "resolved" | "cancelled";
  * Um item de `GET /api/v1/rooms/<id>/battles/` (`battle_summary`, apps/battles/serializers.py, lido
  * em 2026-12-05): a batalha SEM jogadores nem rodadas (o detalhe é `BattleDetail`). `entry_price` é
  * o que cada jogador paga ao COMEÇAR (preço da caixa vezes as rodadas, em centavos de USD).
- * `expired`: lobby com mais de 24 h, calculado pelo servidor; só o `start` o recusa (409
- * `battle_expired`), o `join` hoje não confere a idade. `is_player`: quem pede está na batalha.
+ * `expired`: lobby com mais de 24 h, calculado pelo servidor; o `start` e o `join` o recusam (409
+ * `battle_expired`). `is_player`: quem pede está na batalha.
  */
 export interface BattleSummary {
   id: string;
@@ -369,7 +369,10 @@ export interface BattleRoundResult {
   value: number;
 }
 
-/** `GET /api/v1/battles/<id>/` (`battle_data`, apps/battles/serializers.py, lido em 2026-12-05). */
+/**
+ * `GET /api/v1/battles/<id>/` (`battle_data`, apps/battles/serializers.py, lido em 2026-12-08).
+ * `expired` é o do resumo: só de lobby, mais de 24 h, decidido pelo servidor.
+ */
 export interface BattleDetail {
   id: string;
   room_id: string;
@@ -380,6 +383,7 @@ export interface BattleDetail {
   entry_price: number;
   creator: string;
   created_at: string;
+  expired: boolean;
   players: BattlePlayer[];
   winner: string | null;
   tiebreak_roll: number | null;

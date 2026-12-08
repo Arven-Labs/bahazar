@@ -46,6 +46,7 @@ export const DETALHE_LOBBY: BattleDetail = {
   entry_price: 6000,
   creator: "ana_01",
   created_at: "2026-12-05T12:00:00Z",
+  expired: false,
   players: [
     { username: "ana_01", avatar: "ember", total: null },
     { username: "bia_02", avatar: "glacier", total: null },
@@ -65,6 +66,7 @@ export const DETALHE_RESOLVIDA: BattleDetail = {
   entry_price: 2000,
   creator: "ana_01",
   created_at: "2026-12-05T12:00:00Z",
+  expired: false,
   players: [
     { username: "ana_01", avatar: "ember", total: 1500 },
     { username: "bia_02", avatar: "glacier", total: 3100 },
