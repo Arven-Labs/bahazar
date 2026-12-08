@@ -193,7 +193,7 @@ def _avisar_faixa(existente: Skin, campos: dict[str, Any], relatorio: ImportRepo
     """
     antiga = (existente.min_float, existente.max_float)
     nova = (campos["min_float"], campos["max_float"])
-    if antiga == nova:
+    if antiga[0] == nova[0]:
         return
     contagem = existente.instances.filter(consumed_at__isnull=True).aggregate(
         total=Count("pk"),
