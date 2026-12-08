@@ -82,7 +82,7 @@ export function useOpenCase() {
         queryClient.invalidateQueries({ queryKey: WALLET_KEY }),
         // A abertura lança linhas no extrato do jogador (`case_open`).
         queryClient.invalidateQueries({ queryKey: TRANSACTIONS_ROOT_KEY }),
-        queryClient.invalidateQueries({ queryKey: INVENTORY_ROOT_KEY }),
+        queryClient.invalidateQueries({ queryKey: INVENTORY_ROOT_KEY, refetchType: "none" }),
       ]);
     },
   });
