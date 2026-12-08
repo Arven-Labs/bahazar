@@ -2,7 +2,7 @@
 
 Mais recente no topo.
 
-### 2026-12-08 — Sessão 93 (snapshot do preço da caixa: "não era bug"; individual, 1 PR de docs)
+### 2026-12-08 — Sessão 93 (snapshot do preço da caixa: "não era bug", e o rótulo do total no Resultado; individual, 1 PR de docs e 1 de front)
 
 - **Modo:** o dono escolheu equipe, a coordenação leu que as pendências de código batiam nos mesmos arquivos (batalha) e recomendou individual; o dono seguiu. Plan mode, plano aprovado pelo `ExitPlanMode`.
 - **O que houve:** abri a sessão recomendando o item (1) da 5.2d ("o preço da caixa não tem snapshot") lendo só o PENDING e `services.py:512`. A leitura da premissa, já em plan mode, a derrubou: só caixa `published` entra em batalha (`services.py:265-266`), o trigger `cases_case_freeze` (`cases/migrations/0001_initial.py:35-40`) recusa mudar `price` fora de rascunho, e `rounds` também é congelado por trigger (`battles/migrations/0003:64`). O congelamento já tem teste (`test_cases_db.py:258`, caso `preco`). Não havia causa a reproduzir: o item foi fechado como "não era bug" no `PENDING.md`, com a evidência e a condição que o reabre.
@@ -10,6 +10,11 @@ Mais recente no topo.
 - **Sem código, sem teste, sem mutação.** CI: o do próprio PR de docs.
 - **Não verificado:** o trigger de `battles` só pela linha de `rounds`; o corpo da migração 0003 não foi lido inteiro.
 - **Aprender:** recomendar um item do PENDING pelo texto dele e por uma linha do código (`:512` mostrava de onde vem o preço, não se ele pode mudar) é a lacuna que a Etapa A descreve; a pergunta que faltou foi "quem pode escrever este valor entre a tela e o clique?", e a resposta estava no trigger.
+- **O #1287 (docs) foi mesclado em 2026-12-08 12:09 UTC (`gh pr view`).**
+- **PR #1288 (front, rótulo):** decisão do dono (opção A, entre trocar o rótulo, só uma nota, ou os dois): o total por jogador no Resultado passa de "Total de referência: US$ X" para "Soma dos itens sorteados: US$ X" (`ResultadoDaBatalha.tsx:37`, uma linha). Texto verdadeiro contra o código: `players[].total` é a soma do `value` gravado de cada rodada do jogador (`services.py:489,537`, `serializers.py:134-137`).
+- **Prova:** commit só de testes `203dac1`: 7 caíram por asserção no passo Tests (2 em `BatalhaPage.test.tsx`, 5 em `ResultadoDaBatalha.test.tsx`); os de total nulo e campo ausente passaram sobre o esqueleto (verdes de primeira, a asserção negativa não prova o rótulo). Implementação `52604cc`, CI verde. Revisão adversarial sem crítico; importantes: o nome do teste ainda dizia "total de referência" (renomeado), o negativo do teste de atribuição (`not.toHaveTextContent` sem positivo) passaria com qualquer rótulo (acrescentei o positivo da ana no mesmo teste), e o PENDING (3) (atualizado). **Os dois reforços de teste são caracterização, passam também sem eles, e não têm rodada vermelha.** As 2 sugestões de redação ("de referência" no rótulo e "para <nome>") o dono recusou: ficou "Soma dos itens sorteados".
+- **Sem mutação** (decisão minha, assumida: a única linha de produção é o texto, e a rodada vermelha já prova que cada asserção depende dele; não provei que o guard `typeof === "number"` dos negativos seja pego por eles, isso é anterior ao PR, #1265/#1250).
+- **Não verificado:** navegador, quebra da linha em tela estreita; o `:105` (`queryByText` do rótulo ausente) prova o guard, não o rótulo.
 
 ### 2026-12-08 — Sessão 92 (`join` recusa lobby vencido e o detalhe traz `expired`; individual, 1 PR de backend)
 
