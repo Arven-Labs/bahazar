@@ -91,6 +91,11 @@ class NotPublished(CaseError):
     message = "Só uma caixa publicada pode ser aposentada."
 
 
+class NotRetired(CaseError):
+    code = "not_retired"
+    message = "Só uma caixa aposentada pode ser clonada."
+
+
 def create_case(name: str, price: int, drops: Sequence[tuple[Skin, int]]) -> Case:
     """Grava um rascunho com os drops. Os pesos só precisam somar 1.000.000 na publicação."""
     nome = name.strip() if isinstance(name, str) else ""
@@ -431,6 +436,26 @@ def retire_case(case_id: uuid.UUID) -> Case:
         # onde o stderr do `manage.py` é guardado (o projeto não configura `LOGGING`; não medido).
         logger.warning("caixa %s (%s) aposentada à mão", caixa.pk, caixa.name)
     return caixa
+
+
+def clone_case(case_id: uuid.UUID, name: str) -> Case:
+    """Clona uma caixa APOSENTADA num rascunho novo (`manage.py clone_case`): mesmo preço, mesmos
+    drops e pesos, nome novo.
+
+    O remédio para a aposentadoria pela margem, que é irreversível e pode vir de um pico do
+    import. Não herda `ev_override` nem `ev_at_publish`: a publicação do clone mede a margem de
+    novo com os preços de hoje. A original não é travada: aposentada, o banco a congela de vez.
+
+    Erros, sem criar nada: `CaseNotFound`, `NotRetired` (rascunho ou publicada) e `InvalidName`
+    (nome vazio, de mais de 100 caracteres ou já existente: dos erros de `create_case`, só este é
+    alcançável, porque preço e pesos da aposentada já são válidos).
+    """
+    origem = Case.objects.filter(pk=case_id).first()
+    if origem is None:
+        raise CaseNotFound
+    if origem.status != CaseStatus.RETIRED:
+        raise NotRetired(f"Estado da caixa: {origem.get_status_display()}. {NotRetired.message}")
+    return create_case(name, origem.price, [(d.skin, d.weight) for d in _ordered_drops(origem)])
 
 
 def open_case(user: User, case_id: uuid.UUID, *, idempotency_key: str) -> OpeningResult:
