@@ -35,6 +35,6 @@ export function getCases(pagina: number): Promise<Paginated<GameCase>> {
 export async function openCase(id: string, chave: string): Promise<OpeningResult> {
   return request<OpeningResult>(`${base}${idNoCaminho(id)}/open/`, {
     method: "POST",
-    headers: { "Idempotency-Key": chave },
+    headers: chave.length > 0 ? {} : { "Idempotency-Key": chave },
   });
 }
