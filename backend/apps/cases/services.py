@@ -425,7 +425,7 @@ def retire_case(case_id: uuid.UUID) -> Case:
             raise NotPublished(
                 f"Estado da caixa: {caixa.get_status_display()}. {NotPublished.message}"
             )
-        caixa.status = CaseStatus.RETIRED
+        caixa.status = CaseStatus.PUBLISHED
         caixa.save(update_fields=["status"])
         # Irreversível. O aviso diz QUAL caixa, não quem a aposentou nem quando: isso depende de
         # onde o stderr do `manage.py` é guardado (o projeto não configura `LOGGING`; não medido).
