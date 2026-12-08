@@ -18,6 +18,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from django.db import transaction
+from django.db.models import Count, Q
 
 from . import rules
 from .models import Skin
@@ -30,6 +31,21 @@ class CatalogImportError(ValueError):
     """O import foi recusado; a mensagem diz o arquivo e a skin."""
 
 
+@dataclass(frozen=True)
+class RangeChange:
+    """Uma skin com itens em jogo cuja faixa de float o import mudou.
+
+    `instances` são os itens que ainda estão no jogo (sem `consumed_at`) e `outside` os que ficaram
+    fora da faixa nova (as pontas contam como dentro, como no trigger do banco). É só aviso: o
+    import não recusa nem mexe nos itens."""
+
+    name: str
+    old: tuple[Decimal, Decimal]
+    new: tuple[Decimal, Decimal]
+    instances: int
+    outside: int
+
+
 @dataclass
 class ImportReport:
     created: int = 0
@@ -38,6 +54,7 @@ class ImportReport:
     deactivated: int = 0
     excluded: int = 0
     no_price: list[str] = field(default_factory=list)
+    range_changed: list[RangeChange] = field(default_factory=list)
 
 
 def _refuse_constant(value: str) -> Any:
@@ -164,6 +181,31 @@ def import_catalog(catalog_path: Path, prices_path: Path) -> ImportReport:
     return relatorio
 
 
+def _avisar_faixa(existente: Skin, campos: dict[str, Any], relatorio: ImportReport) -> None:
+    """Anota no relatório a skin com itens em jogo cuja faixa de float vai mudar.
+
+    O trigger do banco só confere o float quando o ITEM muda, não quando a faixa da skin muda: o
+    import é o único ponto em que dá para ver. Lê os itens pela relação inversa (`instances`) e
+    pelo campo `consumed_at`, sem importar o app de inventário (ele depende do catálogo pela FK;
+    importar o inverso criaria ciclo de dependência entre apps). O contrato por nome (`instances`,
+    `consumed_at`, `float_value`) é implícito: se um deles mudar, `test_import_faixa.py` quebra.
+    Sem trava: um item criado durante o import escapa.
+    """
+    antiga = (existente.min_float, existente.max_float)
+    nova = (campos["min_float"], campos["max_float"])
+    if antiga == nova:
+        return
+    contagem = existente.instances.filter(consumed_at__isnull=True).aggregate(
+        total=Count("pk"),
+        fora=Count("pk", filter=Q(float_value__lt=nova[0]) | Q(float_value__gt=nova[1])),
+    )
+    if contagem["total"] == 0:
+        return
+    relatorio.range_changed.append(
+        RangeChange(existente.name, antiga, nova, contagem["total"], contagem["fora"])
+    )
+
+
 def _gravar(
     existente: Skin | None,
     ext_id: str,
@@ -194,6 +236,7 @@ def _gravar(
     if not mudou:
         relatorio.unchanged += 1
         return
+    _avisar_faixa(existente, campos, relatorio)
     for chave in mudou:
         setattr(existente, chave, novos[chave])
     existente.save(update_fields=mudou)

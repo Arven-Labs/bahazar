@@ -427,18 +427,9 @@ def test_comando_com_fetch_chama_import_catalog_from_api(escrever: Escrever, cap
 
     c = escrever([skin("skin-1", NOME)], [])[0]
 
-    report = type(
-        "R",
-        (),
-        {
-            "created": 1,
-            "updated": 0,
-            "unchanged": 0,
-            "deactivated": 0,
-            "excluded": 0,
-            "no_price": [],
-        },
-    )()
+    from apps.catalog.importer import ImportReport
+
+    report = ImportReport(created=1)
 
     with patch(
         "apps.catalog.management.commands.import_catalog.import_catalog_from_api"
