@@ -16,7 +16,7 @@ const INDISPONIVEL = "Essa caixa não está disponível.";
 // objeto: o `code` vem do servidor, e `{}["constructor"]` não é `undefined`. O texto do servidor
 // NUNCA é mostrado.
 //
-// `battle_expired` só sai do `start`: o `join` hoje não confere a idade do lobby. Os textos de
+// `battle_expired` sai do `start` e do `join` (lobby de mais de 24 h). Os textos de
 // `insufficient_funds` e `player_not_eligible` não dizem DE QUEM é o problema: o servidor não diz.
 const POR_CODIGO = new Map([
   ["invalid_rounds", "O número de rodadas precisa ficar entre 1 e 5."],
@@ -41,7 +41,7 @@ const POR_CODIGO = new Map([
   ["battle_full", "A batalha já está cheia."],
   ["already_joined", "Você já está nesta batalha."],
   ["not_a_player", "Você não está nesta batalha."],
-  ["battle_expired", "Este lobby tem mais de 24 horas e não pode mais ser iniciado."],
+  ["battle_expired", "Este lobby tem mais de 24 horas e não aceita mais jogadores nem início."],
   ["battle_changed", "A batalha mudou enquanto você pedia. Confira o estado dela e tente de novo."],
   ["not_enough_players", "A batalha precisa de pelo menos 2 jogadores para começar."],
   ["player_not_eligible", "A batalha não começou: um dos jogadores não pode participar agora."],
