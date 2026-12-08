@@ -86,6 +86,11 @@ class AlreadyPublished(CaseError):
     message = "A caixa já foi publicada."
 
 
+class NotPublished(CaseError):
+    code = "not_published"
+    message = "Só uma caixa publicada pode ser aposentada."
+
+
 def create_case(name: str, price: int, drops: Sequence[tuple[Skin, int]]) -> Case:
     """Grava um rascunho com os drops. Os pesos só precisam somar 1.000.000 na publicação."""
     nome = name.strip() if isinstance(name, str) else ""
@@ -399,6 +404,11 @@ def _aposentar_se_ainda_acima(case_id: uuid.UUID) -> None:
                 rules.expected_value(pares),
                 caixa.price,
             )
+
+
+def retire_case(case_id: uuid.UUID) -> Case:
+    """ESQUELETO (só para a rodada vermelha): ainda não aposenta."""
+    return Case.objects.get(pk=case_id)
 
 
 def open_case(user: User, case_id: uuid.UUID, *, idempotency_key: str) -> OpeningResult:
