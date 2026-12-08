@@ -439,8 +439,22 @@ def retire_case(case_id: uuid.UUID) -> Case:
 
 
 def clone_case(case_id: uuid.UUID, name: str) -> Case:
-    """ESQUELETO (só para a rodada vermelha): ainda não clona."""
-    return Case.objects.get(pk=case_id)
+    """Clona uma caixa APOSENTADA num rascunho novo (`manage.py clone_case`): mesmo preço, mesmos
+    drops e pesos, nome novo.
+
+    O remédio para a aposentadoria pela margem, que é irreversível e pode vir de um pico do
+    import. Não herda `ev_override` nem `ev_at_publish`: a publicação do clone mede a margem de
+    novo com os preços de hoje. A original não é travada: aposentada, o banco a congela de vez.
+
+    Erros, sem criar nada: `CaseNotFound`, `NotRetired` (rascunho ou publicada) e os de
+    `create_case` (`InvalidName`, também quando o nome já existe).
+    """
+    origem = Case.objects.filter(pk=case_id).first()
+    if origem is None:
+        raise CaseNotFound
+    if origem.status != CaseStatus.RETIRED:
+        raise NotRetired(f"Estado da caixa: {origem.get_status_display()}. {NotRetired.message}")
+    return create_case(name, origem.price, [(d.skin, d.weight) for d in _ordered_drops(origem)])
 
 
 def open_case(user: User, case_id: uuid.UUID, *, idempotency_key: str) -> OpeningResult:
