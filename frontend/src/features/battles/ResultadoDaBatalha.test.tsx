@@ -53,8 +53,8 @@ describe("ResultadoDaBatalha: o que saiu para cada jogador", () => {
     renderizar(DETALHE_DUAS_RODADAS);
 
     // Ana: 15,00 + 4,10; bia: 31,00 + 27,00. Cada total só no bloco de quem o fez.
-    expect(within(blocoDe("ana_01")).getByText("Total de referência: US$ 19,10")).toBeInTheDocument();
-    expect(within(blocoDe("bia_02")).getByText("Total de referência: US$ 58,00")).toBeInTheDocument();
+    expect(within(blocoDe("ana_01")).getByText("Soma dos itens sorteados: US$ 19,10")).toBeInTheDocument();
+    expect(within(blocoDe("bia_02")).getByText("Soma dos itens sorteados: US$ 58,00")).toBeInTheDocument();
     expect(blocoDe("ana_01")).not.toHaveTextContent("US$ 58,00");
     expect(blocoDe("bia_02")).not.toHaveTextContent("US$ 19,10");
   });
@@ -65,15 +65,15 @@ describe("ResultadoDaBatalha: o que saiu para cada jogador", () => {
 
     renderizar({ ...DETALHE_DUAS_RODADAS, players: [{ ...ana!, total: 9999 }, bia!] });
 
-    expect(within(blocoDe("ana_01")).getByText("Total de referência: US$ 99,99")).toBeInTheDocument();
+    expect(within(blocoDe("ana_01")).getByText("Soma dos itens sorteados: US$ 99,99")).toBeInTheDocument();
     expect(screen.queryByText(/US\$\s19,10/)).not.toBeInTheDocument();
   });
 
   it("no empate, os dois totais iguais aparecem (US$ 56,00) junto da frase do sorteio", () => {
     renderizar(DETALHE_EMPATE);
 
-    expect(within(blocoDe("ana_01")).getByText("Total de referência: US$ 56,00")).toBeInTheDocument();
-    expect(within(blocoDe("bia_02")).getByText("Total de referência: US$ 56,00")).toBeInTheDocument();
+    expect(within(blocoDe("ana_01")).getByText("Soma dos itens sorteados: US$ 56,00")).toBeInTheDocument();
+    expect(within(blocoDe("bia_02")).getByText("Soma dos itens sorteados: US$ 56,00")).toBeInTheDocument();
     expect(screen.getByText(EMPATE)).toBeInTheDocument();
   });
 
@@ -82,8 +82,8 @@ describe("ResultadoDaBatalha: o que saiu para cada jogador", () => {
 
     renderizar({ ...DETALHE_DUAS_RODADAS, players: [ana!, { ...bia!, total: null }] });
 
-    expect(within(blocoDe("ana_01")).getByText("Total de referência: US$ 19,10")).toBeInTheDocument();
-    expect(blocoDe("bia_02")).not.toHaveTextContent("Total de referência");
+    expect(within(blocoDe("ana_01")).getByText("Soma dos itens sorteados: US$ 19,10")).toBeInTheDocument();
+    expect(blocoDe("bia_02")).not.toHaveTextContent("Soma dos itens sorteados");
     expect(blocoDe("bia_02")).not.toHaveTextContent("US$ 0,00");
     expect(rodadasDe("bia_02")).toHaveLength(2);
   });
@@ -93,7 +93,7 @@ describe("ResultadoDaBatalha: o que saiu para cada jogador", () => {
 
     renderizar({ ...DETALHE_DUAS_RODADAS, players: [{ ...ana!, total: 0 }, bia!] });
 
-    expect(within(blocoDe("ana_01")).getByText("Total de referência: US$ 0,00")).toBeInTheDocument();
+    expect(within(blocoDe("ana_01")).getByText("Soma dos itens sorteados: US$ 0,00")).toBeInTheDocument();
   });
 
   it("servidor sem o campo `total` (mais antigo que o #1243): a linha some e a tela não quebra", () => {
@@ -102,7 +102,7 @@ describe("ResultadoDaBatalha: o que saiu para cada jogador", () => {
     renderizar({ ...DETALHE_DUAS_RODADAS, players: semCampo as unknown as BattleDetail["players"] });
 
     expect(screen.getByRole("heading", { name: "Resultado" })).toBeInTheDocument();
-    expect(screen.queryByText(/Total de referência/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Soma dos itens sorteados/)).not.toBeInTheDocument();
     expect(rodadasDe("ana_01")).toHaveLength(2);
     expect(rodadasDe("bia_02")).toHaveLength(2);
   });
@@ -189,7 +189,7 @@ describe("ResultadoDaBatalha: atribuição do preço de referência (Skinport)",
     renderizar({ ...DETALHE_DUAS_RODADAS, players: [ana!, { ...bia!, total: null }] });
 
     // Premissa: a linha de total do `bia_02` sumiu e o valor das rodadas dela continua.
-    expect(blocoDe("bia_02")).not.toHaveTextContent("Total de referência");
+    expect(blocoDe("bia_02")).not.toHaveTextContent("Soma dos itens sorteados");
     expect(within(blocoDe("bia_02")).getAllByText(/Valor de referência:/)).toHaveLength(2);
     expect(skinport()).toHaveLength(1);
   });
