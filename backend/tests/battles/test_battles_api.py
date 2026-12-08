@@ -90,11 +90,13 @@ def test_o_detalhe_do_lobby_mostra_a_batalha_o_preco_de_entrada_e_os_jogadores(
         "entry_price",
         "creator",
         "created_at",
+        "expired",
         "players",
         "winner",
         "tiebreak_roll",
         "results",
     }
+    assert corpo["expired"] is False  # o lobby acabou de nascer
     assert corpo["id"] == str(batalha.pk)
     assert corpo["room_id"] == str(cena.sala.pk)
     assert corpo["case"] == {"id": str(cena.caixa.pk), "name": "Caixa Publicada", "price": 500}
@@ -1176,6 +1178,27 @@ def test_entrar_sendo_desativado_da_409_player_unavailable(cena: SimpleNamespace
 
     assert (resposta.status_code, resposta.json()["code"]) == (409, "player_unavailable")
     assert _jogadores(batalha) == {cena.ana.pk}
+
+
+def test_entrar_em_lobby_de_mais_de_24_horas_da_409_battle_expired_e_nao_grava(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """O relógio do serviço anda (`created_at` é imutável por trigger). Parte de um lobby em que o
+    bruno ENTRA (a premissa); só depois de 24 h e 1 s a carla é recusada, sem cobrar nem gravar."""
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, max_players=4)
+    assert postar(logado(cena.bruno), url_de(batalha.pk, "join")).status_code == 200
+    sorteio_proibido(monkeypatch)
+    antes = estado()
+    criada = Battle.objects.get(pk=batalha.pk).created_at
+    depois = criada + rules.LOBBY_MAX_AGE + timedelta(seconds=1)
+    monkeypatch.setattr("apps.battles.services.timezone", SimpleNamespace(now=lambda: depois))
+
+    resposta = postar(logado(cena.carla), url_de(batalha.pk, "join"))
+
+    assert (resposta.status_code, resposta.json()["code"]) == (409, "battle_expired")
+    assert estado() == antes
+    assert _jogadores(batalha) == {cena.ana.pk, cena.bruno.pk}
+    assert not WalletTransaction.objects.filter(kind="battle_entry").exists()
 
 
 def test_iniciar_com_alguem_que_entra_no_meio_da_409_battle_changed_e_nao_cobra(

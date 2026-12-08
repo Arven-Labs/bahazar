@@ -32,7 +32,7 @@ from apps.cases.models import Case
 from apps.rooms.models import Role, Room, RoomMember
 
 from ..marketplace.conftest import criar_usuario, logado
-from .conftest import ENTRADA, criar_sala
+from .conftest import ENTRADA, criar_sala, url_de
 
 pytestmark = pytest.mark.django_db
 
@@ -441,6 +441,45 @@ def test_a_rota_so_le_e_exige_login(cena: SimpleNamespace) -> None:
 
     assert sem_login.status_code in (401, 403)
     assert escrita.status_code == 405
+
+
+def test_o_detalhe_traz_o_mesmo_expired_da_lista(cena: SimpleNamespace) -> None:
+    """O detalhe decide `expired` como a lista (`rules.LOBBY_MAX_AGE`, só em lobby), para as duas
+    telas não divergirem. Um minuto de cada lado do limite; as finalizadas velhas não expiram."""
+    vencido = _batalha(
+        cena.sala, cena.ana, cena.caixa, 0, idade=rules.LOBBY_MAX_AGE + timedelta(minutes=1)
+    )
+    vivo = _batalha(
+        cena.sala, cena.ana, cena.caixa, 0, idade=rules.LOBBY_MAX_AGE - timedelta(minutes=1)
+    )
+    velha_cancelada = _batalha(
+        cena.sala, cena.ana, cena.caixa, 0, status=BattleStatus.CANCELLED, idade=timedelta(days=9)
+    )
+    velha_resolvida = _batalha(
+        cena.sala,
+        cena.ana,
+        cena.caixa,
+        0,
+        status=BattleStatus.RESOLVED,
+        vencedor=cena.bruno,
+        jogadores=(cena.bruno,),
+        idade=timedelta(days=9),
+    )
+    cliente = logado(cena.bruno)
+
+    na_lista = {i["id"]: i["expired"] for i in cliente.get(_lista(cena.sala)).json()}
+    no_detalhe = {
+        str(b.pk): cliente.get(url_de(b.pk)).json().get("expired")
+        for b in (vencido, vivo, velha_cancelada, velha_resolvida)
+    }
+
+    assert no_detalhe == {
+        str(vencido.pk): True,
+        str(vivo.pk): False,
+        str(velha_cancelada.pk): False,
+        str(velha_resolvida.pk): False,
+    }
+    assert no_detalhe == na_lista
 
 
 def test_a_rota_usa_o_escopo_de_throttle_de_leitura() -> None:
