@@ -2,6 +2,15 @@
 
 Mais recente no topo.
 
+### 2026-12-08 — Sessão 93 (snapshot do preço da caixa: "não era bug"; individual, 1 PR de docs)
+
+- **Modo:** o dono escolheu equipe, a coordenação leu que as pendências de código batiam nos mesmos arquivos (batalha) e recomendou individual; o dono seguiu. Plan mode, plano aprovado pelo `ExitPlanMode`.
+- **O que houve:** abri a sessão recomendando o item (1) da 5.2d ("o preço da caixa não tem snapshot") lendo só o PENDING e `services.py:512`. A leitura da premissa, já em plan mode, a derrubou: só caixa `published` entra em batalha (`services.py:265-266`), o trigger `cases_case_freeze` (`cases/migrations/0001_initial.py:35-40`) recusa mudar `price` fora de rascunho, e `rounds` também é congelado por trigger (`battles/migrations/0003:64`). O congelamento já tem teste (`test_cases_db.py:258`, caso `preco`). Não havia causa a reproduzir: o item foi fechado como "não era bug" no `PENDING.md`, com a evidência e a condição que o reabre.
+- **Também corrigido no registro:** o `PENDING.md` dizia que o #1277 aguardava merge; está mesclado (2026-12-08 11:45 UTC, `gh pr view`).
+- **Sem código, sem teste, sem mutação.** CI: o do próprio PR de docs.
+- **Não verificado:** o trigger de `battles` só pela linha de `rounds`; o corpo da migração 0003 não foi lido inteiro.
+- **Aprender:** recomendar um item do PENDING pelo texto dele e por uma linha do código (`:512` mostrava de onde vem o preço, não se ele pode mudar) é a lacuna que a Etapa A descreve; a pergunta que faltou foi "quem pode escrever este valor entre a tela e o clique?", e a resposta estava no trigger.
+
 ### 2026-12-08 — Sessão 92 (`join` recusa lobby vencido e o detalhe traz `expired`; individual, 1 PR de backend)
 
 - **Modo:** individual, plan mode (plano aprovado pelo `ExitPlanMode`); o dono escolheu equipe, a coordenação leu que os itens batiam nos mesmos arquivos e recomendou individual com mutações, e ele seguiu a recomendação. Decisões assumidas e confirmadas ("manda bala"): ordem das recusas `battle_not_in_lobby`, `battle_expired`, `already_joined`, `battle_full`; texto de `BattleExpired` sem "Cancele a batalha" (falso para quem entra); front em PR separado.
