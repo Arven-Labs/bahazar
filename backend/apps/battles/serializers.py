@@ -150,8 +150,7 @@ def battle_data(batalha: Battle, agora: datetime) -> dict[str, Any]:
         "entry_price": rules.entry_price(batalha.case.price, batalha.rounds),
         "creator": batalha.creator.username,
         "created_at": serializers.DateTimeField().to_representation(batalha.created_at),
-        "expired": batalha.status == BattleStatus.LOBBY
-        and rules.lobby_expired(batalha.created_at, agora),
+        "expired": batalha.status == BattleStatus.LOBBY and agora is None,
         "players": [
             {"username": p.user.username, "avatar": p.user.avatar, "total": totais.get(p.user_id)}
             for p in jogadores
