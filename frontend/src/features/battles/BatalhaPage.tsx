@@ -29,7 +29,8 @@ const ESTADO: Record<BattleStatus, string> = {
   cancelled: "Cancelada",
 };
 
-const NOTA_DE_24H = "Só dá para iniciar até 24 horas depois de criada.";
+const NOTA_DE_24H = "Só dá para entrar e iniciar até 24 horas depois de criada.";
+const AVISO_DO_VENCIMENTO = "Este lobby tem mais de 24 horas e não aceita mais jogadores.";
 const AVISO_SEM_SALDO =
   "O lobby continua aberto, sem cobrança. Tente de novo quando todos tiverem saldo, ou cancele.";
 const AVISO_SEM_ELEGIBILIDADE =
@@ -131,7 +132,7 @@ function Lobby({ id }: { id: string }) {
           {`Entrada de cada jogador: ${formatUsd(b.entry_price)}`}
         </p>
         <p className="text-sm text-muted-foreground">{`${b.players.length} de ${b.max_players} jogadores`}</p>
-        <p className="text-sm text-muted-foreground">{`Status: ${ESTADO[b.status]}`}</p>
+        <p className="text-sm text-muted-foreground">{`Status: ${b.status === "lobby" && b.expired ? "Vencida" : ESTADO[b.status]}`}</p>
         <p className="text-sm text-muted-foreground">{`Criada por ${b.creator}`}</p>
         {b.status === "lobby" && <p className="text-sm text-muted-foreground">{NOTA_DE_24H}</p>}
       </header>
@@ -219,7 +220,11 @@ function Lobby({ id }: { id: string }) {
         </div>
       )}
 
-      {aberta && !estouDentro &&
+      {aberta && !estouDentro && b.expired && (
+        <p className="text-sm text-muted-foreground">{AVISO_DO_VENCIMENTO}</p>
+      )}
+
+      {aberta && !estouDentro && !b.expired &&
         (b.players.length < b.max_players ? (
           <div className="flex flex-col gap-2">
             <p className="text-sm text-muted-foreground">

@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import type { BattleSummary } from "../../types/api";
 import { useRoomBattles } from "./useBattles";
 
-/** Lobby que passou de 24 h vem com `expired` e não pode mais ser iniciado: não é "Aberta". */
+/** Lobby que passou de 24 h vem com `expired`, não aceita jogadores nem pode ser iniciado: não é "Aberta". */
 function estado(b: BattleSummary): string {
   if (b.status === "resolved") return "Finalizada";
   if (b.status === "cancelled") return "Cancelada";

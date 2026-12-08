@@ -32,11 +32,12 @@ afterEach(() => {
 });
 
 // ---- os textos que a tela mostra (assumidos pelo plano; o teste os fixa) -------------------------
-const NOTA_DE_24H = "Só dá para iniciar até 24 horas depois de criada.";
+const NOTA_DE_24H = "Só dá para entrar e iniciar até 24 horas depois de criada.";
+const AVISO_DO_VENCIMENTO = "Este lobby tem mais de 24 horas e não aceita mais jogadores.";
 const SEM_SALDO = "A batalha não começou: falta saldo para a entrada.";
 const AVISO_DO_LOBBY_ABERTO =
   "O lobby continua aberto, sem cobrança. Tente de novo quando todos tiverem saldo, ou cancele.";
-const VENCIDO = "Este lobby tem mais de 24 horas e não pode mais ser iniciado.";
+const VENCIDO = "Este lobby tem mais de 24 horas e não aceita mais jogadores nem início.";
 const CHEIA = "A batalha já está cheia.";
 const GENERICO =
   "Não foi possível concluir a ação. Confira o estado da batalha antes de tentar de novo.";
@@ -544,6 +545,110 @@ describe("BatalhaPage: acompanha o lobby sozinha", () => {
 const AVISO_SEM_ELEGIBILIDADE =
   "O lobby continua aberto, sem cobrança. Um jogador não pode participar (conta inativa ou fora do grupo): cancele e crie outra batalha.";
 const COBRANCA_DE_QUEM_ENTRA = "Quando o criador iniciar, serão cobrados US$ 60,00 de você.";
+
+// ---- lobby vencido: o servidor recusa o `join` (409 `battle_expired`) e a tela não oferece o Entrar -
+const SESSION_EVA = {
+  ...SESSION_CRIS,
+  data: {
+    ...SESSION_CRIS.data,
+    user: { ...SESSION_CRIS.data.user, username: "eva_05", id: "u5" },
+  },
+};
+const LOBBY_VENCIDO: BattleDetail = { ...DETALHE_LOBBY, expired: true };
+const CANCELADA_VELHA: BattleDetail = { ...DETALHE_LOBBY, status: "cancelled", expired: true };
+const RESOLVIDA_VELHA: BattleDetail = { ...DETALHE_RESOLVIDA, expired: true };
+
+describe("BatalhaPage: lobby vencido", () => {
+  it("quem está de fora e há vaga: sem Entrar e sem aviso de cobrança, com o aviso do vencimento", async () => {
+    servidor(SESSION_CRIS, { valor: LOBBY_VENCIDO });
+
+    renderApp(`/batalhas/${B1}`);
+
+    expect(await screen.findByText(AVISO_DO_VENCIMENTO)).toBeInTheDocument();
+    expect(botao("Entrar")).not.toBeInTheDocument();
+    expect(screen.queryByText(COBRANCA_DE_QUEM_ENTRA)).not.toBeInTheDocument();
+  });
+
+  it("vencido e cheio, quem está de fora: o aviso é o do vencimento, não o de cheia", async () => {
+    servidor(SESSION_EVA, { valor: { ...DETALHE_CHEIO, expired: true } });
+
+    renderApp(`/batalhas/${B1}`);
+
+    expect(await screen.findByText(AVISO_DO_VENCIMENTO)).toBeInTheDocument();
+    expect(screen.queryByText(CHEIA)).not.toBeInTheDocument();
+  });
+
+  it("vivo e com vaga, quem está de fora: o Entrar segue lá, sem o aviso do vencimento", async () => {
+    servidor(SESSION_CRIS, { valor: DETALHE_LOBBY });
+
+    renderApp(`/batalhas/${B1}`);
+
+    expect(await screen.findByRole("button", { name: "Entrar" })).toBeInTheDocument();
+    expect(screen.queryByText(AVISO_DO_VENCIMENTO)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["quem já está dentro (bia_02)", SESSION_BIA, "Sair Caixa Fênix"],
+    ["a criadora (ana_01)", SESSION_AUTENTICADA, "Iniciar Caixa Fênix"],
+  ])("%s: continua com os botões do seu papel, sem o aviso do vencimento", async (_quem, sessao, nome) => {
+    servidor(sessao, { valor: LOBBY_VENCIDO });
+
+    renderApp(`/batalhas/${B1}`);
+
+    expect(await screen.findByRole("button", { name: nome })).toBeInTheDocument();
+    expect(screen.queryByText(AVISO_DO_VENCIMENTO)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["cancelada", CANCELADA_VELHA],
+    ["finalizada", RESOLVIDA_VELHA],
+  ])("batalha %s antiga: sem o aviso do vencimento (só lobby aberto o mostra)", async (_nome, detalhe) => {
+    servidor(SESSION_CRIS, { valor: detalhe });
+
+    renderApp(`/batalhas/${B1}`);
+
+    await screen.findByText(/^Status: /);
+    expect(screen.queryByText(AVISO_DO_VENCIMENTO)).not.toBeInTheDocument();
+  });
+
+  it("lobby vencido: o status diz Vencida (como a lista), e só em lobby", async () => {
+    servidor(SESSION_CRIS, { valor: LOBBY_VENCIDO });
+    const vencido = renderApp(`/batalhas/${B1}`);
+    expect(await screen.findByText("Status: Vencida")).toBeInTheDocument();
+    vencido.unmount();
+
+    servidor(SESSION_CRIS, { valor: CANCELADA_VELHA });
+    renderApp(`/batalhas/${B1}`);
+    expect(await screen.findByText("Status: Cancelada")).toBeInTheDocument();
+    expect(screen.queryByText("Status: Vencida")).not.toBeInTheDocument();
+  });
+
+  it("409 battle_expired no Entrar e a releitura traz expired: o Entrar some, o aviso aparece e o alerta fica", async () => {
+    const atual = { valor: DETALHE_LOBBY };
+    servidor(SESSION_CRIS, atual, {
+      [ENTRAR(B1)]: () => {
+        atual.valor = LOBBY_VENCIDO;
+        return ERRO(409, "battle_expired")();
+      },
+    });
+
+    renderApp(`/batalhas/${B1}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Entrar" }));
+
+    expect(await screen.findByText(AVISO_DO_VENCIMENTO)).toBeInTheDocument();
+    expect(botao("Entrar")).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(VENCIDO);
+  });
+
+  it("o lobby venceu entre a tela e o clique (409 battle_expired): o alerta mostra o texto novo", async () => {
+    servidor(SESSION_CRIS, { valor: DETALHE_LOBBY }, { [ENTRAR(B1)]: ERRO(409, "battle_expired") });
+
+    renderApp(`/batalhas/${B1}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Entrar" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(VENCIDO);
+  });
+});
 
 describe("BatalhaPage: avisos que dizem a verdade", () => {
   it("jogador que não pode participar (player_not_eligible): o aviso manda cancelar e não fala de saldo", async () => {
