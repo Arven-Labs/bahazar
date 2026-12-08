@@ -26,8 +26,6 @@ class Command(BaseCommand):
             raise CommandError(f"O id não é um UUID: {options['case_id']}") from None
         try:
             caixa = services.retire_case(case_id)
-        except services.CaseNotFound:
-            raise CommandError(f"Caixa não encontrada: {case_id}") from None
         except services.CaseError as erro:
             raise CommandError(str(erro)) from erro
         self.stdout.write(self.style.SUCCESS(f"Caixa {caixa.id} ({caixa.name}) aposentada."))
