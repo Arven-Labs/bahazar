@@ -2,6 +2,22 @@
 
 Mais recente no topo.
 
+### 2026-12-08 — Sessão 96 (testes de `transfer` depois da expiração, item 74; individual, 1 PR, #1329, 3 mutações)
+
+- **Modo:** o dono pediu equipe; a skill `equipe` mandou estimar o custo antes. Li só os títulos do `PENDING.md` e dois agentes de leitura conferiram os itens 74 e 88: só 2 tarefas independentes (T1 testes de `transfer`, T2 ponte do mercado para as ofertas). O dono escolheu **individual, T1 depois T2**. T2 (item 88) **não foi feito**: pede decisão sua sobre o contrato da API (o 409 `item_locked` não diz qual oferta trava, `marketplace/views.py:44-49`).
+- **Feito:** 2 testes em `backend/tests/economy/test_expire_idempotency.py`: `transfer` repetido depois de expirar o registro, com **outro destinatário** e com **outro valor**. Os dois esperam `IntegrityError` (`wallettx_unique_idempotency_key`), saldos e ledger iguais, registro novo desfeito e `audit.check_ledger() == []`. Nenhum código de produção mudou.
+- **Prova (caracterização, sem rodada vermelha por asserção):** os 2 testes passam na `main`. CI do #1329 verde em `5c7d42b` (4 checks, lido por `gh pr view`, run 48185266466). Mutações em `services.py:218`, PRs fechados (`NÃO MESCLAR`), nomes lidos por `ci-falhas-lote.sh`:
+  | Mutação | Run | Testes que caíram | Previsto |
+  |---|---|---|---|
+  | M1 chave com `recipient.pk` (#1330) | 48186241363 | `..._outro_destinatario_...` (novo), `test_a_chave_vale_por_remetente_e_dois_remetentes_podem_usar_a_mesma`, `test_chave_do_ledger_leva_o_remetente_...` | só o novo (errei) |
+  | M2 chave com `:{amount}` (#1331) | 48186280587 | `..._outro_valor_...` (novo), `test_chave_do_ledger_leva_o_remetente_...` | só o novo (errei) |
+  | M3 sem `idempotency_key` no `post_entries` (#1332) | 48186317699 | os 3 de expiração (`:233` e os 2 novos), `test_chave_do_ledger_leva_o_remetente_...` | os 3 de expiração (errei por 1) |
+  Nenhuma sobreviveu, e cada teste novo caiu na mutação prevista para ele. **Limite:** o `test_chave_do_ledger_leva_o_remetente_...` (`test_transfer.py:126`) confere o formato exato da chave e também pega as 3; por isso as mutações não provam que os testes novos são os únicos a proteger essa regra.
+- **`security-auditor` (leitura, nada rodado):** sem achado crítico, alto ou médio. A premissa vale: a linha da carteira da origem com `transfer:{remetente}:{chave}` colide no UNIQUE em qualquer caminho de `post_entries`; o saldo de ana (2.500 menos 1.000) cobre os 2 casos, então nenhuma outra recusa compete. Baixo: o teste do outro valor não distingue colisão na origem da colisão no destino (ana e bruno repetem a chave); o `IntegrityError` sai cru, como já fixa o teste da linha 233, e vira pendência se uma rota chamar `transfer`.
+- **Erro meu:** o `grep` de "quem mais pega" estava cortado por `head -40` e não mostrou `test_transfer.py:140`; as 3 previsões saíram erradas. Cortar a saída de um `grep` que sustenta a tabela é o que a regra da Etapa D já proíbe.
+- **Não verificado:** concorrência da expiração no meio de um `transfer` real; a mensagem exata do PostgreSQL (o `match` é o mesmo do teste da linha 233). Sem sobrevivente, então sem `workflow_dispatch`.
+- **Aprender:** com o registro de idempotência expirado, `IdempotencyKeyReused` não dispara (não há hash); a barreira passa a ser o UNIQUE do ledger, e ele só protege o que a chave gravada inclui (remetente e chave do cliente, não destinatário nem valor).
+
 ### 2026-12-08 — Sessão 95 (jornadas no navegador; individual, 1 PR, #1321, 7 mutações)
 
 - **Pedido:** o dono perguntou se dava para automatizar o clique nas telas, e aprovou o plano do nível 1 (API de mentira com estado, sem Django) e o passo novo de CI.
