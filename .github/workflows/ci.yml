@@ -109,3 +109,51 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  # Fotos das telas (frontend/e2e/capturas.mjs): job À PARTE, de propósito, e NÃO é um check obrigatório do ruleset. Os dados são
+  # inventados (frontend/e2e/fixtures.ts) e a API é de mentira: a foto prova o HTML e o CSS no Chrome do runner, não o Django real
+  # nem o navegador de quem joga. Falha se a página lança exceção, se uma tela protegida cai em outra rota ou se pede uma rota da API
+  # sem fixture. O artefato `telas` fica 7 dias e é lido por quem revisa (`gh run download <id> -n telas`).
+  screens:
+    name: Frontend (screenshots)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # Node 24: o `e2e/fixtures.ts` é lido pelo Node com a remoção de tipos (sem flag a partir do 24).
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Chromium
+        run: npx playwright-core install --with-deps chromium
+
+      - name: Capturas das telas
+        env:
+          CAPTURAS_DIR: ${{ runner.temp }}/telas
+        run: npm run capturas
+
+      # `overwrite`: o `gh run rerun --failed` repete o passo no mesmo run, e o nome `telas` já existiria.
+      - name: Guarda as fotos como artefato
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: telas
+          path: ${{ runner.temp }}/telas/*.png
+          if-no-files-found: warn
+          retention-days: 7
+          overwrite: true

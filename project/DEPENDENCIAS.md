@@ -54,6 +54,7 @@ Segue `padrao/dependencias-novas.md`. **Nada foi instalado.** Cada dependência 
 | openapi-typescript (ou orval) | tipos a partir do OpenAPI | Adotar um (decidir no PR 1.4) |
 | recharts (ou visx) | gráficos de patrimônio | Adiar para a etapa 4-6; escolher então |
 | vitest, @testing-library/react | testes | **dev**, Adotar |
+| playwright-core 1.61.1 | fotos das telas no CI (`frontend/e2e/capturas.mjs`): dirige um Chromium sem janela | **dev**, Adotar (2026-12-08). Apache-2.0, sem dependências transitivas e sem scripts de instalação (`npm view`), 12,7 MB; não baixa navegador sozinho (o CI instala o Chromium). A mesma versão exata já roda no nodus e no warden. Alternativas: `puppeteer-core` (equivalente, sem precedente no workspace) e o modo navegador do Vitest (mais pesado). **Não medido:** data do release e avisos GHSA do pacote (o `npm audit` do CI cobre; hoje só há 1 `minimatch` de severidade baixa, que já existia) |
 | zod ou react-hook-form | formulários e validação de UX | Decidir quando houver formulário complexo; evitar os dois juntos sem necessidade |
 | Zustand/Redux | estado global | **Não adotar** |
 
