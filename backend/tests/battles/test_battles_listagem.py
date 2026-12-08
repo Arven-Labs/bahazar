@@ -8,8 +8,8 @@ as últimas finalizadas (até `RECENTES_MAX`, as mais novas). Valores 50 e 20: h
 fonte (o dono não os discutiu).
 
 Dois campos existem para a tela não duplicar regra do servidor (decisão do dono, 2026-12-05):
-`expired` (lobby com mais de `rules.LOBBY_MAX_AGE`: só o `start` o recusa, com 409; o `join` hoje
-NÃO confere a idade; vale só para lobby) e `is_player` (quem pede tem linha em `battle_players`).
+`expired` (lobby com mais de `rules.LOBBY_MAX_AGE`: o `start` e o `join` o recusam, com 409; vale
+só para lobby) e `is_player` (quem pede tem linha em `battle_players`).
 
 `created_at` é imutável por trigger (migrações 0002 e 0003): para ter ordem determinística as
 batalhas nascem JÁ com a data, desligando o `auto_now_add` só na criação.

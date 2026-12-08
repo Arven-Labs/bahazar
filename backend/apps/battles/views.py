@@ -181,7 +181,7 @@ class BattleDetailView(APIView):
         )
         if batalha is None:  # sumiu entre a autorização e a carga: o mesmo 404, nunca 500
             return _nao_encontrada()
-        return Response(battle_data(batalha))
+        return Response(battle_data(batalha, timezone.now()))
 
 
 class RoomBattlesView(APIView):
