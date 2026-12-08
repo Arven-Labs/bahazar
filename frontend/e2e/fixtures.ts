@@ -39,8 +39,9 @@ export const extrato: Paginated<WalletTransaction> = pagina([
   { id: "t1", kind: "starting_grant", amount: 13_100, balance_after: 13_100, created_at: "2026-12-01T12:00:00Z" },
 ]);
 
-const skinFaca = { id: "s1", name: "Lâmina de Teste", weapon: "Faca", rarity: "Raro", collection: "Coleção Alfa" };
-const skinRifle = { id: "s2", name: "Brasa Falsa", weapon: "Rifle", rarity: "Comum", collection: "Coleção Alfa" };
+// As raridades são as do app (a Home as lista: Consumer, Industrial, Mil-Spec...): um nome inventado cai no placeholder cinza.
+const skinFaca = { id: "s1", name: "Lâmina de Teste", weapon: "Faca", rarity: "Mil-Spec", collection: "Coleção Alfa" };
+const skinRifle = { id: "s2", name: "Brasa Falsa", weapon: "Rifle", rarity: "Consumer", collection: "Coleção Alfa" };
 
 export const inventario: Paginated<InventoryItem> = pagina([
   { id: "i1", skin: skinFaca, float_value: "0.071234567", wear: "Factory New", reference_price: 8_400, acquired_at: "2026-12-06T20:15:00Z" },
@@ -53,7 +54,7 @@ export const catalogo: Paginated<CatalogSkin> = pagina([
 ]);
 
 export const facetas: CatalogFacets = {
-  rarities: ["Comum", "Raro"],
+  rarities: ["Consumer", "Mil-Spec"],
   weapons: ["Faca", "Rifle"],
   collections: ["Coleção Alfa"],
   wears: ["Factory New", "Field-Tested"],
@@ -66,8 +67,8 @@ export const caixas: Paginated<GameCase> = pagina([
     price: 1_000,
     published_at: "2026-12-01T00:00:00Z",
     drops: [
-      { skin: { id: "s2", name: "Brasa Falsa", weapon: "Rifle", rarity: "Comum" }, weight: 900_000 },
-      { skin: { id: "s1", name: "Lâmina de Teste", weapon: "Faca", rarity: "Raro" }, weight: 100_000 },
+      { skin: { id: "s2", name: "Brasa Falsa", weapon: "Rifle", rarity: "Consumer" }, weight: 900_000 },
+      { skin: { id: "s1", name: "Lâmina de Teste", weapon: "Faca", rarity: "Mil-Spec" }, weight: 100_000 },
     ],
   },
 ]);
@@ -80,7 +81,7 @@ export const anuncios: Paginated<Listing> = pagina([
     created_at: "2026-12-07T08:00:00Z",
     closed_at: null,
     seller: { id: "u-bia", username: "bia" },
-    instance: { id: "i9", float_value: "0.071234567", skin: { id: "s1", name: "Lâmina de Teste", weapon: "Faca", rarity: "Raro" } },
+    instance: { id: "i9", float_value: "0.071234567", skin: { id: "s1", name: "Lâmina de Teste", weapon: "Faca", rarity: "Mil-Spec" } },
   },
 ]);
 
