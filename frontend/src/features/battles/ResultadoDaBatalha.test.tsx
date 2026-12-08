@@ -49,7 +49,7 @@ describe("ResultadoDaBatalha: o que saiu para cada jogador", () => {
     expect(bia[1]).toHaveTextContent("Valor de referência: US$ 27,00");
   });
 
-  it("mostra o total de referência de cada jogador, no bloco dele", () => {
+  it("mostra a soma dos itens sorteados de cada jogador, no bloco dele", () => {
     renderizar(DETALHE_DUAS_RODADAS);
 
     // Ana: 15,00 + 4,10; bia: 31,00 + 27,00. Cada total só no bloco de quem o fez.
@@ -188,7 +188,9 @@ describe("ResultadoDaBatalha: atribuição do preço de referência (Skinport)",
 
     renderizar({ ...DETALHE_DUAS_RODADAS, players: [ana!, { ...bia!, total: null }] });
 
-    // Premissa: a linha de total do `bia_02` sumiu e o valor das rodadas dela continua.
+    // Premissa: a linha de total do `bia_02` sumiu (e a da ana segue, então o rótulo existe) e o
+    // valor das rodadas dela continua.
+    expect(within(blocoDe("ana_01")).getByText(/Soma dos itens sorteados/)).toBeInTheDocument();
     expect(blocoDe("bia_02")).not.toHaveTextContent("Soma dos itens sorteados");
     expect(within(blocoDe("bia_02")).getAllByText(/Valor de referência:/)).toHaveLength(2);
     expect(skinport()).toHaveLength(1);
