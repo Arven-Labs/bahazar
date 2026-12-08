@@ -2,6 +2,16 @@
 
 Mais recente no topo.
 
+### 2026-12-08 — Sessão 92 (`join` recusa lobby vencido e o detalhe traz `expired`; individual, 1 PR de backend)
+
+- **Modo:** individual, plan mode (plano aprovado pelo `ExitPlanMode`); o dono escolheu equipe, a coordenação leu que os itens batiam nos mesmos arquivos e recomendou individual com mutações, e ele seguiu a recomendação. Decisões assumidas e confirmadas ("manda bala"): ordem das recusas `battle_not_in_lobby`, `battle_expired`, `already_joined`, `battle_full`; texto de `BattleExpired` sem "Cancele a batalha" (falso para quem entra); front em PR separado.
+- **PR #1270 (backend):** `_entrar_sob_trava` recusa com `rules.lobby_expired(batalha.created_at, timezone.now())` (a mesma regra do `start`); `battle_data(batalha, agora)` devolve `expired` (só lobby), `views.py` passa `timezone.now()`. Não move dinheiro: sem `security-auditor`.
+- **Prova:** commit só de testes `ba91c98`: 7 caíram por asserção no passo Tests, os de 24 h exatas e os de batalha velha não lobby passaram (previsto). Implementação `d24dc58`, CI verde. Revisão adversarial sem crítico; o importante dela (front: Entrar visível e texto "iniciar") virou limite no PENDING, por decisão do plano; o item do replay da chave virou 2 testes (replay depois do vencimento devolve o resultado gravado; não-membro continua `not_room_member`), `1bc1e0c`, CI verde (SHA conferido no PR). Delta só de teste: não voltou ao revisor.
+- **Mutações sobre `1bc1e0c`** (#1271 a #1276, fechados), todas caíram no passo Tests: M1 sem a checagem (6 testes: API do join, "já está nele" ×2, lotado, 24 h e 1 s, replay); M3 vencimento antes do status (2: cancelada e resolvida velhas); M4 depois de `already_joined` (3: "já está nele" ×2 e replay); M5 depois de `battle_full` (4: lotado, "já está nele" ×2 e replay; previ só o lotado, esqueci que ela também passa o vencimento para depois de `already_joined`); M6 detalhe sem o status (1: `test_o_detalhe_traz_o_mesmo_expired_da_lista`); M7 detalhe sempre falso (o mesmo teste). **Não rodei:** M2 (`>` por `>=` em `rules.py`, linha fora do diff do PR) e M8 (`created_at` no lugar de `agora`, observável igual à M7).
+- **Só um teste cobre o `expired` do detalhe** (M6 e M7 caem no mesmo): o teste de chaves do detalhe só confere `False` no lobby novo.
+- **Não verificado:** navegador e o front (o campo novo não é lido); o `ruff` não existe na VM (formato só conferido no CI); o replay do `join` depois do vencimento foi lido em `economy/idempotency.py` pelo revisor e agora tem teste.
+- **Aprender:** a ordem das recusas é parte do contrato: cada erro diz o que de mais específico o usuário pode corrigir, e é a mutação que troca a ordem, não a que remove a checagem, que prova isso.
+
 ### 2026-12-07 — Sessão 91 (total por jogador no detalhe da batalha; individual, 1 PR de backend e 3 de front)
 
 - **Modo:** individual, plan mode (plano aprovado pelo `ExitPlanMode`). Decisão do dono (2026-12-06, na Sessão 90): o servidor expõe o total por jogador, o cliente não soma. O front é o #1250 (abaixo).
