@@ -29,7 +29,7 @@ const ESTADO: Record<BattleStatus, string> = {
   cancelled: "Cancelada",
 };
 
-const NOTA_DE_24H = "Só dá para entrar e iniciar até 24 horas depois de criada.";
+const NOTA_DE_24H = "Só dá para iniciar até 24 horas depois de criada.";
 const AVISO_DO_VENCIMENTO = "Este lobby tem mais de 24 horas e não aceita mais jogadores.";
 const AVISO_SEM_SALDO =
   "O lobby continua aberto, sem cobrança. Tente de novo quando todos tiverem saldo, ou cancele.";
