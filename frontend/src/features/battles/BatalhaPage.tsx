@@ -224,7 +224,7 @@ function Lobby({ id }: { id: string }) {
         <p className="text-sm text-muted-foreground">{AVISO_DO_VENCIMENTO}</p>
       )}
 
-      {aberta && !estouDentro && !b.expired &&
+      {aberta && !estouDentro && b.expired !== undefined &&
         (b.players.length < b.max_players ? (
           <div className="flex flex-col gap-2">
             <p className="text-sm text-muted-foreground">
