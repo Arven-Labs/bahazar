@@ -13,7 +13,7 @@ SKINPORT_ITEMS_URL = "https://api.skinport.com/v1/items"
 
 def _num(valor: Decimal) -> str:
     """O float sem zeros à direita (0.500000000 vira 0.5)."""
-    return format(valor.normalize(), "f")
+    return str(valor)
 
 
 class Command(BaseCommand):
