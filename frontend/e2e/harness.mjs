@@ -54,14 +54,19 @@ function json(res, status, corpo) {
  * Devolve `url`, `semFixture` (caminhos da API que a página pediu e que não têm fixture: a foto os mostra como erro, e `capturas.mjs`
  * falha por eles) e `stop()`.
  */
-export async function serveApp({ logado }) {
+export async function serveApp({ logado, api }) {
   if (!fs.existsSync(path.join(distDir, "index.html"))) {
     throw new Error(`Não há build em ${distDir}. Rode \`npm run build\` em frontend/ antes.`);
   }
   const semFixture = new Set();
-  const server = http.createServer((req, res) => {
+  const server = http.createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     const caminho = url.pathname;
+
+    // `api` (opcional) é a API de mentira COM ESTADO das jornadas (`estado.mjs`): responde primeiro e devolve `true` se tratou a rota.
+    if (api && (caminho.startsWith("/api/") || caminho.startsWith("/_allauth/"))) {
+      if (await api(req, res, url)) return;
+    }
 
     if (caminho === "/_allauth/browser/v1/auth/session") {
       return logado ? json(res, 200, fx.sessao) : json(res, 401, { status: 401, data: { flows: [] } });

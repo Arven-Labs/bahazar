@@ -22,6 +22,11 @@ import type {
   WalletTransaction,
 } from "../src/types/api.ts";
 
+// A caixa e o anúncio têm id em formato de UUID: `idNoCaminho` (services/cases.ts, services/marketplace.ts) recusa outro formato
+// antes de qualquer requisição, então a ação nunca chegaria à API de mentira.
+export const ID_CAIXA = "3f2b8c1e-5a4d-4e7b-9c1a-2d6f8b0a1e11";
+export const ID_ANUNCIO = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+
 const pagina = <T>(results: T[]): Paginated<T> => ({ count: results.length, next: null, previous: null, results });
 
 export const sessao: SessionResponse = { data: { user: { id: "u-ana", username: "ana", email: "ana@example.com" } } };
@@ -62,7 +67,7 @@ export const facetas: CatalogFacets = {
 
 export const caixas: Paginated<GameCase> = pagina([
   {
-    id: "c1",
+    id: ID_CAIXA,
     name: "Caixa Alfa",
     price: 1_000,
     published_at: "2026-12-01T00:00:00Z",
@@ -75,7 +80,7 @@ export const caixas: Paginated<GameCase> = pagina([
 
 export const anuncios: Paginated<Listing> = pagina([
   {
-    id: "l1",
+    id: ID_ANUNCIO,
     price: 9_000,
     status: "active",
     created_at: "2026-12-07T08:00:00Z",

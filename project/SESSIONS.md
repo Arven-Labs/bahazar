@@ -2,6 +2,26 @@
 
 Mais recente no topo.
 
+### 2026-12-08 — Sessão 95 (jornadas no navegador; individual, 1 PR, #1321, 7 mutações)
+
+- **Pedido:** o dono perguntou se dava para automatizar o clique nas telas, e aprovou o plano do nível 1 (API de mentira com estado, sem Django) e o passo novo de CI.
+- **Feito:** `frontend/e2e/{estado.mjs,jornadas.mjs}`, `npm run e2e` (`node:test`, sem dependência nova) e um passo no job `Frontend (screenshots)`, que continua fora dos checks obrigatórios. 5 jornadas: J1 entrar (senha errada e certa), J2 diária, J3 abrir caixa, J5 comprar no mercado, J6 aceitar troca. Conferem a tela e o que a página manda à API (CSRF, `Idempotency-Key` em UUID, nenhum POST antes de confirmar). Fotos `j*.png` no artefato `telas`; abri 3 (erro de senha, abertura da caixa, troca aceita) e conferem com os dados.
+- **Correções ao plano, por leitura (antes de escrever):** (1) **J4 saiu**: `CaixasPage.test.tsx:605` e `chavePendente.test.ts` já provam "recarregar reenvia a mesma chave"; (2) navegar por clique **não prova a invalidação entre telas**: `useInventory` e `useWallet` não têm `staleTime`, então a leitura refaz ao montar; (3) as fixtures de caixa e anúncio precisaram de UUID (`idNoCaminho` recusa outro formato antes da requisição); (4) a API falsa precisou mandar `Set-Cookie: csrftoken` em `/_allauth/browser/v1/config`, senão todo POST falha no cliente.
+- **Erro meu, achado no 1º CI:** `jornadas.test.mjs` foi pego pelo Vitest (`*.test.*`) e quebrou o check **obrigatório** `Frontend (lint, types, tests and build)` com "No test suite found". Renomeei para `jornadas.mjs`. As 5 jornadas já tinham passado no job de fotos.
+- **Prova (caracterização, sem rodada vermelha por asserção):** base `30d1f3b`, 4 checks verdes. Mutações lidas pelos NOMES (`ci-falhas-lote.sh`, #1322 a #1328):
+  | Mutação | Jornadas que caíram | Jsdom também |
+  |---|---|---|
+  | M2 carteira sem refetch | J2 | 2 de `WalletPage.test` |
+  | **M4 `pointer-events-none` no `Button`** | **J1, J2, J3, J5, J6** | **nenhum (Frontend verde)** |
+  | M5 `ConfirmButton` confirma no 1º clique | J3, J5, J6 | 26 (ConfirmButton, CaixasPage, MercadoPage, BatalhaPage, RoomDetailPage) |
+  | M6 Header sem o link Carteira | J1, J2, J3, J5 | 3 (`rotas.test` x2 e `WalletPage.test`) |
+  | M7 login sem reler a sessão | J1 | 3 de `LoginPage.test` |
+  | M8 abertura sem `Idempotency-Key` | J3 | 28 (`CaixasPage`, `useOpenCase`) |
+  | M1 inventário sem refetch | **nenhuma (sobrevive)** | 4 de `useOpenCase.test` |
+  Só a M4 é prova exclusiva do navegador. A M1 sobreviveu no `pull_request` e foi **confirmada por `workflow_dispatch`** (run 48135982915): as 5 jornadas passam, como previsto pelo `staleTime`. Todas as quedas de jornada bateram com a previsão da tabela; a coluna "quem mais pega" da M1 estava errada (disse que o jsdom talvez não pegasse; o `useOpenCase.test.tsx` pega, o `grep` foi estreito).
+- **Não verificado:** o Django real (a API é de mentira); aceitar uma troca ou comprar com saldo insuficiente, 401 no meio do fluxo e erro 5xx nas jornadas; celular; a invalidação do inventário em tela já montada.
+- **Aprender:** um teste de navegador que "vai à outra tela e vê o dado certo" só prova a invalidação de cache se a leitura NÃO refizer sozinha ao montar; com `staleTime` 0 ela refaz e a mutação vira equivalente. Vale ler o `staleTime` antes de prometer essa prova.
+
 ### 2026-12-08 — Sessão 94 (fotos das telas do frontend no CI; individual, 1 PR, #1320)
 
 - **Pedido:** o dono quis que a IA veja as telas pelo CI, como já ocorre no anchor, warden, nodus e polis. Escolheu só o bahazar primeiro e aprovou a dependência e o passo de CI depois da avaliação.
