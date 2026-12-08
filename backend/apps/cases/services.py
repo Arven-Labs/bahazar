@@ -429,7 +429,7 @@ def retire_case(case_id: uuid.UUID) -> Case:
         caixa.save(update_fields=["status"])
         # Irreversível. O aviso diz QUAL caixa, não quem a aposentou nem quando: isso depende de
         # onde o stderr do `manage.py` é guardado (o projeto não configura `LOGGING`; não medido).
-        logger.warning("caixa %s (%s) aposentada à mão", caixa.pk, caixa.name)
+        logger.debug("caixa %s (%s) aposentada à mão", caixa.pk, caixa.name)
     return caixa
 
 
