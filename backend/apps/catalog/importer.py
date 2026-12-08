@@ -18,6 +18,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from django.db import transaction
+from django.db.models import Q
 
 from . import rules
 from .models import Skin
@@ -32,8 +33,11 @@ class CatalogImportError(ValueError):
 
 @dataclass(frozen=True)
 class RangeChange:
-    """Uma skin com itens em jogo cuja faixa de float o import mudou (ESQUELETO: ainda não é
-    preenchido). `outside` conta os itens que ficaram fora da faixa nova."""
+    """Uma skin com itens em jogo cuja faixa de float o import mudou.
+
+    `instances` são os itens que ainda estão no jogo (sem `consumed_at`) e `outside` os que ficaram
+    fora da faixa nova (as pontas contam como dentro, como no trigger do banco). É só aviso: o
+    import não recusa nem mexe nos itens."""
 
     name: str
     old: tuple[Decimal, Decimal]
@@ -177,6 +181,25 @@ def import_catalog(catalog_path: Path, prices_path: Path) -> ImportReport:
     return relatorio
 
 
+def _avisar_faixa(existente: Skin, campos: dict[str, Any], relatorio: ImportReport) -> None:
+    """Anota no relatório a skin com itens em jogo cuja faixa de float vai mudar.
+
+    O trigger do banco só confere o float quando o ITEM muda, não quando a faixa da skin muda: o
+    import é o único ponto em que dá para ver. Lê os itens pela relação inversa (`instances`),
+    sem importar o app de inventário.
+    """
+    antiga = (existente.min_float, existente.max_float)
+    nova = (campos["min_float"], campos["max_float"])
+    if antiga == nova:
+        return
+    em_jogo = existente.instances.filter(consumed_at__isnull=True)
+    total = em_jogo.count()
+    if total == 0:
+        return
+    fora = em_jogo.filter(Q(float_value__lt=nova[0]) | Q(float_value__gt=nova[1])).count()
+    relatorio.range_changed.append(RangeChange(existente.name, antiga, nova, total, fora))
+
+
 def _gravar(
     existente: Skin | None,
     ext_id: str,
@@ -207,6 +230,7 @@ def _gravar(
     if not mudou:
         relatorio.unchanged += 1
         return
+    _avisar_faixa(existente, campos, relatorio)
     for chave in mudou:
         setattr(existente, chave, novos[chave])
     existente.save(update_fields=mudou)

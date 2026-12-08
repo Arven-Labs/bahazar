@@ -1,4 +1,5 @@
 import os
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -8,6 +9,11 @@ from apps.catalog.importer import CatalogImportError, import_catalog, import_cat
 
 MAX_NAMES_SHOWN = 20
 SKINPORT_ITEMS_URL = "https://api.skinport.com/v1/items"
+
+
+def _num(valor: Decimal) -> str:
+    """O float sem zeros à direita (0.500000000 vira 0.5)."""
+    return format(valor.normalize(), "f")
 
 
 class Command(BaseCommand):
@@ -74,6 +80,17 @@ class Command(BaseCommand):
             self.stdout.write(f"sem preço: {nome}")
         if len(r.no_price) > MAX_NAMES_SHOWN:
             self.stdout.write(f"... e mais {len(r.no_price) - MAX_NAMES_SHOWN} sem preço")
+        for m in r.range_changed[:MAX_NAMES_SHOWN]:
+            self.stdout.write(
+                self.style.WARNING(
+                    f"faixa de float mudou: {m.name} [{_num(m.old[0])}, {_num(m.old[1])}] -> "
+                    f"[{_num(m.new[0])}, {_num(m.new[1])}], {m.outside} de {m.instances} itens "
+                    "fora da faixa nova (os itens não foram alterados)"
+                )
+            )
+        if len(r.range_changed) > MAX_NAMES_SHOWN:
+            resto = len(r.range_changed) - MAX_NAMES_SHOWN
+            self.stdout.write(f"... e mais {resto} com a faixa mudada")
         self.stdout.write(
             self.style.SUCCESS(
                 f"{r.created} criadas, {r.updated} atualizadas, {r.unchanged} sem mudança, "
