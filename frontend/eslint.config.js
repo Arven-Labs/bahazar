@@ -9,7 +9,8 @@ const MENSAGEM_RETRY_EM_MUTACAO =
   "Mutação não pode ter `retry`: a retentativa relê cookie e CSRF depois do backoff e pode sair como outra pessoa. Só `false` ou `0`.";
 
 export default tseslint.config(
-  { ignores: ["dist"] },
+  // `e2e/` são scripts Node das fotos de tela (globais do Node, fora do app); quem checa as fixtures é o `tsc`.
+  { ignores: ["dist", "e2e"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   reactHooks.configs.flat.recommended,
