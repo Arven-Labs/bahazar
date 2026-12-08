@@ -407,8 +407,27 @@ def _aposentar_se_ainda_acima(case_id: uuid.UUID) -> None:
 
 
 def retire_case(case_id: uuid.UUID) -> Case:
-    """ESQUELETO (só para a rodada vermelha): ainda não aposenta."""
-    return Case.objects.get(pk=case_id)
+    """Aposenta à mão uma caixa publicada (`manage.py retire_case`), com ou sem `ev_override`.
+
+    A recheca da margem (`_aposentar_se_ainda_acima`) nunca aposenta a caixa publicada com
+    `--allow-ev-above-price`, e o banco só deixa `published -> retired`: este é o único jeito de
+    parar uma caixa assim sem SQL direto. IRREVERSÍVEL. Relê a caixa sob `FOR UPDATE`.
+
+    Erros, sem mudar nada: `CaseNotFound` e `NotPublished` (rascunho ou já aposentada). Uma
+    batalha em lobby com a caixa passa a recusar o início (`CaseUnavailable`); as aberturas já
+    feitas ficam.
+    """
+    with transaction.atomic():
+        caixa = Case.objects.select_for_update().filter(pk=case_id).first()
+        if caixa is None:
+            raise CaseNotFound
+        if caixa.status != CaseStatus.PUBLISHED:
+            raise NotPublished
+        caixa.status = CaseStatus.RETIRED
+        caixa.save(update_fields=["status"])
+        # Irreversível: o log é a única trilha de quem aposentou e quando.
+        logger.warning("caixa %s (%s) aposentada à mão", caixa.pk, caixa.name)
+    return caixa
 
 
 def open_case(user: User, case_id: uuid.UUID, *, idempotency_key: str) -> OpeningResult:
