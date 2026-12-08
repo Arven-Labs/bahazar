@@ -2,6 +2,17 @@
 
 Mais recente no topo.
 
+### 2026-12-08 — Sessão 94 (fotos das telas do frontend no CI; individual, 1 PR, #1320)
+
+- **Pedido:** o dono quis que a IA veja as telas pelo CI, como já ocorre no anchor, warden, nodus e polis. Escolheu só o bahazar primeiro e aprovou a dependência e o passo de CI depois da avaliação.
+- **Feito:** job `Frontend (screenshots)` no `ci.yml`, **fora** dos checks obrigatórios do ruleset (`guard`, `Python...`, `Frontend (lint, types, tests and build)`). `frontend/e2e/{harness.mjs,capturas.mjs,fixtures.ts}`: o frontend compilado é servido junto de uma API de mentira (15 rotas) e o Chromium tira 13 PNG (início anônimo e logado, entrar, cadastrar, perfil, carteira, inventário, skins, caixas, mercado, trocas, amigos, grupos). Dependência nova: `playwright-core` 1.61.1 (dev), com a linha de avaliação em `DEPENDENCIAS.md`. As fixtures têm o tipo de `src/types/api.ts` e o `tsc` as confere.
+- **CI (visto com `gh pr view`, `headRefOid` f655519):** os 4 checks verdes, entre eles o de fotos; o `npm audit` só mostra 1 `minimatch` de severidade baixa, que já existia.
+- **O que eu vi (baixei o artefato e abri as 13):** valores conferem com as fixtures (12.500 centavos = US$ 125,00; 900.000 ppm = 90%; extrato com saldo depois certo). Nenhuma tela quebrada nem texto cortado. Tela Skins com imagem cinza e iniciais "FA" e "RI": é o placeholder da decisão D1.
+- **Erro meu, corrigido:** a 1ª fixture usava raridades inventadas ("Raro", "Comum"; o app usa Consumer, Mil-Spec...). Achei que o cinza vinha daí; a foto depois da correção continua cinza, então a causa era o placeholder genérico, e a hipótese estava errada. A fixture passou a usar os nomes reais.
+- **Teste de caracterização:** não há rodada vermelha por asserção; as fotos não comparam imagem. O script falha só por exceção da página, tela protegida que redireciona ou rota da API sem fixture.
+- **Não verificado:** o Django real, o cookie de sessão e o navegador de quem joga (só HTML e CSS no Chrome do runner, com dados falsos). Não há foto de detalhe de sala, batalha, detalhe de skin, nova oferta, vender, estado de erro, estado vazio nem de celular. A mutação "tirar uma fixture faz o script falhar" não foi rodada.
+- **Aprender:** uma foto só prova o que o dado dela deixa ver; um dado inventado fora do vocabulário do app (raridade com outro nome) pode mostrar uma tela que o produto não mostra. A fixture deve usar os valores que o produto aceita.
+
 ### 2026-12-08 — Sessão 93 (snapshot do preço da caixa: "não era bug", rótulo do total no Resultado, e `retire_case`; individual, 1 PR de docs, 1 de front e 1 de backend)
 
 - **Modo:** o dono escolheu equipe, a coordenação leu que as pendências de código batiam nos mesmos arquivos (batalha) e recomendou individual; o dono seguiu. Plan mode, plano aprovado pelo `ExitPlanMode`.
