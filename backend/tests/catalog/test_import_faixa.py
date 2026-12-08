@@ -185,7 +185,8 @@ def test_o_comando_sem_mudanca_de_faixa_nao_imprime_o_aviso(
 def test_o_corte_de_20_mostra_primeiro_as_skins_com_item_fora_e_soma_o_resto(
     escrever: Escrever, dono: Any, capsys: Any
 ) -> None:
-    """21 skins mudam de faixa; só a ÚLTIMA do catálogo tem item fora (a 2ª tem 2 dentro)."""
+    """21 skins mudam de faixa. As 19 primeiras têm 1 item dentro da faixa nova; a T19 tem 2 itens
+    fora e a T20 (a última do catálogo) tem 1: elas abrem a saída, a de mais itens fora primeiro."""
     from apps.catalog.importer import import_catalog
 
     nomes = [f"AK-47 | T{i:02d}" for i in range(21)]
@@ -197,8 +198,10 @@ def test_o_corte_de_20_mostra_primeiro_as_skins_com_item_fora_e_soma_o_resto(
         )
 
     import_catalog(*_catalogo(1.0))
-    for i in range(20):
+    for i in range(19):
         _item("0.100000000", dono, skin_id=f"skin-{i}")
+    _item("0.900000000", dono, skin_id="skin-19")
+    _item("0.900000000", dono, skin_id="skin-19")
     _item("0.900000000", dono, skin_id="skin-20")
     c, p = _catalogo(0.5)
     capsys.readouterr()
@@ -208,7 +211,8 @@ def test_o_corte_de_20_mostra_primeiro_as_skins_com_item_fora_e_soma_o_resto(
     linhas = capsys.readouterr().out.splitlines()
     avisos = [x for x in linhas if x.startswith("faixa de float mudou")]
     assert len(avisos) == 20
-    assert nomes[20] in avisos[0]
+    assert nomes[19] in avisos[0]
+    assert nomes[20] in avisos[1]
     assert "... e mais 1 com a faixa mudada (0 itens fora)" in linhas
 
 

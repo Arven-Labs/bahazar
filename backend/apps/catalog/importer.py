@@ -187,8 +187,9 @@ def _avisar_faixa(existente: Skin, campos: dict[str, Any], relatorio: ImportRepo
     O trigger do banco só confere o float quando o ITEM muda, não quando a faixa da skin muda: o
     import é o único ponto em que dá para ver. Lê os itens pela relação inversa (`instances`) e
     pelo campo `consumed_at`, sem importar o app de inventário (ele depende do catálogo pela FK;
-    importar o inverso criaria ciclo). O contrato por nome é implícito: se o campo mudar, os
-    testes de `test_import_faixa.py` quebram. Sem trava: um item criado durante o import escapa.
+    importar o inverso criaria ciclo de dependência entre apps). O contrato por nome (`instances`,
+    `consumed_at`, `float_value`) é implícito: se um deles mudar, `test_import_faixa.py` quebra.
+    Sem trava: um item criado durante o import escapa.
     """
     antiga = (existente.min_float, existente.max_float)
     nova = (campos["min_float"], campos["max_float"])
