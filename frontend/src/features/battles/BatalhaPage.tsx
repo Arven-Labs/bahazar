@@ -132,7 +132,7 @@ function Lobby({ id }: { id: string }) {
           {`Entrada de cada jogador: ${formatUsd(b.entry_price)}`}
         </p>
         <p className="text-sm text-muted-foreground">{`${b.players.length} de ${b.max_players} jogadores`}</p>
-        <p className="text-sm text-muted-foreground">{`Status: ${ESTADO[b.status]}`}</p>
+        <p className="text-sm text-muted-foreground">{`Status: ${b.status === "lobby" && b.expired ? "Vencida" : ESTADO[b.status]}`}</p>
         <p className="text-sm text-muted-foreground">{`Criada por ${b.creator}`}</p>
         {b.status === "lobby" && <p className="text-sm text-muted-foreground">{NOTA_DE_24H}</p>}
       </header>

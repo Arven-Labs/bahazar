@@ -611,6 +611,35 @@ describe("BatalhaPage: lobby vencido", () => {
     expect(screen.queryByText(AVISO_DO_VENCIMENTO)).not.toBeInTheDocument();
   });
 
+  it("lobby vencido: o status diz Vencida (como a lista), e só em lobby", async () => {
+    servidor(SESSION_CRIS, { valor: LOBBY_VENCIDO });
+    const vencido = renderApp(`/batalhas/${B1}`);
+    expect(await screen.findByText("Status: Vencida")).toBeInTheDocument();
+    vencido.unmount();
+
+    servidor(SESSION_CRIS, { valor: CANCELADA_VELHA });
+    renderApp(`/batalhas/${B1}`);
+    expect(await screen.findByText("Status: Cancelada")).toBeInTheDocument();
+    expect(screen.queryByText("Status: Vencida")).not.toBeInTheDocument();
+  });
+
+  it("409 battle_expired no Entrar e a releitura traz expired: o Entrar some, o aviso aparece e o alerta fica", async () => {
+    const atual = { valor: DETALHE_LOBBY };
+    servidor(SESSION_CRIS, atual, {
+      [ENTRAR(B1)]: () => {
+        atual.valor = LOBBY_VENCIDO;
+        return ERRO(409, "battle_expired")();
+      },
+    });
+
+    renderApp(`/batalhas/${B1}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Entrar" }));
+
+    expect(await screen.findByText(AVISO_DO_VENCIMENTO)).toBeInTheDocument();
+    expect(botao("Entrar")).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(VENCIDO);
+  });
+
   it("o lobby venceu entre a tela e o clique (409 battle_expired): o alerta mostra o texto novo", async () => {
     servidor(SESSION_CRIS, { valor: DETALHE_LOBBY }, { [ENTRAR(B1)]: ERRO(409, "battle_expired") });
 
