@@ -85,7 +85,7 @@ class Command(BaseCommand):
         for m in mudadas[:MAX_NAMES_SHOWN]:
             self.stdout.write(
                 self.style.WARNING(
-                    f"faixa de float mudou: {m.name} [{_num(m.old[0])}, {_num(m.old[1])}] -> "
+                    f"faixa de float mudou: {m.name} [{_num(m.new[0])}, {_num(m.new[1])}] -> "
                     f"[{_num(m.new[0])}, {_num(m.new[1])}], {m.outside} de {m.instances} itens "
                     "fora da faixa nova (os itens não foram alterados)"
                 )
