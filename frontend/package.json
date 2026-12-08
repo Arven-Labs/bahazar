@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
-    "capturas": "node e2e/capturas.mjs"
+    "capturas": "node e2e/capturas.mjs",
+    "e2e": "node --test e2e/jornadas.test.mjs"
   },
   "dependencies": {
     "@radix-ui/react-slot": "1.5.0",

@@ -147,6 +147,13 @@ jobs:
           CAPTURAS_DIR: ${{ runner.temp }}/telas
         run: npm run capturas
 
+      # Jornadas no navegador (frontend/e2e/jornadas.test.mjs): clica, digita e navega como um jogador, com a API de mentira COM ESTADO.
+      # Não é um check obrigatório. Prova a tela e o que ela envia (CSRF, Idempotency-Key), não o Django. Grava fotos na mesma pasta.
+      - name: Jornadas no navegador
+        env:
+          CAPTURAS_DIR: ${{ runner.temp }}/telas
+        run: npm run e2e
+
       # `overwrite`: o `gh run rerun --failed` repete o passo no mesmo run, e o nome `telas` já existiria.
       - name: Guarda as fotos como artefato
         if: ${{ !cancelled() }}
