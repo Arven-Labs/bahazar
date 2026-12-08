@@ -446,8 +446,9 @@ def clone_case(case_id: uuid.UUID, name: str) -> Case:
     import. Não herda `ev_override` nem `ev_at_publish`: a publicação do clone mede a margem de
     novo com os preços de hoje. A original não é travada: aposentada, o banco a congela de vez.
 
-    Erros, sem criar nada: `CaseNotFound`, `NotRetired` (rascunho ou publicada) e os de
-    `create_case` (`InvalidName`, também quando o nome já existe).
+    Erros, sem criar nada: `CaseNotFound`, `NotRetired` (rascunho ou publicada) e `InvalidName`
+    (nome vazio, de mais de 100 caracteres ou já existente: dos erros de `create_case`, só este é
+    alcançável, porque preço e pesos da aposentada já são válidos).
     """
     origem = Case.objects.filter(pk=case_id).first()
     if origem is None:

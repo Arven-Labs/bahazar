@@ -14,7 +14,7 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 
 from apps.cases import services
-from apps.cases.models import Case, CaseStatus
+from apps.cases.models import Case, CaseDrop, CaseStatus
 from apps.catalog.models import Skin
 
 from .conftest import caixa_com_drops
@@ -47,14 +47,18 @@ def _comando(velha: Case, *args: str) -> str:
 def test_clona_a_aposentada_num_rascunho_novo_e_a_original_fica_intacta(
     cena: SimpleNamespace,
 ) -> None:
-    velha = _velha(cena)
+    velha = _velha(cena, ev_override=True)  # `publicar_direto` grava `ev_at_publish=0` nela
     drops_antes = _drops(velha)
 
     nova = services.clone_case(velha.pk, "Nova")
 
+    nova.refresh_from_db()  # o que está no BANCO, não o objeto devolvido
     assert nova.pk != velha.pk
     assert (nova.name, nova.price, nova.status) == ("Nova", 3000, CaseStatus.DRAFT)
     assert nova.published_at is None
+    # O rascunho nasce sem a margem da antiga: a publicação a mede de novo.
+    assert nova.ev_override is False
+    assert nova.ev_at_publish is None
     assert _drops(nova) == drops_antes
     velha.refresh_from_db()
     assert velha.status == CaseStatus.RETIRED
@@ -85,10 +89,34 @@ def test_recusa_caixa_inexistente() -> None:
 
 def test_recusa_o_nome_da_propria_original_sem_criar_nada(cena: SimpleNamespace) -> None:
     velha = _velha(cena)
-    antes = Case.objects.count()
+    antes = (Case.objects.count(), CaseDrop.objects.count())
 
     with pytest.raises(services.InvalidName):
         services.clone_case(velha.pk, "Velha")
+
+    assert (Case.objects.count(), CaseDrop.objects.count()) == antes
+
+
+@pytest.mark.parametrize("nome", ["", "   ", "x" * 101], ids=["vazio", "espacos", "101-letras"])
+def test_o_comando_recusa_nome_invalido_e_nao_cria_nada(cena: SimpleNamespace, nome: str) -> None:
+    velha = _velha(cena)
+    antes = (Case.objects.count(), CaseDrop.objects.count())
+
+    with pytest.raises(CommandError) as erro:
+        _comando(velha, f"--name={nome}")
+
+    assert str(erro.value) == services.InvalidName.message
+    assert (Case.objects.count(), CaseDrop.objects.count()) == antes
+
+
+def test_o_comando_recusa_a_flag_da_margem_sem_publish_e_nao_cria_nada(
+    cena: SimpleNamespace,
+) -> None:
+    velha = _velha(cena)
+    antes = Case.objects.count()
+
+    with pytest.raises(CommandError, match="só vale com --publish"):
+        _comando(velha, "--name=Nova", "--allow-ev-above-price")
 
     assert Case.objects.count() == antes
 
