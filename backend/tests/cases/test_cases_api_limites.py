@@ -29,6 +29,7 @@ ERROS_DE_CRIACAO = {
     services.NegativeMargin,
     services.AlreadyPublished,
     services.NotPublished,  # só o `retire_case` (comando de gestão) o levanta
+    services.NotRetired,  # só o `clone_case` (comando de gestão) o levanta
 }
 
 

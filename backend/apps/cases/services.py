@@ -91,6 +91,11 @@ class NotPublished(CaseError):
     message = "Só uma caixa publicada pode ser aposentada."
 
 
+class NotRetired(CaseError):
+    code = "not_retired"
+    message = "Só uma caixa aposentada pode ser clonada."
+
+
 def create_case(name: str, price: int, drops: Sequence[tuple[Skin, int]]) -> Case:
     """Grava um rascunho com os drops. Os pesos só precisam somar 1.000.000 na publicação."""
     nome = name.strip() if isinstance(name, str) else ""
@@ -431,6 +436,11 @@ def retire_case(case_id: uuid.UUID) -> Case:
         # onde o stderr do `manage.py` é guardado (o projeto não configura `LOGGING`; não medido).
         logger.warning("caixa %s (%s) aposentada à mão", caixa.pk, caixa.name)
     return caixa
+
+
+def clone_case(case_id: uuid.UUID, name: str) -> Case:
+    """ESQUELETO (só para a rodada vermelha): ainda não clona."""
+    return Case.objects.get(pk=case_id)
 
 
 def open_case(user: User, case_id: uuid.UUID, *, idempotency_key: str) -> OpeningResult:
