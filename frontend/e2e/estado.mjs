@@ -1,4 +1,4 @@
-// A API de mentira COM ESTADO das jornadas (`jornadas.test.mjs`): saldo, extrato, inventário, anúncios e ofertas vivem em memória e
+// A API de mentira COM ESTADO das jornadas (`jornadas.mjs`; sem `.test.` no nome, de propósito: o Vitest pega qualquer `*.test.*` e quebra o check obrigatório): saldo, extrato, inventário, anúncios e ofertas vivem em memória e
 // mudam depois de cada POST, como o ledger do servidor faria. Cada teste cria o seu estado (`criarEstado`), então nada vaza entre eles.
 //
 // O que ela prova: a tela reage à resposta (e envia o que o servidor exige: `X-CSRFToken` e `Idempotency-Key`). O que NÃO prova: que o
