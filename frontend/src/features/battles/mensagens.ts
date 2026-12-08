@@ -41,7 +41,7 @@ const POR_CODIGO = new Map([
   ["battle_full", "A batalha já está cheia."],
   ["already_joined", "Você já está nesta batalha."],
   ["not_a_player", "Você não está nesta batalha."],
-  ["battle_expired", "Este lobby tem mais de 24 horas e não aceita mais jogadores nem início."],
+  ["battle_expired", "Este lobby tem mais de 24 horas e não pode mais ser iniciado."],
   ["battle_changed", "A batalha mudou enquanto você pedia. Confira o estado dela e tente de novo."],
   ["not_enough_players", "A batalha precisa de pelo menos 2 jogadores para começar."],
   ["player_not_eligible", "A batalha não começou: um dos jogadores não pode participar agora."],
