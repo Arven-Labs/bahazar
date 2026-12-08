@@ -115,9 +115,6 @@ export default function Header() {
               <Link to="/caixas" className="hover:underline">
                 Caixas
               </Link>
-              <Link to="/carteira" className="hover:underline">
-                Carteira
-              </Link>
               <Link to="/perfil" className="hover:underline">
                 Perfil
               </Link>
