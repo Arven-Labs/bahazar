@@ -453,7 +453,7 @@ def clone_case(case_id: uuid.UUID, name: str) -> Case:
     origem = Case.objects.filter(pk=case_id).first()
     if origem is None:
         raise CaseNotFound
-    if origem.status != CaseStatus.RETIRED:
+    if origem.status == CaseStatus.DRAFT:
         raise NotRetired(f"Estado da caixa: {origem.get_status_display()}. {NotRetired.message}")
     return create_case(name, origem.price, [(d.skin, d.weight) for d in _ordered_drops(origem)])
 
