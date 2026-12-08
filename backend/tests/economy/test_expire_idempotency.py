@@ -19,7 +19,7 @@ from apps.economy import audit, idempotency, idempotency_expiry, services
 from apps.economy.idempotency_expiry import MAX_DAYS
 from apps.economy.models import IdempotencyRecord, Wallet, WalletTransaction
 
-from .conftest import T0
+from .conftest import T0, criar_usuario
 
 pytestmark = pytest.mark.django_db
 
@@ -252,5 +252,52 @@ def test_transferencia_repetida_depois_de_expirar_nao_move_dinheiro_de_novo(
 
     assert (_ledger(), _saldos()) == (ledger, saldos)
     # o registro novo foi desfeito junto com a operação
+    assert IdempotencyRecord.objects.count() == 0
+    assert audit.check_ledger() == []
+
+
+def test_transferencia_a_outro_destinatario_depois_de_expirar_tambem_e_recusada(
+    ana: Any, bruno: Any
+) -> None:
+    """Mesma chave, OUTRO destinatário, depois de expirar o registro: o ledger recusa igual.
+
+    O registro de idempotência sumiu, então `IdempotencyKeyReused` não dispara (não há hash para
+    comparar). Quem barra é o UNIQUE `(wallet, idempotency_key)` na carteira da ORIGEM: a chave
+    gravada é `transfer:{remetente}:{chave}` e não inclui destinatário nem valor. Sem o
+    `IntegrityError`, ana pagaria duas vezes com a mesma chave a pessoas diferentes.
+    """
+    carla = criar_usuario("carla_03")
+    chave = str(uuid.uuid4())
+    services.transfer(ana, bruno, 1_000, idempotency_key=chave)
+    ledger, saldos = _ledger(), _saldos()
+    IdempotencyRecord.objects.update(created_at=T0 - 30 * DIA)
+
+    assert idempotency_expiry.expire_records(days=7, now=T0) == 1
+    with pytest.raises(IntegrityError, match="wallettx_unique_idempotency_key"):
+        services.transfer(ana, carla, 1_000, idempotency_key=chave)
+
+    assert (_ledger(), _saldos()) == (ledger, saldos)
+    assert IdempotencyRecord.objects.count() == 0
+    assert audit.check_ledger() == []
+
+
+def test_transferencia_de_outro_valor_depois_de_expirar_tambem_e_recusada(
+    ana: Any, bruno: Any
+) -> None:
+    """Mesma chave, OUTRO valor, depois de expirar o registro: o ledger recusa igual.
+
+    Mesmo mecanismo do teste do outro destinatário: sem registro, `IdempotencyKeyReused` não
+    dispara, e a chave do ledger não inclui o valor.
+    """
+    chave = str(uuid.uuid4())
+    services.transfer(ana, bruno, 1_000, idempotency_key=chave)
+    ledger, saldos = _ledger(), _saldos()
+    IdempotencyRecord.objects.update(created_at=T0 - 30 * DIA)
+
+    assert idempotency_expiry.expire_records(days=7, now=T0) == 1
+    with pytest.raises(IntegrityError, match="wallettx_unique_idempotency_key"):
+        services.transfer(ana, bruno, 500, idempotency_key=chave)
+
+    assert (_ledger(), _saldos()) == (ledger, saldos)
     assert IdempotencyRecord.objects.count() == 0
     assert audit.check_ledger() == []
