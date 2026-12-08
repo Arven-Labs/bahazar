@@ -236,7 +236,6 @@ def _gravar(
     if not mudou:
         relatorio.unchanged += 1
         return
-    _avisar_faixa(existente, campos, relatorio)
     for chave in mudou:
         setattr(existente, chave, novos[chave])
     existente.save(update_fields=mudou)
