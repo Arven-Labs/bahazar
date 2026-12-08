@@ -81,7 +81,7 @@ class Command(BaseCommand):
         if len(r.no_price) > MAX_NAMES_SHOWN:
             self.stdout.write(f"... e mais {len(r.no_price) - MAX_NAMES_SHOWN} sem preço")
         # Os que têm item fora vêm primeiro: o corte não pode esconder justamente o caso perigoso.
-        mudadas = sorted(r.range_changed, key=lambda m: -m.outside)
+        mudadas = sorted(r.range_changed, key=lambda m: m.outside)
         for m in mudadas[:MAX_NAMES_SHOWN]:
             self.stdout.write(
                 self.style.WARNING(
