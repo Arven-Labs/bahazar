@@ -30,6 +30,18 @@ class CatalogImportError(ValueError):
     """O import foi recusado; a mensagem diz o arquivo e a skin."""
 
 
+@dataclass(frozen=True)
+class RangeChange:
+    """Uma skin com itens em jogo cuja faixa de float o import mudou (ESQUELETO: ainda não é
+    preenchido). `outside` conta os itens que ficaram fora da faixa nova."""
+
+    name: str
+    old: tuple[Decimal, Decimal]
+    new: tuple[Decimal, Decimal]
+    instances: int
+    outside: int
+
+
 @dataclass
 class ImportReport:
     created: int = 0
@@ -38,6 +50,7 @@ class ImportReport:
     deactivated: int = 0
     excluded: int = 0
     no_price: list[str] = field(default_factory=list)
+    range_changed: list[RangeChange] = field(default_factory=list)
 
 
 def _refuse_constant(value: str) -> Any:
