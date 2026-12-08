@@ -86,6 +86,11 @@ class AlreadyPublished(CaseError):
     message = "A caixa já foi publicada."
 
 
+class NotPublished(CaseError):
+    code = "not_published"
+    message = "Só uma caixa publicada pode ser aposentada."
+
+
 def create_case(name: str, price: int, drops: Sequence[tuple[Skin, int]]) -> Case:
     """Grava um rascunho com os drops. Os pesos só precisam somar 1.000.000 na publicação."""
     nome = name.strip() if isinstance(name, str) else ""
@@ -399,6 +404,33 @@ def _aposentar_se_ainda_acima(case_id: uuid.UUID) -> None:
                 rules.expected_value(pares),
                 caixa.price,
             )
+
+
+def retire_case(case_id: uuid.UUID) -> Case:
+    """Aposenta à mão uma caixa publicada (`manage.py retire_case`), com ou sem `ev_override`.
+
+    A recheca da margem (`_aposentar_se_ainda_acima`) nunca aposenta a caixa publicada com
+    `--allow-ev-above-price`, e o banco só deixa `published -> retired`: este é o único jeito de
+    parar uma caixa assim sem SQL direto. IRREVERSÍVEL. Relê a caixa sob `FOR UPDATE`.
+
+    Erros, sem mudar nada: `CaseNotFound` e `NotPublished` (rascunho ou já aposentada). Uma
+    batalha em lobby com a caixa passa a recusar o início (`CaseUnavailable`); as aberturas já
+    feitas ficam.
+    """
+    with transaction.atomic():
+        caixa = Case.objects.select_for_update().filter(pk=case_id).first()
+        if caixa is None:
+            raise CaseNotFound
+        if caixa.status != CaseStatus.PUBLISHED:
+            raise NotPublished(
+                f"Estado da caixa: {caixa.get_status_display()}. {NotPublished.message}"
+            )
+        caixa.status = CaseStatus.RETIRED
+        caixa.save(update_fields=["status"])
+        # Irreversível. O aviso diz QUAL caixa, não quem a aposentou nem quando: isso depende de
+        # onde o stderr do `manage.py` é guardado (o projeto não configura `LOGGING`; não medido).
+        logger.warning("caixa %s (%s) aposentada à mão", caixa.pk, caixa.name)
+    return caixa
 
 
 def open_case(user: User, case_id: uuid.UUID, *, idempotency_key: str) -> OpeningResult:

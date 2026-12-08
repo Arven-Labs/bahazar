@@ -28,6 +28,7 @@ ERROS_DE_CRIACAO = {
     services.InactiveSkinInCase,
     services.NegativeMargin,
     services.AlreadyPublished,
+    services.NotPublished,  # só o `retire_case` (comando de gestão) o levanta
 }
 
 
