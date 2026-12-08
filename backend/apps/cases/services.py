@@ -422,10 +422,13 @@ def retire_case(case_id: uuid.UUID) -> Case:
         if caixa is None:
             raise CaseNotFound
         if caixa.status != CaseStatus.PUBLISHED:
-            raise NotPublished
+            raise NotPublished(
+                f"Estado da caixa: {caixa.get_status_display()}. {NotPublished.message}"
+            )
         caixa.status = CaseStatus.RETIRED
         caixa.save(update_fields=["status"])
-        # Irreversível: o log é a única trilha de quem aposentou e quando.
+        # Irreversível. O aviso diz QUAL caixa, não quem a aposentou nem quando: isso depende de
+        # onde o stderr do `manage.py` é guardado (o projeto não configura `LOGGING`; não medido).
         logger.warning("caixa %s (%s) aposentada à mão", caixa.pk, caixa.name)
     return caixa
 

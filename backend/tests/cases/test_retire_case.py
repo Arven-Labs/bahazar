@@ -15,10 +15,10 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 
 from apps.cases import services
-from apps.cases.models import Case, CaseStatus
+from apps.cases.models import Case, CaseOpening, CaseStatus
 from apps.catalog.models import Skin
 
-from .conftest import caixa_com_drops, nada_mudou, sorteio_proibido
+from .conftest import abertura_valida, caixa_com_drops, nada_mudou, sorteio_proibido
 
 pytestmark = pytest.mark.django_db
 
@@ -42,8 +42,11 @@ def _comando(*args: str) -> str:
     return saida.getvalue()
 
 
-def test_aposenta_a_caixa_publicada_e_so_o_status_muda(cena_de_abertura: SimpleNamespace) -> None:
+def test_aposenta_a_caixa_publicada_e_so_o_status_muda_as_aberturas_ficam(
+    cena_de_abertura: SimpleNamespace,
+) -> None:
     caixa = cena_de_abertura.caixa
+    abertura = abertura_valida(cena_de_abertura)
     antes = _campos(caixa)
 
     retornada = services.retire_case(caixa.pk)
@@ -52,22 +55,41 @@ def test_aposenta_a_caixa_publicada_e_so_o_status_muda(cena_de_abertura: SimpleN
     assert caixa.status == CaseStatus.RETIRED
     assert retornada.status == CaseStatus.RETIRED
     assert _campos(caixa) == antes
+    assert list(CaseOpening.objects.values_list("pk", flat=True)) == [abertura.pk]
+
+
+def _reprecificada(cena: SimpleNamespace, *, ev_override: bool) -> Case:
+    """Publicada por 2.000 e depois reprecificada: B passa de 2.500 para 25.000 (valor esperado
+    muito acima do preço). `ev_override` diz se foi publicada com `--allow-ev-above-price`."""
+    caixa = caixa_com_drops(
+        [(cena.skin_a, 600_000), (cena.skin_b, 400_000)],
+        price=2000,
+        status=CaseStatus.PUBLISHED,
+        name="Caixa Reprecificada",
+        ev_override=ev_override,
+    )
+    Skin.objects.filter(pk=cena.skin_b.pk).update(reference_price=25_000)
+    return caixa
+
+
+def test_controle_a_recheca_automatica_aposenta_a_caixa_reprecificada_sem_override(
+    cena_de_abertura: SimpleNamespace,
+) -> None:
+    """Caracterização: o cenário do teste seguinte, sem `ev_override`, é aposentado sozinho."""
+    caixa = _reprecificada(cena_de_abertura, ev_override=False)
+
+    services._aposentar_se_ainda_acima(caixa.pk)
+
+    assert Case.objects.get(pk=caixa.pk).status == CaseStatus.RETIRED
 
 
 def test_aposenta_a_caixa_override_que_a_recheca_automatica_nao_aposenta(
     cena_de_abertura: SimpleNamespace,
 ) -> None:
     """Publicada acima da margem de propósito e reprecificada para 10x: só o comando a para."""
-    cena = cena_de_abertura
-    caixa = caixa_com_drops(
-        [(cena.skin_a, 600_000), (cena.skin_b, 400_000)],
-        price=2000,
-        status=CaseStatus.PUBLISHED,
-        name="Caixa Override",
-        ev_override=True,
-    )
-    Skin.objects.filter(pk=cena.skin_b.pk).update(reference_price=25_000)
-    # Premissa: a recheca automática deixa a caixa como está.
+    caixa = _reprecificada(cena_de_abertura, ev_override=True)
+    # Premissa: a recheca automática deixa a caixa como está (o controle acima mostra que, sem o
+    # `ev_override`, ela a aposentaria).
     services._aposentar_se_ainda_acima(caixa.pk)
     assert Case.objects.get(pk=caixa.pk).status == CaseStatus.PUBLISHED
 
@@ -76,22 +98,27 @@ def test_aposenta_a_caixa_override_que_a_recheca_automatica_nao_aposenta(
     assert Case.objects.get(pk=caixa.pk).status == CaseStatus.RETIRED
 
 
-@pytest.mark.parametrize("status", [CaseStatus.DRAFT, CaseStatus.RETIRED])
-def test_recusa_rascunho_e_caixa_ja_aposentada_sem_mudar_nada(
-    cena: SimpleNamespace, status: str
+@pytest.mark.parametrize(
+    ("status", "estado"),
+    [(CaseStatus.DRAFT, "Rascunho"), (CaseStatus.RETIRED, "Aposentada")],
+)
+def test_recusa_rascunho_e_caixa_ja_aposentada_sem_mudar_nada_e_diz_o_estado(
+    cena: SimpleNamespace, caplog: pytest.LogCaptureFixture, status: str, estado: str
 ) -> None:
     caixa = caixa_com_drops(
         [(cena.skin_a, 600_000), (cena.skin_b, 400_000)], status=status, name="Outra Caixa"
     )
     antes = _campos(caixa)
 
-    with pytest.raises(services.NotPublished) as erro:
-        services.retire_case(caixa.pk)
+    with caplog.at_level(logging.WARNING, logger="apps.cases.services"):
+        with pytest.raises(services.NotPublished) as erro:
+            services.retire_case(caixa.pk)
 
-    assert str(erro.value) == services.NotPublished.message
+    assert str(erro.value) == f"Estado da caixa: {estado}. {services.NotPublished.message}"
     caixa.refresh_from_db()
     assert caixa.status == status
     assert _campos(caixa) == antes
+    assert [r for r in caplog.records if r.name == "apps.cases.services"] == []
 
 
 def test_recusa_caixa_inexistente() -> None:
@@ -115,14 +142,18 @@ def test_depois_de_aposentada_a_caixa_nao_abre_e_nao_cobra(
 def test_aposentar_a_mao_deixa_um_aviso_no_log(
     cena_de_abertura: SimpleNamespace, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Irreversível: o log é a única trilha de quem aposentou e quando."""
+    """Irreversível: o aviso diz qual caixa (não quem nem quando: ver o comentário do serviço)."""
     cena = cena_de_abertura
 
     with caplog.at_level(logging.WARNING, logger="apps.cases.services"):
         services.retire_case(cena.caixa.pk)
 
-    avisos = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
-    assert avisos == [f"caixa {cena.caixa.pk} (Caixa Teste) aposentada à mão"]
+    avisos = [
+        r.getMessage()
+        for r in caplog.records
+        if r.levelno == logging.WARNING and r.name == "apps.cases.services"
+    ]
+    assert avisos == [f"caixa {cena.caixa.pk} ({cena.caixa.name}) aposentada à mão"]
 
 
 def test_o_comando_aposenta_e_diz_qual_caixa(cena_de_abertura: SimpleNamespace) -> None:
@@ -144,11 +175,12 @@ def test_o_comando_recusa_o_que_nao_e_uuid_sem_tocar_em_nada(
 
 
 def test_o_comando_traduz_os_erros_do_servico(cena: SimpleNamespace) -> None:
+    desconhecida = uuid.uuid4()
     with pytest.raises(CommandError) as inexistente:
-        _comando(str(uuid.uuid4()))
+        _comando(str(desconhecida))
     with pytest.raises(CommandError) as rascunho:
         _comando(str(cena.caixa.pk))
 
-    assert str(inexistente.value) == services.CaseNotFound.message
-    assert str(rascunho.value) == services.NotPublished.message
+    assert str(inexistente.value) == f"Caixa não encontrada: {desconhecida}"
+    assert str(rascunho.value) == f"Estado da caixa: Rascunho. {services.NotPublished.message}"
     assert Case.objects.get(pk=cena.caixa.pk).status == CaseStatus.DRAFT

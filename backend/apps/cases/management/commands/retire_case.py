@@ -12,7 +12,8 @@ class Command(BaseCommand):
         "banco só deixa publicada -> aposentada, e a caixa aposentada não abre mais (para ter "
         "outra, crie uma nova). Vale também para a caixa publicada com --allow-ev-above-price, "
         "que a recheca automática da margem nunca aposenta. Uma batalha em lobby com essa caixa "
-        "não consegue mais iniciar; o criador a cancela. As aberturas já feitas ficam."
+        "não consegue mais iniciar, mas outros jogadores ainda podem entrar nela: avise o "
+        "criador, que a cancela. As aberturas já feitas ficam."
     )
 
     def add_arguments(self, parser: CommandParser) -> None:
@@ -25,6 +26,8 @@ class Command(BaseCommand):
             raise CommandError(f"O id não é um UUID: {options['case_id']}") from None
         try:
             caixa = services.retire_case(case_id)
+        except services.CaseNotFound:
+            raise CommandError(f"Caixa não encontrada: {case_id}") from None
         except services.CaseError as erro:
             raise CommandError(str(erro)) from erro
         self.stdout.write(self.style.SUCCESS(f"Caixa {caixa.id} ({caixa.name}) aposentada."))
