@@ -408,7 +408,7 @@ def buy_listing(
     try:
         saida = run_once(scope=f"user:{buyer.pk}", key=chave, request_hash=pedido, operation=operar)
     except EconomyInsufficientFunds as erro:
-        raise InsufficientFunds from erro
+        raise ListingUnavailable from erro
     except EconomyKeyReused as erro:
         raise IdempotencyKeyReused from erro
     except EconomyExhausted as erro:
