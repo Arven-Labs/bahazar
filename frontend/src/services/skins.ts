@@ -9,7 +9,7 @@ const base = "/api/v1/catalog/skins/";
 /** Parâmetros da consulta ao catálogo: só o que tem valor, SEMPRE na mesma ordem. */
 export function catalogParams(query: CatalogQuery): URLSearchParams {
   const params = new URLSearchParams();
-  for (const campo of ["rarity", "weapon", "collection", "wear", "q", "ordering"] as const) {
+  for (const campo of ["rarity", "weapon", "collection", "wear", "q"] as const) {
     const valor = query[campo];
     if (valor) params.set(campo, valor);
   }
