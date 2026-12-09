@@ -638,8 +638,12 @@ jornada("R13: bloquear cancela a oferta pendente, desfaz a amizade, esconde o an
   assert.equal(oculto.status, 404, JSON.stringify(oculto));
   assert.equal(oculto.corpo.code, "listing_not_found", "o anúncio escondido não se compra nem se confirma");
 
-  const ofertas = await chamarApi(bia, "GET", "/api/v1/trades/");
-  assert.equal(ofertas.corpo.results[0].status, "cancelled", "a oferta pendente do par foi cancelada pelo bloqueio");
+  // "Bloqueado não vê nada" (ADR 0017): a oferta do par some da lista dos dois lados. O cancelamento em si se prova no fim, pelos itens soltos.
+  for (const [quem, jogador] of [["a ana", ana], ["a bia", bia]]) {
+    const ofertas = await chamarApi(jogador, "GET", "/api/v1/trades/");
+    assert.equal(ofertas.status, 200);
+    assert.equal(ofertas.corpo.count, 0, `${quem} não vê mais a oferta do par bloqueado`);
+  }
   const dela = await chamarApi(ana, "POST", "/api/v1/trades/", { recipient: dono2, offered: [brasaDaAna], requested: [lamina] });
   assert.equal(dela.corpo.code, "not_friends", `quem bloqueou não propõe: ${JSON.stringify(dela)}`);
   const dele = await chamarApi(bia, "POST", "/api/v1/trades/", { recipient: dono1, offered: [lamina], requested: [brasaDaAna] });
