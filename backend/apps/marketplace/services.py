@@ -386,7 +386,7 @@ def buy_listing(
             ref_id=anuncio.pk,
             idempotency_key=f"market_buy:{anuncio.pk}",
         )
-        anuncio.status = ListingStatus.SOLD
+        anuncio.status = ListingStatus.ACTIVE
         anuncio.closed_at = timezone.now()
         anuncio.save(update_fields=["status", "closed_at"])
         venda = MarketTransaction.objects.create(
