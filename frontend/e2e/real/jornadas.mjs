@@ -833,9 +833,13 @@ async function aplicarFiltros(page, preencher) {
 jornada("R16: o catálogo mostra as 2 skins semeadas, filtra por raridade e por nome, ordena por preço, limpa e atribui o preço à Skinport", async ({ page, url }) => {
   await cadastrar(page, url, novoNome());
   await page.goto(`${url}/skins`);
-  await page.getByText("2 skins", { exact: true }).waitFor();
-  assert.deepEqual((await skinsNaTela(page)).sort(), SKINS_DO_CATALOGO, "as duas skins da semente, e só elas");
   const api = await chamarApi(page, "GET", "/api/v1/catalog/skins/");
+  try {
+    await page.getByText("2 skins", { exact: true }).waitFor();
+  } catch (erro) {
+    throw new Error(`DIAGNÓSTICO: tela="${(await page.locator("main").innerText()).replace(/\s+/g, " ")}" API=${api.status} ${JSON.stringify(api.corpo).slice(0, 600)}`, { cause: erro });
+  }
+  assert.deepEqual((await skinsNaTela(page)).sort(), SKINS_DO_CATALOGO, "as duas skins da semente, e só elas");
   assert.equal(api.status, 200);
   assert.deepEqual(api.corpo.results.map((s) => s.name).sort(), SKINS_DO_CATALOGO, "a tela mostra o que a API devolve");
   await page.getByText("US$ 5,00", { exact: true }).waitFor();
@@ -888,7 +892,11 @@ jornada("R16: o catálogo mostra as 2 skins semeadas, filtra por raridade e por 
 jornada("R17: as ordenações 'Mais antigas', 'Menor float' e 'Maior float' que a tela oferece (HIPÓTESE: o servidor só aceita nome, preço, raridade e arma) voltam 400 e a tela diz que o filtro é inválido", async ({ page, url }) => {
   await cadastrar(page, url, novoNome());
   await page.goto(`${url}/skins`);
-  await page.getByText("2 skins", { exact: true }).waitFor();
+  try {
+    await page.getByText("2 skins", { exact: true }).waitFor();
+  } catch (erro) {
+    throw new Error(`DIAGNÓSTICO: tela="${(await page.locator("main").innerText()).replace(/\s+/g, " ")}"`, { cause: erro });
+  }
   const resultados = [];
   for (const rotulo of ["Mais antigas", "Menor float", "Maior float"]) {
     const resposta = await aplicarFiltros(page, () => page.getByLabel("Ordenar por").selectOption({ label: rotulo }));
