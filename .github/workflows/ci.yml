@@ -164,3 +164,99 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
           overwrite: true
+
+  # Nível 2: o navegador contra o Django e o Postgres REAIS (frontend/e2e/real). Não é um check obrigatório do ruleset.
+  screens-real:
+    name: Frontend (jornadas contra o Django real)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+          POSTGRES_DB: app_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U app"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DB_NAME: app_e2e
+      DB_USER: app
+      DB_PASSWORD: app
+      DB_HOST: localhost
+      DB_PORT: "5432"
+      DJANGO_SETTINGS_MODULE: config.settings.dev
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install (backend)
+        working-directory: backend
+        run: pip install -r requirements.txt
+
+      - name: Migra e semeia
+        working-directory: backend
+        run: |
+          python manage.py migrate --noinput
+          python manage.py shell < ../frontend/e2e/real/semente.py
+
+      - name: Django no ar
+        working-directory: backend
+        run: |
+          nohup python manage.py runserver 127.0.0.1:8000 --noreload > "$RUNNER_TEMP/django.log" 2>&1 &
+          for i in $(seq 1 30); do curl -fsS -o /dev/null http://127.0.0.1:8000/_allauth/browser/v1/config && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/django.log"; exit 1
+
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install (frontend)
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build
+        working-directory: frontend
+        run: npm run build
+
+      - name: Chromium
+        working-directory: frontend
+        run: npx playwright-core install --with-deps chromium
+
+      # frontend/e2e/real/jornadas.mjs: cadastro, diária e caixa pela página, contra o Django e o Postgres reais.
+      - name: Jornadas contra o Django real
+        working-directory: frontend
+        env:
+          CAPTURAS_DIR: ${{ runner.temp }}/telas-reais
+        run: |
+          mkdir -p "$CAPTURAS_DIR"
+          npm run e2e:real
+
+      - name: Guarda as fotos como artefato
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: telas-reais
+          path: ${{ runner.temp }}/telas-reais/*.png
+          if-no-files-found: warn
+          retention-days: 7
+          overwrite: true
+
+      - name: Log do Django
+        if: ${{ !cancelled() }}
+        run: cat "$RUNNER_TEMP/django.log"
