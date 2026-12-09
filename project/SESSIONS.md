@@ -2,6 +2,26 @@
 
 Mais recente no topo.
 
+### 2026-12-09 — Sessão 102 (nível 2, fatia 3: cancelar, recusar e item travado contra o Django real; individual, worktrees `e2e-cancelar` e `mut3`, receita das Sessões 99 e 100, sem plan mode)
+
+- **Pedido:** "vamos nas jornadas" (o que a Sessão 100 deixou em aberto). Só `frontend/e2e/real/jornadas.mjs` e este registro; nada em `ci.yml`, `backend/` nem `frontend/src`.
+- **O que entrou (PR #1357):** helpers `tornarAmigos`, `proporTroca`, `tentarAnunciar`, `anunciarPorApi`, `assertTravado` e `assertNaoAceitaMais`, e 4 jornadas. **R8** cancelar anúncio: sai da vitrine (lida pela API com status 200), o item continua da vendedora e pode ser anunciado de novo (201); premissa: antes, o mesmo item não se anuncia (409). **R9** item travado nos dois sentidos: item pedido E item oferecido numa oferta pendente não podem ser anunciados (409 `item_locked`, e a tela explica com o link para as trocas); depois de recusar a oferta e anunciar, a ana não consegue pedir o item anunciado (409 `item_locked`). **R10** recusar a oferta: nenhum item se move, o servidor recusa aceitar de novo (409 `offer_not_pending`) e os dois itens são liberados (201 ao anunciar). **R11** cancelar a oferta: mesmo desenho, e a bia só vê "Cancelada" depois de recarregar.
+- **Prova (caracterização, sem rodada vermelha por asserção):** 11 de 11 verdes de primeira (`0f23ad9`). **`security-auditor` (antes das mutações):** nenhum falso verde crítico; 2 médios e 3 baixos, todos aplicados no `ff659fd`: R11 provava "não pode mais aceitar" só pela tela (agora o `POST /accept/` real devolve 409 `offer_not_pending`); R10 e R11 não tinham a premissa de que o item estava travado antes de "liberou" (agora afirmam o 409) e só provavam a Lâmina (agora a Brasa também, pela API); `vitrine()` ignorava o status e buscava substring (agora lê a lista de vendedores com 200 conferido); `detached` do botão "Aceitar" ganhou a premissa de que ele existia.
+- **Mutações (base `ff659fd`, #1358 a #1362, fechadas), 5 de 5 caíram:**
+
+  | M | Mutação | Job real | Quem mais pega |
+  |---|---|---|---|
+  | P1 | cancelar o anúncio o grava como `ACTIVE` | R8 | ~9 testes do Django (`IntegrityError`; `test_o_vendedor_cancela_e_o_item_volta_a_ser_anunciado`, `test_cancelar_o_anuncio_libera_o_item`) |
+  | P2 | `_encerrar` libera só o lado oferecido | **R9, R10, R11** (previ só R10 e R11: o R9 depende de a recusa liberar a Lâmina, lado pedido) | ~10 de `tests/trades/` (`test_recusar_e_cancelar_liberam_as_instancias[...]`) |
+  | P3 | `can_resolve` aceita recusada e cancelada | R10, R11 | `test_rules.py::test_so_a_oferta_pendente_muda_de_estado[...]` (3), `test_estados_terminais_nao_mudam[...]`, concorrência e propriedades |
+  | P4 | a oferta não confere `assert_movable` (aceita item anunciado) | R9 | `test_marketplace_guard.py` (3: lado oferecido, lado pedido e pela API) |
+  | P5 | `offer_guard` ignora o lado oferecido | R9, R10, R11 | `test_trades_guard.py` e 2 de `test_marketplace_*` (nomes completos no log do #1362) |
+
+- **Resultado honesto:** como nas Sessões 99 e 100, **nenhuma mutação é só do nível 2**; o Django já as pegava. O que as jornadas acrescentam: o `409 offer_not_pending` e o `409 item_locked` com o `X-Expected-User` certo, a vitrine real sem o anúncio cancelado, e a ordem entre contextos (a bia só enxerga "Cancelada" depois do `reload`).
+- **Limites:** `grant_skin` é caminho administrativo; só dois itens por jogador; sem jornada real de bloqueio de jogador, expiração de oferta (`expire_trade_offers`), `cannot_buy_own_listing`, `listing_not_active` na compra e idempotência da compra e do aceite; Django em `config.settings.dev`; o proxy repassa o `Host` (limites da Sessão 99).
+- **Aprender:** uma premissa de "estava travado antes" precisa estar **dentro de cada teste** que prova "liberou depois", senão ele passa sozinho quando o teste que a prova (R9) é filtrado ou quebra. Mutação que muda o que um estado terminal libera derruba mais testes do que a leitura rápida prevê (P2 caiu também no R9).
+- **Em aberto:** as jornadas listadas em "Limites"; uma mutação que quebre só a junção real × front.
+
 ### 2026-12-09 — Sessão 101 (triagem Dependabot: `minimatch`, 1 alerta; individual, 1 PR só de lockfile)
 
 - **Pedido:** `/dependencias bahazar`, depois "sim" ao PR de correção.
