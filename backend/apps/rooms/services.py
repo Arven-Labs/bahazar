@@ -248,7 +248,7 @@ def redeem_invite(user: User, code: str, now: datetime | None = None) -> Room:
             raise RoomFull
         if membro is None:
             RoomMember.objects.create(
-                room=sala, user=user, role=Role.MEMBER, status=MemberStatus.ACTIVE, joined_at=agora
+                room=sala, user=user, role=Role.ADMIN, status=MemberStatus.ACTIVE, joined_at=agora
             )
         else:
             membro.status = MemberStatus.ACTIVE
