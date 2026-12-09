@@ -56,7 +56,14 @@ export async function serveReal() {
         chamada.status = resposta.statusCode ?? 0;
       });
     }
-    const arquivo = path.join(distDir, path.normalize(decodeURIComponent(caminho)));
+    let decodificado;
+    try {
+      decodificado = decodeURIComponent(caminho);
+    } catch {
+      res.writeHead(400);
+      return res.end();
+    }
+    const arquivo = path.join(distDir, path.normalize(decodificado));
     const existe = arquivo.startsWith(distDir) && fs.existsSync(arquivo) && fs.statSync(arquivo).isFile();
     const servido = existe ? arquivo : path.join(distDir, "index.html");
     res.writeHead(200, { "content-type": TIPOS[path.extname(servido)] ?? "application/octet-stream" });
