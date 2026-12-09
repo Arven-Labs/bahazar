@@ -2,6 +2,27 @@
 
 Mais recente no topo.
 
+### 2026-12-09 — Sessão 104 (nível 2, fatia 5: grupos e convites contra o Django real; individual, plan mode, worktree `e2e-grupos`)
+
+- **Pedido:** "as validações de tela quero que seja pelo CI"; recorte escolhido por você: grupos e convites (Etapa 2, linha do PENDING sobre a validação manual). Só `frontend/e2e/real/jornadas.mjs` e este registro; nenhuma mudança em `ci.yml`, `backend/` ou `frontend/src`.
+- **O que entrou (PR #1371):** helpers `criarGrupo`, `gerarConvite`, `entrarPorCodigo`, `salasDe` e 2 jornadas. **R14:** a ana cria o grupo pela tela ("Dono", "1 de 20 membros", "O dono não pode sair do grupo."), renomeia (PATCH 200, o nome aparece no título e na lista de `/grupos`), gera convite com 3 dias e 5 usos (valores fora do padrão do formulário; a validade lida pela API fica a ~3 dias) e a bia entra pelo código ("Membro", "2 de 20 membros", sem as seções "Convites" e "Renomear grupo"); a ana vê "1 de 5 usos" e a lista de membros pela API (dona `owner`, bia `member`); a bia sai (`Sair`, `Confirmar Sair`), volta a "Você ainda não está em nenhum grupo." e a API de salas dela vem vazia. **R15:** código inexistente (404, "Convite não encontrado."), convite revogado (409 `invite_revoked`) e convite de 1 uso já gasto (409 `invite_exhausted`), com status e `code` lidos da resposta de rede; o recusado não entra em sala nenhuma e a sala da bia é a certa.
+- **Prova (caracterização, sem rodada vermelha por asserção):** 15 de 15 verdes de primeira (`ac15335`), e de novo depois da revisão (`c319aad`, a base das mutações). **Revisão adversária (antes das mutações):** nada crítico; 3 importantes e 2 sugestões aplicadas: a leitura do `<code>` corria com o quadro do convite anterior ainda aberto (agora o código sai do corpo do POST e a tela tem de mostrar ESSE código), validade e usos só provados com o valor padrão, "membro não vê" sem a premissa de que o título existe para o dono, rename sem olhar a lista de grupos, contagens sem identidade.
+- **Mutações (base `c319aad`, #1372 a #1377, fechadas), 6 de 6 caíram no job real:**
+
+  | M | Mutação | Job real | Quem mais pega |
+  |---|---|---|---|
+  | M1 | `convite.uses += 0` no resgate | R14 e R15 | `test_invites_api.py` (`test_convite_esgotado_da_409_para_o_proximo` e outros 4), `test_invites_concurrency.py` (3); 11 testes no total, 1 que o corte da saída escondeu (não li) |
+  | M2 | quem entra pelo convite vira `ADMIN` | R14 | `test_resgatar_entra_na_sala_como_membro_e_gasta_um_uso` |
+  | M3 | sair do grupo grava `ACTIVE` no lugar de `LEFT` | R14 | `test_quem_saiu_deixa_de_ver_a_lista`, `test_membro_comum_sai_e_a_sala_some_para_ele`, `test_outro_usuario_continua_sem_acesso_depois_de_sair` |
+  | M4 | revogar grava `revoked_at = None` | R15 | 5 do Django (`test_revogado`, `test_revogar_impede_o_resgate_e_e_idempotente` e outros) |
+  | M5 | `createInvite` troca `expires_in_days` e `max_uses` no corpo | **R14 e R15** (previ só o R14: o R15 gera o convite com 1 uso e o servidor lê 1 dia e 7 usos) | `InvitesSection.test.tsx` (2) |
+  | M6 | `podeGerenciar` aceita `member` | R14 | `InvitesSection.test.tsx` (o membro não vê a seção), `RoomDetailPage.test.tsx` (o membro não vê o formulário de renomear) |
+
+- **Resultado honesto:** como nas Sessões 99 a 103, **nenhuma mutação é só do nível 2**; o Django e o Vitest já as pegam. O que as jornadas acrescentam é a junção: o formulário digitado virando o corpo do POST e o código de recusa virando o texto certo, com 2 jogadores reais. M2 muta só o caminho de quem entra pela 1ª vez; o de quem volta (`membro.role = MEMBER`) não tem mutação.
+- **Limites:** convite **expirado** (a tela só aceita 1 dia ou mais), **sala cheia** (20 contas), `room_archived` e o 429 do throttle (`invite_redeem`, 10/min) não têm jornada; o 404 do código inexistente é provado só por status e texto, o corpo não traz `code`; a captura `r14-convite-gerado` mostra um código de teste (descartável, banco efêmero do CI); cor e contraste não são provados pelo CI.
+- **Aprender:** ler um valor da tela logo depois de a resposta de rede chegar pode devolver o valor ANTERIOR, se o componente só troca o estado depois: leia do corpo da resposta e espere a tela mostrar esse valor.
+- **Em aberto:** conferir item a item o roteiro da Etapa 2 (carteira e amigos) contra as jornadas R2, R5, R6, R7 e R13, que as tocam (não li o roteiro dos PRs #39, #44 e #51); `/skins`, inventário de amigo e telas da batalha (5.2d) sem jornada.
+
 ### 2026-12-09 — Sessão 103 (nível 2, fatia 4: idempotência da compra e bloqueio contra o Django real; individual, worktrees `e2e-bloqueio` e `mut4`, sem plan mode)
 
 - **Pedido:** "vamos nas jornadas" (as que a Sessão 102 deixou em aberto). Só `frontend/e2e/real/jornadas.mjs` e este registro.
