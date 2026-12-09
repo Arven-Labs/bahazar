@@ -832,12 +832,16 @@ async function aplicarFiltros(page, preencher) {
 
 jornada("R16: o catálogo mostra as 2 skins semeadas, filtra por raridade e por nome, ordena por preço, limpa e atribui o preço à Skinport", async ({ page, url }) => {
   await cadastrar(page, url, novoNome());
+  const vistos = [];
+  page.on("pageerror", (e) => vistos.push(`pageerror: ${e.message}`));
+  page.on("console", (m) => m.type() === "error" && vistos.push(`console: ${m.text()}`));
+  page.on("response", (r) => r.url().includes("/catalog/") && vistos.push(`${r.status()} ${r.url().replace(url, "")}`));
   await page.goto(`${url}/skins`);
   const api = await chamarApi(page, "GET", "/api/v1/catalog/skins/");
   try {
     await page.getByText("2 skins", { exact: true }).waitFor();
   } catch (erro) {
-    throw new Error(`DIAGNÓSTICO: url=${page.url()} tela="${(await page.locator("body").innerText({ timeout: 2000 })).replace(/\s+/g, " ").slice(0, 700)}" API=${api.status} ${JSON.stringify(api.corpo).slice(0, 600)}`, { cause: erro });
+    throw new Error(`DIAGNÓSTICO: url=${page.url()} html="${(await page.content()).replace(/\s+/g, " ").slice(0, 900)}" vistos=${JSON.stringify(vistos)}`, { cause: erro });
   }
   assert.deepEqual((await skinsNaTela(page)).sort(), SKINS_DO_CATALOGO, "as duas skins da semente, e só elas");
   assert.equal(api.status, 200);
