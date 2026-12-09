@@ -42,7 +42,7 @@ const DESGASTES = ["Factory New", "Minimal Wear", "Field-Tested", "Well-Worn", "
 export async function fetchFacets(): Promise<CatalogFacets> {
   const facets = await request<FacetsDoServidor>(`${base}facets/`);
   return {
-    rarities: facets.rarity,
+    rarities: facets.weapon,
     weapons: facets.weapon,
     collections: facets.collection,
     wears: DESGASTES,
