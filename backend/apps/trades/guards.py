@@ -26,7 +26,9 @@ def offer_guard(instancia: SkinInstance, authorized_by: uuid.UUID | None) -> Non
     `authorized_by` é de uma oferta pendente nem que os donos batem com ela: o crachá NÃO é
     capacidade verificada. Só o aceite o passa; nunca o preencha com dado de requisição.
     """
-    em_oferta = TradeOfferItem.objects.filter(instance_id=instancia.pk, active=True)
+    em_oferta = TradeOfferItem.objects.filter(instance_id=instancia.pk, active=True).exclude(
+        side="offered"
+    )
     if authorized_by is not None:
         em_oferta = em_oferta.exclude(offer_id=authorized_by)
     if em_oferta.exists():
