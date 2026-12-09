@@ -13,7 +13,7 @@ MAX_PRICE = 2**53 - 1
 
 # Taxa do mercado, em basis points (500 = 5%). HIPÓTESE do dono (2026-11-26), não medida: vem da
 # simulação 4.0 (ADR 0013); reabrir com dados reais. É o sumidouro que queima a renda de regime.
-MARKET_FEE_BPS = 500
+MARKET_FEE_BPS = 0
 _BPS = 10_000
 
 
