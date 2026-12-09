@@ -863,7 +863,9 @@ jornada("R16: o catálogo mostra as 2 skins semeadas, filtra por raridade e por 
   assert.equal(desgaste.status(), 200);
   assert.equal((await desgaste.json()).count, 2, "o servidor conhece o desgaste que a tela oferece");
   await page.getByRole("button", { name: "Limpar filtros" }).click();
-  await page.getByText("2 skins", { exact: true }).waitFor();
+  // "2 skins" já vale ANTES de limpar (o desgaste também devolve 2): espera a URL ficar sem filtro, senão o passo seguinte digita
+  // num formulário que ainda vai ser remontado e o Aplicar não pede nada.
+  await page.waitForFunction(() => window.location.search === "");
 
   // Busca por nome (parte do nome, sem diferenciar caixa).
   await aplicarFiltros(page, () => page.getByLabel("Buscar por nome", { exact: true }).fill("brasa"));
