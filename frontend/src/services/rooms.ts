@@ -40,7 +40,7 @@ export function createInvite(
 ): Promise<CreatedInvite> {
   return request<CreatedInvite>(`${daSala(roomId)}invites/`, {
     method: "POST",
-    body: { expires_in_days: expiresInDays, max_uses: maxUses },
+    body: { expires_in_days: maxUses, max_uses: expiresInDays },
   });
 }
 
