@@ -682,7 +682,11 @@ async function gerarConvite(page, dias, usos) {
     page.getByRole("button", { name: "Gerar convite" }).click(),
   ]);
   assert.equal(gerada.status(), 201);
-  return page.getByRole("region", { name: "Novo convite" }).locator("code").innerText();
+  // O código vem do corpo da resposta e a tela tem de mostrar ESSE código: com o quadro do convite anterior ainda aberto, ler o `<code>`
+  // direto devolveria o código velho antes de o React renderizar o novo.
+  const { code } = await gerada.json();
+  await page.getByRole("region", { name: "Novo convite" }).locator("code").getByText(code, { exact: true }).waitFor();
+  return code;
 }
 
 /** Digita o código na tela de grupos e devolve a resposta do `POST /rooms/join/` (o chamador decide o que esperar). */
@@ -723,10 +727,22 @@ jornada("R14: criar o grupo, renomear, gerar convite, a bia entra como membro (s
   ]);
   assert.equal(renomeada.status(), 200);
   await ana.getByRole("heading", { name: "Grupo E2E renomeado", level: 1 }).waitFor();
+  await ana.getByRole("heading", { name: "Convites", exact: true }).waitFor();
+  await ana.getByRole("heading", { name: "Renomear grupo", exact: true }).waitFor();
+  await ana.goto(`${url}/grupos`);
+  await ana.getByRole("link", { name: "Grupo E2E renomeado", exact: true }).waitFor();
+  await ana.goto(`${url}/grupos/${roomId}`);
 
-  const codigo = await gerarConvite(ana, "7", "10");
+  // Valores diferentes do padrão do formulário (7 dias, 10 usos): provam a fiação dos dois campos.
+  const antes = Date.now();
+  const codigo = await gerarConvite(ana, "3", "5");
   assert.ok(codigo.length > 0, "o código do convite apareceu na tela");
-  await ana.getByText("0 de 10 usos", { exact: true }).waitFor();
+  await ana.getByText("0 de 5 usos", { exact: true }).waitFor();
+  const lista = await chamarApi(ana, "GET", `/api/v1/rooms/${roomId}/invites/`);
+  assert.equal(lista.status, 200);
+  assert.equal(lista.corpo.length, 1);
+  const validadeMs = new Date(lista.corpo[0].expires_at).getTime() - antes;
+  assert.ok(Math.abs(validadeMs - 3 * 86_400_000) < 10 * 60_000, `a validade é de 3 dias, não a padrão de 7: ${validadeMs} ms`);
   await foto(ana, "r14-convite-gerado");
 
   const entrada = await entrarPorCodigo(bia, url, codigo);
@@ -735,13 +751,18 @@ jornada("R14: criar o grupo, renomear, gerar convite, a bia entra como membro (s
   await bia.getByRole("heading", { name: "Grupo E2E renomeado", level: 1 }).waitFor();
   await bia.getByText("Seu papel: Membro", { exact: true }).waitFor();
   await bia.getByText("2 de 20 membros", { exact: true }).waitFor();
-  assert.equal(await bia.getByRole("heading", { name: "Convites" }).count(), 0, "membro comum não vê a seção de convites");
-  assert.equal(await bia.getByRole("heading", { name: "Renomear grupo" }).count(), 0, "membro comum não vê a seção de renomear");
+  assert.equal(await bia.getByRole("heading", { name: "Convites", exact: true }).count(), 0, "membro comum não vê a seção de convites");
+  assert.equal(await bia.getByRole("heading", { name: "Renomear grupo", exact: true }).count(), 0, "membro comum não vê a seção de renomear");
+  await bia.goto(`${url}/grupos`);
+  await bia.getByRole("link", { name: "Grupo E2E renomeado", exact: true }).waitFor();
+  await bia.goto(`${url}/grupos/${roomId}`);
   await foto(bia, "r14-bia-entrou");
 
   await ana.reload();
   await ana.getByText("2 de 20 membros", { exact: true }).waitFor();
-  await ana.getByText("1 de 10 usos", { exact: true }).waitFor();
+  await ana.getByText("1 de 5 usos", { exact: true }).waitFor();
+  const membros = await chamarApi(ana, "GET", `/api/v1/rooms/${roomId}/members/`);
+  assert.deepEqual(membros.corpo.map((m) => [m.username, m.role]).sort(), [[convidada, "member"], [dona, "owner"]].sort());
 
   await bia.getByRole("button", { name: "Sair Grupo E2E renomeado", exact: true }).click();
   await bia.getByRole("button", { name: "Confirmar Sair Grupo E2E renomeado", exact: true }).click();
@@ -751,6 +772,8 @@ jornada("R14: criar o grupo, renomear, gerar convite, a bia entra como membro (s
 
   await ana.reload();
   await ana.getByText("1 de 20 membros", { exact: true }).waitFor();
+  const restantes = await chamarApi(ana, "GET", `/api/v1/rooms/${roomId}/members/`);
+  assert.deepEqual(restantes.corpo.map((m) => m.username), [dona]);
 });
 
 jornada("R15: código que não existe, convite revogado e convite esgotado são recusados com a causa certa, e quem foi recusado não entra", async ({ novoJogador, url }) => {
@@ -758,7 +781,7 @@ jornada("R15: código que não existe, convite revogado e convite esgotado são 
   const bia = await novoJogador(novoNome());
   const caio = await novoJogador(novoNome());
   const ana = await novoJogador(dona);
-  await criarGrupo(ana, url, "Grupo de recusas");
+  const roomId = await criarGrupo(ana, url, "Grupo de recusas");
 
   const inexistente = await entrarPorCodigo(caio, url, `nao-existe-${randomUUID()}`);
   assert.equal(inexistente.status(), 404);
@@ -786,5 +809,5 @@ jornada("R15: código que não existe, convite revogado e convite esgotado são 
   await caio.getByText("Este convite já foi usado o máximo de vezes.", { exact: true }).waitFor();
 
   assert.equal((await salasDe(caio)).length, 0, "o caio foi recusado nas três tentativas e não entrou em sala nenhuma");
-  assert.equal((await salasDe(bia)).length, 1, "a bia, que usou o convite válido, entrou");
+  assert.deepEqual((await salasDe(bia)).map((s) => s.id), [roomId], "a bia, que usou o convite válido, entrou nesta sala");
 });
