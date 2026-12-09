@@ -246,7 +246,7 @@ def claim_daily(user: Any, now: datetime | None = None) -> DailyClaim:
         ultimo = DailyClaim.objects.filter(user=user).order_by("-claim_number").first()
         decorrido = None if ultimo is None else agora - ultimo.claimed_at
 
-        if ultimo is not None and not rules.can_claim(decorrido):
+        if ultimo is not None and rules.can_claim(decorrido):
             raise DailyNotReady(available_at=ultimo.claimed_at + rules.DAILY_WINDOW)
 
         sequencia = rules.next_streak_day(ultimo.streak_day if ultimo else None, decorrido)
