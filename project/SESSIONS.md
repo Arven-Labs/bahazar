@@ -2,6 +2,30 @@
 
 Mais recente no topo.
 
+### 2026-12-09 — Sessão 103 (nível 2, fatia 4: idempotência da compra e bloqueio contra o Django real; individual, worktrees `e2e-bloqueio` e `mut4`, sem plan mode)
+
+- **Pedido:** "vamos nas jornadas" (as que a Sessão 102 deixou em aberto). Só `frontend/e2e/real/jornadas.mjs` e este registro.
+- **O que entrou:** parâmetro `chave` em `chamarApi`; `esperarVagaDeCadastro`; 2 jornadas. **R12** compra: o dono recebe 409 `cannot_buy_own_listing`; a compradora repete a MESMA `Idempotency-Key` e recebe 201 com o mesmo `id` e o mesmo `ledger_group_id` (saldos 13,00 e 36,40, e não 1,00 e 47,80); um 3º jogador recebe 409 `listing_not_active` sem perder saldo nem ganhar item. **R13** bloqueio pela tela: o anúncio de quem foi bloqueado some da vitrine e a compra dele dá 404 `listing_not_found`; a lista de trocas fica vazia dos dois lados (premissa: tinha 1); propor troca dos dois lados dá 409 `not_friends`; os dois itens da oferta pendente são soltos (premissas: ambos davam 409 `item_locked` antes).
+- **Achado de infraestrutura (medido):** a 1ª rodada de R12 e R13 caiu em `waitForURL("**/perfil")` porque o `POST /auth/signup` recebeu **429**: o allauth limita o cadastro por IP (20/min, valor lido do log e da leitura do auditor, o pacote não foi lido por mim) e a suíte passou de 20 cadastros por minuto (24 hoje). Sem mexer no backend, o `cadastrar` espaça: no máximo 18 cadastros em qualquer janela de 61 s (custo: ~60 s a mais na suíte). Limite: só cobre cadastros deste processo.
+- **Achado de comportamento (medido, errei a premissa):** depois do bloqueio, `GET /trades/` devolve `count 0` dos dois lados (`_visiveis` esconde o par); eu esperava ler `status "cancelled"`. O cancelamento se prova pelos itens soltos (201 ao anunciar).
+- **Prova (caracterização, sem rodada vermelha por asserção):** 13 de 13 verdes de primeira depois do espaçamento e do ajuste acima. **`security-auditor` (antes das mutações):** nenhum falso verde crítico; 3 lacunas de premissa e 4 baixas, aplicadas no `2a83a30` (Lâmina travada antes; lista com 1 oferta antes; status 409 no `not_friends`; ADR citado errado, `SEGURANCA.md` e PR #269; docstring no lugar). Não aplicado: B1 (conferir `GET /friends/` sem o par) e B3 (o bloqueado ainda vê a vitrine da bloqueadora, ADR 0017), cobertura que falta.
+- **Mutações (base `2a83a30`, #1364 a #1370, fechadas), 6 de 6 contadas caíram no job previsto (a Q3 original não conta e foi refeita como Q3b):**
+
+  | M | Mutação | Job real | Quem mais pega |
+  |---|---|---|---|
+  | Q1 | o dono compra o próprio anúncio | R12 | `test_comprar_o_proprio_anuncio_da_409_e_nao_muda_nad…`, propriedades do mercado |
+  | Q2 | a compra ignora vendedores ocultos | R13 | `test_anuncio_inexistente_e_anuncio_escondido_pelo_bl…`, `test_vendedor_desativado_e_bloqueado_pelo_comprador` |
+  | Q3 | ~~chave de idempotência nova a cada chamada~~ (**não conta**: `chave` ficou sem uso e o job Python caiu no `ruff` F841, sem rodar teste; o job do navegador caiu no R12, mas sem prova dos testes Django) | R12 | refeita como Q3b |
+  | Q3b (#1370) | `key=str(uuid.uuid4()) if chave else chave` (a chave continua lida) | R12 | `test_repetir_a_mesma_chave_devolve_a_mesma_resposta_e_debita_uma_ve…`, `test_a_mesma_chave_para_outro_anuncio_da_422`, `test_o_servico_devolve_a_venda_e_marca_a_repeticao`, `test_a_mesma_chave_ao_mesmo_tempo_compra_uma_vez_e_devo…`, `test_repetir_uma_compra_ja_feita_devolve_o_recibo_mesmo_com_o_vend…`, `test_idempotencia_esgotada_api` (2) |
+  | Q4 | bloquear não avisa o gancho | R13 | `test_hooks.py` (3), `test_lock_order.py` (2), `test_trades_bloqueio_esconde`, concorrência (3) |
+  | Q5 | proposta sem checar amizade | R13 | `test_trades_api.py` (4), `test_trades_services`, `test_trades_par_encerrado`, concorrência |
+  | Q6 | lista de trocas sem o filtro de bloqueio | R13 | `test_trades_bloqueio_esconde.py` (6), `test_trades_services` |
+
+- **Resultado honesto:** como nas Sessões 99 a 102, **nenhuma mutação é só do nível 2**; o Django já pega todas (a suspeita de que a Q3 seria exclusiva do navegador era um falso "nenhum teste pega": o job Python tinha caído no lint, e a Q3b mostrou 7 testes). Sem sobrevivente, então nada a confirmar por `workflow_dispatch`.
+- **Limites:** só duas jornadas de dinheiro com `Idempotency-Key` repetida na compra; sem aceite repetido nem expiração (`expire_trade_offers` é comando manual, o CI não o roda no job); sem o bloqueado vendo a vitrine (B3); `grant_skin` é caminho administrativo; Django em `config.settings.dev`.
+- **Aprender:** um limite de taxa de infraestrutura (429) também é premissa: com 24 cadastros em 75 s a suíte falhava só nas últimas jornadas, com um erro de navegação (`waitForURL`) que não menciona o 429; só o log do servidor mostrou. E o contrato real de um estado (bloqueio esconde a lista) vence o que eu "lembrava" do ADR.
+- **Em aberto:** B1 e B3; jornada de aceite repetido e de expiração.
+
 ### 2026-12-09 — Sessão 102 (nível 2, fatia 3: cancelar, recusar e item travado contra o Django real; individual, worktrees `e2e-cancelar` e `mut3`, receita das Sessões 99 e 100, sem plan mode)
 
 - **Pedido:** "vamos nas jornadas" (o que a Sessão 100 deixou em aberto). Só `frontend/e2e/real/jornadas.mjs` e este registro; nada em `ci.yml`, `backend/` nem `frontend/src`.
