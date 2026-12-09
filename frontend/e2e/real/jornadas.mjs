@@ -73,6 +73,7 @@ function conceder(usuario, skin) {
   execFileSync(process.env.PYTHON ?? "python", ["manage.py", "grant_skin", "--user", usuario, "--skin", skin], {
     cwd: BACKEND,
     stdio: "pipe",
+    timeout: 60_000,
   });
 }
 
@@ -274,7 +275,7 @@ jornada("R5: comprar no mercado move o item, o dinheiro e a taxa de 5% (vendedor
   await foto(bia, "r5-carteira-da-vendedora");
 });
 
-jornada("R6: comprar sem saldo é recusado (US$ 30,00 contra US$ 25,00), o anúncio fica e o saldo não muda", async ({ novoJogador, url }) => {
+jornada("R6: comprar sem saldo é recusado (US$ 30,00 contra US$ 25,00), o anúncio fica e o saldo não muda", async ({ novoJogador, url, app }) => {
   const vendedor = novoNome();
   const comprador = novoNome();
   const bia = await novoJogador(vendedor);
@@ -286,8 +287,11 @@ jornada("R6: comprar sem saldo é recusado (US$ 30,00 contra US$ 25,00), o anún
   await botaoDeCompra(ana, vendedor).click();
   await botaoDeCompra(ana, vendedor, "Confirmar Comprar").click();
   await ana.getByText("Saldo insuficiente para essa compra.").waitFor();
-  await anuncioDe(ana, vendedor).waitFor();
   await foto(ana, "r6-saldo-insuficiente");
+  const compras = app.chamadas.filter((c) => c.metodo === "POST" && c.caminho.endsWith("/buy/"));
+  assert.deepEqual(compras.map((c) => c.status), [422], "o servidor recusou a compra por saldo (422)");
+  await ana.goto(`${url}/mercado`); // releitura: o anúncio continua ativo no servidor, não só na tela antiga
+  await anuncioDe(ana, vendedor).waitFor();
 
   await ana.goto(`${url}/carteira`);
   await ana.getByTestId("saldo").filter({ hasText: "US$ 25,00" }).waitFor();
@@ -310,10 +314,14 @@ jornada("R7: pedido de amizade, oferta de troca e aceite trocam os itens; oferta
 
   await ana.goto(`${url}/amigos`);
   await ana.getByLabel("Nome de usuário").fill(dono2);
-  await ana.getByRole("button", { name: "Enviar pedido" }).click();
+  const [pedido] = await Promise.all([
+    ana.waitForResponse((r) => r.url().includes("/api/v1/friends/requests/") && r.request().method() === "POST"),
+    ana.getByRole("button", { name: "Enviar pedido" }).click(),
+  ]);
+  assert.equal(pedido.status(), 201, "o pedido de amizade foi gravado antes de a bia olhar");
   await bia.goto(`${url}/amigos`);
-  await bia.getByRole("button", { name: `Aceitar ${dono1}` }).click();
-  await bia.getByRole("link", { name: `Propor troca a ${dono1}` }).waitFor();
+  await bia.getByRole("button", { name: `Aceitar ${dono1}`, exact: true }).click();
+  await bia.getByRole("link", { name: `Propor troca a ${dono1}`, exact: true }).waitFor();
   await foto(bia, "r7-amigos");
 
   await ana.goto(`${url}/trocas/nova`);
@@ -328,8 +336,8 @@ jornada("R7: pedido de amizade, oferta de troca e aceite trocam os itens; oferta
   assert.equal(criada.status(), 201);
 
   await bia.goto(`${url}/trocas`);
-  await bia.getByRole("button", { name: `Aceitar oferta de ${dono1}` }).click();
-  await bia.getByRole("button", { name: `Confirmar Aceitar oferta de ${dono1}` }).click();
+  await bia.getByRole("button", { name: `Aceitar oferta de ${dono1}`, exact: true }).click();
+  await bia.getByRole("button", { name: `Confirmar Aceitar oferta de ${dono1}`, exact: true }).click();
   await bia.getByText("Aceita", { exact: true }).waitFor();
   await foto(bia, "r7-troca-aceita");
   assert.deepEqual(nomesDoInventario(await inventario(ana)), ["Lâmina de Teste"], "a ana ficou com a Lâmina");
@@ -339,6 +347,8 @@ jornada("R7: pedido de amizade, oferta de troca e aceite trocam os itens; oferta
   const itemDaAna = (await inventario(ana)).results[0].id;
   const itemDaEva = (await inventario(eva)).results[0].id;
   const recusa = await chamarApi(ana, "POST", "/api/v1/trades/", { recipient: estranho, offered: [itemDaAna], requested: [itemDaEva] });
-  console.log("DIAGNOSTICO recusa", recusa.status, JSON.stringify(recusa.corpo));
+  assert.equal(recusa.status, 409);
   assert.equal(recusa.corpo.code, "not_friends", `a recusa é por não serem amigos: ${JSON.stringify(recusa)}`);
+  const ofertasDaEva = await chamarApi(eva, "GET", "/api/v1/trades/");
+  assert.equal(ofertasDaEva.corpo.count, 0, "nenhuma oferta foi criada para a eva");
 });
