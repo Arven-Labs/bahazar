@@ -120,7 +120,7 @@ export default function VenderPage() {
 
   /** O aviso (de erro ou de sucesso) é de um pedido que já não existe. Só fora de `isPending`. */
   function pedidoMudou() {
-    if (criar.isError || criar.isSuccess) criar.reset();
+    if (criar.isSuccess) criar.reset();
   }
 
   function trocarPreco(evento: ChangeEvent<HTMLInputElement>) {
