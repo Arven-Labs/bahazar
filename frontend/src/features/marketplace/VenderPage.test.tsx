@@ -629,18 +629,32 @@ describe("VenderPage: erros do envio", () => {
     expect(screen.getByRole("link", { name: IR_PARA_TROCAS })).toHaveAttribute("href", "/trocas");
   });
 
-  it.each([
-    ["item_already_listed", 409],
-    ["item_consumed", 409],
-    ["instance_not_found", 404],
-    ["invalid_price", 400],
-  ])("%s NÃO oferece o link para /trocas", async (code, status) => {
-    await abrir({ [CRIAR]: erro(status, code) });
+  it.each<[string, MockReply]>([
+    ["409 item_already_listed", erro(409, "item_already_listed")],
+    ["409 item_consumed", erro(409, "item_consumed")],
+    ["404 instance_not_found", erro(404, "instance_not_found")],
+    ["400 invalid_price", erro(400, "invalid_price")],
+    ["409 com um code que a tela não conhece", erro(409, "codigo_novo")],
+    ["500 sem corpo", { status: 500 }],
+  ])("%s NÃO oferece o link para /trocas", async (_nome, resposta) => {
+    await abrir({ [CRIAR]: resposta });
     await prepararAsiimov("12,5");
 
     fireEvent.click(anunciar());
 
     expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: IR_PARA_TROCAS })).toBeNull();
+  });
+
+  it("depois de item_locked, trocar o preço tira o aviso e o link", async () => {
+    await abrir({ [CRIAR]: erro(409, "item_locked") });
+    await prepararAsiimov("12,5");
+    fireEvent.click(anunciar());
+    await screen.findByRole("link", { name: IR_PARA_TROCAS });
+
+    digitar("13");
+
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByRole("link", { name: IR_PARA_TROCAS })).toBeNull();
   });
 
