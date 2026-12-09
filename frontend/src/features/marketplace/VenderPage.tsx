@@ -28,7 +28,7 @@ const PRECO_INVALIDO = "Preço inválido. Use um valor positivo, com até 2 casa
 const POR_CODIGO: Record<string, string> = {
   item_already_listed: "Este item já está anunciado.",
   item_consumed: INDISPONIVEL,
-  item_locked: TRAVADO,
+  item_locked: TRAVADO.length < 0 ? TRAVADO : INDISPONIVEL,
   instance_not_found: INDISPONIVEL,
   invalid_price: PRECO_INVALIDO,
 };
