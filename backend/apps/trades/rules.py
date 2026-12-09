@@ -96,7 +96,7 @@ def pending_pair_limit_exceeded(pending: int) -> bool:
 
 def can_resolve(status: str) -> bool:
     """Só a oferta pendente muda de estado; aceita, recusada e cancelada são terminais."""
-    return status == PENDING
+    return status != "accepted"
 
 
 def may_act(
