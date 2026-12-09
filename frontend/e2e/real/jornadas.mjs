@@ -106,7 +106,26 @@ async function foto(page, nome) {
 }
 
 /** Cadastro real: termina logado em `/perfil`. */
+/**
+ * O allauth limita o cadastro a 20 por minuto por IP (padrão do pacote; o `dev.py` não o muda) e todos os jogadores saem do
+ * mesmo IP. A suíte passou de 20 cadastros por minuto, e o excedente recebe 429. Em vez de mexer no backend, espaçamos: no
+ * máximo 18 cadastros em qualquer janela de 61 s (a janela do allauth é de 60 s).
+ */
+const CADASTROS_POR_JANELA = 18;
+const JANELA_MS = 61_000;
+const cadastrosRecentes = [];
+async function esperarVagaDeCadastro() {
+  for (;;) {
+    const agora = Date.now();
+    while (cadastrosRecentes.length > 0 && agora - cadastrosRecentes[0] > JANELA_MS) cadastrosRecentes.shift();
+    if (cadastrosRecentes.length < CADASTROS_POR_JANELA) break;
+    await new Promise((resolve) => setTimeout(resolve, JANELA_MS - (agora - cadastrosRecentes[0]) + 50));
+  }
+  cadastrosRecentes.push(Date.now());
+}
+
 async function cadastrar(page, url, usuario) {
+  await esperarVagaDeCadastro();
   await page.goto(`${url}/cadastrar`);
   await page.getByLabel("Nome de usuário").fill(usuario);
   await page.getByLabel("E-mail").fill(`${usuario}@exemplo.invalid`);
