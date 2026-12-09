@@ -2,6 +2,13 @@
 
 Mais recente no topo.
 
+### 2026-12-09 — Sessão 98 (item 88: o resto fica adiado; individual, 1 PR de docs)
+
+- **Pedido:** o dono quis seguir no item 88 depois do #1333. Li `trades/rules.py`, `create_offer` (`services.py:175-232`), `selectors.py` e `offer_guard`, e ofereci B (a API diz qual oferta trava), C (teto por destinatário) e D (adiar). **Escolha do dono: D**, a recomendada.
+- **Feito:** só o `PENDING.md` (item 88 com o estado do #1333 conferido e a decisão) e esta entrada. Nenhum código.
+- **Fatos lidos:** `MAX_PENDING_PER_PROPOSER = 20` e `PENDING_PER_PAIR_LIMIT = 3` (`rules.py`); um amigo trava no máximo 3 ofertas × 20 itens; o teto por par usa o erro `TooManyPendingForRecipient`, então C pediria código de erro novo.
+- **Não verificado:** o throttle da criação de oferta e as views de trades (não li).
+
 ### 2026-12-09 — Sessão 97 (vender: `item_locked` com texto próprio e link para /trocas, item 88; individual, 1 PR, #1333, 6 mutações)
 
 - **Pedido:** o dono escolheu o T2 da Sessão 96 e, entre 3 contratos, a opção A (só front, sem mudar a API). B (a API diz qual oferta trava) e C (teto de ofertas por destinatário) **não foram feitas**.
