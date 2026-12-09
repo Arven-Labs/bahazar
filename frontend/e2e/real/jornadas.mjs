@@ -10,8 +10,10 @@
 // Uso: Postgres e Django no ar (ver o job `screens-real` do ci.yml), `npm run build` e `npm run e2e:real`.
 
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { after, before, test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { launchBrowser, serveReal } from "./harness.mjs";
 
@@ -34,20 +36,69 @@ const novoNome = () => `real_${process.pid}_${++contador}`;
 function jornada(nome, corpo) {
   test(nome, async () => {
     const app = await serveReal();
+    const contextos = [];
+    const excecoes = [];
+    /** Outro jogador: contexto próprio (cookies separados), já cadastrado, com a página aberta em `/perfil`. */
+    const novoJogador = async (usuario) => {
+      const context = await browser.newContext({ locale: "pt-BR", viewport: { width: 1280, height: 800 } });
+      contextos.push(context);
+      const page = await context.newPage();
+      page.setDefaultTimeout(10_000);
+      page.on("pageerror", (err) => excecoes.push(`${usuario}: ${err.message}`));
+      await cadastrar(page, app.url, usuario);
+      return page;
+    };
     const context = await browser.newContext({ locale: "pt-BR", viewport: { width: 1280, height: 800 } });
+    contextos.push(context);
     const page = await context.newPage();
     page.setDefaultTimeout(10_000);
-    const excecoes = [];
     page.on("pageerror", (err) => excecoes.push(err.message));
     try {
-      await corpo({ page, context, app, url: app.url });
+      await corpo({ page, context, app, url: app.url, novoJogador });
       assert.deepEqual(excecoes, [], "a página lançou exceção");
     } finally {
-      await context.close();
+      for (const c of contextos) await c.close();
       await app.stop();
     }
   });
 }
+
+const BACKEND = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "backend");
+
+/**
+ * Dá uma skin a um jogador pelo comando administrativo `grant_skin` (o mesmo de quem opera o servidor; não é API). O jogador nasce pela
+ * tela, então o item só pode vir depois; assim ele não depende do sorteio da caixa. Argumentos fixos, o nome é gerado por nós.
+ */
+function conceder(usuario, skin) {
+  execFileSync(process.env.PYTHON ?? "python", ["manage.py", "grant_skin", "--user", usuario, "--skin", skin], {
+    cwd: BACKEND,
+    stdio: "pipe",
+    timeout: 60_000,
+  });
+}
+
+/** Chamada à API real feita pela página, com os cabeçalhos que o front manda (CSRF, `X-Expected-User`, `Idempotency-Key`). */
+function chamarApi(page, metodo, caminho, corpo) {
+  return page.evaluate(
+    async ({ metodo, caminho, corpo }) => {
+      const csrf = document.cookie.split("; ").find((c) => c.startsWith("csrftoken="))?.split("=")[1] ?? "";
+      const sessao = await (await fetch("/_allauth/browser/v1/auth/session")).json();
+      const cabecalhos = { "X-CSRFToken": csrf, "X-Expected-User": sessao.data.user.id, "Idempotency-Key": crypto.randomUUID() };
+      if (corpo) cabecalhos["Content-Type"] = "application/json";
+      const r = await fetch(caminho, { method: metodo, headers: cabecalhos, body: corpo ? JSON.stringify(corpo) : undefined });
+      return { status: r.status, corpo: await r.json().catch(() => null) };
+    },
+    { metodo, caminho, corpo },
+  );
+}
+
+/** O inventário do jogador como a API real o devolve: `{ count, results: [{ id, skin: { name } }] }`. */
+async function inventario(page) {
+  const r = await chamarApi(page, "GET", "/api/v1/inventory/");
+  assert.equal(r.status, 200);
+  return r.corpo;
+}
+const nomesDoInventario = (inv) => inv.results.map((i) => i.skin.name);
 
 async function foto(page, nome) {
   if (FOTOS) await page.screenshot({ path: path.join(FOTOS, `${nome}.png`), fullPage: true });
@@ -181,4 +232,123 @@ jornada("R4: sem sessão no meio do fluxo, o servidor recusa a abertura e nada �
   await page.waitForURL("**/perfil");
   await link(page, "Carteira").click();
   await page.getByTestId("saldo").filter({ hasText: "US$ 25,00" }).waitFor();
+});
+
+/** A vendedora anuncia a Lâmina (item concedido) pela tela de vender, pelo preço em dólares (`"12,00"`). */
+async function anunciar(vendedora, url, preco) {
+  await vendedora.goto(`${url}/mercado/vender`);
+  await vendedora.getByLabel(/^Selecionar Lâmina de Teste/).check();
+  await vendedora.getByLabel("Preço (US$)").fill(preco);
+  await vendedora.getByRole("button", { name: "Anunciar" }).click();
+  await vendedora.getByText(`Anúncio criado: Lâmina de Teste por US$ ${preco}.`).waitFor();
+}
+
+const botaoDeCompra = (compradora, vendedor, prefixo = "Comprar") =>
+  compradora.getByRole("button", { name: new RegExp(`^${prefixo} Faca Lâmina de Teste, float [0-9.]+, de ${vendedor}$`) });
+const anuncioDe = (page, vendedor) => page.getByRole("article", { name: `Anúncio de ${vendedor}: Faca Lâmina de Teste` });
+
+jornada("R5: comprar no mercado move o item, o dinheiro e a taxa de 5% (vendedora recebe US$ 11,40 de US$ 12,00)", async ({ novoJogador, url }) => {
+  const vendedor = novoNome();
+  const comprador = novoNome();
+  const bia = await novoJogador(vendedor);
+  const ana = await novoJogador(comprador);
+  conceder(vendedor, "e2e-rara");
+  assert.deepEqual(nomesDoInventario(await inventario(bia)), ["Lâmina de Teste"]);
+  await anunciar(bia, url, "12,00");
+  await foto(bia, "r5-anuncio-criado");
+
+  await ana.goto(`${url}/mercado`);
+  await anuncioDe(ana, vendedor).waitFor();
+  await botaoDeCompra(ana, vendedor).click();
+  await botaoDeCompra(ana, vendedor, "Confirmar Comprar").click();
+  await ana.getByText("Compra concluída: Lâmina de Teste (Faca) por US$ 12,00.").waitFor();
+  await anuncioDe(ana, vendedor).waitFor({ state: "detached" });
+  await foto(ana, "r5-compra-concluida");
+
+  await ana.goto(`${url}/carteira`);
+  await ana.getByTestId("saldo").filter({ hasText: "US$ 13,00" }).waitFor();
+  assert.deepEqual(nomesDoInventario(await inventario(ana)), ["Lâmina de Teste"], "o item chegou à compradora");
+
+  await bia.goto(`${url}/carteira`);
+  await bia.getByTestId("saldo").filter({ hasText: "US$ 36,40" }).waitFor();
+  assert.equal((await inventario(bia)).count, 0, "o item saiu do inventário da vendedora");
+  await foto(bia, "r5-carteira-da-vendedora");
+});
+
+jornada("R6: comprar sem saldo é recusado (US$ 30,00 contra US$ 25,00), o anúncio fica e o saldo não muda", async ({ novoJogador, url, app }) => {
+  const vendedor = novoNome();
+  const comprador = novoNome();
+  const bia = await novoJogador(vendedor);
+  const ana = await novoJogador(comprador);
+  conceder(vendedor, "e2e-rara");
+  await anunciar(bia, url, "30,00");
+
+  await ana.goto(`${url}/mercado`);
+  await botaoDeCompra(ana, vendedor).click();
+  await botaoDeCompra(ana, vendedor, "Confirmar Comprar").click();
+  await ana.getByText("Saldo insuficiente para essa compra.").waitFor();
+  await foto(ana, "r6-saldo-insuficiente");
+  const compras = app.chamadas.filter((c) => c.metodo === "POST" && c.caminho.endsWith("/buy/"));
+  assert.deepEqual(compras.map((c) => c.status), [422], "o servidor recusou a compra por saldo (422)");
+  await ana.goto(`${url}/mercado`); // releitura: o anúncio continua ativo no servidor, não só na tela antiga
+  await anuncioDe(ana, vendedor).waitFor();
+
+  await ana.goto(`${url}/carteira`);
+  await ana.getByTestId("saldo").filter({ hasText: "US$ 25,00" }).waitFor();
+  assert.equal((await inventario(ana)).count, 0, "nada chegou à compradora");
+  await bia.goto(`${url}/carteira`);
+  await bia.getByTestId("saldo").filter({ hasText: "US$ 25,00" }).waitFor();
+  assert.deepEqual(nomesDoInventario(await inventario(bia)), ["Lâmina de Teste"], "o item continua com a vendedora (anunciado)");
+});
+
+jornada("R7: pedido de amizade, oferta de troca e aceite trocam os itens; oferta a quem não é amigo é recusada", async ({ novoJogador, url }) => {
+  const dono1 = novoNome();
+  const dono2 = novoNome();
+  const estranho = novoNome();
+  const ana = await novoJogador(dono1);
+  const bia = await novoJogador(dono2);
+  const eva = await novoJogador(estranho);
+  conceder(dono1, "e2e-comum");
+  conceder(dono2, "e2e-rara");
+  conceder(estranho, "e2e-rara");
+
+  await ana.goto(`${url}/amigos`);
+  await ana.getByLabel("Nome de usuário").fill(dono2);
+  const [pedido] = await Promise.all([
+    ana.waitForResponse((r) => r.url().includes("/api/v1/friends/requests/") && r.request().method() === "POST"),
+    ana.getByRole("button", { name: "Enviar pedido" }).click(),
+  ]);
+  assert.equal(pedido.status(), 201, "o pedido de amizade foi gravado antes de a bia olhar");
+  await bia.goto(`${url}/amigos`);
+  await bia.getByRole("button", { name: `Aceitar ${dono1}`, exact: true }).click();
+  await bia.getByRole("link", { name: `Propor troca a ${dono1}`, exact: true }).waitFor();
+  await foto(bia, "r7-amigos");
+
+  await ana.goto(`${url}/trocas/nova`);
+  await ana.getByLabel("Enviar para").selectOption(dono2);
+  await ana.locator('section[aria-label="Eu ofereço"]').getByLabel(/^Selecionar Brasa de Teste/).check();
+  await ana.locator('section[aria-label="Eu peço"]').getByLabel(/^Selecionar Lâmina de Teste/).check();
+  await foto(ana, "r7-nova-oferta");
+  const [criada] = await Promise.all([
+    ana.waitForResponse((r) => r.url().endsWith("/api/v1/trades/") && r.request().method() === "POST"),
+    ana.getByRole("button", { name: "Enviar oferta" }).click(),
+  ]);
+  assert.equal(criada.status(), 201);
+
+  await bia.goto(`${url}/trocas`);
+  await bia.getByRole("button", { name: `Aceitar oferta de ${dono1}`, exact: true }).click();
+  await bia.getByRole("button", { name: `Confirmar Aceitar oferta de ${dono1}`, exact: true }).click();
+  await bia.getByText("Aceita", { exact: true }).waitFor();
+  await foto(bia, "r7-troca-aceita");
+  assert.deepEqual(nomesDoInventario(await inventario(ana)), ["Lâmina de Teste"], "a ana ficou com a Lâmina");
+  assert.deepEqual(nomesDoInventario(await inventario(bia)), ["Brasa de Teste"], "a bia ficou com a Brasa");
+
+  // Quem não é amigo: o servidor recusa pelo motivo certo (`not_friends`), não por outro 4xx. A ana tem a Lâmina agora; o item pedido é da eva.
+  const itemDaAna = (await inventario(ana)).results[0].id;
+  const itemDaEva = (await inventario(eva)).results[0].id;
+  const recusa = await chamarApi(ana, "POST", "/api/v1/trades/", { recipient: estranho, offered: [itemDaAna], requested: [itemDaEva] });
+  assert.equal(recusa.status, 409);
+  assert.equal(recusa.corpo.code, "not_friends", `a recusa é por não serem amigos: ${JSON.stringify(recusa)}`);
+  const ofertasDaEva = await chamarApi(eva, "GET", "/api/v1/trades/");
+  assert.equal(ofertasDaEva.corpo.count, 0, "nenhuma oferta foi criada para a eva");
 });
