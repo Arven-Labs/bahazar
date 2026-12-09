@@ -2,7 +2,7 @@
 
 Mais recente no topo.
 
-### 2026-12-09 — Sessão 99 (triagem Dependabot: `minimatch`, 1 alerta; individual, 1 PR só de lockfile)
+### 2026-12-09 — Sessão 100 (triagem Dependabot: `minimatch`, 1 alerta; individual, 1 PR só de lockfile)
 
 - **Pedido:** `/dependencias bahazar`, depois "sim" ao PR de correção.
 - **Antes:** 1 alerta aberto (contagem das linhas do comando do `padrao/dependencias.md`, passo 1). #1, low, GHSA-3924-r96c-gp9w, `minimatch` 11.0.9 (vulnerável `>= 11.0.6, <= 11.0.9`), `frontend/package-lock.json`, escopo `development`.
@@ -10,6 +10,30 @@ Mais recente no topo.
 - **Feito:** `npm update minimatch --package-lock-only --ignore-scripts` em `frontend/`: 11.0.9 para **11.0.12** (a mais nova dentro de `^11.0.x`; o patch mínimo era 11.0.10). Diff: 3 linhas (`version`, `resolved`, `integrity`), só o `minimatch`; `package.json` não mudou.
 - **Depois:** a contagem só vale depois do merge (o GitHub reavalia a `main`). Fica a reler pela API.
 - **Não verificado:** o lint e os testes com a 11.0.12 (só o CI mostra).
+
+### 2026-12-09 — Sessão 99 (nível 2: jornadas no navegador contra o Django e o Postgres reais; individual, plan mode, worktree `e2e-real`; mudança de CI aprovada no plano)
+
+- **Pedido:** "vamos no bahazar, mas cuidado que eu to mexendo nele em outra sessão". Por isso tudo em worktree (`e2e-real` e `mut`); o checkout principal não foi tocado (a outra sessão o mudou de branch durante o trabalho).
+- **O que entrou:** `frontend/e2e/real/{harness.mjs,jornadas.mjs,semente.py}`, script `e2e:real` e o job `screens-real` no `ci.yml` (Postgres 17, `config.settings.dev`, `runserver`, Chromium; **fora dos checks obrigatórios**, com `timeout-minutes: 20`). O harness serve `dist` e faz proxy de `/api` e `/_allauth` ao Django **repassando o `Host` do navegador**. Nada em `backend/` nem em `frontend/src`; a semente ficou fora de `backend/` porque o `ruff` do job Python olha `backend/` inteiro (a 1ª versão foi barrada ali). Fotos no artefato `telas-reais`.
+- **Medição (etapa 0, rodada antes dos testes):** o `POST` de cadastro passa pelo proxy (200): a checagem de CSRF não exigiu `CSRF_TRUSTED_ORIGINS`; cookies `sessionid` (HttpOnly) e `csrftoken` (legível); saldo inicial US$ 25,00; diária do dia 1 = US$ 2,50 (próxima, US$ 5,00); senha errada = 400 `username_password_mismatch`, e a página mostra "Usuário ou senha incorretos.".
+- **4 jornadas** (cada uma cria o próprio jogador pelo cadastro real): R1 cadastro, cookie HttpOnly, **sair invalida a sessão no banco** (o cookie antigo devolvido ao navegador dá 401), senha errada 400 e certa 200; R2 diária soma US$ 2,50 e o 2º resgate é **409 `daily_not_ready`**; R3 abrir a caixa (US$ 10,00) entrega **um dos dois drops**, saldo US$ 15,00 e "Saldo depois: US$ 15,00" no extrato; R4 sem cookie de sessão a abertura é recusada (401 ou 403), a tela diz "Sua sessão expirou…", a causa da recusa é `not_authenticated` (não CSRF) e o saldo continua US$ 25,00 depois de entrar de novo.
+- **Prova (caracterização, sem rodada vermelha por asserção):** as 4 jornadas passaram de primeira (`4f00885`). **`security-auditor` (antes das mutações):** nenhum vazamento nem exposição de rede; **1 média**: o R2 era falso verde (o 2º `fetch` sem `X-Expected-User` recebe 409 `session_changed` antes da regra da diária, e o teste só pedia "4xx" e comparava `segundo` com ele mesmo). Corrigido no `ac9851a` (cabeçalho enviado, `daily_not_ready` afirmado). Baixas aplicadas: R1 confere que o cookie antigo voltou ao navegador; R4 afirma o `code`; o harness trata `%` malformado (400); limites de `Secure`/`SameSite` escritos. Não aplicado: fixar actions por SHA (o repo todo usa tag).
+- **Mutações (base `ac9851a`, #1341 a #1349, fechadas), todas caíram no teste previsto:**
+
+  | M | Mutação | Job real | Quem mais pega |
+  |---|---|---|---|
+  | 1 | diária `* 2` (`economy/services.py`) | R2 | 8 testes do Django (`test_daily.py`, `test_daily_concurrency.py`) |
+  | 2 | sem o `not` na trava de 24 h | R2 | 8 testes do Django (inclui `test_api_errors.py::test_erro_de_dominio_da_diaria...`) |
+  | 3 | caixa debita e credita metade do preço | R3 | 13 testes do Django (`test_cases_api.py`, `test_open_case*.py`) |
+  | 4 | `logout()` com `GET` no lugar de `DELETE` | R1 | testes do front (nomes não lidos) |
+  | 5c | 401/403 mostra o texto da chave recusada | R4 | 4 testes de `CaixasPage.test.tsx` (401 e 403 sem corpo, "sem permissão (403)", "sessão expirada (401)") |
+  | 6 | `SESSION_COOKIE_HTTPONLY = False` | R1 | `test_auth_settings.py::test_cookie_de_sessao_nao_e_legivel_por_javascript` |
+
+  M5 e M5b **não contam**: caíram no compilador (`TS2367` e `TS6133`), nenhum teste rodou; refeita como M5c. M3 e M5c: o job real mostrou só R3 e R4, respectivamente.
+- **Resultado honesto:** **nenhuma mutação é só do nível 2.** Cada uma também cai na suíte do Django ou nos testes do front. O que o nível 2 acrescenta, e nenhuma mutação exerceu, é a junção: o cookie e o CSRF reais, o `X-Expected-User` com o id da sessão, o 409 da diária no formato que o front consome, e a sessão invalidada no banco ao sair.
+- **Limites:** o proxy repassa o `Host`, então `CSRF_TRUSTED_ORIGINS` de produção não é provado; `config.settings.dev` (cookie `Secure` e `SECURE_*` de produção, não); o sorteio é aleatório (a prova é "é um dos drops"); o log do CI do repo é **público** (só dado inventado); mercado, troca, amigos e salas não têm jornada real (precisam de 2º jogador e semente).
+- **Aprender:** o teste que "recusa" pode estar recusando pelo motivo errado: duas camadas (autenticação e regra) devolviam 409. Afirme o `code` do corpo, não só o status.
+- **Em aberto:** mercado e troca no nível 2; uma mutação que quebre só a junção real × front.
 
 ### 2026-12-09 — Sessão 98 (item 88: o resto fica adiado; individual, 1 PR de docs)
 
