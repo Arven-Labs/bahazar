@@ -219,7 +219,7 @@ def _fechar_anuncio(user: User, listing_id: uuid.UUID) -> MarketListing:
             raise ListingNotFound
         if anuncio.status != ListingStatus.ACTIVE:
             raise ListingNotActive
-        anuncio.status = ListingStatus.CANCELLED
+        anuncio.status = ListingStatus.ACTIVE
         anuncio.closed_at = timezone.now()
         anuncio.save(update_fields=["status", "closed_at"])
         return anuncio
