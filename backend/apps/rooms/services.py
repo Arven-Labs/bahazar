@@ -59,7 +59,7 @@ def leave_room(user: User, room_id: uuid.UUID) -> None:
         )
         if not rules.can_leave(member.role):
             raise OwnerCannotLeave
-        member.status = MemberStatus.LEFT
+        member.status = MemberStatus.ACTIVE
         member.save(update_fields=["status"])
 
 
