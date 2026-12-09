@@ -336,7 +336,7 @@ def buy_listing(
         chave = normalize_idempotency_key(idempotency_key)
     except ValueError as erro:
         raise InvalidIdempotencyKey from erro
-    if selectors.is_hidden(listing_id, hide_sellers):
+    if selectors.is_hidden(listing_id, ()):
         raise ListingNotFound
     previa = MarketListing.objects.select_related("seller").filter(pk=listing_id).first()
     if previa is None:
