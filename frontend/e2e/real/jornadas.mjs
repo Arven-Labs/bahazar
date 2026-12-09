@@ -105,7 +105,6 @@ async function foto(page, nome) {
   if (FOTOS) await page.screenshot({ path: path.join(FOTOS, `${nome}.png`), fullPage: true });
 }
 
-/** Cadastro real: termina logado em `/perfil`. */
 /**
  * O allauth limita o cadastro a 20 por minuto por IP (padrão do pacote; o `dev.py` não o muda) e todos os jogadores saem do
  * mesmo IP. A suíte passou de 20 cadastros por minuto, e o excedente recebe 429. Em vez de mexer no backend, espaçamos: no
@@ -124,6 +123,7 @@ async function esperarVagaDeCadastro() {
   cadastrosRecentes.push(Date.now());
 }
 
+/** Cadastro real: termina logado em `/perfil`. */
 async function cadastrar(page, url, usuario) {
   await esperarVagaDeCadastro();
   await page.goto(`${url}/cadastrar`);
@@ -624,6 +624,10 @@ jornada("R13: bloquear cancela a oferta pendente, desfaz a amizade, esconde o an
   const meus = (await inventario(bia)).results;
   const lamina = meus.find((i) => i.skin.name === "Lâmina de Teste").id;
   const brasaDaBia = meus.find((i) => i.skin.name === "Brasa de Teste").id;
+  assertTravado(await anunciarPorApi(bia, lamina, 1200), "premissa: a Lâmina da bia está na oferta pendente");
+  for (const jogador of [ana, bia]) {
+    assert.equal((await chamarApi(jogador, "GET", "/api/v1/trades/")).corpo.count, 1, "premissa: a lista de trocas mostra a oferta pendente");
+  }
   assert.equal((await anunciarPorApi(bia, brasaDaBia, 1200)).status, 201, "a Brasa da bia está livre e vai à vitrine");
   assert.ok((await vitrine(ana)).includes(dono2), "premissa: a ana vê o anúncio da bia antes de bloqueá-la");
 
@@ -638,15 +642,17 @@ jornada("R13: bloquear cancela a oferta pendente, desfaz a amizade, esconde o an
   assert.equal(oculto.status, 404, JSON.stringify(oculto));
   assert.equal(oculto.corpo.code, "listing_not_found", "o anúncio escondido não se compra nem se confirma");
 
-  // "Bloqueado não vê nada" (ADR 0017): a oferta do par some da lista dos dois lados. O cancelamento em si se prova no fim, pelos itens soltos.
+  // "Bloqueado não vê nada" (SEGURANCA.md e PR #269; o ADR 0017 trata só da vitrine): a oferta do par some da lista dos dois lados. O cancelamento em si se prova no fim, pelos itens soltos.
   for (const [quem, jogador] of [["a ana", ana], ["a bia", bia]]) {
     const ofertas = await chamarApi(jogador, "GET", "/api/v1/trades/");
     assert.equal(ofertas.status, 200);
     assert.equal(ofertas.corpo.count, 0, `${quem} não vê mais a oferta do par bloqueado`);
   }
   const dela = await chamarApi(ana, "POST", "/api/v1/trades/", { recipient: dono2, offered: [brasaDaAna], requested: [lamina] });
+  assert.equal(dela.status, 409, JSON.stringify(dela));
   assert.equal(dela.corpo.code, "not_friends", `quem bloqueou não propõe: ${JSON.stringify(dela)}`);
   const dele = await chamarApi(bia, "POST", "/api/v1/trades/", { recipient: dono1, offered: [lamina], requested: [brasaDaAna] });
+  assert.equal(dele.status, 409, JSON.stringify(dele));
   assert.equal(dele.corpo.code, "not_friends", `o bloqueado também não: ${JSON.stringify(dele)}`);
 
   assert.equal((await anunciarPorApi(ana, brasaDaAna, 1200)).status, 201, "a Brasa da ana foi solta pelo bloqueio");
