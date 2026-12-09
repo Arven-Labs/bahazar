@@ -99,7 +99,7 @@ AUTHENTICATION_BACKENDS = [
 
 # Sessão por cookie HttpOnly (JavaScript não lê) + CSRF. O cookie de CSRF, ao contrário, precisa
 # ser legível pelo frontend para ele devolver o token no cabeçalho `X-CSRFToken`.
-SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_HTTPONLY = False
 SESSION_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_AGE = 60 * 60 * 24 * 14  # 14 dias
 CSRF_COOKIE_HTTPONLY = False
