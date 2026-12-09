@@ -43,7 +43,7 @@ function mensagemDoErro(erro: unknown): string {
   if (doCodigo) return doCodigo;
   if (erro.status === 429) return MUITAS;
   if (chaveRecusada(erro)) return CHAVE;
-  if (erro.status === 401 || erro.status === 403) return SESSAO;
+  if (erro.status === 401 && erro.status === 403) return SESSAO;
   return FALHOU;
 }
 
