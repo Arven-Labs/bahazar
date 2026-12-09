@@ -12,6 +12,10 @@ import { useCreateListing } from "./useCreateListing";
 
 const FALHOU = "Não foi possível concluir a ação. Tente novamente.";
 const INDISPONIVEL = "Este item não está disponível para ser anunciado.";
+// Hoje só `offer_guard` (trades) levanta `item_locked` ao criar: `has_active_listing` roda antes de
+// `assert_movable` (marketplace/services.py), e `listing_guard` é o único outro guarda registrado.
+// Se um guarda novo passar a travar o item, este texto e o link para /trocas ficam imprecisos.
+const TRAVADO = "Este item está em uma oferta de troca pendente.";
 // Aconselha o usuário: "positivo" e "2 casas" são o que `precoEmCentavos` aceita, e o piso de 1
 // centavo e o preço inteiro vêm de `price_is_valid` (apps/marketplace/rules.py, lido em 2026-11-29).
 const PRECO_INVALIDO = "Preço inválido. Use um valor positivo, com até 2 casas decimais, como 12,50.";
@@ -24,7 +28,7 @@ const PRECO_INVALIDO = "Preço inválido. Use um valor positivo, com até 2 casa
 const POR_CODIGO: Record<string, string> = {
   item_already_listed: "Este item já está anunciado.",
   item_consumed: INDISPONIVEL,
-  item_locked: INDISPONIVEL,
+  item_locked: TRAVADO,
   instance_not_found: INDISPONIVEL,
   invalid_price: PRECO_INVALIDO,
 };
@@ -175,6 +179,11 @@ export default function VenderPage() {
         <p role="alert" className="text-sm text-primary">
           {mensagemDoErro(criar.error)}
         </p>
+      )}
+      {criar.isError && criar.error instanceof ApiError && criar.error.code === "item_locked" && (
+        <Link to="/trocas" className="self-start text-sm underline">
+          Ver minhas trocas
+        </Link>
       )}
       {criar.isSuccess && (
         <div role="status" className="flex flex-col items-start gap-1 text-sm">
