@@ -3,7 +3,8 @@ import { request } from "./http";
 
 export type { CatalogQuery, CatalogFacets };
 
-const base = "/api/v1/catalog/";
+// As rotas do catálogo moram sob `catalog/skins/` (apps/catalog/urls.py): `catalog/` sozinho é a raiz do roteador do DRF.
+const base = "/api/v1/catalog/skins/";
 
 /** Parâmetros da consulta ao catálogo: só o que tem valor, SEMPRE na mesma ordem. */
 export function catalogParams(query: CatalogQuery): URLSearchParams {
