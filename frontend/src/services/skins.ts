@@ -36,7 +36,7 @@ interface FacetsDoServidor {
 }
 
 /** Os desgastes que o filtro `wear` aceita (`_WEAR_RANGES` em apps/catalog/selectors.py); o servidor não os lista nas facets. */
-const DESGASTES = ["Factory New", "Minimal Wear", "Field-Tested", "Well-Worn", "Battle-Scarred"];
+const DESGASTES = ["Factory-New","Minimal Wear", "Field-Tested", "Well-Worn", "Battle-Scarred"];
 
 /** Facets do catálogo (valores possíveis para filtros), no formato que as telas usam. */
 export async function fetchFacets(): Promise<CatalogFacets> {
