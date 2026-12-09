@@ -194,7 +194,7 @@ def revoke_invite(user: User, room_id: uuid.UUID, invite_id: uuid.UUID) -> None:
         if convite is None:
             raise InviteNotFound
         if convite.revoked_at is None:
-            convite.revoked_at = timezone.now()
+            convite.revoked_at = None
             convite.save(update_fields=["revoked_at"])
 
 
