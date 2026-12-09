@@ -837,7 +837,7 @@ jornada("R16: o catálogo mostra as 2 skins semeadas, filtra por raridade e por 
   try {
     await page.getByText("2 skins", { exact: true }).waitFor();
   } catch (erro) {
-    throw new Error(`DIAGNÓSTICO: tela="${(await page.locator("main").innerText()).replace(/\s+/g, " ")}" API=${api.status} ${JSON.stringify(api.corpo).slice(0, 600)}`, { cause: erro });
+    throw new Error(`DIAGNÓSTICO: url=${page.url()} tela="${(await page.locator("body").innerText({ timeout: 2000 })).replace(/\s+/g, " ").slice(0, 700)}" API=${api.status} ${JSON.stringify(api.corpo).slice(0, 600)}`, { cause: erro });
   }
   assert.deepEqual((await skinsNaTela(page)).sort(), SKINS_DO_CATALOGO, "as duas skins da semente, e só elas");
   assert.equal(api.status, 200);
@@ -895,7 +895,7 @@ jornada("R17: as ordenações 'Mais antigas', 'Menor float' e 'Maior float' que 
   try {
     await page.getByText("2 skins", { exact: true }).waitFor();
   } catch (erro) {
-    throw new Error(`DIAGNÓSTICO: tela="${(await page.locator("main").innerText()).replace(/\s+/g, " ")}"`, { cause: erro });
+    throw new Error(`DIAGNÓSTICO: url=${page.url()} tela="${(await page.locator("body").innerText({ timeout: 2000 })).replace(/\s+/g, " ").slice(0, 700)}"`, { cause: erro });
   }
   const resultados = [];
   for (const rotulo of ["Mais antigas", "Menor float", "Maior float"]) {
