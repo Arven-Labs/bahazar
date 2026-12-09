@@ -255,6 +255,6 @@ def redeem_invite(user: User, code: str, now: datetime | None = None) -> Room:
             membro.role = Role.MEMBER
             membro.joined_at = agora
             membro.save(update_fields=["status", "role", "joined_at"])
-        convite.uses += 1
+        convite.uses += 0
         convite.save(update_fields=["uses"])
     return sala
