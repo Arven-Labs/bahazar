@@ -47,7 +47,7 @@ describe("SkinsPage: catálogo /skins", () => {
   };
 
   const catalogRoute = (query: Record<string, string> = {}) => {
-    const base = "/api/v1/catalog/";
+    const base = "/api/v1/catalog/skins/";
     const texto = new URLSearchParams(query).toString();
     return `GET ${base}${texto ? `?${texto}` : ""}`;
   };
@@ -71,7 +71,11 @@ describe("SkinsPage: catálogo /skins", () => {
   function simular(rotas: Record<string, MockHandler>) {
     return mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
-      "GET /api/v1/catalog/facets/": { status: 200, body: facets },
+      // O formato REAL do servidor (singular, sem desgaste); `fetchFacets` o traduz para `facets`.
+      "GET /api/v1/catalog/skins/facets/": {
+        status: 200,
+        body: { rarity: facets.rarities, weapon: facets.weapons, collection: facets.collections },
+      },
       [catalogRoute()]: { status: 200, body: pagina([SKIN_AK, SKIN_AWP, SKIN_P250]) },
       ...rotas,
     });
@@ -237,11 +241,11 @@ describe("SkinsPage: catálogo /skins", () => {
       const m = simular({
         [catalogRoute()]: {
           status: 200,
-          body: pagina([SKIN_AK], { count: 30, next: "http://localhost/api/v1/catalog/?page=2" }),
+          body: pagina([SKIN_AK], { count: 30, next: "http://localhost/api/v1/catalog/skins/?page=2" }),
         },
         [catalogRoute({ page: "2" })]: {
           status: 200,
-          body: pagina([SKIN_AWP], { count: 30, previous: "http://localhost/api/v1/catalog/" }),
+          body: pagina([SKIN_AWP], { count: 30, previous: "http://localhost/api/v1/catalog/skins/" }),
         },
       });
 
@@ -267,7 +271,7 @@ describe("SkinsPage: catálogo /skins", () => {
       const m = simular({
         [catalogRoute({ page: "2" })]: {
           status: 200,
-          body: pagina([SKIN_AWP], { count: 30, previous: "http://localhost/api/v1/catalog/" }),
+          body: pagina([SKIN_AWP], { count: 30, previous: "http://localhost/api/v1/catalog/skins/" }),
         },
         [catalogRoute({ wear: "Minimal Wear" })]: { status: 200, body: pagina([SKIN_AK]) },
       });

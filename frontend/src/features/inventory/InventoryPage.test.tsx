@@ -43,7 +43,11 @@ function simular(rotas: Record<string, MockHandler>) {
       logado = false;
       return { status: 401, body: SESSION_ANONIMA };
     },
-    "GET /api/v1/catalog/facets/": { status: 200, body: FACETS },
+    // O formato REAL do servidor (singular, sem desgaste); `fetchFacets` o traduz para `FACETS`.
+    "GET /api/v1/catalog/skins/facets/": {
+      status: 200,
+      body: { rarity: FACETS.rarities, weapon: FACETS.weapons, collection: FACETS.collections },
+    },
     ...rotas,
   });
 }
@@ -426,7 +430,7 @@ describe("InventoryPage: erros do servidor", () => {
     ]);
 
     // Verifica que a chamada de facets foi feita
-    expect(m.callsTo("GET /api/v1/catalog/facets/")).toHaveLength(1);
+    expect(m.callsTo("GET /api/v1/catalog/skins/facets/")).toHaveLength(1);
   });
 
   it.each([
