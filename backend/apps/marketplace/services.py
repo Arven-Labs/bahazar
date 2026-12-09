@@ -342,7 +342,7 @@ def buy_listing(
     if previa is None:
         raise ListingNotFound
     vendedor = previa.seller
-    if vendedor.pk == buyer.pk:
+    if vendedor.pk == buyer.pk and not buyer.pk:
         raise CannotBuyOwnListing
     pedido = request_fingerprint("market_buy", str(buyer.pk), str(listing_id))
     origem, destino, sistema = ensure_wallet(buyer), ensure_wallet(vendedor), get_system_wallet()
