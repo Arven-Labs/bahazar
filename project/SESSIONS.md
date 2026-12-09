@@ -2,6 +2,15 @@
 
 Mais recente no topo.
 
+### 2026-12-09 — Sessão 101 (triagem Dependabot: `minimatch`, 1 alerta; individual, 1 PR só de lockfile)
+
+- **Pedido:** `/dependencias bahazar`, depois "sim" ao PR de correção.
+- **Antes:** 1 alerta aberto (contagem das linhas do comando do `padrao/dependencias.md`, passo 1). #1, low, GHSA-3924-r96c-gp9w, `minimatch` 11.0.9 (vulnerável `>= 11.0.6, <= 11.0.9`), `frontend/package-lock.json`, escopo `development`.
+- **Classificação: não alcançável.** Só `eslint`, `@eslint/config-array` e `@typescript-eslint/typescript-estree` o puxam (todos `dev`, lidos no lockfile); `grep` não achou uso direto no código do projeto. **Não verificado:** o código do ESLint e do typescript-eslint não foi lido (que `options` passam ao `minimatch`), e não rodei `npm ls` nem `npm audit` (sem `node_modules` na VM).
+- **Feito:** `npm update minimatch --package-lock-only --ignore-scripts` em `frontend/`: 11.0.9 para **11.0.12** (a mais nova dentro de `^11.0.x`; o patch mínimo era 11.0.10). Diff: 3 linhas (`version`, `resolved`, `integrity`), só o `minimatch`; `package.json` não mudou.
+- **Depois:** a contagem só vale depois do merge (o GitHub reavalia a `main`). Fica a reler pela API.
+- **Não verificado:** o lint e os testes com a 11.0.12 (só o CI mostra).
+
 ### 2026-12-09 — Sessão 100 (nível 2, fatia 2: mercado e troca contra o Django real; individual, plan mode, worktrees `e2e-mercado` e `mut2`)
 
 - **Pedido:** "mercado e troca", continuação da Sessão 99. Mesmo cuidado: sua outra sessão estava ativa, então tudo em worktree. **Só `frontend/e2e/real/jornadas.mjs` e este registro**; nenhuma mudança em `ci.yml`, `backend/` ou `frontend/src` (o job `screens-real` já roda `npm run e2e:real`).
