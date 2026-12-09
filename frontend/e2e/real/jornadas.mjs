@@ -392,7 +392,28 @@ async function tentarAnunciar(jogador, url, preco) {
   return resposta;
 }
 
-const vitrine = async (page) => JSON.stringify((await chamarApi(page, "GET", "/api/v1/listings/")).corpo);
+/** Os vendedores da 1ª página da vitrine (20 anúncios, os mais novos primeiro), lidos da API real com status 200 conferido. */
+async function vitrine(page) {
+  const r = await chamarApi(page, "GET", "/api/v1/listings/");
+  assert.equal(r.status, 200, "a vitrine respondeu");
+  return r.corpo.results.map((a) => a.seller.username);
+}
+
+/** Anuncia o item pela API (a tela só mostra a Lâmina da bia; a Brasa da ana também precisa de prova). Devolve `{ status, corpo }`. */
+const anunciarPorApi = (page, instanceId, centavos) => chamarApi(page, "POST", "/api/v1/listings/", { instance_id: instanceId, price: centavos });
+
+/** O item travado por oferta pendente: o servidor recusa o anúncio com 409 `item_locked` (a causa, não só o status). */
+function assertTravado(r, qual) {
+  assert.equal(r.status, 409, `${qual}: ${JSON.stringify(r)}`);
+  assert.equal(r.corpo.code, "item_locked", `${qual}: a causa é a trava da oferta: ${JSON.stringify(r)}`);
+}
+
+/** Aceitar uma oferta que já não está pendente: 409 `offer_not_pending`, e nada se move. */
+async function assertNaoAceitaMais(page, ofertaId) {
+  const r = await chamarApi(page, "POST", `/api/v1/trades/${ofertaId}/accept/`);
+  assert.equal(r.status, 409, JSON.stringify(r));
+  assert.equal(r.corpo.code, "offer_not_pending", JSON.stringify(r));
+}
 
 jornada("R8: cancelar o anúncio o tira da vitrine, o item é da vendedora de novo e pode ser anunciado outra vez", async ({ novoJogador, url }) => {
   const vendedor = novoNome();
@@ -402,6 +423,7 @@ jornada("R8: cancelar o anúncio o tira da vitrine, o item é da vendedora de no
   conceder(vendedor, "e2e-rara");
   await anunciar(bia, url, "12,00");
   assert.ok((await vitrine(ana)).includes(vendedor), "premissa: a compradora vê o anúncio antes do cancelamento");
+  assert.equal((await tentarAnunciar(bia, url, "15,00")).status(), 409, "premissa: anunciado, o mesmo item não se anuncia de novo");
 
   await bia.goto(`${url}/mercado`);
   await botaoDeCompra(bia, vendedor, "Cancelar anúncio").click();
@@ -426,17 +448,21 @@ jornada("R9: item numa oferta pendente não pode ser anunciado, e item anunciado
   await tornarAmigos(ana, bia, url, dono1, dono2);
   await proporTroca(ana, url, dono2);
 
-  // Sentido 1: a Lâmina da bia está pedida numa oferta pendente; anunciá-la é recusado pelo servidor e a tela explica.
+  // Sentido 1: os DOIS itens da oferta (a Lâmina pedida, da bia, e a Brasa oferecida, da ana) estão travados; o servidor recusa o anúncio
+  // com `item_locked` e, para a Lâmina, a tela explica.
   const recusada = await tentarAnunciar(bia, url, "12,00");
   assert.equal(recusada.status(), 409);
   assert.equal((await recusada.json()).code, "item_locked");
   await bia.getByText("Este item está em uma oferta de troca pendente.").waitFor();
   await bia.getByRole("link", { name: "Ver minhas trocas" }).waitFor();
   await foto(bia, "r9-item-em-oferta");
+  const brasa = (await inventario(ana)).results[0].id;
+  assertTravado(await anunciarPorApi(ana, brasa, 1200), "a Brasa oferecida também está travada");
   assert.ok(!(await vitrine(ana)).includes(dono2), "nenhum anúncio foi criado");
 
   // Sentido 2: a bia recusa a oferta (item liberado), anuncia, e a ana não consegue pedir o item anunciado.
   await bia.goto(`${url}/trocas`);
+  await bia.getByRole("button", { name: `Aceitar oferta de ${dono1}`, exact: true }).waitFor(); // premissa: a oferta estava pendente
   await bia.getByRole("button", { name: "Recusar", exact: true }).click();
   await bia.getByText("Recusada", { exact: true }).waitFor();
   const anunciada = await tentarAnunciar(bia, url, "12,00");
@@ -457,18 +483,25 @@ jornada("R10: recusar a oferta a encerra sem mover item e libera os dois itens (
   conceder(dono2, "e2e-rara");
   await tornarAmigos(ana, bia, url, dono1, dono2);
   await proporTroca(ana, url, dono2);
+  const brasa = (await inventario(ana)).results[0].id;
+  assertTravado(await anunciarPorApi(ana, brasa, 1200), "premissa: a Brasa está travada pela oferta pendente");
+  assert.equal((await tentarAnunciar(bia, url, "12,00")).status(), 409, "premissa: a Lâmina também");
 
   await bia.goto(`${url}/trocas`);
+  await bia.getByRole("button", { name: `Aceitar oferta de ${dono1}`, exact: true }).waitFor(); // premissa: a oferta estava pendente
   await bia.getByRole("button", { name: "Recusar", exact: true }).click();
   await bia.getByText("Recusada", { exact: true }).waitFor();
   await bia.getByRole("button", { name: `Aceitar oferta de ${dono1}`, exact: true }).waitFor({ state: "detached" });
   await foto(bia, "r10-oferta-recusada");
   assert.deepEqual(nomesDoInventario(await inventario(ana)), ["Brasa de Teste"], "nada saiu do inventário da ana");
   assert.deepEqual(nomesDoInventario(await inventario(bia)), ["Lâmina de Teste"], "nada saiu do inventário da bia");
+  const ofertaId = (await chamarApi(bia, "GET", "/api/v1/trades/")).corpo.results[0].id;
+  await assertNaoAceitaMais(bia, ofertaId);
 
   await ana.goto(`${url}/trocas`);
   await ana.getByText("Recusada", { exact: true }).waitFor();
   assert.equal((await tentarAnunciar(bia, url, "12,00")).status(), 201, "a Lâmina foi liberada");
+  assert.equal((await anunciarPorApi(ana, brasa, 1200)).status, 201, "a Brasa foi liberada");
 });
 
 jornada("R11: a proponente cancela a oferta; a bia não pode mais aceitá-la e a Brasa da ana fica livre para anunciar", async ({ novoJogador, url }) => {
@@ -480,6 +513,9 @@ jornada("R11: a proponente cancela a oferta; a bia não pode mais aceitá-la e a
   conceder(dono2, "e2e-rara");
   await tornarAmigos(ana, bia, url, dono1, dono2);
   await proporTroca(ana, url, dono2);
+  const brasa = (await inventario(ana)).results[0].id;
+  assertTravado(await anunciarPorApi(ana, brasa, 1200), "premissa: a Brasa está travada pela oferta pendente");
+  assert.equal((await tentarAnunciar(bia, url, "12,00")).status(), 409, "premissa: a Lâmina também");
   await bia.goto(`${url}/trocas`);
   await bia.getByRole("button", { name: `Aceitar oferta de ${dono1}`, exact: true }).waitFor(); // premissa: a bia vê a oferta pendente
 
@@ -493,5 +529,10 @@ jornada("R11: a proponente cancela a oferta; a bia não pode mais aceitá-la e a
   await bia.getByRole("button", { name: `Aceitar oferta de ${dono1}`, exact: true }).waitFor({ state: "detached" });
   assert.deepEqual(nomesDoInventario(await inventario(ana)), ["Brasa de Teste"]);
   assert.deepEqual(nomesDoInventario(await inventario(bia)), ["Lâmina de Teste"]);
+  const ofertaId = (await chamarApi(bia, "GET", "/api/v1/trades/")).corpo.results[0].id;
+  await assertNaoAceitaMais(bia, ofertaId); // o servidor, e não só a tela, recusa aceitar a oferta cancelada
+  assert.deepEqual(nomesDoInventario(await inventario(ana)), ["Brasa de Teste"], "o aceite recusado não moveu a Brasa");
+  assert.deepEqual(nomesDoInventario(await inventario(bia)), ["Lâmina de Teste"], "nem a Lâmina");
   assert.equal((await tentarAnunciar(bia, url, "12,00")).status(), 201, "cancelar liberou a Lâmina");
+  assert.equal((await anunciarPorApi(ana, brasa, 1200)).status, 201, "cancelar liberou a Brasa");
 });
