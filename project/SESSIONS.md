@@ -2,6 +2,27 @@
 
 Mais recente no topo.
 
+### 2026-12-09 — Sessão 100 (nível 2, fatia 2: mercado e troca contra o Django real; individual, plan mode, worktrees `e2e-mercado` e `mut2`)
+
+- **Pedido:** "mercado e troca", continuação da Sessão 99. Mesmo cuidado: sua outra sessão estava ativa, então tudo em worktree. **Só `frontend/e2e/real/jornadas.mjs` e este registro**; nenhuma mudança em `ci.yml`, `backend/` ou `frontend/src` (o job `screens-real` já roda `npm run e2e:real`).
+- **O que entrou (PR #1351):** helper `novoJogador` (um `browser.newContext()` por jogador, cookies separados), `conceder(usuario, skin)` (o comando administrativo `grant_skin` por `execFileSync`, argumentos fixos, `timeout` de 60 s), `chamarApi` (CSRF, `X-Expected-User` e `Idempotency-Key` como o front manda) e 3 jornadas. O 1º CI já passou R5 e R6; o R7 caiu só num seletor (`Propor troca a …` é link, não botão).
+- **R5:** a vendedora anuncia pela tela por US$ 12,00; a compradora compra em 2 cliques. Compradora US$ 25,00 → **13,00**; vendedora 25,00 → **36,40** (taxa de 5% = 0,60, `split_price(1200)`); o item muda de inventário (conferido pela API); o anúncio some. **R6:** US$ 30,00 contra US$ 25,00: texto "Saldo insuficiente…", POST de compra **422**, o anúncio continua na releitura, saldos e inventários intactos. **R7:** pedido de amizade (201), aceite, oferta pela tela (201), aceite da troca; inventários trocados; um não amigo recebe **409 `not_friends`** e nenhuma oferta é criada para ele.
+- **Prova (caracterização, sem rodada vermelha por asserção):** 7 de 7 verdes (4 da fatia 1 + 3). **`security-auditor` (antes das mutações):** nenhum bloqueio, sem injeção em `conceder`, sem vazamento. Achados aplicados: corrida na amizade do R7 (esperar a resposta do POST), "o anúncio fica" do R6 era tautológico (agora relê `/mercado`), 422 do R6 e "nada criado para a eva" afirmados, `console.log` de diagnóstico removido, `exact: true` nos nomes que casavam por substring, `timeout` no `conceder`.
+- **Mutações (base `78820ac`, #1352 a #1356, fechadas), 5 de 5 caíram no teste previsto no job real:**
+
+  | M | Mutação | Job real | Quem mais pega |
+  |---|---|---|---|
+  | N1 | `MARKET_FEE_BPS = 0` | R5 | 13 testes do Django (`test_marketplace_compra.py`, `test_marketplace_extrato.py`, `test_wallet_transactions_api.py`) |
+  | N2 | a venda grava o anúncio como `ACTIVE` | R5 | ~15 testes do Django (`IntegrityError` em `test_marketplace_compra*.py`) |
+  | N3 | saldo insuficiente vira `ListingUnavailable` | R6 | `test_saldo_insuficiente_da_422_nao_muda_nada_e_a_chave_nao_queima` e o teste de propriedades do mercado |
+  | N4 | aceitar a troca inverte `de`/`para` | R7 | `test_lock_order.py` e ~14 de `tests/trades/` (`NotOwner`) |
+  | N5 | `can_view(proposer, proposer)` (sem checar a amizade) | R7 | caiu também no job Python (nomes não lidos) |
+
+- **Resultado honesto:** como na Sessão 99, **nenhuma mutação é só do nível 2**; o Django já as pegava. O que as jornadas acrescentam é a junção real: o cadastro e a sessão de dois jogadores, o preço digitado na tela virando centavos, a taxa no ledger e o saldo da vendedora, a amizade pela tela e o `409 not_friends` com o `X-Expected-User` certo.
+- **Limites:** `grant_skin` é caminho administrativo, não de produto (o jogador nasce pela tela, o item não); o anúncio de US$ 30,00 do R6 fica ativo no banco do run (cada jornada procura o anúncio pelo nome do vendedor, único por processo); dado sintético; **cancelar anúncio, cancelar e recusar oferta, `item_already_offered` e `item_locked` não têm jornada real**; o proxy repassa o `Host` e o servidor é `config.settings.dev` (limites da Sessão 99).
+- **Aprender:** um `waitFor` num elemento que já está na página passa antes de qualquer releitura (o "anúncio fica" do R6 era assim). Para provar que algo continua, recarregue e olhe de novo.
+- **Em aberto:** as jornadas de cancelar/recusar e de item travado; uma mutação que quebre só a junção real × front.
+
 ### 2026-12-09 — Sessão 99 (nível 2: jornadas no navegador contra o Django e o Postgres reais; individual, plan mode, worktree `e2e-real`; mudança de CI aprovada no plano)
 
 - **Pedido:** "vamos no bahazar, mas cuidado que eu to mexendo nele em outra sessão". Por isso tudo em worktree (`e2e-real` e `mut`); o checkout principal não foi tocado (a outra sessão o mudou de branch durante o trabalho).
