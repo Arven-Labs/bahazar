@@ -210,7 +210,7 @@ jobs:
         working-directory: backend
         run: |
           python manage.py migrate --noinput
-          python manage.py shell < e2e_semente.py
+          python manage.py shell < ../frontend/e2e/real/semente.py
 
       - name: Django no ar
         working-directory: backend
@@ -238,9 +238,24 @@ jobs:
         working-directory: frontend
         run: npx playwright-core install --with-deps chromium
 
-      - name: Medição
+      # frontend/e2e/real/jornadas.mjs: cadastro, diária e caixa pela página, contra o Django e o Postgres reais.
+      - name: Jornadas contra o Django real
         working-directory: frontend
-        run: node e2e/real/medicao.mjs
+        env:
+          CAPTURAS_DIR: ${{ runner.temp }}/telas-reais
+        run: |
+          mkdir -p "$CAPTURAS_DIR"
+          npm run e2e:real
+
+      - name: Guarda as fotos como artefato
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: telas-reais
+          path: ${{ runner.temp }}/telas-reais/*.png
+          if-no-files-found: warn
+          retention-days: 7
+          overwrite: true
 
       - name: Log do Django
         if: ${{ !cancelled() }}

@@ -1,6 +1,7 @@
 """Semente das jornadas reais (`frontend/e2e/real`): 2 skins e 1 caixa publicada. Dados inventados.
 
-Uso (a partir de `backend/`): `python manage.py shell < e2e_semente.py`. Idempotente só no banco vazio do CI.
+Uso (a partir de `backend/`): `python manage.py shell < ../frontend/e2e/real/semente.py`. Só para o banco vazio do CI.
+Fica fora de `backend/` de propósito: o `ruff` e o `mypy` do job Python olham `backend/` inteiro.
 """
 
 from decimal import Decimal
