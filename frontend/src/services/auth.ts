@@ -36,7 +36,7 @@ export async function signup(dados: DadosCadastro): Promise<void> {
 /** O allauth responde 401 ao encerrar a sessão com sucesso (já não há sessão): isso é ok. */
 export async function logout(): Promise<void> {
   try {
-    await request(`${BASE}/auth/session`, { method: "DELETE" });
+    await request(`${BASE}/auth/session`, { method: "GET" });
   } catch (erro) {
     if (erro instanceof ApiError && erro.status === 401) return;
     throw erro;
