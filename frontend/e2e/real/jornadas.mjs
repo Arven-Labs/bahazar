@@ -851,6 +851,11 @@ jornada("R16: o catálogo mostra as 2 skins semeadas, filtra por raridade e por 
   const skinport = page.getByRole("link", { name: "Skinport", exact: true });
   assert.equal(await skinport.getAttribute("href"), "https://skinport.com");
   await foto(page, "r16-catalogo");
+  try {
+    await page.getByLabel("Raridade").waitFor({ timeout: 4000 });
+  } catch (erro) {
+    throw new Error(`DIAGNÓSTICO (filtros): tela="${(await page.locator("body").innerText({ timeout: 2000 })).replace(/\s+/g, " ").slice(0, 600)}" html="${(await page.content()).replace(/\s+/g, " ").slice(0, 500)}" vistos=${JSON.stringify(vistos)}`, { cause: erro });
+  }
 
   // Raridade: só a Lâmina (Covert). Aplicar leva o filtro para a barra de endereço.
   await aplicarFiltros(page, () => page.getByLabel("Raridade").selectOption("Covert"));
