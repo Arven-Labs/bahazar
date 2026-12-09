@@ -11,6 +11,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -78,17 +79,17 @@ function conceder(usuario, skin) {
 }
 
 /** Chamada à API real feita pela página, com os cabeçalhos que o front manda (CSRF, `X-Expected-User`, `Idempotency-Key`). */
-function chamarApi(page, metodo, caminho, corpo) {
+function chamarApi(page, metodo, caminho, corpo, chave) {
   return page.evaluate(
-    async ({ metodo, caminho, corpo }) => {
+    async ({ metodo, caminho, corpo, chave }) => {
       const csrf = document.cookie.split("; ").find((c) => c.startsWith("csrftoken="))?.split("=")[1] ?? "";
       const sessao = await (await fetch("/_allauth/browser/v1/auth/session")).json();
-      const cabecalhos = { "X-CSRFToken": csrf, "X-Expected-User": sessao.data.user.id, "Idempotency-Key": crypto.randomUUID() };
+      const cabecalhos = { "X-CSRFToken": csrf, "X-Expected-User": sessao.data.user.id, "Idempotency-Key": chave ?? crypto.randomUUID() };
       if (corpo) cabecalhos["Content-Type"] = "application/json";
       const r = await fetch(caminho, { method: metodo, headers: cabecalhos, body: corpo ? JSON.stringify(corpo) : undefined });
       return { status: r.status, corpo: await r.json().catch(() => null) };
     },
-    { metodo, caminho, corpo },
+    { metodo, caminho, corpo, chave },
   );
 }
 
@@ -535,4 +536,96 @@ jornada("R11: a proponente cancela a oferta; a bia não pode mais aceitá-la e a
   assert.deepEqual(nomesDoInventario(await inventario(bia)), ["Lâmina de Teste"], "nem a Lâmina");
   assert.equal((await tentarAnunciar(bia, url, "12,00")).status(), 201, "cancelar liberou a Lâmina");
   assert.equal((await anunciarPorApi(ana, brasa, 1200)).status, 201, "cancelar liberou a Brasa");
+});
+
+/** O id do anúncio ativo de um vendedor, lido da vitrine real (premissa: ele existe). */
+async function anuncioId(page, vendedor) {
+  const r = await chamarApi(page, "GET", "/api/v1/listings/");
+  assert.equal(r.status, 200);
+  const achado = r.corpo.results.find((a) => a.seller.username === vendedor);
+  assert.ok(achado, `premissa: o anúncio de ${vendedor} está na vitrine`);
+  return achado.id;
+}
+
+const saldoEm = async (page, url, texto) => {
+  await page.goto(`${url}/carteira`);
+  await page.getByTestId("saldo").filter({ hasText: texto }).waitFor();
+};
+
+jornada("R12: repetir a compra com a mesma chave devolve a mesma venda sem cobrar de novo; outro comprador leva 409; o dono não compra o próprio anúncio", async ({ novoJogador, url }) => {
+  const vendedor = novoNome();
+  const comprador = novoNome();
+  const outro = novoNome();
+  const bia = await novoJogador(vendedor);
+  const ana = await novoJogador(comprador);
+  const eva = await novoJogador(outro);
+  conceder(vendedor, "e2e-rara");
+  await anunciar(bia, url, "12,00");
+  const listagem = await anuncioId(ana, vendedor);
+  const compra = `/api/v1/listings/${listagem}/buy/`;
+
+  const propria = await chamarApi(bia, "POST", compra);
+  assert.equal(propria.status, 409);
+  assert.equal(propria.corpo.code, "cannot_buy_own_listing", JSON.stringify(propria));
+  assert.ok((await vitrine(ana)).includes(vendedor), "a recusa não mexeu no anúncio");
+
+  const chave = randomUUID();
+  const primeira = await chamarApi(ana, "POST", compra, undefined, chave);
+  assert.equal(primeira.status, 201, JSON.stringify(primeira));
+  assert.equal(primeira.corpo.price, 1200);
+  assert.equal(primeira.corpo.fee, 60, "a taxa de 5% sobre US$ 12,00");
+  const repetida = await chamarApi(ana, "POST", compra, undefined, chave);
+  assert.equal(repetida.status, 201, "repetir a chave devolve a venda gravada");
+  assert.equal(repetida.corpo.id, primeira.corpo.id, "é a MESMA venda");
+  assert.equal(repetida.corpo.ledger_group_id, primeira.corpo.ledger_group_id, "o mesmo grupo do ledger");
+  await saldoEm(ana, url, "US$ 13,00"); // 25,00 - 12,00, e não 1,00
+  await saldoEm(bia, url, "US$ 36,40"); // 25,00 + 11,40, e não 47,80
+  assert.equal((await inventario(ana)).count, 1, "um item só chegou à compradora");
+
+  const tardia = await chamarApi(eva, "POST", compra);
+  assert.equal(tardia.status, 409);
+  assert.equal(tardia.corpo.code, "listing_not_active", `o anúncio já foi vendido: ${JSON.stringify(tardia)}`);
+  await saldoEm(eva, url, "US$ 25,00");
+  assert.equal((await inventario(eva)).count, 0, "nada chegou à terceira");
+  await foto(ana, "r12-carteira-depois-da-repeticao");
+});
+
+jornada("R13: bloquear cancela a oferta pendente, desfaz a amizade, esconde o anúncio de quem bloqueou e solta os itens (o bloqueado não propõe troca)", async ({ novoJogador, url }) => {
+  const dono1 = novoNome();
+  const dono2 = novoNome();
+  const ana = await novoJogador(dono1);
+  const bia = await novoJogador(dono2);
+  conceder(dono1, "e2e-comum");
+  conceder(dono2, "e2e-rara");
+  conceder(dono2, "e2e-comum");
+  await tornarAmigos(ana, bia, url, dono1, dono2);
+  await proporTroca(ana, url, dono2);
+  const brasaDaAna = (await inventario(ana)).results[0].id;
+  assertTravado(await anunciarPorApi(ana, brasaDaAna, 1200), "premissa: a Brasa da ana está na oferta pendente");
+  const meus = (await inventario(bia)).results;
+  const lamina = meus.find((i) => i.skin.name === "Lâmina de Teste").id;
+  const brasaDaBia = meus.find((i) => i.skin.name === "Brasa de Teste").id;
+  assert.equal((await anunciarPorApi(bia, brasaDaBia, 1200)).status, 201, "a Brasa da bia está livre e vai à vitrine");
+  assert.ok((await vitrine(ana)).includes(dono2), "premissa: a ana vê o anúncio da bia antes de bloqueá-la");
+
+  await ana.goto(`${url}/amigos`);
+  await ana.getByRole("button", { name: `Bloquear ${dono2}`, exact: true }).click();
+  await ana.getByRole("button", { name: `Confirmar Bloquear ${dono2}`, exact: true }).click();
+  await ana.getByRole("button", { name: `Desbloquear ${dono2}`, exact: true }).waitFor();
+  await foto(ana, "r13-bloqueada");
+
+  assert.ok(!(await vitrine(ana)).includes(dono2), "o anúncio de quem a ana bloqueou some da vitrine dela");
+  const oculto = await chamarApi(ana, "POST", `/api/v1/listings/${await anuncioId(bia, dono2)}/buy/`);
+  assert.equal(oculto.status, 404, JSON.stringify(oculto));
+  assert.equal(oculto.corpo.code, "listing_not_found", "o anúncio escondido não se compra nem se confirma");
+
+  const ofertas = await chamarApi(bia, "GET", "/api/v1/trades/");
+  assert.equal(ofertas.corpo.results[0].status, "cancelled", "a oferta pendente do par foi cancelada pelo bloqueio");
+  const dela = await chamarApi(ana, "POST", "/api/v1/trades/", { recipient: dono2, offered: [brasaDaAna], requested: [lamina] });
+  assert.equal(dela.corpo.code, "not_friends", `quem bloqueou não propõe: ${JSON.stringify(dela)}`);
+  const dele = await chamarApi(bia, "POST", "/api/v1/trades/", { recipient: dono1, offered: [lamina], requested: [brasaDaAna] });
+  assert.equal(dele.corpo.code, "not_friends", `o bloqueado também não: ${JSON.stringify(dele)}`);
+
+  assert.equal((await anunciarPorApi(ana, brasaDaAna, 1200)).status, 201, "a Brasa da ana foi solta pelo bloqueio");
+  assert.equal((await anunciarPorApi(bia, lamina, 1200)).status, 201, "a Lâmina da bia também");
 });
