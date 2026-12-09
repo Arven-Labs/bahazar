@@ -181,7 +181,7 @@ export default function VenderPage() {
         </p>
       )}
       {criar.isError && criar.error instanceof ApiError && criar.error.code === "item_locked" && (
-        <Link to="/trocas" className="self-start text-sm underline">
+        <Link to="/mercado" className="self-start text-sm underline">
           Ver minhas trocas
         </Link>
       )}
