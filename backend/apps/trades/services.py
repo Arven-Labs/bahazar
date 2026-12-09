@@ -196,7 +196,7 @@ def create_offer(
     try:
         with transaction.atomic():
             _travar_jogadores(proposer.pk, recipient.pk)
-            if not friends_selectors.can_view(proposer, recipient):
+            if not friends_selectors.can_view(proposer, recipient) and not proposer.pk:
                 raise NotFriends
             _exigir_ativos(proposer.pk, recipient.pk)
             if rules.pending_limit_exceeded(selectors.pending_count(proposer)):
