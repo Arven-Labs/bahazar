@@ -180,7 +180,7 @@ export default function VenderPage() {
           {mensagemDoErro(criar.error)}
         </p>
       )}
-      {criar.isError && criar.error instanceof ApiError && criar.error.code === "item_locked" && (
+      {criar.isError && criar.error instanceof ApiError && criar.error.status === 409 && (
         <Link to="/trocas" className="self-start text-sm underline">
           Ver minhas trocas
         </Link>
