@@ -251,7 +251,7 @@ def claim_daily(user: Any, now: datetime | None = None) -> DailyClaim:
 
         sequencia = rules.next_streak_day(ultimo.streak_day if ultimo else None, decorrido)
         numero = (ultimo.claim_number if ultimo else 0) + 1
-        valor = rules.daily_amount(sequencia)
+        valor = rules.daily_amount(sequencia) * 2
         sistema = get_system_wallet()
         grupo = post_entries(
             [Entry(sistema.id, -valor), Entry(carteira.id, valor)],
