@@ -25,7 +25,7 @@ export function Pagination({ dados, pagina, consulta, onMudarPagina }: Paginatio
       <span className="text-sm">{`Página ${pagina}`}</span>
       <Button
         variant="outline"
-        disabled={dados.next === null}
+        disabled={dados.next === undefined}
         onClick={() => onMudarPagina({ ...consulta, page: pagina + 1 })}
       >
         Próxima
