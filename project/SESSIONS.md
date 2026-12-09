@@ -2,6 +2,26 @@
 
 Mais recente no topo.
 
+### 2026-12-09 — Sessão 97 (vender: `item_locked` com texto próprio e link para /trocas, item 88; individual, 1 PR, #1333, 6 mutações)
+
+- **Pedido:** o dono escolheu o T2 da Sessão 96 e, entre 3 contratos, a opção A (só front, sem mudar a API). B (a API diz qual oferta trava) e C (teto de ofertas por destinatário) **não foram feitas**.
+- **Premissa (lida em 2026-12-09):** só `offer_guard` (`trades/apps.py:15`) e `listing_guard` (`marketplace/apps.py:13`) registram guardas de movimento, e `create_listing` confere `has_active_listing` antes de `assert_movable` (`marketplace/services.py:189-198`). Hoje, `item_locked` ao anunciar = item numa oferta pendente, minha ou recebida (`offer_guard` trava os dois lados).
+- **Feito:** em `VenderPage.tsx`, 409 `item_locked` mostra "Este item está em uma oferta de troca pendente." (constante `TRAVADO`) e, fora do `role="alert"`, o link "Ver minhas trocas" para `/trocas`. Texto escolhido pelo assistente e confirmado pelo dono ("manda bala"). O texto do servidor continua nunca exibido.
+- **Prova (rodada vermelha lida no CI):** commit só de testes `07031ba`, run 48193615693, caíram 3 (o `item_locked` do `it.each` com o texto novo, o do link e o do reenvio). **Os "NÃO oferece o link" que passaram sobre o esqueleto:** 4 (`item_already_listed`, `item_consumed`, `instance_not_found`, `invalid_price`), porque o link ainda não existia; a prova deles são as mutações M1 a M3 e M5. Implementação `56b6607` verde (run 48194362672). Reforço de teste depois da revisão, `08d5d88` (run 48195460269, verde): `409 codigo_novo`, `500 sem corpo` e "trocar o preço tira o aviso e o link".
+- **Revisão adversarial:** sem achado crítico. Importante: o link leva a `/trocas`, que lista 20 por página (`trades/views.py:133`, ordem `-created_at`), e o 409 não diz qual oferta trava; **o item 88 fica parcial**. Aplicado: os 2 casos novos de negativo, o de trocar o preço. **Não aplicado:** o link fora do `role="alert"` (o leitor de tela anuncia o aviso sem o link; pô-lo dentro quebra `textContent` do teste); fica como limite. O delta `08d5d88` só mexe em teste, e não voltou ao revisor.
+- **Mutações (base `08d5d88`, PRs #1335 a #1340 fechados, nomes lidos por `ci-falhas-lote.sh`, todas caíram no passo Tests):**
+  | Mutação | Run | Caíram | Bateu com a previsão |
+  |---|---|---|---|
+  | M1 link com `status > 0` (#1335) | 48196346045 | os 6 de "NÃO oferece o link" | sim |
+  | M2 `to="/mercado"` (#1336) | 48196374100 | "409 item_locked: oferece o link para /trocas" | sim |
+  | M3 link por `status === 409` (#1337) | 48196401363 | `409 item_already_listed`, `409 item_consumed` e `409 com um code que a tela não conhece` de "NÃO oferece" | sim |
+  | M4 texto volta a `INDISPONIVEL` (#1338) | 48196430874 | "409 item_locked mostra o texto previsto…" e "409 item_locked: oferece o link…" | sim |
+  | M5 `code === "item_consumed"` (#1339) | 48196469809 | `409 item_consumed` de "NÃO oferece", "oferece o link", "trocar o preço tira…" e "um reenvio que dá certo tira…" | sim |
+  | M6 `pedidoMudou` só reseta em sucesso (#1340) | 48196498688 | "trocar o preço tira o aviso e o link", "limpar o aviso não perde a chave…", `erro 409, depois mudar o preço: o aviso some` e `erro 409, depois trocar o item: o aviso some` | sim |
+  Nenhuma sobreviveu. **Não rodada, equivalente por leitura:** tirar `criar.isError &&` do link (o `error` fica nulo depois de `reset`, então a condição é redundante com `instanceof ApiError`). **Quem mais pega:** M6 também é pega por 3 testes antigos de `VenderPage.test.tsx`; os outros arquivos que citam `VenderPage` ou `item_locked` (`rotas.test.tsx`, `NovaOfertaPage.test.tsx`) não passam por essa condição.
+- **Não verificado:** leitor de tela e layout (o link fica a `gap-6` do aviso, não visto num navegador); o que `/trocas` mostra com mais de 20 ofertas; `npm run build` no PC (o CI roda o build, mas o dono não conferiu a tela); a mudança nunca foi vista num navegador de verdade.
+- **Aprender:** um `grep` sem corte (o da Sessão 96 foi cortado) achou os 3 testes antigos que a M6 também derruba, e as 6 previsões bateram por nome. Um negativo ("não mostra o link") só vale com a premissa afirmada antes, o `findByRole("alert")`, senão passa também quando a tela quebra.
+
 ### 2026-12-08 — Sessão 96 (testes de `transfer` depois da expiração, item 74; individual, 1 PR, #1329, 3 mutações)
 
 - **Modo:** o dono pediu equipe; a skill `equipe` mandou estimar o custo antes. Li só os títulos do `PENDING.md` e dois agentes de leitura conferiram os itens 74 e 88: só 2 tarefas independentes (T1 testes de `transfer`, T2 ponte do mercado para as ofertas). O dono escolheu **individual, T1 depois T2**. T2 (item 88) **não foi feito**: pede decisão sua sobre o contrato da API (o 409 `item_locked` não diz qual oferta trava, `marketplace/views.py:44-49`).
