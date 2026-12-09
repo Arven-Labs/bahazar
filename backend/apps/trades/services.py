@@ -283,7 +283,7 @@ def _encerrar(oferta: TradeOffer, acao: str) -> TradeOffer:
     oferta.status = TradeStatus(rules.status_after(acao))
     oferta.resolved_at = timezone.now()
     oferta.save(update_fields=["status", "resolved_at"])
-    TradeOfferItem.objects.filter(offer=oferta).update(active=False)
+    TradeOfferItem.objects.filter(offer=oferta, side="offered").update(active=False)
     return oferta
 
 
