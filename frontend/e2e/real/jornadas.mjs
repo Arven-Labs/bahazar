@@ -313,7 +313,7 @@ jornada("R7: pedido de amizade, oferta de troca e aceite trocam os itens; oferta
   await ana.getByRole("button", { name: "Enviar pedido" }).click();
   await bia.goto(`${url}/amigos`);
   await bia.getByRole("button", { name: `Aceitar ${dono1}` }).click();
-  await bia.getByRole("button", { name: `Propor troca a ${dono1}` }).waitFor();
+  await bia.getByRole("link", { name: `Propor troca a ${dono1}` }).waitFor();
   await foto(bia, "r7-amigos");
 
   await ana.goto(`${url}/trocas/nova`);
