@@ -832,17 +832,9 @@ async function aplicarFiltros(page, preencher) {
 
 jornada("R16: o catálogo mostra as 2 skins semeadas, filtra por raridade e por nome, ordena por preço, limpa e atribui o preço à Skinport", async ({ page, url }) => {
   await cadastrar(page, url, novoNome());
-  const vistos = [];
-  page.on("pageerror", (e) => vistos.push(`pageerror: ${e.message}`));
-  page.on("console", (m) => m.type() === "error" && vistos.push(`console: ${m.text()}`));
-  page.on("response", (r) => r.url().includes("/catalog/") && vistos.push(`${r.status()} ${r.url().replace(url, "")}`));
   await page.goto(`${url}/skins`);
   const api = await chamarApi(page, "GET", "/api/v1/catalog/skins/");
-  try {
-    await page.getByText("2 skins", { exact: true }).waitFor();
-  } catch (erro) {
-    throw new Error(`DIAGNÓSTICO: url=${page.url()} html="${(await page.content()).replace(/\s+/g, " ").slice(0, 900)}" vistos=${JSON.stringify(vistos)}`, { cause: erro });
-  }
+  await page.getByText("2 skins", { exact: true }).waitFor();
   assert.deepEqual((await skinsNaTela(page)).sort(), SKINS_DO_CATALOGO, "as duas skins da semente, e só elas");
   assert.equal(api.status, 200);
   assert.deepEqual(api.corpo.results.map((s) => s.name).sort(), SKINS_DO_CATALOGO, "a tela mostra o que a API devolve");
@@ -851,14 +843,10 @@ jornada("R16: o catálogo mostra as 2 skins semeadas, filtra por raridade e por 
   const skinport = page.getByRole("link", { name: "Skinport", exact: true });
   assert.equal(await skinport.getAttribute("href"), "https://skinport.com");
   await foto(page, "r16-catalogo");
-  try {
-    await page.getByLabel("Raridade").waitFor({ timeout: 4000 });
-  } catch (erro) {
-    throw new Error(`DIAGNÓSTICO (filtros): tela="${(await page.locator("body").innerText({ timeout: 2000 })).replace(/\s+/g, " ").slice(0, 600)}" html="${(await page.content()).replace(/\s+/g, " ").slice(0, 500)}" vistos=${JSON.stringify(vistos)}`, { cause: erro });
-  }
 
-  // Raridade: só a Lâmina (Covert). Aplicar leva o filtro para a barra de endereço.
-  await aplicarFiltros(page, () => page.getByLabel("Raridade").selectOption("Covert"));
+  // Raridade: só a Lâmina (Covert). Aplicar leva o filtro para a barra de endereço. `exact`: sem ele "Raridade" também casa o
+  // `aria-label` de cada cartão ("…(raridade: Covert)") e o seletor resolve vários elementos.
+  await aplicarFiltros(page, () => page.getByLabel("Raridade", { exact: true }).selectOption("Covert"));
   await page.getByText("1 skin", { exact: true }).waitFor();
   assert.deepEqual(await skinsNaTela(page), ["Lâmina de Teste"]);
   assert.equal(new URL(page.url()).searchParams.get("rarity"), "Covert");
@@ -868,12 +856,12 @@ jornada("R16: o catálogo mostra as 2 skins semeadas, filtra por raridade e por 
   assert.equal(new URL(page.url()).search, "", "limpar tira o filtro da barra de endereço");
 
   // Busca por nome (parte do nome, sem diferenciar caixa).
-  await aplicarFiltros(page, () => page.getByLabel("Buscar por nome").fill("brasa"));
+  await aplicarFiltros(page, () => page.getByLabel("Buscar por nome", { exact: true }).fill("brasa"));
   await page.getByText("1 skin", { exact: true }).waitFor();
   assert.deepEqual(await skinsNaTela(page), ["Brasa de Teste"]);
 
   // Sem resultado: a mensagem aparece e nem a atribuição nem a paginação.
-  await aplicarFiltros(page, () => page.getByLabel("Buscar por nome").fill("zzzz"));
+  await aplicarFiltros(page, () => page.getByLabel("Buscar por nome", { exact: true }).fill("zzzz"));
   await page.getByText("Nenhuma skin encontrada.", { exact: true }).waitFor();
   assert.equal(await page.getByRole("link", { name: "Skinport", exact: true }).count(), 0, "sem skin na tela não há preço a atribuir");
   assert.equal(await page.getByRole("navigation", { name: "Paginação" }).count(), 0);
@@ -883,11 +871,11 @@ jornada("R16: o catálogo mostra as 2 skins semeadas, filtra por raridade e por 
 
   // Ordenação por preço (a padrão do servidor é o nome, então a Brasa vem primeiro sem escolher nada).
   assert.deepEqual(await skinsNaTela(page), ["Brasa de Teste", "Lâmina de Teste"], "sem ordenação, o servidor ordena pelo nome");
-  const maior = await aplicarFiltros(page, () => page.getByLabel("Ordenar por").selectOption({ label: "Maior preço" }));
+  const maior = await aplicarFiltros(page, () => page.getByLabel("Ordenar por", { exact: true }).selectOption({ label: "Maior preço" }));
   assert.equal(maior.status(), 200);
   await page.waitForFunction(() => document.querySelector('ul[aria-label="Skins do catálogo"] li')?.textContent?.includes("Lâmina"));
   assert.deepEqual(await skinsNaTela(page), ["Lâmina de Teste", "Brasa de Teste"]);
-  const menor = await aplicarFiltros(page, () => page.getByLabel("Ordenar por").selectOption({ label: "Menor preço" }));
+  const menor = await aplicarFiltros(page, () => page.getByLabel("Ordenar por", { exact: true }).selectOption({ label: "Menor preço" }));
   assert.equal(menor.status(), 200);
   await page.waitForFunction(() => document.querySelector('ul[aria-label="Skins do catálogo"] li')?.textContent?.includes("Brasa"));
   assert.deepEqual(await skinsNaTela(page), ["Brasa de Teste", "Lâmina de Teste"]);
@@ -898,17 +886,16 @@ jornada("R16: o catálogo mostra as 2 skins semeadas, filtra por raridade e por 
   assert.equal(await page.getByRole("button", { name: "Próxima" }).isDisabled(), true);
 });
 
-jornada("R17: as ordenações 'Mais antigas', 'Menor float' e 'Maior float' que a tela oferece (HIPÓTESE: o servidor só aceita nome, preço, raridade e arma) voltam 400 e a tela diz que o filtro é inválido", async ({ page, url }) => {
+// BUG CONHECIDO (PENDING): o servidor só aceita ordenar por nome, preço, raridade e arma (selectors.py, `ORDERING_CHOICES`), e a tela
+// oferece também "Mais antigas", "Menor float" e "Maior float". Esta jornada fixa o comportamento ATUAL (400 e o aviso de filtro
+// inválido); quando a tela ou o servidor forem corrigidos, ela deve mudar junto.
+jornada("R17: as ordenações 'Mais antigas', 'Menor float' e 'Maior float' que a tela oferece voltam 400 do servidor e a tela diz que o filtro é inválido (bug conhecido)", async ({ page, url }) => {
   await cadastrar(page, url, novoNome());
   await page.goto(`${url}/skins`);
-  try {
-    await page.getByText("2 skins", { exact: true }).waitFor();
-  } catch (erro) {
-    throw new Error(`DIAGNÓSTICO: url=${page.url()} tela="${(await page.locator("body").innerText({ timeout: 2000 })).replace(/\s+/g, " ").slice(0, 700)}"`, { cause: erro });
-  }
+  await page.getByText("2 skins", { exact: true }).waitFor();
   const resultados = [];
   for (const rotulo of ["Mais antigas", "Menor float", "Maior float"]) {
-    const resposta = await aplicarFiltros(page, () => page.getByLabel("Ordenar por").selectOption({ label: rotulo }));
+    const resposta = await aplicarFiltros(page, () => page.getByLabel("Ordenar por", { exact: true }).selectOption({ label: rotulo }));
     resultados.push([rotulo, resposta.status(), (await resposta.json().catch(() => null))?.code]);
     await page.getByRole("button", { name: "Limpar filtros" }).click();
     await page.getByText("2 skins", { exact: true }).waitFor();
@@ -920,7 +907,7 @@ jornada("R17: as ordenações 'Mais antigas', 'Menor float' e 'Maior float' que 
   ]);
 
   // Uma delas, para ver o que a pessoa vê: o aviso de filtro inválido e nenhuma lista.
-  await aplicarFiltros(page, () => page.getByLabel("Ordenar por").selectOption({ label: "Mais antigas" }));
+  await aplicarFiltros(page, () => page.getByLabel("Ordenar por", { exact: true }).selectOption({ label: "Mais antigas" }));
   await page.getByRole("alert").filter({ hasText: "Algum filtro é inválido. Revise ou limpe os filtros." }).waitFor();
   assert.equal(await page.getByRole("list", { name: "Skins do catálogo" }).count(), 0);
   await foto(page, "r17-ordenacao-invalida");
