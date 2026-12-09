@@ -71,7 +71,11 @@ describe("SkinsPage: catálogo /skins", () => {
   function simular(rotas: Record<string, MockHandler>) {
     return mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
-      "GET /api/v1/catalog/skins/facets/": { status: 200, body: facets },
+      // O formato REAL do servidor (singular, sem desgaste); `fetchFacets` o traduz para `facets`.
+      "GET /api/v1/catalog/skins/facets/": {
+        status: 200,
+        body: { rarity: facets.rarities, weapon: facets.weapons, collection: facets.collections },
+      },
       [catalogRoute()]: { status: 200, body: pagina([SKIN_AK, SKIN_AWP, SKIN_P250]) },
       ...rotas,
     });

@@ -33,7 +33,8 @@ const API = new Map([
   ["/api/v1/wallet/transactions/", fx.extrato],
   ["/api/v1/inventory/", fx.inventario],
   ["/api/v1/catalog/skins/", fx.catalogo],
-  ["/api/v1/catalog/skins/facets/", fx.facetas],
+  // O formato REAL do servidor (singular, sem desgaste); o front o traduz.
+  ["/api/v1/catalog/skins/facets/", { rarity: fx.facetas.rarities, weapon: fx.facetas.weapons, collection: fx.facetas.collections }],
   ["/api/v1/cases/", fx.caixas],
   ["/api/v1/listings/", fx.anuncios],
   ["/api/v1/friends/", fx.amigos],

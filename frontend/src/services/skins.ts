@@ -28,7 +28,23 @@ export function fetchSkinDetail(id: string): Promise<CatalogSkinDetail> {
   return request<CatalogSkinDetail>(`${base}${encodeURIComponent(id)}/`);
 }
 
-/** Facets do catálogo (valores possíveis para filtros). */
-export function fetchFacets(): Promise<CatalogFacets> {
-  return request<CatalogFacets>(`${base}facets/`);
+/** O que o servidor devolve em `skins/facets/` (apps/catalog/selectors.py, `facets`): singular, e sem desgaste. */
+interface FacetsDoServidor {
+  rarity: string[];
+  weapon: string[];
+  collection: string[];
+}
+
+/** Os desgastes que o filtro `wear` aceita (`_WEAR_RANGES` em apps/catalog/selectors.py); o servidor não os lista nas facets. */
+const DESGASTES = ["Factory New", "Minimal Wear", "Field-Tested", "Well-Worn", "Battle-Scarred"];
+
+/** Facets do catálogo (valores possíveis para filtros), no formato que as telas usam. */
+export async function fetchFacets(): Promise<CatalogFacets> {
+  const facets = await request<FacetsDoServidor>(`${base}facets/`);
+  return {
+    rarities: facets.rarity,
+    weapons: facets.weapon,
+    collections: facets.collection,
+    wears: DESGASTES,
+  };
 }
