@@ -843,6 +843,8 @@ jornada("R16: o catálogo mostra as 2 skins semeadas, filtra por raridade e por 
   const skinport = page.getByRole("link", { name: "Skinport", exact: true });
   assert.equal(await skinport.getAttribute("href"), "https://skinport.com");
   await foto(page, "r16-catalogo");
+  // Controle positivo: a paginação existe com resultado (o "não existe" sem resultado só vale se este localizador a acha).
+  await page.getByRole("navigation", { name: "Paginação" }).waitFor();
 
   // Raridade: só a Lâmina (Covert). Aplicar leva o filtro para a barra de endereço. `exact`: sem ele "Raridade" também casa o
   // `aria-label` de cada cartão ("…(raridade: Covert)") e o seletor resolve vários elementos.
@@ -854,6 +856,14 @@ jornada("R16: o catálogo mostra as 2 skins semeadas, filtra por raridade e por 
   await page.getByRole("button", { name: "Limpar filtros" }).click();
   await page.getByText("2 skins", { exact: true }).waitFor();
   assert.equal(new URL(page.url()).search, "", "limpar tira o filtro da barra de endereço");
+
+  // Desgaste: a lista de opções é fixa no front (DESGASTES), então o servidor real é quem confere a grafia. As 2 skins da semente têm
+  // float de 0 a 1 e cabem em qualquer desgaste; um nome desconhecido do servidor devolveria 0.
+  const desgaste = await aplicarFiltros(page, () => page.getByLabel("Desgaste", { exact: true }).selectOption("Factory New"));
+  assert.equal(desgaste.status(), 200);
+  assert.equal((await desgaste.json()).count, 2, "o servidor conhece o desgaste que a tela oferece");
+  await page.getByRole("button", { name: "Limpar filtros" }).click();
+  await page.getByText("2 skins", { exact: true }).waitFor();
 
   // Busca por nome (parte do nome, sem diferenciar caixa).
   await aplicarFiltros(page, () => page.getByLabel("Buscar por nome", { exact: true }).fill("brasa"));
@@ -873,10 +883,12 @@ jornada("R16: o catálogo mostra as 2 skins semeadas, filtra por raridade e por 
   assert.deepEqual(await skinsNaTela(page), ["Brasa de Teste", "Lâmina de Teste"], "sem ordenação, o servidor ordena pelo nome");
   const maior = await aplicarFiltros(page, () => page.getByLabel("Ordenar por", { exact: true }).selectOption({ label: "Maior preço" }));
   assert.equal(maior.status(), 200);
+  assert.equal(new URL(maior.url()).searchParams.get("ordering"), "-price", "a tela pediu a ordenação ao servidor");
   await page.waitForFunction(() => document.querySelector('ul[aria-label="Skins do catálogo"] li')?.textContent?.includes("Lâmina"));
   assert.deepEqual(await skinsNaTela(page), ["Lâmina de Teste", "Brasa de Teste"]);
   const menor = await aplicarFiltros(page, () => page.getByLabel("Ordenar por", { exact: true }).selectOption({ label: "Menor preço" }));
   assert.equal(menor.status(), 200);
+  assert.equal(new URL(menor.url()).searchParams.get("ordering"), "price", "a tela pediu a ordenação ao servidor");
   await page.waitForFunction(() => document.querySelector('ul[aria-label="Skins do catálogo"] li')?.textContent?.includes("Brasa"));
   assert.deepEqual(await skinsNaTela(page), ["Brasa de Teste", "Lâmina de Teste"]);
 
