@@ -9,6 +9,7 @@ from typing import Any
 from django.db.models import QuerySet
 from rest_framework import status
 from rest_framework.pagination import PageNumberPagination
+from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.viewsets import ReadOnlyModelViewSet
@@ -103,6 +104,7 @@ class FacetsViewSet(ReadOnlyModelViewSet):
     """GET /api/v1/catalog/skins/facets/ - valores únicos para selects do frontend (exige login)."""
 
     http_method_names = ["get", "head", "options"]
+    permission_classes = [AllowAny]
     pagination_class = None  # sem paginação
 
     def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
