@@ -15,7 +15,7 @@ from rest_framework.test import APIClient
 
 User: Any = get_user_model()
 
-ALL_WEARS =["Factory New", "Minimal Wear", "Field-Tested", "Well-Worn", "Battle-Scarred"]
+ALL_WEARS = ["Factory New", "Minimal Wear", "Field-Tested", "Well-Worn", "Battle-Scarred"]
 
 Escrever = Callable[..., tuple[Path, Path]]
 
