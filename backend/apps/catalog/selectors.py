@@ -63,7 +63,7 @@ def _apply_ordering(qs: QuerySet[Skin], ordering: str) -> QuerySet[Skin]:
     campo = _ORDER_FIELDS[ordering.removeprefix("-")]
     prefixo = "-" if ordering.startswith("-") else ""
     # Desempate por id para paginação estável
-    return qs.order_by(f"{prefixo}{campo}", "id")
+    return qs.order_by(f"{prefixo}{campo}")
 
 
 def search(
