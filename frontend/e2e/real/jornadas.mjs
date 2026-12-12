@@ -906,21 +906,26 @@ jornada("R16: o catálogo mostra as 2 skins semeadas, filtra por raridade e por 
 // que sobrou volta 200, e que um link antigo com `created_at` ainda cai no aviso de filtro inválido.
 jornada("R17: toda ordenação que a tela oferece é aceita pelo servidor (200), e um valor antigo na URL ainda mostra o aviso de filtro inválido", async ({ page, url }) => {
   await cadastrar(page, url, novoNome());
-  await page.goto(`${url}/skins`);
+  // O padrão ("Nome (A a Z)") é o que a página pede ao abrir, sem `ordering`. Reaplicá-lo depois não chama o servidor (a consulta
+  // volta ao cache), então a resposta dele é a da própria abertura.
+  // Sem filtro a URL não tem `?` (`fetchSkins` em services/skins.ts), por isso o caminho é comparado inteiro.
+  const [aberta] = await Promise.all([
+    page.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/catalog/skins/" && r.request().method() === "GET"),
+    page.goto(`${url}/skins`),
+  ]);
   await page.getByText("2 skins", { exact: true }).waitFor();
 
   const select = page.getByLabel("Ordenar por", { exact: true });
   const rotulos = await select.locator("option").allTextContents();
   assert.deepEqual(rotulos, ["Nome (A a Z)", "Nome (Z a A)", "Maior preço", "Menor preço"]);
 
-  // O padrão ("Nome (A a Z)") já está escolhido: reaplicá-lo de primeira não muda a consulta e não chama o servidor. Ele vai por último.
-  const resultados = [];
-  for (const rotulo of [...rotulos.slice(1), rotulos[0]]) {
+  const resultados = [[rotulos[0], aberta.status()]];
+  for (const rotulo of rotulos.slice(1)) {
     const resposta = await aplicarFiltros(page, () => select.selectOption({ label: rotulo }));
     resultados.push([rotulo, resposta.status()]);
     await page.getByText("2 skins", { exact: true }).waitFor();
   }
-  assert.deepEqual(resultados, [...rotulos.slice(1), rotulos[0]].map((rotulo) => [rotulo, 200]));
+  assert.deepEqual(resultados, rotulos.map((rotulo) => [rotulo, 200]));
 
   // Link antigo com uma ordenação que não existe mais: o servidor recusa (400) e a tela avisa, sem lista.
   const [resposta] = await Promise.all([
