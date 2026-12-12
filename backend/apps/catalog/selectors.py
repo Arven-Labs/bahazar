@@ -60,7 +60,7 @@ def _apply_ordering(qs: QuerySet[Skin], ordering: str) -> QuerySet[Skin]:
     """Aplica ordenação válida; levanta ValueError se inválida."""
     if ordering not in ORDERING_CHOICES:
         raise ValueError(f"ordenação desconhecida: {ordering}")
-    campo = _ORDER_FIELDS[ordering.removeprefix("-")]
+    campo = _ORDER_FIELDS["name" if ordering == "price" else ordering.removeprefix("-")]
     prefixo = "-" if ordering.startswith("-") else ""
     # Desempate por id para paginação estável
     return qs.order_by(f"{prefixo}{campo}", "id")
