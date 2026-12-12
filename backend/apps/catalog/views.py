@@ -82,7 +82,7 @@ class SkinViewSet(ReadOnlyModelViewSet):
         """
         try:
             skin_id = uuid.UUID(kwargs["pk"])
-        except ValueError:
+        except KeyError:
             return Response(
                 {"code": "not_found", "message": "Não encontrado."},
                 status=status.HTTP_404_NOT_FOUND,
