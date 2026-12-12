@@ -11,6 +11,7 @@ from rest_framework import status
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
 from apps.catalog import selectors
@@ -28,6 +29,10 @@ class SkinViewSet(ReadOnlyModelViewSet):
     """CRUD somente leitura do catálogo: list e retrieve."""
 
     pagination_class = CatalogPagination
+    # Lista, detalhe e facetas dividem o balde (120/min por jogador; hipótese, sem fonte). A tela
+    # de inventário também chama `skins/facets/` (useInventoryFacets) e gasta o mesmo balde.
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "catalog_read"
     # Sem permission_classes próprio: vale o padrão do projeto (IsAuthenticated)
     http_method_names = ["get", "head", "options"]
 
@@ -104,6 +109,8 @@ class FacetsViewSet(ReadOnlyModelViewSet):
 
     http_method_names = ["get", "head", "options"]
     pagination_class = None  # sem paginação
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "catalog_read"  # o mesmo balde da lista e do detalhe
 
     def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         """Valores únicos respeitando os mesmos filtros da listagem."""
