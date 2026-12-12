@@ -10,8 +10,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from django.contrib.auth import get_user_model
+from rest_framework.test import APIClient
 
-ALL_WEARS = ["Factory New", "Minimal Wear", "Field-Tested", "Well-Worn", "Battle-Scarred"]
+User: Any = get_user_model()
+
+ALL_WEARS =["Factory New", "Minimal Wear", "Field-Tested", "Well-Worn", "Battle-Scarred"]
 
 Escrever = Callable[..., tuple[Path, Path]]
 
@@ -49,6 +53,20 @@ def preco(nome: str, desgaste: str, sugerido: float | None) -> dict[str, Any]:
         "min_price": None,
         "quantity": 0,
     }
+
+
+def logado(usuario: Any) -> APIClient:
+    """A API inteira exige login (ADR 0022): o catálogo também."""
+    client = APIClient()
+    client.force_authenticate(usuario)
+    return client
+
+
+@pytest.fixture
+def ana(db: None) -> Any:
+    return User.objects.create_user(
+        username="ana_01", email="ana_01@exemplo.com", password="Tr0ub4dor&3-horse-battery"
+    )
 
 
 @pytest.fixture
