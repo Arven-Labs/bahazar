@@ -2,6 +2,15 @@
 
 Mais recente no topo.
 
+### 2026-12-12 — Sessão 110 (limpeza dos testes do catálogo, a, b e c; individual, plan mode)
+
+- **Pedido:** "segue a recomendação" sobre o item "Limpeza dos testes do catálogo" do PENDING (Sessão 107). Escopo decidido por você: (a), (b) e (c), com (b) provado por mutação; (d) fica de fora. PR **#1420**. Quem usa: ninguém (manutenção); não aproxima o primeiro usuário pagante.
+- **O que entrou:** `backend/pyproject.toml` sem o `per-file-ignores` de `apps/**/tests/**` (a pasta não existe); `tests/catalog/test_mutacao.py` apagado; `sorted()` trocado por listas escritas à mão em `test_selectors.py` (nome, raridade, arma), `test_views.py` (nome) e `test_filters.py` (nome, raridade, arma). Preço e desempate por id ficaram como estavam (inteiro e UUID não dependem de collation).
+- **Prova:** refatoração de teste, **verde de primeira** (`c83474f`, 5 checks `SUCCESS` lidos por `gh pr view`); não há rodada vermelha. **Mutações (base `c83474f`, #1421 a #1427, todas fechadas): 7 de 7 caíram, nenhuma sobreviveu.** M1 sem `rarity` (9 testes de Python + R16); M2 sem `weapon` (9); M3 sem `collection` (5); M4 sem `wear` (21); M5 sem `q` (6 + R16); M6 `price` ordena por nome (3); M7 `name` decrescente (4 + R16). Cada filtro continua pego pelos seus testes em `test_filters` e `test_selectors`, sem o `test_mutacao.py`. Não escrevi a previsão por nome antes de publicar (só "os testes do filtro", por `grep`); os nomes acima são os do log. As R16 caíram em M1, M5 e M7 e **não li a causa**.
+- **Não verificado:** a collation do Postgres do CI (a lista escrita à mão ainda depende dela; só deixa a expectativa explícita). Nada rodou localmente além do `ruff`. `security-auditor` não rodou (sem entrada externa, dinheiro ou segredo).
+- **Aprender:** `sorted()` do Python ordena por code point; o Postgres ordena pela collation do banco. Um teste que compara as duas só passa quando coincidem; a lista literal diz qual ordem é a esperada.
+- **Em aberto:** (d) página 2 pela API e throttle do catálogo; `DESGASTES` em várias cópias, `fetchFacets` e facetas na tela (item "Tipos e contrato"); cortes do desgaste; o que vinha da Sessão 106.
+
 ### 2026-12-12 — Sessão 109 (tipos do catálogo seguem os serializers; individual)
 
 - **Pedido:** item "Tipos e contrato do catálogo" do PENDING (Sessão 105), opção A do dono: só os tipos, os nomes citados e as fixtures. Quem usa: ninguém (os campos corrigidos não são lidos por nenhuma tela); evita que o próximo código assuma `min_float` como número ou espere `description`.

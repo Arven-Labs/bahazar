@@ -157,17 +157,22 @@ class TestCatalogFiltersAPI:
     def test_ordenacao_nome_crescente(self) -> None:
         data = self._get({"ordering": "name"})
         nomes = [r["name"] for r in data["results"]]
-        assert nomes == sorted(nomes)
+        assert nomes == [
+            "AK-47 | Blue Laminate",
+            "AK-47 | Redline",
+            "AWP | Asiimov",
+            "M4A4 | Neo-Noir",
+        ]
 
     def test_ordenacao_raridade_crescente(self) -> None:
         data = self._get({"ordering": "rarity"})
         raridades = [r["rarity"] for r in data["results"]]
-        assert raridades == sorted(raridades)
+        assert raridades == ["Classified", "Classified", "Covert", "Restricted"]
 
     def test_ordenacao_arma_crescente(self) -> None:
         data = self._get({"ordering": "weapon"})
         armas = [r["weapon"] for r in data["results"]]
-        assert armas == sorted(armas)
+        assert armas == ["AK-47", "AK-47", "AWP", "M4A4"]
 
     def test_ordenacao_invalida_vira_400(self) -> None:
         resp = self.client.get(CATALOG_URL, {"ordering": "invalido"})
