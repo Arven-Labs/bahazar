@@ -32,7 +32,7 @@ class SkinViewSet(ReadOnlyModelViewSet):
     # Lista, detalhe e facetas dividem o balde (120/min por jogador; hipótese, sem fonte). A tela
     # de inventário também chama `skins/facets/` (useInventoryFacets) e gasta o mesmo balde.
     throttle_classes = [ScopedRateThrottle]
-    throttle_scope = "catalog_read"
+    throttle_scope = "case_read"
     # Sem permission_classes próprio: vale o padrão do projeto (IsAuthenticated)
     http_method_names = ["get", "head", "options"]
 
@@ -110,7 +110,7 @@ class FacetsViewSet(ReadOnlyModelViewSet):
     http_method_names = ["get", "head", "options"]
     pagination_class = None  # sem paginação
     throttle_classes = [ScopedRateThrottle]
-    throttle_scope = "catalog_read"  # o mesmo balde da lista e do detalhe
+    throttle_scope = "case_read"  # o mesmo balde da lista e do detalhe
 
     def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         """Valores únicos respeitando os mesmos filtros da listagem."""
