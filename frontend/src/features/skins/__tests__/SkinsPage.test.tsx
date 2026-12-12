@@ -219,6 +219,18 @@ describe("SkinsPage: catálogo /skins", () => {
       ]);
     });
 
+    it("a ordenação oferece só o que o servidor aceita, e o padrão é 'Nome (A a Z)'", async () => {
+      simular({});
+      renderApp("/skins");
+      await screen.findByText("Redline");
+
+      const select = screen.getByLabelText("Ordenar por");
+      const opcoes = within(select).getAllByRole("option");
+
+      expect(opcoes.map((o) => o.getAttribute("value"))).toEqual(["name", "-name", "-price", "price"]);
+      expect(select).toHaveValue("name");
+    });
+
     it("escolher a ordenação envia `ordering` com o prefixo '-' para decrescente", async () => {
       const m = simular({
         [catalogRoute({ ordering: "-price" })]: {
@@ -289,18 +301,18 @@ describe("SkinsPage: catálogo /skins", () => {
 
     it("os filtros da URL já vêm preenchidos e são enviados ao servidor", async () => {
       const m = simular({
-        [catalogRoute({ weapon: "AWP", ordering: "name" })]: {
+        [catalogRoute({ weapon: "AWP", ordering: "price" })]: {
           status: 200,
           body: pagina([SKIN_AWP]),
         },
       });
 
-      renderApp("/skins?weapon=AWP&ordering=name");
+      renderApp("/skins?weapon=AWP&ordering=price");
 
       expect(await screen.findByText("Asiimov")).toBeInTheDocument();
       expect(screen.getByLabelText("Arma")).toHaveValue("AWP");
-      expect(screen.getByLabelText("Ordenar por")).toHaveValue("name");
-      expect(m.callsTo(catalogRoute({ weapon: "AWP", ordering: "name" }))).toHaveLength(1);
+      expect(screen.getByLabelText("Ordenar por")).toHaveValue("price");
+      expect(m.callsTo(catalogRoute({ weapon: "AWP", ordering: "price" }))).toHaveLength(1);
     });
 
     it("Limpar filtros volta à rota pura", async () => {

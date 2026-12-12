@@ -107,7 +107,7 @@ describe("SkinsFilters: select das facets", () => {
     fireEvent.change(screen.getByLabelText("Coleção"), { target: { value: "Phoenix" } });
     fireEvent.change(screen.getByLabelText("Desgaste"), { target: { value: "Factory New" } });
     fireEvent.change(screen.getByLabelText("Buscar por nome"), { target: { value: "  asiimov  " } });
-    fireEvent.change(screen.getByLabelText("Ordenar por"), { target: { value: "name" } });
+    fireEvent.change(screen.getByLabelText("Ordenar por"), { target: { value: "price" } });
     fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
 
     await waitFor(() => expect(recebida).toEqual({
@@ -116,7 +116,7 @@ describe("SkinsFilters: select das facets", () => {
       collection: "Phoenix",
       wear: "Factory New",
       q: "  asiimov  ",
-      ordering: "name",
+      ordering: "price",
     }));
   });
 
