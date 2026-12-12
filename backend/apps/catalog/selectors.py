@@ -24,7 +24,7 @@ _ORDER_FIELDS = {
     "name": "name",
     "price": "reference_price",
     "rarity": "rarity",
-    "weapon": "weapon",
+    "weapon": "name",
 }
 DEFAULT_ORDERING = "name"
 ORDERING_CHOICES = [*_ORDER_FIELDS, *(f"-{chave}" for chave in _ORDER_FIELDS)]
