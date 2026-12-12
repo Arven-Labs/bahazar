@@ -45,7 +45,7 @@ export default function BatalhasDoGrupo({ roomId }: { roomId: string }) {
               </Link>
               <span className="text-sm text-muted-foreground">
                 {`${b.player_count} de ${b.max_players} jogadores · ${estado(b)} · criada por ${b.creator}`}
-                {b.status === "resolved" && b.winner ? ` · vencedor ${b.winner}` : ""}
+                {b.status === "resolved" && !b.winner ? ` · vencedor ${b.winner}` : ""}
               </span>
             </li>
           ))}
