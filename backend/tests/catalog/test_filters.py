@@ -209,6 +209,31 @@ class TestCatalogFiltersAPI:
         assert len(data["results"]) == 100  # max_page_size
         assert data["next"] is not None
 
+    def test_paginas_seguintes_nao_repetem_nem_pulam_skin_com_empate(self) -> None:
+        # 12 skins com mesmo nome e mesmo preço: só o id desempata. Sem o desempate, a ordem
+        # entre elas fica a critério do Postgres e uma skin pode repetir ou sumir entre páginas
+        # (12 skins: a chance de a ordem coincidir por acaso com a dos ids é 1 em 12!).
+        iguais = [_skin(name="Empate | Igual", reference_price=700) for _ in range(12)]
+        paginas = [
+            self._get({"q": "Empate | Igual", "ordering": "name", "page_size": "5", "page": p})
+            for p in (1, 2, 3)
+        ]
+        assert [len(p["results"]) for p in paginas] == [5, 5, 2]
+        assert [p["next"] is None for p in paginas] == [False, False, True]
+        ids = [r["id"] for p in paginas for r in p["results"]]
+        assert ids == [str(i) for i in sorted(s.id for s in iguais)]
+
+    def test_pagina_2_vem_na_ordem_pedida(self) -> None:
+        # 30 skins de preços distintos (1 a 30) isoladas pelo `q`: a página 2 (padrão de 24)
+        # tem as 6 mais caras, em ordem. Preços distintos: aqui não é o desempate que ordena.
+        for preco in range(1, 31):
+            _skin(name="Escala | Preco", reference_price=preco)
+        data = self._get({"q": "Escala | Preco", "ordering": "price", "page": 2})
+        assert data["count"] == 30
+        assert [r["reference_price"] for r in data["results"]] == [25, 26, 27, 28, 29, 30]
+        assert data["next"] is None
+        assert data["previous"] is not None
+
     def test_filtro_wear_com_espaco_depois_da_virgula(self) -> None:
         # Sem o `strip`, " Minimal Wear" seria desconhecido e só o s2 e o s4 (FN) apareceriam.
         data = self._get({"wear": "Factory New, Minimal Wear"})
