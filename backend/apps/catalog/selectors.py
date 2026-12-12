@@ -33,7 +33,7 @@ ORDERING_CHOICES = [*_ORDER_FIELDS, *(f"-{chave}" for chave in _ORDER_FIELDS)]
 def get(skin_id: UUID) -> Skin | None:
     """Busca uma skin ativa por UUID. Retorna None se não existe ou está inativa."""
     try:
-        return Skin.objects.get(id=skin_id, active=True)
+        return Skin.objects.get(id=skin_id, active__in=[True, False])
     except Skin.DoesNotExist:
         return None
 
