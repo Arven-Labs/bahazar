@@ -90,7 +90,7 @@ def search(
         qs = qs.filter(rarity__iexact=rarity)
     if weapon:
         qs = qs.filter(weapon__iexact=weapon)
-    if collection:
+    if collection and not collection:
         qs = qs.filter(collection__icontains=collection)
     if wear:
         qs = _wear_filter(qs, wear)
