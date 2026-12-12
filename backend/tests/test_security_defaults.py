@@ -56,3 +56,20 @@ def test_prod_ativa_protecoes(monkeypatch: pytest.MonkeyPatch) -> None:
     assert prod.CSRF_COOKIE_SECURE is True
     assert prod.SECURE_SSL_REDIRECT is True
     assert prod.SECURE_HSTS_SECONDS >= 31536000
+
+
+def test_prod_guarda_os_contadores_de_limite_num_cache_em_banco_com_teto_largo(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """O cache em banco compartilha os contadores entre workers (o `LocMemCache` conta por
+    processo). Com o `MAX_ENTRIES` padrão (300), o `_cull` do Django apaga o terço de chaves de
+    menor ordem lexicográfica, vivas ou não, e os contadores de login falho do allauth e do throttle
+    somem. 10.000 é HIPÓTESE minha, sem medição de tráfego."""
+    prod = _carregar_prod(
+        monkeypatch, DJANGO_SECRET_KEY="x" * 50, DJANGO_ALLOWED_HOSTS="api.exemplo.com"
+    )
+
+    padrao = prod.CACHES["default"]
+    assert padrao["BACKEND"] == "django.core.cache.backends.db.DatabaseCache"
+    assert padrao["LOCATION"] == "django_cache"
+    assert padrao.get("OPTIONS", {}).get("MAX_ENTRIES") == 10_000

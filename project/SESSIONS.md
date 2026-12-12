@@ -2,6 +2,18 @@
 
 Mais recente no topo.
 
+### 2026-12-12 — Sessão 113 (cache de produção com `MAX_ENTRIES` largo, achado I1; individual)
+
+- **Pedido:** o I1 da Sessão 112. **Decisão sua: `MAX_ENTRIES` maior** (as outras saídas, cache separado para o throttle e Redis no deploy, ficaram de fora). PR **#1439**. Quem usa: ninguém hoje (a produção ainda não existe, D3); evita que, em produção, o cache apague contadores vivos de login falho e de throttle. Não aproxima o primeiro usuário pagante. **§4: configuração de produção, aprovada por você.**
+- **Premissa conferida por mim (no fonte do Django 5.2.20, que o auditor baixou):** `DatabaseCache._base_set` só chama `_cull` quando `COUNT(*) > MAX_ENTRIES` (`db.py:121-132`); o `_cull` apaga as vencidas e, se ainda sobrar mais que o teto, `DELETE ... WHERE cache_key < <chave na posição N/3>` (`db.py:257-287`), ou seja, o terço de menor ordem, vivas ou não; os padrões são `MAX_ENTRIES=300` e `CULL_FREQUENCY=3` (`base.py:71-77`). Isso confirma o relatório do auditor. **Não conferi** a ordem relativa das chaves do allauth e do throttle (inferência dele, `allauth:rl:` antes de `throttle_`).
+- **O que entrou:** `backend/config/settings/prod.py` com `"OPTIONS": {"MAX_ENTRIES": 10_000}` (**10.000 é hipótese minha, sem medição de tráfego**) e `backend/tests/test_security_defaults.py::test_prod_guarda_os_contadores_de_limite_num_cache_em_banco_com_teto_largo` (backend, `LOCATION` e `MAX_ENTRIES`, usando o `_carregar_prod` que já existia).
+- **Rodada vermelha (`ad4cb43`): 1 de 1 caiu por asserção** no passo Tests. Implementação em `feb09ac`, CI verde, base das mutações.
+- **Mutações (#1440 a #1442, fechadas): 3 de 3 caíram só no teste novo, como previsto.** C1 `OPTIONS` vazio; C2 `MAX_ENTRIES` 9.999; C3 backend `LocMemCache`. Nenhum outro teste lê `prod.CACHES` (`grep` de `settings.prod` em `tests` e `.github`).
+- **Não rodou o `security-auditor` neste PR:** a mudança é a que ele mesmo sugeriu, uma linha de configuração. Se você quiser uma 2ª leitura, é só pedir.
+- **Não verificado:** o limiar real (nenhuma medição de tráfego); o custo de `SELECT COUNT(*)` numa tabela de até 10 mil linhas a cada escrita (`db.py:121`); a ordem das chaves do allauth e do throttle; nada mudou na concorrência (S1 continua aberto). O teto só adia: com muito mais tráfego o `_cull` volta. Nada rodou localmente além do `ruff`.
+- **Aprender:** o `DatabaseCache` do Django não é LRU: o `_cull` apaga por ordem alfabética da chave, então o nome da chave decide quem some primeiro. Prefixos de chave são, na prática, uma política de despejo.
+- **Em aberto:** Redis (ou outro cache atômico) no deploy, D3; S1 (teto aproximado sob concorrência); HEAD e OPTIONS sem teste; texto do 429 na tela de skins; o resto do item "Tipos e contrato do catálogo"; cortes do desgaste; collation do Postgres.
+
 ### 2026-12-12 — Sessão 112 (throttle de leitura do catálogo, resto do (d); individual, plan mode)
 
 - **Pedido:** o throttle do catálogo, que ficou aberto na Sessão 111. **Decisão sua: 120/min, um balde para as 3 rotas** (lista, detalhe e facetas). PR **#1433**. Quem usa: em uso normal ninguém nota; quem passa de 120 leituras por minuto recebe 429 `{code: "throttled"}`. Endurecimento; não aproxima o primeiro usuário pagante.
