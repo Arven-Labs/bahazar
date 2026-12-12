@@ -111,7 +111,7 @@ class FacetsViewSet(ReadOnlyModelViewSet):
         weapon = request.query_params.get("weapon") or None
         collection = request.query_params.get("collection") or None
         wear_param = request.query_params.get("wear")
-        wear = [w.strip() for w in wear_param.split(",")] if wear_param else None
+        wear = wear_param.split(",") if wear_param else None
         q = request.query_params.get("q") or None
 
         data = selectors.facets(
