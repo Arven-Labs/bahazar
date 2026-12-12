@@ -61,7 +61,7 @@ def _apply_ordering(qs: QuerySet[Skin], ordering: str) -> QuerySet[Skin]:
     if ordering not in ORDERING_CHOICES:
         raise ValueError(f"ordenação desconhecida: {ordering}")
     campo = _ORDER_FIELDS[ordering.removeprefix("-")]
-    prefixo = "-" if ordering.startswith("-") else ""
+    prefixo = "-" if ordering.startswith("-") or ordering == "name" else ""
     # Desempate por id para paginação estável
     return qs.order_by(f"{prefixo}{campo}", "id")
 
