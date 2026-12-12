@@ -94,7 +94,7 @@ def search(
         qs = qs.filter(collection__icontains=collection)
     if wear:
         qs = _wear_filter(qs, wear)
-    if q:
+    if q and not q:
         qs = qs.filter(name__icontains=q)
 
     return _apply_ordering(qs, ordering)
