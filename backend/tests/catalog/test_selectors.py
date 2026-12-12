@@ -234,3 +234,82 @@ class TestFacets:
         assert f["rarity"] == ["Classified"]
         assert f["weapon"] == ["AK-47"]
         assert f["collection"] == ["Col A"]
+
+    def test_facets_nao_listam_skin_inativa(self) -> None:
+        _skin(
+            name="Faca | Inativa",
+            weapon="Faca",
+            rarity="Contraband",
+            collection="Col Z",
+            active=False,
+        )
+        assert Skin.objects.filter(active=False).count() == 1  # premissa: a inativa existe
+        f = selectors.facets()
+        assert f["rarity"] == ["Classified", "Covert", "Restricted"]
+        assert f["weapon"] == ["AK-47", "AWP", "M4A4"]
+        assert f["collection"] == ["Col A", "Col B"]
+
+
+class TestOrdenacaoDecrescente:
+    """`-campo` inverte a ordem de cada campo permitido, não só a do preço."""
+
+    @pytest.fixture(autouse=True)
+    def _cenario(self) -> None:
+        _skin(name="AK-47 | A", weapon="AK-47", rarity="Classified", reference_price=300)
+        _skin(name="M4A4 | B", weapon="M4A4", rarity="Restricted", reference_price=100)
+        _skin(name="AWP | C", weapon="AWP", rarity="Covert", reference_price=200)
+
+    @pytest.mark.parametrize(
+        ("ordering", "campo"),
+        [
+            ("-name", "name"),
+            ("-weapon", "weapon"),
+            ("-rarity", "rarity"),
+            ("-price", "reference_price"),
+        ],
+    )
+    def test_prefixo_menos_inverte_a_ordem(self, ordering: str, campo: str) -> None:
+        crescente = [
+            getattr(s, campo) for s in selectors.search(ordering=ordering.removeprefix("-"))
+        ]
+        decrescente = [getattr(s, campo) for s in selectors.search(ordering=ordering)]
+
+        assert crescente == sorted(crescente)  # premissa: a ordem crescente é a esperada
+        assert decrescente == crescente[::-1]
+
+
+class TestLimitesDoDesgaste:
+    """Cada desgaste é [início, fim) sobre o float da skin: tem o desgaste quem satisfaz
+    `min_float < fim` e `max_float >= início`. O inclusivo no início é HIPÓTESE do PENDING
+    ("Confirmar os cortes do desgaste"), não confirmada na fonte da Valve: estes casos fixam o
+    código de hoje e derrubam a mudança de regra, sem prová-la."""
+
+    @pytest.mark.parametrize(
+        ("minimo", "maximo", "desgaste", "tem"),
+        [
+            ("0.00", "0.07", "Factory New", True),
+            ("0.00", "0.07", "Minimal Wear", True),  # max == início do MW: entra
+            ("0.07", "0.80", "Factory New", False),  # min == fim do FN: fora
+            ("0.07", "0.80", "Minimal Wear", True),
+            ("0.00", "0.069999999", "Minimal Wear", False),  # max logo abaixo do início do MW
+            ("0.15", "0.20", "Minimal Wear", False),  # min == fim do MW: fora
+            ("0.15", "0.20", "Field-Tested", True),
+            ("0.38", "0.40", "Field-Tested", False),  # min == fim do FT: fora
+            ("0.38", "0.40", "Well-Worn", True),
+            ("0.45", "1.00", "Well-Worn", False),  # min == fim do WW: fora
+            ("0.45", "1.00", "Battle-Scarred", True),
+            ("0.00", "0.449999999", "Battle-Scarred", False),  # max logo abaixo do início do BS
+        ],
+    )
+    def test_borda_do_desgaste(self, minimo: str, maximo: str, desgaste: str, tem: bool) -> None:
+        _skin(min_float=Decimal(minimo), max_float=Decimal(maximo))
+
+        assert selectors.search(wear=[desgaste]).count() == int(tem)
+
+    def test_desgaste_desconhecido_nao_traz_nada(self) -> None:
+        _skin()
+        assert selectors.search(wear=["Inventado"]).count() == 0
+
+    def test_desgaste_desconhecido_ao_lado_de_um_valido_e_ignorado(self) -> None:
+        _skin(min_float=Decimal("0.00"), max_float=Decimal("0.05"))
+        assert selectors.search(wear=["Factory New", "Inventado"]).count() == 1

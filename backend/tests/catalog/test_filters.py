@@ -184,15 +184,28 @@ class TestCatalogFiltersAPI:
 
     def test_page_size_personalizado(self) -> None:
         data = self._get({"page_size": "2"})
-        assert len(data["results"]) <= 2
+        assert len(data["results"]) == 2
         assert data["count"] == 4
+        assert data["next"] is not None
+
+    def test_pagina_padrao_tem_24_itens(self) -> None:
+        for i in range(21):  # 4 do cenário + 21 = 25
+            _skin(external_id=f"skin-extra-{i}", name=f"Extra {i}")
+        data = self._get()
+        assert data["count"] == 25
+        assert len(data["results"]) == 24
+        assert data["next"] is not None
 
     def test_page_size_limite_maximo(self) -> None:
-        # Cria mais skins para testar o limite
-        for i in range(10):
+        for i in range(97):  # 4 do cenário + 97 = 101, um acima do teto
             _skin(external_id=f"skin-extra-{i}", name=f"Extra {i}")
-        data = self._get({"page_size": "1000"})  # acima do max
-        assert len(data["results"]) <= 100  # MAX_PAGE_SIZE
+        data = self._get({"page_size": "1000"})  # acima do teto
+        assert data["count"] == 101
+        assert len(data["results"]) == 100  # max_page_size
+        assert data["next"] is not None
+
+    def test_desgaste_desconhecido_nao_traz_nada(self) -> None:
+        assert self._get({"wear": "Inventado"})["count"] == 0
 
     # --- campos da resposta (list serializer) ---
     def test_resposta_list_tem_campos_essenciais(self) -> None:
