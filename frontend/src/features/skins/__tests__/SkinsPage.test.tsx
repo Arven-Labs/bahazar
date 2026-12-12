@@ -20,8 +20,8 @@ describe("SkinsPage: catálogo /skins", () => {
     rarity: "Classified",
     collection: "Phoenix",
     reference_price: 2575,
-    image_url: null,
-    image_source: "none",
+    min_float: "0.000000000",
+    max_float: "1.000000000",
   };
 
   const SKIN_AWP = {
@@ -31,8 +31,8 @@ describe("SkinsPage: catálogo /skins", () => {
     rarity: "Covert",
     collection: "Dust",
     reference_price: 1999,
-    image_url: null,
-    image_source: "none",
+    min_float: "0.000000000",
+    max_float: "1.000000000",
   };
 
   const SKIN_P250 = {
@@ -42,8 +42,8 @@ describe("SkinsPage: catálogo /skins", () => {
     rarity: "Consumer Grade",
     collection: "",
     reference_price: 5,
-    image_url: null,
-    image_source: "none",
+    min_float: "0.000000000",
+    max_float: "1.000000000",
   };
 
   const catalogRoute = (query: Record<string, string> = {}) => {

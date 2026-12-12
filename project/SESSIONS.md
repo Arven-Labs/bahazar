@@ -2,6 +2,13 @@
 
 Mais recente no topo.
 
+### 2026-12-12 — Sessão 109 (tipos do catálogo seguem os serializers; individual)
+
+- **Pedido:** item "Tipos e contrato do catálogo" do PENDING (Sessão 105), opção A do dono: só os tipos, os nomes citados e as fixtures. Quem usa: ninguém (os campos corrigidos não são lidos por nenhuma tela); evita que o próximo código assuma `min_float` como número ou espere `description`.
+- **Premissa lida (2026-12-12):** `backend/apps/catalog/serializers.py` (`SkinListSerializer`: id, name, weapon, rarity, collection, reference_price, min_float, max_float; `SkinDetailSerializer`: todos os campos do modelo), `models.py` (`collection` é `blank`, `image_source` default `"none"` e nenhum outro código a grava), `config/` sem `COERCE_DECIMAL_TO_STRING` (Decimal vai como texto).
+- **O que entrou:** `frontend/src/types/api.ts` (`CatalogSkin`, `CatalogSkinDetail`, comentário de `CatalogFacets`); fixtures de `SkinsPage.test.tsx`, `SkinCard.test.tsx` e `e2e/fixtures.ts` no formato real.
+- **Não verificado:** nada rodou localmente (CI primeiro). Os testes não provam o formato do servidor: as fixtures são escritas à mão, como antes. Ficaram no PENDING: `DESGASTES` em várias cópias, `fetchFacets` com formato inesperado e facetas que não estreitam na tela.
+
 ### 2026-12-12 — Sessão 108 (catálogo: sai da tela o que o servidor não ordena; individual)
 
 - **Pedido:** item do PENDING "4 ordenações da tela sem correspondência no servidor" (Sessão 105, R17). Decisão do dono: **opção A**, tirar as 4 do front, sem somar raridade e arma. Quem usa: quem navega o catálogo deixa de ver opções que davam 400 ou ordenavam por nome com o rótulo errado. Não aproxima o primeiro usuário pagante.

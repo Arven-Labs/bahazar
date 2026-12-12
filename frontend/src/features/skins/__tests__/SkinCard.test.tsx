@@ -12,8 +12,8 @@ describe("SkinCard: placeholder por raridade", () => {
     rarity: "Classified" as const,
     collection: "Phoenix",
     reference_price: 2575,
-    image_url: null,
-    image_source: "none" as const,
+    min_float: "0.000000000",
+    max_float: "1.000000000",
   };
 
   it("mostra a inicial da arma no placeholder colorido pela raridade", () => {
