@@ -1088,6 +1088,8 @@ jornada("R18: criar, entrar e iniciar a batalha com 2 jogadores; a tela, o servi
       assert.ok(linha.startsWith(`Rodada ${r.round_number} `), linha);
       assert.ok(linha.includes(`${r.skin.weapon} ${r.skin.name} (${r.skin.rarity})`), linha);
       assert.ok(linha.includes(`Valor de referência: ${usd(r.value)}`), linha);
+      // O float é sorteado por rodada: distingue a rodada de um jogador da de outro mesmo quando os dois tiraram a mesma skin.
+      assert.ok(linha.includes(`Float: ${r.float_value}`), linha);
     }
   }
   assert.equal(
