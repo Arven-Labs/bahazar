@@ -86,7 +86,7 @@ class TestSkinListView:
     def test_list_ordenacao_padrao_e_nome_crescente(self) -> None:
         data = self.client.get(CATALOG_URL).json()
         nomes = [r["name"] for r in data["results"]]
-        assert nomes == sorted(nomes)
+        assert nomes == ["AK-47 | Redline", "AWP | Asiimov", "M4A4 | Neo-Noir"]
 
 
 class TestSkinDetailView:

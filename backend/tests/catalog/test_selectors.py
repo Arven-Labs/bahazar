@@ -171,7 +171,13 @@ class TestSearch:
     def test_ordenacao_padrao_e_por_nome_crescente(self) -> None:
         qs = selectors.search()
         nomes = [s.name for s in qs]
-        assert nomes == sorted(nomes)
+        assert nomes == [
+            "AK-47 | Blue Laminate",
+            "AK-47 | Redline",
+            "AWP | Asiimov",
+            "Glock-18 | Water Elemental",
+            "M4A4 | Neo-Noir",
+        ]
 
     def test_ordenacao_por_preco_crescente(self) -> None:
         qs = selectors.search(ordering="price")
@@ -186,12 +192,12 @@ class TestSearch:
     def test_ordenacao_por_raridade_crescente(self) -> None:
         qs = selectors.search(ordering="rarity")
         raridades = [s.rarity for s in qs]
-        assert raridades == sorted(raridades)
+        assert raridades == ["Classified", "Classified", "Covert", "Restricted", "Restricted"]
 
     def test_ordenacao_por_arma_crescente(self) -> None:
         qs = selectors.search(ordering="weapon")
         armas = [s.weapon for s in qs]
-        assert armas == sorted(armas)
+        assert armas == ["AK-47", "AK-47", "AWP", "Glock-18", "M4A4"]
 
     def test_ordenacao_invalida_levanta_erro(self) -> None:
         with pytest.raises(ValueError, match="ordenação desconhecida"):
