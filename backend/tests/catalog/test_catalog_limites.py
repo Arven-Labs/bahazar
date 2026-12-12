@@ -49,7 +49,9 @@ def test_a_121a_listagem_no_minuto_leva_429(ana: Any) -> None:
     estados = [cliente.get(CATALOG_URL).status_code for _ in range(LIMITE_LEITURA + 1)]
 
     assert estados == [200] * LIMITE_LEITURA + [429]
-    assert cliente.get(CATALOG_URL).json()["code"] == "throttled"
+    resposta = cliente.get(CATALOG_URL)
+    assert resposta.json()["code"] == "throttled"
+    assert int(resposta["Retry-After"]) > 0
 
 
 def test_lista_detalhe_e_facetas_dividem_o_balde(ana: Any) -> None:

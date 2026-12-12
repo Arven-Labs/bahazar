@@ -29,7 +29,8 @@ class SkinViewSet(ReadOnlyModelViewSet):
     """CRUD somente leitura do catálogo: list e retrieve."""
 
     pagination_class = CatalogPagination
-    # Lista, detalhe e facetas dividem o balde (120/min por jogador; hipótese, sem fonte)
+    # Lista, detalhe e facetas dividem o balde (120/min por jogador; hipótese, sem fonte). A tela
+    # de inventário também chama `skins/facets/` (useInventoryFacets) e gasta o mesmo balde.
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "catalog_read"
     # Sem permission_classes próprio: vale o padrão do projeto (IsAuthenticated)
