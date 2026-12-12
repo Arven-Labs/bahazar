@@ -92,7 +92,7 @@ def search(
         qs = qs.filter(weapon__iexact=weapon)
     if collection:
         qs = qs.filter(collection__icontains=collection)
-    if wear:
+    if wear and not wear:
         qs = _wear_filter(qs, wear)
     if q:
         qs = qs.filter(name__icontains=q)
