@@ -2,6 +2,16 @@
 
 Mais recente no topo.
 
+### 2026-12-12 — Sessão 111 (página 2 do catálogo pela API, parte do (d); individual)
+
+- **Pedido:** "d" sobre o item "Limpeza dos testes do catálogo". Decisão sua: **só o teste da página 2**; o throttle do catálogo (comportamento novo, limite sem fonte) **não entrou**. PR **#1428**. Quem usa: ninguém (endurecimento); não aproxima o primeiro usuário pagante.
+- **Premissa lida:** `CatalogPagination` em `backend/apps/catalog/views.py` (`page_size = 24`, `page_size_query_param = "page_size"`, `max_page_size = 100`) e `_apply_ordering` em `selectors.py` (`order_by(campo, "id")`).
+- **O que entrou (só teste, em `tests/catalog/test_filters.py`):** `test_paginas_seguintes_nao_repetem_nem_pulam_skin_com_empate` (12 skins de mesmo nome e preço, `page_size=5`, páginas de 5, 5 e 2, ids na ordem dos ids) e `test_pagina_2_vem_na_ordem_pedida` (30 preços, `ordering=price`, página 2 devolve 25 a 30, `next` nulo, `previous` preenchido).
+- **Prova:** teste de caracterização, **verde de primeira** (`0df0c58`, 5 checks `SUCCESS` por `gh pr view`); não há rodada vermelha. **Mutações (base `0df0c58`, #1429 a #1432, fechadas): 4 de 4 caíram, nenhuma sobreviveu, e os nomes bateram com a previsão.** P1 sem o desempate `"id"` (`test_paginas_seguintes...` e `test_selectors::test_desempate_por_id`); P2 `page_size = 25` (`test_pagina_2_vem_na_ordem_pedida` e `test_pagina_padrao_tem_24_itens`); P3 `price` ordena por nome (`test_pagina_2_vem_na_ordem_pedida`, `test_ordenacao_preco_crescente`, `test_cada_campo_ordena_pelo_proprio_campo[price]`, `test_ordenacao_por_preco_crescente`); P4 `page_size_query_param` trocado (`test_paginas_seguintes...`, `test_page_size_personalizado`, `test_page_size_limite_maximo`).
+- **Não verificado:** o teste prova a **ordem** entre páginas (ids ordenados, preços em sequência), não que uma skin não repita se a ordem fosse instável: sem o desempate o Postgres devolveu ordem de inserção, e o teste cai por ela diferir da ordem dos ids. Nada rodou localmente além do `ruff`. `security-auditor` não rodou (só teste).
+- **Aprender:** com `ORDER BY` sem desempate, as linhas empatadas voltam em ordem não especificada pelo SQL; paginar sobre isso pode repetir ou pular item entre páginas. O `id` no fim torna a ordem total.
+- **Em aberto:** throttle do catálogo (decisão sua: escopo `catalog_read` e valor, hoje sem fonte); `DESGASTES`, `fetchFacets` e facetas na tela; cortes do desgaste; collation do Postgres não medida.
+
 ### 2026-12-12 — Sessão 110 (limpeza dos testes do catálogo, a, b e c; individual, plan mode)
 
 - **Pedido:** "segue a recomendação" sobre o item "Limpeza dos testes do catálogo" do PENDING (Sessão 107). Escopo decidido por você: (a), (b) e (c), com (b) provado por mutação; (d) fica de fora. PR **#1420**. Quem usa: ninguém (manutenção); não aproxima o primeiro usuário pagante.
