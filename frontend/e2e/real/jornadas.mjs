@@ -927,3 +927,282 @@ jornada("R17: as ordenações 'Mais antigas', 'Menor float' e 'Maior float' que 
   assert.equal(await page.getByRole("list", { name: "Skins do catálogo" }).count(), 0);
   await foto(page, "r17-ordenacao-invalida");
 });
+
+// ---- Batalha de caixa (5.2d): criar, entrar, iniciar, resultado e recusas, com 2 jogadores reais ----
+
+/** Centavos como a tela os escreve ("US$ 5,00"); só para montar o texto esperado. */
+const usd = (centavos) => `US$ ${(centavos / 100).toFixed(2).replace(".", ",")}`;
+/** `innerText` do navegador traz espaço não separável dentro de "US$ 5,00"; a comparação usa espaço comum. */
+const textoDe = async (locator) => (await locator.innerText()).replace(/\s+/g, " ").trim();
+
+async function saldoDaApi(page) {
+  const r = await chamarApi(page, "GET", "/api/v1/wallet/");
+  assert.equal(r.status, 200);
+  return r.corpo.balance;
+}
+
+async function extratoDaApi(page) {
+  const r = await chamarApi(page, "GET", "/api/v1/wallet/transactions/");
+  assert.equal(r.status, 200);
+  return r.corpo.results;
+}
+
+async function detalheDaBatalha(page, id) {
+  const r = await chamarApi(page, "GET", `/api/v1/battles/${id}/`);
+  assert.equal(r.status, 200);
+  return r.corpo;
+}
+
+/**
+ * Pelo caminho da pessoa: página do grupo, link "Nova batalha", caixa, rodadas e jogadores, "Criar batalha". Confere o corpo que a tela
+ * mandou (`postDataJSON`), espera o 201 e a navegação para o lobby, e devolve o id da batalha.
+ */
+async function criarBatalha(page, url, roomId, { rodadas, jogadores }) {
+  await page.goto(`${url}/grupos/${roomId}`);
+  await page.getByRole("link", { name: "Nova batalha", exact: true }).click();
+  await page.waitForURL(`**/grupos/${roomId}/batalhas/nova`);
+  await page.getByRole("radio", { name: new RegExp(`^${CAIXA}`) }).check();
+  await page.getByLabel("Rodadas", { exact: true }).selectOption(String(rodadas));
+  await page.getByLabel("Jogadores", { exact: true }).selectOption(String(jogadores));
+  const [criada] = await Promise.all([
+    page.waitForResponse((r) => r.url().endsWith("/api/v1/battles/") && r.request().method() === "POST"),
+    page.getByRole("button", { name: "Criar batalha", exact: true }).click(),
+  ]);
+  assert.equal(criada.status(), 201);
+  const enviado = criada.request().postDataJSON();
+  assert.equal(enviado.room_id, roomId);
+  assert.equal(enviado.rounds, rodadas, "a tela mandou as rodadas escolhidas");
+  assert.equal(enviado.max_players, jogadores, "a tela mandou os jogadores escolhidos");
+  const { id } = await criada.json();
+  await page.waitForURL(`**/batalhas/${id}`);
+  return id;
+}
+
+/** Iniciar com a confirmação de dois cliques; devolve a resposta de `POST /battles/<id>/start/` (o chamador decide o que esperar). */
+async function iniciarBatalha(page, id) {
+  await page.getByRole("button", { name: `Iniciar ${CAIXA}`, exact: true }).click();
+  const [resposta] = await Promise.all([
+    page.waitForResponse((r) => r.url().endsWith(`/api/v1/battles/${id}/start/`) && r.request().method() === "POST"),
+    page.getByRole("button", { name: `Confirmar Iniciar ${CAIXA}`, exact: true }).click(),
+  ]);
+  return resposta;
+}
+
+/** Abre o lobby pela tela e clica "Entrar"; devolve a resposta de `POST /battles/<id>/join/`. */
+async function entrarNaBatalha(page, url, id) {
+  await page.goto(`${url}/batalhas/${id}`);
+  const [resposta] = await Promise.all([
+    page.waitForResponse((r) => r.url().endsWith(`/api/v1/battles/${id}/join/`) && r.request().method() === "POST"),
+    page.getByRole("button", { name: "Entrar", exact: true }).click(),
+  ]);
+  return resposta;
+}
+
+jornada("R18: criar, entrar e iniciar a batalha com 2 jogadores; a tela, o servidor, os saldos e os inventários concordam sobre quem ganhou", async ({ novoJogador, url }) => {
+  const dona = novoNome();
+  const convidada = novoNome();
+  const ana = await novoJogador(dona);
+  const bia = await novoJogador(convidada);
+  const roomId = await criarGrupo(ana, url, "Grupo da batalha");
+  const codigo = await gerarConvite(ana, "7", "10");
+  assert.equal((await entrarPorCodigo(bia, url, codigo)).status(), 200, "premissa: a bia está no grupo");
+
+  // Valores fora do padrão do formulário (1 rodada, 2 jogadores): provam a fiação dos dois campos.
+  const id = await criarBatalha(ana, url, roomId, { rodadas: 2, jogadores: 3 });
+  const lobby = await detalheDaBatalha(ana, id);
+  assert.deepEqual(
+    [lobby.status, lobby.rounds, lobby.max_players, lobby.entry_price, lobby.case.name, lobby.creator],
+    ["lobby", 2, 3, 2000, CAIXA, dona],
+  );
+  await ana.getByRole("heading", { name: `Batalha: ${CAIXA}`, level: 1 }).waitFor();
+  await ana.getByText(`Entrada de cada jogador: ${usd(2000)}`).waitFor();
+  await ana.getByText("1 de 3 jogadores", { exact: true }).waitFor();
+  await ana.getByText("Precisa de pelo menos 2 jogadores para iniciar.", { exact: true }).waitFor();
+  assert.equal(await ana.getByRole("button", { name: `Iniciar ${CAIXA}`, exact: true }).isDisabled(), true, "sozinha, a ana não inicia");
+  await foto(ana, "r18-lobby-da-ana");
+
+  // A bia chega pela seção "Batalhas" do grupo, que mostra o lobby como aberto, com 1 jogador.
+  await bia.goto(`${url}/grupos/${roomId}`);
+  const secao = bia.getByRole("region", { name: "Batalhas", exact: true });
+  await secao.getByText(`1 de 3 jogadores · Aberta · criada por ${dona}`, { exact: true }).waitFor();
+  await secao.getByRole("link", { name: CAIXA, exact: true }).click();
+  await bia.waitForURL(`**/batalhas/${id}`);
+  const [entrou] = await Promise.all([
+    bia.waitForResponse((r) => r.url().endsWith(`/api/v1/battles/${id}/join/`) && r.request().method() === "POST"),
+    bia.getByRole("button", { name: "Entrar", exact: true }).click(),
+  ]);
+  assert.equal(entrou.status(), 200);
+  await bia.getByText("2 de 3 jogadores", { exact: true }).waitFor();
+  await bia.getByRole("button", { name: `Sair ${CAIXA}`, exact: true }).waitFor();
+  await foto(bia, "r18-bia-no-lobby");
+
+  assert.equal(await saldoDaApi(ana), 2500, "criar não cobra");
+  assert.equal(await saldoDaApi(bia), 2500, "entrar não cobra");
+
+  await ana.reload();
+  await ana.getByText("2 de 3 jogadores", { exact: true }).waitFor();
+  await ana.getByText(`Iniciar cobra ${usd(2000)} de cada um dos 2 jogadores.`).waitFor();
+  const iniciada = await iniciarBatalha(ana, id);
+  assert.equal(iniciada.status(), 201);
+
+  // A bia não clica em nada nem recarrega: a virada tem de chegar à tela dela em até 25 s (o polling do lobby é de 10 s; o teste não
+  // separa o polling de outra causa, como o foco da janela).
+  await bia.getByText("Status: Finalizada", { exact: true }).waitFor({ timeout: 25_000 });
+  await ana.getByText("Status: Finalizada", { exact: true }).waitFor();
+
+  const final = await detalheDaBatalha(bia, id);
+  const jogadores = [dona, convidada];
+  assert.equal(final.status, "resolved");
+  assert.ok(jogadores.includes(final.winner), `o vencedor é um dos dois: ${final.winner}`);
+  const perdedor = jogadores.find((j) => j !== final.winner);
+  assert.equal(final.results.length, 4, "2 jogadores x 2 rodadas");
+  // Preços da semente (`semente.py`), não os que o servidor devolve: o `value` gravado tem de ser o `reference_price` da skin sorteada.
+  const PRECO_DA_SEMENTE = { "Rifle Brasa de Teste": 500, "Faca Lâmina de Teste": 1000 };
+  for (const r of final.results) {
+    const nome = `${r.skin.weapon} ${r.skin.name}`;
+    assert.ok(DROPS.includes(nome), `a rodada saiu de um drop da caixa: ${nome}`);
+    assert.equal(r.value, PRECO_DA_SEMENTE[nome], `o valor da rodada é o preço de ${nome}`);
+  }
+  const totais = Object.fromEntries(
+    jogadores.map((j) => [j, final.results.filter((r) => r.username === j).reduce((soma, r) => soma + r.value, 0)]),
+  );
+  assert.deepEqual(final.players.map((p) => [p.username, p.total]).sort(), jogadores.map((j) => [j, totais[j]]).sort(), "o total do servidor é a soma das rodadas");
+  const empate = totais[dona] === totais[convidada];
+  assert.equal(final.tiebreak_roll !== null, empate, "só há sorteio de desempate quando os totais são iguais");
+  if (!empate) assert.equal(final.winner, totais[dona] > totais[convidada] ? dona : convidada, "sem empate, vence o maior total");
+
+  // A tela da bia (que não clicou em Iniciar) mostra o que o servidor devolveu.
+  await bia.getByText(`Vencedor: ${final.winner}`, { exact: true }).waitFor();
+  await bia.getByRole("heading", { name: "Resultado", level: 2 }).waitFor();
+  for (const j of jogadores) {
+    // O total é procurado DENTRO do bloco do jogador: com os dois totais iguais (empate, ~42% das execuções) o texto aparece 2 vezes
+    // na página e o seletor solto violaria o modo estrito do Playwright.
+    const cabecalho = bia.getByRole("heading", { name: j, level: 3, exact: true });
+    await cabecalho.waitFor();
+    await cabecalho.locator("xpath=..").getByText(`Soma dos itens sorteados: ${usd(totais[j])}`).waitFor();
+    const itens = bia.getByRole("list", { name: `Rodadas de ${j}` }).getByRole("listitem");
+    const dele = final.results.filter((r) => r.username === j).sort((a, b) => a.round_number - b.round_number);
+    assert.equal(await itens.count(), 2, `duas rodadas de ${j}`);
+    for (const [k, r] of dele.entries()) {
+      const linha = await textoDe(itens.nth(k));
+      assert.ok(linha.startsWith(`Rodada ${r.round_number} `), linha);
+      assert.ok(linha.includes(`${r.skin.weapon} ${r.skin.name} (${r.skin.rarity})`), linha);
+      assert.ok(linha.includes(`Valor de referência: ${usd(r.value)}`), linha);
+      // O float é sorteado por rodada: distingue a rodada de um jogador da de outro mesmo quando os dois tiraram a mesma skin.
+      assert.ok(linha.includes(`Float: ${r.float_value}`), linha);
+    }
+  }
+  assert.equal(
+    await bia.getByText("Empate no total: o vencedor foi sorteado entre os líderes.", { exact: true }).count(),
+    empate ? 1 : 0,
+    "a frase de desempate só aparece com `tiebreak_roll`",
+  );
+  await bia.getByText("Todos os itens sorteados foram para o inventário do vencedor.", { exact: true }).waitFor();
+  await foto(bia, "r18-resultado");
+
+  // Dinheiro: cada um pagou US$ 20,00 (25 - 20); o prêmio são os itens, não saldo.
+  for (const [page, quem] of [[ana, dona], [bia, convidada]]) {
+    assert.equal(await saldoDaApi(page), 500, `${quem} pagou a entrada`);
+    const entradas = (await extratoDaApi(page)).filter((t) => t.kind === "battle_entry");
+    assert.equal(entradas.length, 1, `${quem} tem exatamente um lançamento de entrada`);
+    assert.equal(entradas[0].amount, -2000);
+    assert.equal(entradas[0].balance_after, 500);
+  }
+  // A carteira da bia mostra o saldo e a linha do extrato. Não prova a invalidação do cache na virada (a leitura refaz ao montar de
+  // qualquer jeito); quem cobre isso é o teste de `BatalhaPage`.
+  await link(bia, "Carteira").click();
+  await bia.getByTestId("saldo").filter({ hasText: usd(500) }).waitFor();
+  await bia.getByText("Entrada em batalha").first().waitFor();
+
+  // Os 4 itens são do vencedor; o perdedor fica sem nenhum.
+  const doVencedor = final.winner === dona ? ana : bia;
+  const doPerdedor = final.winner === dona ? bia : ana;
+  const doVencedorInv = await inventario(doVencedor);
+  assert.equal(doVencedorInv.count, 4, "o vencedor leva os itens das 4 rodadas");
+  assert.deepEqual(nomesDoInventario(doVencedorInv).sort(), final.results.map((r) => r.skin.name).sort(), "e são as skins sorteadas");
+  assert.equal((await inventario(doPerdedor)).count, 0, `${perdedor} não recebe item`);
+
+  await ana.goto(`${url}/grupos/${roomId}`);
+  await ana
+    .getByRole("region", { name: "Batalhas", exact: true })
+    .getByText(`2 de 3 jogadores · Finalizada · criada por ${dona} · vencedor ${final.winner}`, { exact: true })
+    .waitFor();
+});
+
+jornada("R19: quando a bia não tem saldo a batalha não começa (422 insufficient_funds, lobby aberto, ninguém é cobrado); só o criador inicia; cancelar fecha o lobby; quem é de fora não a vê", async ({ novoJogador, url }) => {
+  const dona = novoNome();
+  const convidada = novoNome();
+  const ana = await novoJogador(dona);
+  const bia = await novoJogador(convidada);
+  const caio = await novoJogador(novoNome());
+  const roomId = await criarGrupo(ana, url, "Grupo das recusas");
+  const codigo = await gerarConvite(ana, "7", "10");
+  assert.equal((await entrarPorCodigo(bia, url, codigo)).status(), 200, "premissa: a bia está no grupo");
+
+  // 2 rodadas custam US$ 20,00 por jogador. A ana tem US$ 25,00 e paga; a bia gasta US$ 20,00 em duas caixas e fica com US$ 5,00. Só
+  // um dos dois falta saldo, então "nada foi cobrado" prova que a recusa veio antes de debitar quem podia pagar.
+  const lista = await chamarApi(bia, "GET", "/api/v1/cases/");
+  assert.equal(lista.status, 200);
+  const caixaId = lista.corpo.results.find((c) => c.name === CAIXA)?.id;
+  assert.ok(caixaId, "premissa: a caixa semeada está à venda");
+  for (let i = 0; i < 2; i++) assert.equal((await chamarApi(bia, "POST", `/api/v1/cases/${caixaId}/open/`)).status, 201);
+  assert.equal(await saldoDaApi(bia), 500, "premissa: a bia ficou com US$ 5,00");
+  assert.equal(await saldoDaApi(ana), 2500, "premissa: a ana tem US$ 25,00");
+
+  const id = await criarBatalha(ana, url, roomId, { rodadas: 2, jogadores: 2 });
+  assert.equal((await entrarNaBatalha(bia, url, id)).status(), 200);
+  await bia.getByText("2 de 2 jogadores", { exact: true }).waitFor();
+  await ana.reload();
+  await ana.getByText(`Entrada de cada jogador: ${usd(2000)}`).waitFor();
+  await ana.getByText("2 de 2 jogadores", { exact: true }).waitFor();
+
+  // (a) Saldo insuficiente: o servidor recusa antes de cobrar e a tela diz que o lobby continua aberto.
+  const semSaldo = await iniciarBatalha(ana, id);
+  assert.equal(semSaldo.status(), 422);
+  assert.equal((await semSaldo.json()).code, "insufficient_funds");
+  await ana.getByRole("alert").filter({ hasText: "A batalha não começou: falta saldo para a entrada." }).waitFor();
+  await ana.getByText("O lobby continua aberto, sem cobrança. Tente de novo quando todos tiverem saldo, ou cancele.", { exact: true }).waitFor();
+  await foto(ana, "r19-sem-saldo");
+  assert.equal((await detalheDaBatalha(ana, id)).status, "lobby", "a batalha segue aberta");
+  assert.equal(await saldoDaApi(ana), 2500, "nada foi cobrado da ana, que tinha saldo para pagar");
+  assert.equal(await saldoDaApi(bia), 500, "nada foi cobrado da bia");
+  for (const [page, quem] of [[ana, dona], [bia, convidada]]) {
+    assert.equal((await extratoDaApi(page)).filter((t) => t.kind === "battle_entry").length, 0, `${quem}: nenhuma entrada no extrato`);
+  }
+
+  // (b) A bia, que não criou a batalha, não a inicia (403; a checagem do criador vem antes da de saldo).
+  const dela = await chamarApi(bia, "POST", `/api/v1/battles/${id}/start/`);
+  assert.equal(dela.status, 403);
+  assert.equal(dela.corpo.code, "not_battle_creator");
+
+  // (d) Quem não é do grupo recebe 404 e a tela não confirma que a batalha existe.
+  const deFora = await chamarApi(caio, "GET", `/api/v1/battles/${id}/`);
+  assert.equal(deFora.status, 404);
+  assert.equal(deFora.corpo.code, "battle_not_found");
+  const inexistente = await chamarApi(caio, "GET", `/api/v1/battles/${randomUUID()}/`);
+  assert.deepEqual([inexistente.status, inexistente.corpo], [deFora.status, deFora.corpo], "o 404 é igual ao de uma batalha que não existe");
+  await caio.goto(`${url}/batalhas/${id}`);
+  await caio.getByRole("alert").filter({ hasText: "Não foi possível abrir esta batalha. Confira se você ainda faz parte do grupo." }).waitFor();
+
+  // (c) Cancelar pelo criador: 204 e a tela diz "Batalha cancelada.". Depois, o servidor recusa por causa do STATUS: a própria ana não
+  // inicia mais e a bia (membro e jogadora) não entra de novo; as duas recusas vêm antes de qualquer outra regra.
+  await ana.getByRole("button", { name: `Cancelar lobby ${CAIXA}`, exact: true }).click();
+  const [cancelada] = await Promise.all([
+    ana.waitForResponse((r) => r.url().endsWith(`/api/v1/battles/${id}/cancel/`) && r.request().method() === "POST"),
+    ana.getByRole("button", { name: `Confirmar Cancelar lobby ${CAIXA}`, exact: true }).click(),
+  ]);
+  assert.equal(cancelada.status(), 204);
+  await ana.getByText("Batalha cancelada.", { exact: true }).waitFor();
+  assert.equal((await detalheDaBatalha(ana, id)).status, "cancelled");
+  const iniciarDepois = await chamarApi(ana, "POST", `/api/v1/battles/${id}/start/`);
+  assert.deepEqual([iniciarDepois.status, iniciarDepois.corpo.code], [409, "battle_not_in_lobby"]);
+  const entrarDepois = await chamarApi(bia, "POST", `/api/v1/battles/${id}/join/`);
+  assert.deepEqual([entrarDepois.status, entrarDepois.corpo.code], [409, "battle_not_in_lobby"]);
+  assert.equal(await saldoDaApi(ana), 2500);
+  assert.equal(await saldoDaApi(bia), 500);
+  await ana.goto(`${url}/grupos/${roomId}`);
+  await ana
+    .getByRole("region", { name: "Batalhas", exact: true })
+    .getByText(`2 de 2 jogadores · Cancelada · criada por ${dona}`, { exact: true })
+    .waitFor();
+});
