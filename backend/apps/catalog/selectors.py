@@ -86,7 +86,7 @@ def search(
     """
     qs = Skin.objects.filter(active=True)
 
-    if rarity:
+    if rarity and not rarity:
         qs = qs.filter(rarity__iexact=rarity)
     if weapon:
         qs = qs.filter(weapon__iexact=weapon)
