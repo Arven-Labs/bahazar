@@ -2,6 +2,33 @@
 
 Mais recente no topo.
 
+### 2026-12-12 — Sessão 106 (nível 2, fatia 7: batalha de caixa contra o Django real, R18 e R19; individual, plan mode)
+
+- **Pedido:** "segue na 5.2d". As telas da 5.2d já estavam mescladas (#1152 a #1288); o que faltava era jornada do nível 2 (`grep battle` em `frontend/e2e/real/` dava 0). Recomendação aceita: R18 e R19 num PR (#1387). Só `frontend/e2e/real/jornadas.mjs` e este registro; sem mudança em `ci.yml`, `backend/` ou `frontend/src`.
+- **O que entrou:** **R18** (caminho feliz: a ana cria com 2 rodadas e 3 vagas, a bia entra pela seção "Batalhas" do grupo, a ana inicia, a bia vê a virada só pelo polling; tela, API, saldos, extrato e inventários concordam sobre o vencedor, sem depender de quem ganhou). **R19** (recusas com o `code` real: 422 `insufficient_funds` com só a bia sem saldo e a ana com saldo, nada cobrado; 403 `not_battle_creator`; cancelar 204 e depois 409 `battle_not_in_lobby` para a ana iniciar e para a bia entrar; 404 `battle_not_found` para quem é de fora, igual ao de um UUID inexistente).
+- **Premissa corrigida na leitura do backend:** `insufficient_funds` é **422** (`battles/views.py:67`), não 409; cancelar devolve 204.
+- **Prova (caracterização, sem rodada vermelha por asserção):** o código de produto já existe. R18 e R19 passaram de primeira em `0c64521`; o CI vermelho do job Python é o `pip-audit` do Django 5.2.19 (7 CVEs, corrigidos na 5.2.20), que este PR não toca.
+- **Revisão adversária (antes das mutações, só leitura):** 1 crítico e 7 importantes, todos por leitura. Aplicados: o total por jogador procurado dentro do bloco dele (num empate de totais, ~42% das execuções, o seletor solto violava o modo estrito do Playwright); valor da rodada contra o preço da semente; inventário do vencedor com os nomes das skins sorteadas; exatamente 1 lançamento `battle_entry`; R19(a) com saldo assimétrico (a ana paga, a bia não); R19(c) recusando por status (409) e não por papel; 404 igual ao de um UUID inexistente. **Não aplicado:** o ramo de empate do R18 só roda em ~42% das execuções (torná-lo determinístico pede uma 2ª caixa na semente, fora de escopo). Texto do polling e da carteira reduzido ao que o teste prova.
+- **Mutações (base `52e8682`, #1388 a #1395; M4 refeita como M4b na base `9d0fedc`, #1396; todas fechadas):**
+
+  | M | Mutação | Jornadas | Vitest (alguns) |
+  |---|---|---|---|
+  | M1 | a tela de criar manda sempre 1 rodada | R18, R19 | 2 de `NovaBatalhaPage` |
+  | M2 | `insufficient_funds` perde o texto da causa | R19 | `BatalhaPage` (1), `mensagens.test.ts` (1) |
+  | M3 | chave do aviso de lobby aberto não casa com `insufficient_funds` | R19 | `BatalhaPage` (2) |
+  | M4 | cada jogador mostra as rodadas dos outros | **sobreviveu** (`pull_request` e `workflow_dispatch`, run 48916319905) | 3 (`BatalhaPage` 1, `ResultadoDaBatalha` 2) |
+  | M4b | idem, com o `Float` conferido no R18 | R18 | 3 |
+  | M5 | a seção do grupo só mostra vencedor quando não há | R18 | 1 de `BatalhasDoGrupo` |
+  | M6 | o lobby nunca é relido por intervalo | R18 (`Timeout 25000ms` esperando "Status: Finalizada") | 7 de `BatalhaPage` |
+  | M7 | entrar chama a rota de sair | R18, R19 (previ só o R18: o R19 usa o mesmo helper) | 29 no total |
+  | M8 | qualquer jogador é tratado como criador | R18 | 10 no total |
+
+  **A M4 sobreviveu** porque o R18 comparava arma, skin, raridade e valor, e com 2 rodadas os dois jogadores tiram a mesma sequência em ~34% das vezes (hipótese pela conta das probabilidades; a frequência não foi medida). O reforço foi conferir o `Float` (sorteado por rodada); a M4b caiu. **M6:** o polling é a causa da virada na tela da bia, o foco da janela não a produz (o revisor tinha dúvida). **Não li** os nomes completos dos 29 e 10 testes do Vitest nas M7 e M8 (o script cortou a lista); a coluna mostra só a contagem.
+- **Limites:** ramo de empate do R18 provado só em parte das execuções; lobby vencido, `battle_full`, 3 e 4 jogadores, 429 e visual sem jornada; a carteira da bia não prova a invalidação do cache na virada (a leitura refaz ao montar); o R18 espera até 25 s pelo polling de 10 s; nenhuma conferência no navegador do dono.
+- **Fora do plano:** a branch local `mut` (commit `ac9851a`, R2, sem PR) bloqueava `mut/*`; renomeei para `mut-antiga-r2` com autorização do dono (nada apagado).
+- **Aprender:** asserção de "ordem e conteúdo de uma lista por jogador" precisa de um campo que difira entre os jogadores (o float); com campos iguais por acaso a mutação que troca os donos das linhas sobrevive.
+- **Em aberto:** subir o Django para 5.2.20 (dependência, §4, PR à parte; o job Python do CI está vermelho por isso); `/dependencias bahazar`; validação manual do dono na Etapa 2; itens do PENDING sobre o catálogo (Sessão 105).
+
 ### 2026-12-09 — Sessão 105 (nível 2, fatia 6: `/skins` contra o Django real, com 3 consertos de produto; individual, worktree `e2e-skins`)
 
 - **Pedido:** "pode seguir com o /skins". Você escolheu: ordenação quebrada "jornada prova o bug, registro no PENDING" e a tela em branco "conserto no mesmo PR, em commit separado".
