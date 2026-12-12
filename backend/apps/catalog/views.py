@@ -110,7 +110,7 @@ class FacetsViewSet(ReadOnlyModelViewSet):
     http_method_names = ["get", "head", "options"]
     pagination_class = None  # sem paginação
     throttle_classes = [ScopedRateThrottle]
-    throttle_scope = "catalog_read"  # o mesmo balde da lista e do detalhe
+    throttle_scope = ""  # o mesmo balde da lista e do detalhe
 
     def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         """Valores únicos respeitando os mesmos filtros da listagem."""
