@@ -1045,7 +1045,8 @@ jornada("R18: criar, entrar e iniciar a batalha com 2 jogadores; a tela, o servi
   const iniciada = await iniciarBatalha(ana, id);
   assert.equal(iniciada.status(), 201);
 
-  // A bia não clica em nada: só o polling do lobby (10 s) a faz ver a virada.
+  // A bia não clica em nada nem recarrega: a virada tem de chegar à tela dela em até 25 s (o polling do lobby é de 10 s; o teste não
+  // separa o polling de outra causa, como o foco da janela).
   await bia.getByText("Status: Finalizada", { exact: true }).waitFor({ timeout: 25_000 });
   await ana.getByText("Status: Finalizada", { exact: true }).waitFor();
 
@@ -1055,8 +1056,12 @@ jornada("R18: criar, entrar e iniciar a batalha com 2 jogadores; a tela, o servi
   assert.ok(jogadores.includes(final.winner), `o vencedor é um dos dois: ${final.winner}`);
   const perdedor = jogadores.find((j) => j !== final.winner);
   assert.equal(final.results.length, 4, "2 jogadores x 2 rodadas");
+  // Preços da semente (`semente.py`), não os que o servidor devolve: o `value` gravado tem de ser o `reference_price` da skin sorteada.
+  const PRECO_DA_SEMENTE = { "Rifle Brasa de Teste": 500, "Faca Lâmina de Teste": 1000 };
   for (const r of final.results) {
-    assert.ok(DROPS.includes(`${r.skin.weapon} ${r.skin.name}`), `a rodada saiu de um drop da caixa: ${r.skin.name}`);
+    const nome = `${r.skin.weapon} ${r.skin.name}`;
+    assert.ok(DROPS.includes(nome), `a rodada saiu de um drop da caixa: ${nome}`);
+    assert.equal(r.value, PRECO_DA_SEMENTE[nome], `o valor da rodada é o preço de ${nome}`);
   }
   const totais = Object.fromEntries(
     jogadores.map((j) => [j, final.results.filter((r) => r.username === j).reduce((soma, r) => soma + r.value, 0)]),
@@ -1070,14 +1075,17 @@ jornada("R18: criar, entrar e iniciar a batalha com 2 jogadores; a tela, o servi
   await bia.getByText(`Vencedor: ${final.winner}`, { exact: true }).waitFor();
   await bia.getByRole("heading", { name: "Resultado", level: 2 }).waitFor();
   for (const j of jogadores) {
-    await bia.getByRole("heading", { name: j, level: 3 }).waitFor();
-    await bia.getByText(`Soma dos itens sorteados: ${usd(totais[j])}`).waitFor();
+    // O total é procurado DENTRO do bloco do jogador: com os dois totais iguais (empate, ~42% das execuções) o texto aparece 2 vezes
+    // na página e o seletor solto violaria o modo estrito do Playwright.
+    const cabecalho = bia.getByRole("heading", { name: j, level: 3, exact: true });
+    await cabecalho.waitFor();
+    await cabecalho.locator("xpath=..").getByText(`Soma dos itens sorteados: ${usd(totais[j])}`).waitFor();
     const itens = bia.getByRole("list", { name: `Rodadas de ${j}` }).getByRole("listitem");
     const dele = final.results.filter((r) => r.username === j).sort((a, b) => a.round_number - b.round_number);
     assert.equal(await itens.count(), 2, `duas rodadas de ${j}`);
     for (const [k, r] of dele.entries()) {
       const linha = await textoDe(itens.nth(k));
-      assert.ok(linha.includes(`Rodada ${r.round_number}`), linha);
+      assert.ok(linha.startsWith(`Rodada ${r.round_number} `), linha);
       assert.ok(linha.includes(`${r.skin.weapon} ${r.skin.name} (${r.skin.rarity})`), linha);
       assert.ok(linha.includes(`Valor de referência: ${usd(r.value)}`), linha);
     }
@@ -1093,12 +1101,13 @@ jornada("R18: criar, entrar e iniciar a batalha com 2 jogadores; a tela, o servi
   // Dinheiro: cada um pagou US$ 20,00 (25 - 20); o prêmio são os itens, não saldo.
   for (const [page, quem] of [[ana, dona], [bia, convidada]]) {
     assert.equal(await saldoDaApi(page), 500, `${quem} pagou a entrada`);
-    const entrada = (await extratoDaApi(page)).find((t) => t.kind === "battle_entry");
-    assert.ok(entrada, `${quem} tem o lançamento da entrada`);
-    assert.equal(entrada.amount, -2000);
-    assert.equal(entrada.balance_after, 500);
+    const entradas = (await extratoDaApi(page)).filter((t) => t.kind === "battle_entry");
+    assert.equal(entradas.length, 1, `${quem} tem exatamente um lançamento de entrada`);
+    assert.equal(entradas[0].amount, -2000);
+    assert.equal(entradas[0].balance_after, 500);
   }
-  // O saldo da bia aparece certo ao ir à carteira pelo menu (sem recarregar a página).
+  // A carteira da bia mostra o saldo e a linha do extrato. Não prova a invalidação do cache na virada (a leitura refaz ao montar de
+  // qualquer jeito); quem cobre isso é o teste de `BatalhaPage`.
   await link(bia, "Carteira").click();
   await bia.getByTestId("saldo").filter({ hasText: usd(500) }).waitFor();
   await bia.getByText("Entrada em batalha").first().waitFor();
@@ -1106,7 +1115,9 @@ jornada("R18: criar, entrar e iniciar a batalha com 2 jogadores; a tela, o servi
   // Os 4 itens são do vencedor; o perdedor fica sem nenhum.
   const doVencedor = final.winner === dona ? ana : bia;
   const doPerdedor = final.winner === dona ? bia : ana;
-  assert.equal((await inventario(doVencedor)).count, 4, "o vencedor leva os itens das 4 rodadas");
+  const doVencedorInv = await inventario(doVencedor);
+  assert.equal(doVencedorInv.count, 4, "o vencedor leva os itens das 4 rodadas");
+  assert.deepEqual(nomesDoInventario(doVencedorInv).sort(), final.results.map((r) => r.skin.name).sort(), "e são as skins sorteadas");
   assert.equal((await inventario(doPerdedor)).count, 0, `${perdedor} não recebe item`);
 
   await ana.goto(`${url}/grupos/${roomId}`);
@@ -1116,7 +1127,7 @@ jornada("R18: criar, entrar e iniciar a batalha com 2 jogadores; a tela, o servi
     .waitFor();
 });
 
-jornada("R19: sem saldo a batalha não começa (422 insufficient_funds, lobby aberto, nada cobrado); só o criador inicia; cancelar encerra; quem é de fora não a vê", async ({ novoJogador, url }) => {
+jornada("R19: quando a bia não tem saldo a batalha não começa (422 insufficient_funds, lobby aberto, ninguém é cobrado); só o criador inicia; cancelar fecha o lobby; quem é de fora não a vê", async ({ novoJogador, url }) => {
   const dona = novoNome();
   const convidada = novoNome();
   const ana = await novoJogador(dona);
@@ -1126,12 +1137,21 @@ jornada("R19: sem saldo a batalha não começa (422 insufficient_funds, lobby ab
   const codigo = await gerarConvite(ana, "7", "10");
   assert.equal((await entrarPorCodigo(bia, url, codigo)).status(), 200, "premissa: a bia está no grupo");
 
-  // 5 rodadas custam US$ 50,00 por jogador, mais que os US$ 25,00 de cada um.
-  const id = await criarBatalha(ana, url, roomId, { rodadas: 5, jogadores: 2 });
+  // 2 rodadas custam US$ 20,00 por jogador. A ana tem US$ 25,00 e paga; a bia gasta US$ 20,00 em duas caixas e fica com US$ 5,00. Só
+  // um dos dois falta saldo, então "nada foi cobrado" prova que a recusa veio antes de debitar quem podia pagar.
+  const lista = await chamarApi(bia, "GET", "/api/v1/cases/");
+  assert.equal(lista.status, 200);
+  const caixaId = lista.corpo.results.find((c) => c.name === CAIXA)?.id;
+  assert.ok(caixaId, "premissa: a caixa semeada está à venda");
+  for (let i = 0; i < 2; i++) assert.equal((await chamarApi(bia, "POST", `/api/v1/cases/${caixaId}/open/`)).status, 201);
+  assert.equal(await saldoDaApi(bia), 500, "premissa: a bia ficou com US$ 5,00");
+  assert.equal(await saldoDaApi(ana), 2500, "premissa: a ana tem US$ 25,00");
+
+  const id = await criarBatalha(ana, url, roomId, { rodadas: 2, jogadores: 2 });
   assert.equal((await entrarNaBatalha(bia, url, id)).status(), 200);
   await bia.getByText("2 de 2 jogadores", { exact: true }).waitFor();
   await ana.reload();
-  await ana.getByText(`Entrada de cada jogador: ${usd(5000)}`).waitFor();
+  await ana.getByText(`Entrada de cada jogador: ${usd(2000)}`).waitFor();
   await ana.getByText("2 de 2 jogadores", { exact: true }).waitFor();
 
   // (a) Saldo insuficiente: o servidor recusa antes de cobrar e a tela diz que o lobby continua aberto.
@@ -1142,9 +1162,11 @@ jornada("R19: sem saldo a batalha não começa (422 insufficient_funds, lobby ab
   await ana.getByText("O lobby continua aberto, sem cobrança. Tente de novo quando todos tiverem saldo, ou cancele.", { exact: true }).waitFor();
   await foto(ana, "r19-sem-saldo");
   assert.equal((await detalheDaBatalha(ana, id)).status, "lobby", "a batalha segue aberta");
-  assert.equal(await saldoDaApi(ana), 2500, "nada foi cobrado da ana");
-  assert.equal(await saldoDaApi(bia), 2500, "nada foi cobrado da bia");
-  assert.equal((await extratoDaApi(ana)).filter((t) => t.kind === "battle_entry").length, 0, "nenhuma entrada no extrato");
+  assert.equal(await saldoDaApi(ana), 2500, "nada foi cobrado da ana, que tinha saldo para pagar");
+  assert.equal(await saldoDaApi(bia), 500, "nada foi cobrado da bia");
+  for (const [page, quem] of [[ana, dona], [bia, convidada]]) {
+    assert.equal((await extratoDaApi(page)).filter((t) => t.kind === "battle_entry").length, 0, `${quem}: nenhuma entrada no extrato`);
+  }
 
   // (b) A bia, que não criou a batalha, não a inicia (403; a checagem do criador vem antes da de saldo).
   const dela = await chamarApi(bia, "POST", `/api/v1/battles/${id}/start/`);
@@ -1155,10 +1177,13 @@ jornada("R19: sem saldo a batalha não começa (422 insufficient_funds, lobby ab
   const deFora = await chamarApi(caio, "GET", `/api/v1/battles/${id}/`);
   assert.equal(deFora.status, 404);
   assert.equal(deFora.corpo.code, "battle_not_found");
+  const inexistente = await chamarApi(caio, "GET", `/api/v1/battles/${randomUUID()}/`);
+  assert.deepEqual([inexistente.status, inexistente.corpo], [deFora.status, deFora.corpo], "o 404 é igual ao de uma batalha que não existe");
   await caio.goto(`${url}/batalhas/${id}`);
   await caio.getByRole("alert").filter({ hasText: "Não foi possível abrir esta batalha. Confira se você ainda faz parte do grupo." }).waitFor();
 
-  // (c) Cancelar pelo criador: 204, a tela diz "Batalha cancelada.", e a bia não entra mais nem a inicia.
+  // (c) Cancelar pelo criador: 204 e a tela diz "Batalha cancelada.". Depois, o servidor recusa por causa do STATUS: a própria ana não
+  // inicia mais e a bia (membro e jogadora) não entra de novo; as duas recusas vêm antes de qualquer outra regra.
   await ana.getByRole("button", { name: `Cancelar lobby ${CAIXA}`, exact: true }).click();
   const [cancelada] = await Promise.all([
     ana.waitForResponse((r) => r.url().endsWith(`/api/v1/battles/${id}/cancel/`) && r.request().method() === "POST"),
@@ -1167,12 +1192,12 @@ jornada("R19: sem saldo a batalha não começa (422 insufficient_funds, lobby ab
   assert.equal(cancelada.status(), 204);
   await ana.getByText("Batalha cancelada.", { exact: true }).waitFor();
   assert.equal((await detalheDaBatalha(ana, id)).status, "cancelled");
-  const depois = await chamarApi(bia, "POST", `/api/v1/battles/${id}/start/`);
-  assert.equal(depois.status, 403, "a bia continua sem poder iniciar");
-  const tardia = await chamarApi(caio, "POST", `/api/v1/battles/${id}/join/`);
-  assert.equal(tardia.status, 404, "quem é de fora não entra");
+  const iniciarDepois = await chamarApi(ana, "POST", `/api/v1/battles/${id}/start/`);
+  assert.deepEqual([iniciarDepois.status, iniciarDepois.corpo.code], [409, "battle_not_in_lobby"]);
+  const entrarDepois = await chamarApi(bia, "POST", `/api/v1/battles/${id}/join/`);
+  assert.deepEqual([entrarDepois.status, entrarDepois.corpo.code], [409, "battle_not_in_lobby"]);
   assert.equal(await saldoDaApi(ana), 2500);
-  assert.equal(await saldoDaApi(bia), 2500);
+  assert.equal(await saldoDaApi(bia), 500);
   await ana.goto(`${url}/grupos/${roomId}`);
   await ana
     .getByRole("region", { name: "Batalhas", exact: true })
