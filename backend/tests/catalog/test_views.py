@@ -129,6 +129,11 @@ class TestSkinDetailView:
         assert resp.status_code == 404
         assert resp.json() == {"code": "not_found", "message": "Não encontrado."}
 
+    def test_retrieve_404_para_pk_que_nao_e_uuid(self) -> None:
+        resp = self.client.get(f"{CATALOG_URL}abc/")
+        assert resp.status_code == 404
+        assert resp.json() == {"code": "not_found", "message": "Não encontrado."}
+
     def test_retrieve_404_para_skin_inativa(self) -> None:
         inativa = _skin(name="Inativa", active=False)
         url = f"{CATALOG_URL}{inativa.id}/"
@@ -162,6 +167,49 @@ class TestFacetsView:
         assert data["rarity"] == ["Classified"]
         assert data["weapon"] == ["AK-47"]
         assert data["collection"] == ["Col A"]
+
+    @pytest.mark.parametrize(
+        ("params", "esperado"),
+        [
+            ({"collection": "Col B"}, (["Covert"], ["AWP"], ["Col B"])),
+            ({"q": "M4A4"}, (["Restricted"], ["M4A4"], ["Col A"])),
+            # A Faca (0.00-0.05) é a única que tem Factory New; as outras começam em 0.07.
+            ({"wear": "Factory New"}, (["Contraband"], ["Faca"], ["Col W"])),
+            # Com espaço depois da vírgula: sem o `strip`, " Minimal Wear" seria desconhecido e
+            # só a Faca (Factory New) apareceria.
+            (
+                {"wear": "Factory New, Minimal Wear"},
+                (
+                    ["Classified", "Contraband", "Covert", "Restricted"],
+                    ["AK-47", "AWP", "Faca", "M4A4"],
+                    ["Col A", "Col B", "Col W"],
+                ),
+            ),
+        ],
+    )
+    def test_facets_respeita_collection_q_e_wear(
+        self, params: dict[str, str], esperado: tuple[list[str], list[str], list[str]]
+    ) -> None:
+        _skin(
+            name="Faca | F",
+            weapon="Faca",
+            rarity="Contraband",
+            collection="Col W",
+            min_float=Decimal("0.00"),
+            max_float=Decimal("0.05"),
+        )
+
+        data = self.client.get(FACETS_URL, params).json()
+
+        assert (data["rarity"], data["weapon"], data["collection"]) == esperado
+
+    def test_facets_nao_listam_colecao_vazia(self) -> None:
+        _skin(name="Sem | Colecao", weapon="Sem", rarity="Mil-Spec", collection="")
+
+        data = self.client.get(FACETS_URL).json()
+
+        assert "Mil-Spec" in data["rarity"]  # premissa: a skin entrou nas facetas
+        assert data["collection"] == ["Col A", "Col B"]
 
     def test_facets_com_filtro_que_nao_combina_retorna_listas_vazias(self) -> None:
         resp = self.client.get(FACETS_URL, {"rarity": "Contraband"})

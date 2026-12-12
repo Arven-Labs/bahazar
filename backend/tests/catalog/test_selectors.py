@@ -145,11 +145,6 @@ class TestSearch:
         qs = selectors.search(wear=["Factory New", "Minimal Wear"])
         assert qs.count() == 4
 
-    def test_filtro_wear_battle_scarred_pega_quem_chega_ate_0_45(self) -> None:
-        # BS é [0.45, 1.00): as 5 skins têm max_float >= 0.45, inclusive a Asiimov (0.18-1.00).
-        qs = selectors.search(wear=["Battle-Scarred"])
-        assert qs.count() == 5
-
     # --- filtro q (icontains no name) ---
     def test_filtro_q_ak47_retorna_duas(self) -> None:
         qs = selectors.search(q="AK-47")
@@ -203,11 +198,13 @@ class TestSearch:
             selectors.search(ordering="invalido")
 
     def test_desempate_por_id(self) -> None:
-        # Mesmo nome, mesmo preço: o id desempata
-        _skin(name="AK-47 | Teste", reference_price=1000)
-        _skin(name="AK-47 | Teste", reference_price=1000)
+        # Mesmo nome, mesmo preço: o id desempata. Com 12 skins iguais, a ordem de inserção
+        # coincidir por acaso com a ordem dos ids UUID é 1 chance em 12! (com 2 era 50%).
+        for _ in range(12):
+            _skin(name="AK-47 | Teste", reference_price=1000)
         qs = selectors.search(ordering="name")
         ids = [s.id for s in qs if s.name == "AK-47 | Teste"]
+        assert len(ids) == 12
         assert ids == sorted(ids)
 
     # --- paginação não é responsabilidade do selector ---
@@ -251,31 +248,30 @@ class TestFacets:
 
 
 class TestOrdenacaoDecrescente:
-    """`-campo` inverte a ordem de cada campo permitido, não só a do preço."""
+    """Cada campo permitido ordena pelo SEU campo, e `-campo` inverte.
+
+    O cenário dá quatro ordens diferentes entre si (o nome NÃO começa pela arma), com as listas
+    esperadas escritas à mão: nem a collation do banco nem outro campo as reproduz por acaso.
+    """
 
     @pytest.fixture(autouse=True)
     def _cenario(self) -> None:
-        _skin(name="AK-47 | A", weapon="AK-47", rarity="Classified", reference_price=300)
-        _skin(name="M4A4 | B", weapon="M4A4", rarity="Restricted", reference_price=100)
-        _skin(name="AWP | C", weapon="AWP", rarity="Covert", reference_price=200)
+        _skin(name="Zeta", weapon="AK-47", rarity="Covert", reference_price=200)
+        _skin(name="Alfa", weapon="M4A4", rarity="Classified", reference_price=300)
+        _skin(name="Meio", weapon="AWP", rarity="Restricted", reference_price=100)
 
     @pytest.mark.parametrize(
-        ("ordering", "campo"),
+        ("ordering", "nomes"),
         [
-            ("-name", "name"),
-            ("-weapon", "weapon"),
-            ("-rarity", "rarity"),
-            ("-price", "reference_price"),
+            ("name", ["Alfa", "Meio", "Zeta"]),
+            ("weapon", ["Zeta", "Meio", "Alfa"]),  # AK-47, AWP, M4A4
+            ("rarity", ["Alfa", "Zeta", "Meio"]),  # Classified, Covert, Restricted
+            ("price", ["Meio", "Zeta", "Alfa"]),  # 100, 200, 300
         ],
     )
-    def test_prefixo_menos_inverte_a_ordem(self, ordering: str, campo: str) -> None:
-        crescente = [
-            getattr(s, campo) for s in selectors.search(ordering=ordering.removeprefix("-"))
-        ]
-        decrescente = [getattr(s, campo) for s in selectors.search(ordering=ordering)]
-
-        assert crescente == sorted(crescente)  # premissa: a ordem crescente é a esperada
-        assert decrescente == crescente[::-1]
+    def test_cada_campo_ordena_pelo_proprio_campo(self, ordering: str, nomes: list[str]) -> None:
+        assert [s.name for s in selectors.search(ordering=ordering)] == nomes
+        assert [s.name for s in selectors.search(ordering=f"-{ordering}")] == nomes[::-1]
 
 
 class TestLimitesDoDesgaste:
@@ -296,6 +292,11 @@ class TestLimitesDoDesgaste:
             ("0.15", "0.20", "Field-Tested", True),
             ("0.38", "0.40", "Field-Tested", False),  # min == fim do FT: fora
             ("0.38", "0.40", "Well-Worn", True),
+            ("0.00", "0.15", "Field-Tested", True),  # max == início do FT: entra
+            ("0.00", "0.149999999", "Field-Tested", False),  # max logo abaixo do início do FT
+            ("0.00", "0.38", "Well-Worn", True),  # max == início do WW: entra
+            ("0.00", "0.379999999", "Well-Worn", False),  # max logo abaixo do início do WW
+            ("0.00", "0.45", "Battle-Scarred", True),  # max == início do BS: entra
             ("0.45", "1.00", "Well-Worn", False),  # min == fim do WW: fora
             ("0.45", "1.00", "Battle-Scarred", True),
             ("0.00", "0.449999999", "Battle-Scarred", False),  # max logo abaixo do início do BS
@@ -310,6 +311,29 @@ class TestLimitesDoDesgaste:
         _skin()
         assert selectors.search(wear=["Inventado"]).count() == 0
 
-    def test_desgaste_desconhecido_ao_lado_de_um_valido_e_ignorado(self) -> None:
+    @pytest.mark.parametrize(
+        "desgastes", [["Factory New", "Inventado"], ["Inventado", "Factory New"]]
+    )
+    def test_desgaste_desconhecido_ao_lado_de_um_valido_e_ignorado(
+        self, desgastes: list[str]
+    ) -> None:
         _skin(min_float=Decimal("0.00"), max_float=Decimal("0.05"))
-        assert selectors.search(wear=["Factory New", "Inventado"]).count() == 1
+        assert selectors.search(wear=desgastes).count() == 1
+
+    @pytest.mark.parametrize(
+        ("desgastes", "esperadas"),
+        [
+            (["Factory New"], {"so-fn"}),
+            (["Field-Tested"], {"so-ft"}),
+            (["Factory New", "Field-Tested"], {"so-fn", "so-ft"}),
+            (["Field-Tested", "Factory New"], {"so-fn", "so-ft"}),  # a ordem não importa
+            (["Battle-Scarred"], {"so-bs"}),
+        ],
+    )
+    def test_varios_desgastes_sao_uniao(self, desgastes: list[str], esperadas: set[str]) -> None:
+        # Cada skin tem UM só desgaste: quem vale só o último ou só o primeiro da lista não passa.
+        _skin(name="so-fn", min_float=Decimal("0.00"), max_float=Decimal("0.05"))
+        _skin(name="so-ft", min_float=Decimal("0.20"), max_float=Decimal("0.30"))
+        _skin(name="so-bs", min_float=Decimal("0.50"), max_float=Decimal("0.90"))
+
+        assert {s.name for s in selectors.search(wear=desgastes)} == esperadas

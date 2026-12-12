@@ -109,16 +109,9 @@ def facets(
     q: str | None = None,
 ) -> dict[str, list[str]]:
     """Valores únicos para selects do frontend, respeitando filtros ativos."""
-    qs = search(
-        rarity=rarity,
-        weapon=weapon,
-        collection=collection,
-        wear=wear,
-        q=q,
-        ordering="name",  # ordem estável para facetas
-    )
+    qs = search(rarity=rarity, weapon=weapon, collection=collection, wear=wear, q=q)
     # `order_by` limpo: o `order_by("name", "id")` da busca entraria no SELECT DISTINCT e o mesmo
-    # valor voltaria uma vez por skin.
+    # valor voltaria uma vez por skin. A ordem das facetas vem do `sorted()` abaixo.
     qs = qs.order_by()
     return {
         "rarity": sorted(qs.values_list("rarity", flat=True).distinct()),
