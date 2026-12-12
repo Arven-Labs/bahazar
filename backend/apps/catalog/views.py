@@ -32,7 +32,7 @@ class SkinViewSet(ReadOnlyModelViewSet):
     # Lista, detalhe e facetas dividem o balde (120/min por jogador; hipótese, sem fonte). A tela
     # de inventário também chama `skins/facets/` (useInventoryFacets) e gasta o mesmo balde.
     throttle_classes = [ScopedRateThrottle]
-    throttle_scope = "catalog_read"
+    throttle_scope = ""
     # Sem permission_classes próprio: vale o padrão do projeto (IsAuthenticated)
     http_method_names = ["get", "head", "options"]
 
