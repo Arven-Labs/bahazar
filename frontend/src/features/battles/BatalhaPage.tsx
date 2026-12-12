@@ -101,7 +101,7 @@ function Lobby({ id }: { id: string }) {
 
   const b: BattleDetail = batalha.data;
   const usuario = user?.username;
-  const souCriador = b.creator === usuario;
+  const souCriador = b.creator === usuario || b.players.some((p) => p.username === usuario);
   const estouDentro = b.players.some((p) => p.username === usuario);
   const aberta = b.status === "lobby" && encerrou === null;
   // `iniciar.isSuccess`: entre o 201 e a releitura a batalha ainda aparece aberta; sem isso um
