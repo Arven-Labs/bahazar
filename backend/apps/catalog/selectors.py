@@ -27,7 +27,7 @@ _ORDER_FIELDS = {
     "weapon": "weapon",
 }
 DEFAULT_ORDERING = "name"
-ORDERING_CHOICES = [*_ORDER_FIELDS, *(f"-{chave}" for chave in _ORDER_FIELDS)]
+ORDERING_CHOICES = [*_ORDER_FIELDS]
 
 
 def get(skin_id: UUID) -> Skin | None:
