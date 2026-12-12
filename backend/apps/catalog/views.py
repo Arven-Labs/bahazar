@@ -52,7 +52,7 @@ class SkinViewSet(ReadOnlyModelViewSet):
         ordering = request.query_params.get("ordering", selectors.DEFAULT_ORDERING)
 
         # Valida ordering
-        if ordering not in selectors.ORDERING_CHOICES:
+        if ordering not in selectors.ORDERING_CHOICES and ordering == "":
             return Response(
                 {"code": "invalid_ordering", "message": f"Ordenação inválida: {ordering}"},
                 status=status.HTTP_400_BAD_REQUEST,
