@@ -204,6 +204,11 @@ class TestCatalogFiltersAPI:
         assert len(data["results"]) == 100  # max_page_size
         assert data["next"] is not None
 
+    def test_filtro_wear_com_espaco_depois_da_virgula(self) -> None:
+        # Sem o `strip`, " Minimal Wear" seria desconhecido e só o s2 e o s4 (FN) apareceriam.
+        data = self._get({"wear": "Factory New, Minimal Wear"})
+        assert data["count"] == 3
+
     def test_desgaste_desconhecido_nao_traz_nada(self) -> None:
         assert self._get({"wear": "Inventado"})["count"] == 0
 
