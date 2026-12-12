@@ -901,28 +901,39 @@ jornada("R16: o catálogo mostra as 2 skins semeadas, filtra por raridade e por 
   assert.equal(await page.getByRole("button", { name: "Próxima" }).isDisabled(), true);
 });
 
-// BUG CONHECIDO (PENDING): o servidor só aceita ordenar por nome, preço, raridade e arma (selectors.py, `ORDERING_CHOICES`), e a tela
-// oferece também "Mais antigas", "Menor float" e "Maior float". Esta jornada fixa o comportamento ATUAL (400 e o aviso de filtro
-// inválido); quando a tela ou o servidor forem corrigidos, ela deve mudar junto.
-jornada("R17: as ordenações 'Mais antigas', 'Menor float' e 'Maior float' que a tela oferece voltam 400 do servidor e a tela diz que o filtro é inválido (bug conhecido)", async ({ page, url }) => {
+// O servidor só aceita ordenar por nome, preço, raridade e arma (selectors.py, `ORDERING_CHOICES`). A tela já ofereceu "Mais recentes",
+// "Mais antigas", "Menor float" e "Maior float", que a skin não tem como ordenar; saíram (Sessão 108). Esta jornada prova que cada opção
+// que sobrou volta 200, e que um link antigo com `created_at` ainda cai no aviso de filtro inválido.
+jornada("R17: toda ordenação que a tela oferece é aceita pelo servidor (200), e um valor antigo na URL ainda mostra o aviso de filtro inválido", async ({ page, url }) => {
   await cadastrar(page, url, novoNome());
-  await page.goto(`${url}/skins`);
+  // O padrão ("Nome (A a Z)") é o que a página pede ao abrir, sem `ordering`. Reaplicá-lo depois não chama o servidor (a consulta
+  // volta ao cache), então a resposta dele é a da própria abertura.
+  // Sem filtro a URL não tem `?` (`fetchSkins` em services/skins.ts), por isso o caminho é comparado inteiro.
+  const [aberta] = await Promise.all([
+    page.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/catalog/skins/" && r.request().method() === "GET"),
+    page.goto(`${url}/skins`),
+  ]);
   await page.getByText("2 skins", { exact: true }).waitFor();
-  const resultados = [];
-  for (const rotulo of ["Mais antigas", "Menor float", "Maior float"]) {
-    const resposta = await aplicarFiltros(page, () => page.getByLabel("Ordenar por", { exact: true }).selectOption({ label: rotulo }));
-    resultados.push([rotulo, resposta.status(), (await resposta.json().catch(() => null))?.code]);
-    await page.getByRole("button", { name: "Limpar filtros" }).click();
+
+  const select = page.getByLabel("Ordenar por", { exact: true });
+  const rotulos = await select.locator("option").allTextContents();
+  assert.deepEqual(rotulos, ["Nome (A a Z)", "Nome (Z a A)", "Maior preço", "Menor preço"]);
+
+  const resultados = [[rotulos[0], aberta.status()]];
+  for (const rotulo of rotulos.slice(1)) {
+    const resposta = await aplicarFiltros(page, () => select.selectOption({ label: rotulo }));
+    resultados.push([rotulo, resposta.status()]);
     await page.getByText("2 skins", { exact: true }).waitFor();
   }
-  assert.deepEqual(resultados, [
-    ["Mais antigas", 400, "invalid_ordering"],
-    ["Menor float", 400, "invalid_ordering"],
-    ["Maior float", 400, "invalid_ordering"],
-  ]);
+  assert.deepEqual(resultados, rotulos.map((rotulo) => [rotulo, 200]));
 
-  // Uma delas, para ver o que a pessoa vê: o aviso de filtro inválido e nenhuma lista.
-  await aplicarFiltros(page, () => page.getByLabel("Ordenar por", { exact: true }).selectOption({ label: "Mais antigas" }));
+  // Link antigo com uma ordenação que não existe mais: o servidor recusa (400) e a tela avisa, sem lista.
+  const [resposta] = await Promise.all([
+    page.waitForResponse((r) => r.url().includes("/api/v1/catalog/skins/?") && r.request().method() === "GET"),
+    page.goto(`${url}/skins?ordering=created_at`),
+  ]);
+  assert.equal(resposta.status(), 400);
+  assert.equal((await resposta.json().catch(() => null))?.code, "invalid_ordering");
   await page.getByRole("alert").filter({ hasText: "Algum filtro é inválido. Revise ou limpe os filtros." }).waitFor();
   assert.equal(await page.getByRole("list", { name: "Skins do catálogo" }).count(), 0);
   await foto(page, "r17-ordenacao-invalida");

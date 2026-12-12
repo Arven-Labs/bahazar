@@ -1,18 +1,15 @@
 import type { CatalogQuery } from "../../services/skins";
 
-/** A ordenação padrão do servidor: quando é a escolhida, nem vai na query. */
-export const DEFAULT_ORDERING = "-created_at";
+/** A ordenação padrão do servidor (`DEFAULT_ORDERING` em apps/catalog/selectors.py): quando é a escolhida, nem vai na query. */
+export const DEFAULT_ORDERING = "name";
 
-/** As ordenações que a API aceita (apps/catalog/selectors.py, `ORDERING_CHOICES`, lido em 2026-11-25). */
+/** As ordenações da tela, todas aceitas pela API (`ORDERING_CHOICES` em apps/catalog/selectors.py, lido em 2026-12-12).
+ * A skin não tem data de criação nem um float único (só a faixa min/max), então não há "mais recentes" nem "float". */
 export const ORDENACOES = [
-  { value: "-created_at", label: "Mais recentes" },
-  { value: "created_at", label: "Mais antigas" },
-  { value: "-price", label: "Maior preço" },
-  { value: "price", label: "Menor preço" },
   { value: "name", label: "Nome (A a Z)" },
   { value: "-name", label: "Nome (Z a A)" },
-  { value: "float_value", label: "Menor float" },
-  { value: "-float_value", label: "Maior float" },
+  { value: "-price", label: "Maior preço" },
+  { value: "price", label: "Menor preço" },
 ] as const;
 
 const texto = (valor: string | null | undefined) => valor?.trim() || undefined;

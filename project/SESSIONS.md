@@ -2,6 +2,13 @@
 
 Mais recente no topo.
 
+### 2026-12-12 — Sessão 108 (catálogo: sai da tela o que o servidor não ordena; individual)
+
+- **Pedido:** item do PENDING "4 ordenações da tela sem correspondência no servidor" (Sessão 105, R17). Decisão do dono: **opção A**, tirar as 4 do front, sem somar raridade e arma. Quem usa: quem navega o catálogo deixa de ver opções que davam 400 ou ordenavam por nome com o rótulo errado. Não aproxima o primeiro usuário pagante.
+- **Premissa lida:** `Skin` (`backend/apps/catalog/models.py`) não tem `created_at`; tem `min_float` e `max_float` (faixa), não um float único. `ORDERING_CHOICES` e `DEFAULT_ORDERING = "name"` em `selectors.py`.
+- **O que entrou:** `frontend/src/features/skins/consulta.ts` (4 opções saem; `DEFAULT_ORDERING` vira `name`); testes de `SkinsPage` e `SkinsFilters` (novo teste: a lista de opções é exatamente `name, -name, -price, price`; os que usavam `name` passaram a usar `price`, porque `name` agora é o padrão e some da query); R17 reescrita em `frontend/e2e/real/jornadas.mjs`.
+- **Não verificado:** nada rodou localmente (CI primeiro); link antigo com `ordering=created_at` continua dando o aviso de filtro inválido (a R17 fixa isso).
+
 ### 2026-12-12 — Sessão 107 (testes do catálogo passam a rodar no CI, e acharam um bug de produção; individual, plan mode)
 
 - **Pedido:** "bora", sobre o item do PENDING "`backend/apps/catalog/tests/` não roda no CI" (Sessão 105). PR **#1398**. Quem usa: ninguém (endurecimento); só o conserto das facetas chega ao usuário.
