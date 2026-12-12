@@ -27,7 +27,8 @@ Mais recente no topo.
 - **Limites:** ramo de empate do R18 provado só em parte das execuções; lobby vencido, `battle_full`, 3 e 4 jogadores, 429 e visual sem jornada; a carteira da bia não prova a invalidação do cache na virada (a leitura refaz ao montar); o R18 espera até 25 s pelo polling de 10 s; nenhuma conferência no navegador do dono.
 - **Fora do plano:** a branch local `mut` (commit `ac9851a`, R2, sem PR) bloqueava `mut/*`; renomeei para `mut-antiga-r2` com autorização do dono (nada apagado).
 - **Aprender:** asserção de "ordem e conteúdo de uma lista por jogador" precisa de um campo que difira entre os jogadores (o float); com campos iguais por acaso a mutação que troca os donos das linhas sobrevive.
-- **Em aberto:** subir o Django para 5.2.20 (dependência, §4, PR à parte; o job Python do CI está vermelho por isso); `/dependencias bahazar`; validação manual do dono na Etapa 2; itens do PENDING sobre o catálogo (Sessão 105).
+- **Django (mesma sessão):** `/dependencias bahazar` (0 alertas do Dependabot; 7 avisos só no `pip-audit`) e **#1397** (`Django==5.2.20`, mesclado em 2026-12-12 03:09 UTC, `security-auditor` sem achado, CI verde); o #1387 recebeu a `main` por `git merge`, sem force push. SQL injection de `range`/`in`: não verificado (ver PENDING).
+- **Em aberto:** validação manual do dono na Etapa 2; itens do PENDING sobre o catálogo (Sessão 105).
 
 ### 2026-12-09 — Sessão 105 (nível 2, fatia 6: `/skins` contra o Django real, com 3 consertos de produto; individual, worktree `e2e-skins`)
 
