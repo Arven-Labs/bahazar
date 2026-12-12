@@ -99,5 +99,9 @@ class TestSkinDetailSerializer:
 
     def test_campos_sao_read_only(self) -> None:
         s = _skin()
-        serializer = SkinDetailSerializer(s, data={"name": "Hacked"})
-        assert not serializer.is_valid()  # read_only_fields = todos
+        # O DRF IGNORA campo read-only na entrada (não o recusa): is_valid() é True e nada entra
+        # em validated_data. Sem `read_only_fields`, `name` entraria.
+        serializer = SkinDetailSerializer(s, data={"name": "Hacked"}, partial=True)
+        assert serializer.is_valid(), serializer.errors
+        assert serializer.validated_data == {}
+        assert all(campo.read_only for campo in serializer.fields.values())

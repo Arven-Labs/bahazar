@@ -134,19 +134,21 @@ class TestSearch:
 
     # --- filtro wear (in: lista de desgastes) ---
     def test_filtro_wear_factory_new_retorna_as_que_tem_fn(self) -> None:
-        # s1 (0.07-0.80), s2 (0.00-0.85), s4 (0.00-1.00), s5 (0.00-1.00) têm FN
+        # O código usa [início, fim): FN é [0.00, 0.07). s2, s4 e s5 começam em 0.00. s1 começa em
+        # 0.07 (já é Minimal Wear) e s3 em 0.18. O limite inferior inclusivo é hipótese do PENDING
+        # ("Confirmar os cortes do desgaste"), não confirmada na fonte da Valve.
         qs = selectors.search(wear=["Factory New"])
-        assert qs.count() == 4
-        assert self.s3 not in qs  # Asiimov min 0.18
+        assert qs.count() == 3
+        assert {s.name for s in qs} == {self.s2.name, self.s4.name, self.s5.name}
 
     def test_filtro_wear_multiplos_valores(self) -> None:
         qs = selectors.search(wear=["Factory New", "Minimal Wear"])
         assert qs.count() == 4
 
-    def test_filtro_wear_inexistente_retorna_vazio(self) -> None:
-        # Nenhuma skin tem range que inclua "Battle-Scarred" exclusivamente
+    def test_filtro_wear_battle_scarred_pega_quem_chega_ate_0_45(self) -> None:
+        # BS é [0.45, 1.00): as 5 skins têm max_float >= 0.45, inclusive a Asiimov (0.18-1.00).
         qs = selectors.search(wear=["Battle-Scarred"])
-        assert qs.count() == 4  # todas exceto Asiimov têm range até 1.00
+        assert qs.count() == 5
 
     # --- filtro q (icontains no name) ---
     def test_filtro_q_ak47_retorna_duas(self) -> None:

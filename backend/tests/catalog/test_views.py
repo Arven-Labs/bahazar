@@ -1,12 +1,19 @@
-"""Testes de integração das views do catálogo: list, retrieve, facets."""
+"""Testes de integração das views do catálogo: list, retrieve, facets.
+
+A API inteira exige login (`DEFAULT_PERMISSION_CLASSES = IsAuthenticated`, ADR 0022): o catálogo
+também, e sem login a resposta é 403 `not_authenticated`.
+"""
 
 from decimal import Decimal
+from typing import Any
 from uuid import uuid4
 
 import pytest
 from rest_framework.test import APIClient
 
 from apps.catalog.models import Skin
+
+from .conftest import logado
 
 pytestmark = pytest.mark.django_db
 
@@ -36,7 +43,8 @@ class TestSkinListView:
     """GET /api/v1/catalog/skins/"""
 
     @pytest.fixture(autouse=True)
-    def _cenario(self) -> None:
+    def _cenario(self, ana: Any) -> None:
+        self.client = logado(ana)
         self.s1 = _skin(
             external_id="skin-1",
             name="AK-47 | Redline",
@@ -63,7 +71,7 @@ class TestSkinListView:
         )
 
     def test_list_devolve_200_e_paginacao(self) -> None:
-        resp = APIClient().get(CATALOG_URL)
+        resp = self.client.get(CATALOG_URL)
         assert resp.status_code == 200
         data = resp.json()
         assert data["count"] == 3
@@ -72,11 +80,11 @@ class TestSkinListView:
 
     def test_list_apenas_skins_ativas(self) -> None:
         _skin(name="Inativa", active=False)
-        resp = APIClient().get(CATALOG_URL)
+        resp = self.client.get(CATALOG_URL)
         assert resp.json()["count"] == 3
 
     def test_list_ordenacao_padrao_e_nome_crescente(self) -> None:
-        data = APIClient().get(CATALOG_URL).json()
+        data = self.client.get(CATALOG_URL).json()
         nomes = [r["name"] for r in data["results"]]
         assert nomes == sorted(nomes)
 
@@ -85,7 +93,8 @@ class TestSkinDetailView:
     """GET /api/v1/catalog/skins/<uuid>/"""
 
     @pytest.fixture(autouse=True)
-    def _cenario(self) -> None:
+    def _cenario(self, ana: Any) -> None:
+        self.client = logado(ana)
         self.skin = _skin(
             name="AK-47 | Redline",
             image_url="https://example.com/skin.png",
@@ -94,7 +103,7 @@ class TestSkinDetailView:
 
     def test_retrieve_devolve_todos_os_campos(self) -> None:
         url = f"{CATALOG_URL}{self.skin.id}/"
-        resp = APIClient().get(url)
+        resp = self.client.get(url)
         assert resp.status_code == 200
         data = resp.json()
         assert set(data.keys()) == {
@@ -116,14 +125,14 @@ class TestSkinDetailView:
 
     def test_retrieve_404_para_uuid_inexistente(self) -> None:
         url = f"{CATALOG_URL}{uuid4()}/"
-        resp = APIClient().get(url)
+        resp = self.client.get(url)
         assert resp.status_code == 404
         assert resp.json() == {"code": "not_found", "message": "Não encontrado."}
 
     def test_retrieve_404_para_skin_inativa(self) -> None:
         inativa = _skin(name="Inativa", active=False)
         url = f"{CATALOG_URL}{inativa.id}/"
-        resp = APIClient().get(url)
+        resp = self.client.get(url)
         assert resp.status_code == 404
         assert resp.json() == {"code": "not_found", "message": "Não encontrado."}
 
@@ -132,13 +141,14 @@ class TestFacetsView:
     """GET /api/v1/catalog/skins/facets/"""
 
     @pytest.fixture(autouse=True)
-    def _cenario(self) -> None:
+    def _cenario(self, ana: Any) -> None:
+        self.client = logado(ana)
         _skin(name="AK-47 | A", weapon="AK-47", rarity="Classified", collection="Col A")
         _skin(name="M4A4 | B", weapon="M4A4", rarity="Restricted", collection="Col A")
         _skin(name="AWP | C", weapon="AWP", rarity="Covert", collection="Col B")
 
     def test_facets_devolve_valores_unicos_ordenados(self) -> None:
-        resp = APIClient().get(FACETS_URL)
+        resp = self.client.get(FACETS_URL)
         assert resp.status_code == 200
         data = resp.json()
         assert data["rarity"] == ["Classified", "Covert", "Restricted"]
@@ -146,7 +156,7 @@ class TestFacetsView:
         assert data["collection"] == ["Col A", "Col B"]
 
     def test_facets_respeita_filtros_ativos(self) -> None:
-        resp = APIClient().get(FACETS_URL, {"weapon": "AK-47"})
+        resp = self.client.get(FACETS_URL, {"weapon": "AK-47"})
         assert resp.status_code == 200
         data = resp.json()
         assert data["rarity"] == ["Classified"]
@@ -154,14 +164,18 @@ class TestFacetsView:
         assert data["collection"] == ["Col A"]
 
     def test_facets_com_filtro_que_nao_combina_retorna_listas_vazias(self) -> None:
-        resp = APIClient().get(FACETS_URL, {"rarity": "Contraband"})
+        resp = self.client.get(FACETS_URL, {"rarity": "Contraband"})
         assert resp.status_code == 200
         data = resp.json()
         assert data == {"rarity": [], "weapon": [], "collection": []}
 
 
 class TestMetodosNaoPermitidos:
-    """A API é somente leitura: POST, PUT, PATCH, DELETE dão 405."""
+    """A API é somente leitura: POST, PUT, PATCH, DELETE dão 405 (já logado)."""
+
+    @pytest.fixture(autouse=True)
+    def _login(self, ana: Any) -> None:
+        self.client = logado(ana)
 
     @pytest.fixture(autouse=True)
     def _skin(self) -> Skin:
@@ -169,33 +183,37 @@ class TestMetodosNaoPermitidos:
 
     @pytest.mark.parametrize("metodo", ["post", "put", "patch", "delete"])
     def test_list_nao_aceita_escrita(self, metodo: str) -> None:
-        resp = getattr(APIClient(), metodo)(CATALOG_URL, {})
+        resp = getattr(self.client, metodo)(CATALOG_URL, {})
         assert resp.status_code == 405
 
     @pytest.mark.parametrize("metodo", ["post", "put", "patch", "delete"])
     def test_detail_nao_aceita_escrita(self, _skin: Skin, metodo: str) -> None:
         url = f"{CATALOG_URL}{_skin.id}/"
-        resp = getattr(APIClient(), metodo)(url, {})
+        resp = getattr(self.client, metodo)(url, {})
         assert resp.status_code == 405
 
     @pytest.mark.parametrize("metodo", ["post", "put", "patch", "delete"])
     def test_facets_nao_aceita_escrita(self, metodo: str) -> None:
-        resp = getattr(APIClient(), metodo)(FACETS_URL, {})
+        resp = getattr(self.client, metodo)(FACETS_URL, {})
         assert resp.status_code == 405
 
 
-class TestAutenticacaoNaoObrigatoria:
-    """O catálogo é público: não exige autenticação."""
+class TestExigeLogin:
+    """O catálogo NÃO é público: sem login, 403 `not_authenticated` (ADR 0022)."""
 
-    def test_list_sem_auth(self) -> None:
-        resp = APIClient().get(CATALOG_URL)
-        assert resp.status_code == 200
+    @pytest.fixture(autouse=True)
+    def _cenario(self, ana: Any) -> None:
+        self.skin = _skin()
+        self.logado = logado(ana)
+        self.anonimo = APIClient()
 
-    def test_detail_sem_auth(self) -> None:
-        s = _skin()
-        resp = APIClient().get(f"{CATALOG_URL}{s.id}/")
-        assert resp.status_code == 200
+    @pytest.mark.parametrize("sufixo", ["", "{id}/", "facets/"], ids=["lista", "detalhe", "facets"])
+    def test_sem_login_e_recusado_e_com_login_responde_200(self, sufixo: str) -> None:
+        url = CATALOG_URL + sufixo.format(id=self.skin.id)
 
-    def test_facets_sem_auth(self) -> None:
-        resp = APIClient().get(FACETS_URL)
-        assert resp.status_code == 200
+        # Premissa: a mesma rota, logado, responde 200 (a recusa abaixo é só pela falta de login).
+        assert self.logado.get(url).status_code == 200
+
+        resp = self.anonimo.get(url)
+        assert resp.status_code == 403
+        assert resp.json() == {"code": "not_authenticated", "message": "Autenticação necessária."}
