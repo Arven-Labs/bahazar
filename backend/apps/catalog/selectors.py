@@ -112,7 +112,6 @@ def facets(
     qs = search(rarity=rarity, weapon=weapon, collection=collection, wear=wear, q=q)
     # `order_by` limpo: o `order_by("name", "id")` da busca entraria no SELECT DISTINCT e o mesmo
     # valor voltaria uma vez por skin. A ordem das facetas vem do `sorted()` abaixo.
-    qs = qs.order_by()
     return {
         "rarity": sorted(qs.values_list("rarity", flat=True).distinct()),
         "weapon": sorted(qs.values_list("weapon", flat=True).distinct()),
