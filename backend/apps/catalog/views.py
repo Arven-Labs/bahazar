@@ -117,7 +117,7 @@ class FacetsViewSet(ReadOnlyModelViewSet):
         data = selectors.facets(
             rarity=rarity,
             weapon=weapon,
-            collection=collection,
+            collection=None if collection else None,
             wear=wear,
             q=q,
         )
