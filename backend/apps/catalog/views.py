@@ -1,6 +1,6 @@
 """Views do catálogo de skins: listagem, detalhe e facetas.
 
-API pública (sem autenticação), somente leitura.
+Somente leitura. Exige login, como toda a API (`DEFAULT_PERMISSION_CLASSES`, ADR 0022).
 """
 
 import uuid
@@ -28,7 +28,7 @@ class SkinViewSet(ReadOnlyModelViewSet):
     """CRUD somente leitura do catálogo: list e retrieve."""
 
     pagination_class = CatalogPagination
-    # Sem permission_classes: público
+    # Sem permission_classes próprio: vale o padrão do projeto (IsAuthenticated)
     http_method_names = ["get", "head", "options"]
 
     def get_queryset(self) -> "QuerySet[Skin]":
@@ -100,7 +100,7 @@ class SkinViewSet(ReadOnlyModelViewSet):
 
 
 class FacetsViewSet(ReadOnlyModelViewSet):
-    """GET /api/v1/catalog/skins/facets/ - valores únicos para selects do frontend."""
+    """GET /api/v1/catalog/skins/facets/ - valores únicos para selects do frontend (exige login)."""
 
     http_method_names = ["get", "head", "options"]
     pagination_class = None  # sem paginação

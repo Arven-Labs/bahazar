@@ -1,12 +1,14 @@
 """Testes de integração dos filtros do catálogo via API (sem django-filter)."""
 
 from decimal import Decimal
+from typing import Any
 from uuid import uuid4
 
 import pytest
-from rest_framework.test import APIClient
 
 from apps.catalog.models import Skin
+
+from .conftest import logado
 
 pytestmark = pytest.mark.django_db
 
@@ -77,8 +79,12 @@ class TestCatalogFiltersAPI:
             reference_price=300,
         )
 
+    @pytest.fixture(autouse=True)
+    def _login(self, ana: Any) -> None:
+        self.client = logado(ana)
+
     def _get(self, params: dict | None = None) -> dict:
-        resp = APIClient().get(CATALOG_URL, params or {})
+        resp = self.client.get(CATALOG_URL, params or {})
         assert resp.status_code == 200, resp.content
         return resp.json()
 
@@ -112,9 +118,12 @@ class TestCatalogFiltersAPI:
     # --- wear ---
     def test_filtro_wear_factory_new(self) -> None:
         data = self._get({"wear": "Factory New"})
-        # s1, s2, s4 têm range incluindo FN (0.00-0.07)
-        assert data["count"] == 3
-        assert self.s3.name not in [r["name"] for r in data["results"]]
+        # O código usa [início, fim): FN é [0.00, 0.07). s2 e s4 começam em 0.00; s1 começa em
+        # 0.07 (já é Minimal Wear) e s3 em 0.18. O limite inferior inclusivo é hipótese do
+        # PENDING ("Confirmar os cortes do desgaste"), não confirmada na fonte da Valve.
+        assert data["count"] == 2
+        nomes = {r["name"] for r in data["results"]}
+        assert nomes == {self.s2.name, self.s4.name}
 
     def test_filtro_wear_multiplos_valores_virgula(self) -> None:
         data = self._get({"wear": "Factory New,Minimal Wear"})
@@ -161,7 +170,7 @@ class TestCatalogFiltersAPI:
         assert armas == sorted(armas)
 
     def test_ordenacao_invalida_vira_400(self) -> None:
-        resp = APIClient().get(CATALOG_URL, {"ordering": "invalido"})
+        resp = self.client.get(CATALOG_URL, {"ordering": "invalido"})
         assert resp.status_code == 400
         assert resp.json()["code"] == "invalid_ordering"
 
@@ -175,15 +184,33 @@ class TestCatalogFiltersAPI:
 
     def test_page_size_personalizado(self) -> None:
         data = self._get({"page_size": "2"})
-        assert len(data["results"]) <= 2
+        assert len(data["results"]) == 2
         assert data["count"] == 4
+        assert data["next"] is not None
+
+    def test_pagina_padrao_tem_24_itens(self) -> None:
+        for i in range(21):  # 4 do cenário + 21 = 25
+            _skin(external_id=f"skin-extra-{i}", name=f"Extra {i}")
+        data = self._get()
+        assert data["count"] == 25
+        assert len(data["results"]) == 24
+        assert data["next"] is not None
 
     def test_page_size_limite_maximo(self) -> None:
-        # Cria mais skins para testar o limite
-        for i in range(10):
+        for i in range(97):  # 4 do cenário + 97 = 101, um acima do teto
             _skin(external_id=f"skin-extra-{i}", name=f"Extra {i}")
-        data = self._get({"page_size": "1000"})  # acima do max
-        assert len(data["results"]) <= 100  # MAX_PAGE_SIZE
+        data = self._get({"page_size": "1000"})  # acima do teto
+        assert data["count"] == 101
+        assert len(data["results"]) == 100  # max_page_size
+        assert data["next"] is not None
+
+    def test_filtro_wear_com_espaco_depois_da_virgula(self) -> None:
+        # Sem o `strip`, " Minimal Wear" seria desconhecido e só o s2 e o s4 (FN) apareceriam.
+        data = self._get({"wear": "Factory New, Minimal Wear"})
+        assert data["count"] == 3
+
+    def test_desgaste_desconhecido_nao_traz_nada(self) -> None:
+        assert self._get({"wear": "Inventado"})["count"] == 0
 
     # --- campos da resposta (list serializer) ---
     def test_resposta_list_tem_campos_essenciais(self) -> None:
