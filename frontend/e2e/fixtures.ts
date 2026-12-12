@@ -54,8 +54,8 @@ export const inventario: Paginated<InventoryItem> = pagina([
 ]);
 
 export const catalogo: Paginated<CatalogSkin> = pagina([
-  { ...skinFaca, collection: "Coleção Alfa", reference_price: 8_400, image_url: null, image_source: "none" },
-  { ...skinRifle, collection: "Coleção Alfa", reference_price: 350, image_url: null, image_source: "none" },
+  { ...skinFaca, collection: "Coleção Alfa", reference_price: 8_400, min_float: "0.000000000", max_float: "1.000000000" },
+  { ...skinRifle, collection: "Coleção Alfa", reference_price: 350, min_float: "0.000000000", max_float: "1.000000000" },
 ]);
 
 export const facetas: CatalogFacets = {

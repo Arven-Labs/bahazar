@@ -428,29 +428,39 @@ export interface AllauthErrorBody {
 }
 
 /**
- * Skin do catálogo (lista): `CatalogSkinSerializer` (apps/catalog/serializers.py, lido em 2026-11-25).
- * `image_url` vem vazio (D1: placeholders por raridade); `image_source = "none"`.
+ * Skin do catálogo (lista): `SkinListSerializer` (apps/catalog/serializers.py, lido em 2026-12-12).
+ * A lista NÃO traz `image_url` nem `image_source` (só o detalhe). `min_float` e `max_float` são a faixa de float que a
+ * skin pode ter, em TEXTO (o DRF serializa `Decimal` como string; `COERCE_DECIMAL_TO_STRING` não está desligado em `config/`).
+ * `collection` é `""` quando a skin não tem coleção (o modelo é `blank=True`, nunca `null`).
  */
 export interface CatalogSkin {
   id: string;
   name: string;
   weapon: string;
   rarity: string;
-  collection: string | null;
+  collection: string;
   /** Centavos de USD (`SkinListSerializer`, lido em 2026-11-27). */
   reference_price: number;
-  image_url: string | null;
-  image_source: "none" | "placeholder" | "steam";
+  min_float: string;
+  max_float: string;
 }
 
-/** Skin do catálogo (detalhe): `CatalogSkinDetailSerializer` (lido em 2026-11-25). */
+/**
+ * Skin do catálogo (detalhe): `SkinDetailSerializer` (lido em 2026-12-12), todos os campos do modelo. Não há `description`.
+ * `image_url` vem vazio e `image_source` é `"none"` (D1: placeholders por raridade); nenhum outro código grava `image_source`.
+ */
 export interface CatalogSkinDetail extends CatalogSkin {
-  description: string;
-  min_float: number;
-  max_float: number;
+  external_id: string;
+  image_url: string;
+  image_source: string;
+  active: boolean;
 }
 
-/** Facets do catálogo para filtros: `CatalogFacetsView` (apps/catalog/views.py, lido em 2026-11-25). */
+/**
+ * Facets do catálogo para filtros, no formato que as telas usam (`fetchFacets` em services/skins.ts). O servidor
+ * (`FacetsViewSet`, apps/catalog/views.py) manda `rarity`, `weapon` e `collection` no singular e NÃO manda `wears`:
+ * os desgastes vêm de uma lista fixa do front.
+ */
 export interface CatalogFacets {
   rarities: string[];
   weapons: string[];
