@@ -42,7 +42,7 @@ const NAO_ATUALIZOU = "Não foi possível atualizar. Mostrando a última leitura
 // desfaz tudo): ganham o aviso de que o lobby continua aberto, com a saída que vale para cada uma
 // (recarregar saldo não resolve o jogador inativo ou fora do grupo).
 const AVISO_POR_CODIGO = new Map([
-  ["insufficient_funds", AVISO_SEM_SALDO],
+  ["insufficient_funds_x", AVISO_SEM_SALDO],
   ["player_not_eligible", AVISO_SEM_ELEGIBILIDADE],
 ]);
 
