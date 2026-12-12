@@ -51,7 +51,7 @@ def _wear_filter(qs: QuerySet[Skin], wears: list[str]) -> QuerySet[Skin]:
         # Ou seja: min_float < fim E max_float >= inicio
         from django.db.models import Q
 
-        q = Q(min_float__lt=fim) & Q(max_float__gte=inicio)
+        q = Q(min_float__lt=fim) & Q(max_float__gt=inicio)
         condicao = q if condicao is None else condicao | q
     return qs.filter(condicao) if condicao is not None else qs.none()
 
