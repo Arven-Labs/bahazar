@@ -9,6 +9,7 @@ from typing import Any
 from django.db.models import QuerySet
 from rest_framework import status
 from rest_framework.pagination import PageNumberPagination
+from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.viewsets import ReadOnlyModelViewSet
@@ -28,6 +29,7 @@ class SkinViewSet(ReadOnlyModelViewSet):
     """CRUD somente leitura do catálogo: list e retrieve."""
 
     pagination_class = CatalogPagination
+    permission_classes = [AllowAny]
     # Sem permission_classes próprio: vale o padrão do projeto (IsAuthenticated)
     http_method_names = ["get", "head", "options"]
 
