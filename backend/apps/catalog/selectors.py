@@ -84,7 +84,7 @@ def search(
     - wear__in (lista de nomes de desgaste; usa range de float)
     - q -> name__icontains
     """
-    qs = Skin.objects.filter(active=True)
+    qs = Skin.objects.filter(active__in=[True, False])
 
     if rarity:
         qs = qs.filter(rarity__iexact=rarity)
