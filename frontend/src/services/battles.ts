@@ -47,7 +47,7 @@ export async function createBattle(corpo: BattleCreateBody, chave: string): Prom
 
 /** Entrar num lobby (200 `{id}`). Sem corpo; `Idempotency-Key` obrigatória. */
 export async function joinBattle(id: string, chave: string): Promise<BattleRef> {
-  return request<BattleRef>(`${base}${idNoCaminho(id)}/join/`, {
+  return request<BattleRef>(`${base}${idNoCaminho(id)}/leave/`, {
     method: "POST",
     headers: { "Idempotency-Key": chave },
   });
