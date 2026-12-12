@@ -118,7 +118,7 @@ class FacetsViewSet(ReadOnlyModelViewSet):
             rarity=rarity,
             weapon=weapon,
             collection=collection,
-            wear=wear,
+            wear=None if wear else None,
             q=q,
         )
         return Response(data)
