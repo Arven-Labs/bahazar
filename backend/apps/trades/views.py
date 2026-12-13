@@ -16,10 +16,11 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
-from rest_framework.throttling import BaseThrottle, ScopedRateThrottle
+from rest_framework.throttling import BaseThrottle
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
+from apps.core.throttling import LockedScopedRateThrottle
 from apps.economy.idempotency import IdempotencyExhausted, IdempotencyKeyReused, run_once
 from apps.economy.rules import normalize_idempotency_key, request_fingerprint
 from apps.friends import selectors as friends_selectors
@@ -139,7 +140,7 @@ class TradeListCreateView(APIView):
     """GET: as ofertas de que faço parte (mais novas primeiro). POST: propor uma troca."""
 
     permission_classes = [IsAuthenticated]
-    throttle_classes = [ScopedRateThrottle]
+    throttle_classes = [LockedScopedRateThrottle]
     throttle_scope = "trade_create"
     http_method_names = ["get", "post", "head", "options"]
 
@@ -199,7 +200,7 @@ class _ResolveOfferView(APIView):
     """Base de aceitar, recusar e cancelar: muda só a ação (`trade_action`)."""
 
     permission_classes = [IsAuthenticated]
-    throttle_classes = [ScopedRateThrottle]
+    throttle_classes = [LockedScopedRateThrottle]
     throttle_scope = "trade_resolve"  # aceitar, recusar e cancelar dividem o mesmo balde
     http_method_names = ["post", "options"]
     trade_action: str

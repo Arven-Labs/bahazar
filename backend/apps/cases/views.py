@@ -20,6 +20,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
+from apps.core.throttling import LockedScopedRateThrottle
 
 from . import selectors, services
 from .serializers import CaseSerializer, opening_data
@@ -98,7 +99,7 @@ class OpenCaseView(APIView):
     """
 
     permission_classes = [IsAuthenticated]
-    throttle_classes = [ScopedRateThrottle]
+    throttle_classes = [LockedScopedRateThrottle]
     throttle_scope = "case_open"
     http_method_names = ["post", "options"]
 

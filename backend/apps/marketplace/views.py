@@ -13,6 +13,7 @@ from rest_framework.throttling import BaseThrottle, ScopedRateThrottle
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
+from apps.core.throttling import LockedScopedRateThrottle
 from apps.friends.selectors import blocked_by  # única ponte com o `friends` (ADR 0017)
 
 from . import selectors, services
@@ -167,7 +168,7 @@ class BuyListingView(APIView):
     """
 
     permission_classes = [IsAuthenticated]
-    throttle_classes = [ScopedRateThrottle]
+    throttle_classes = [LockedScopedRateThrottle]
     throttle_scope = "market_listing_buy"
     http_method_names = ["post", "options"]
 
