@@ -33,7 +33,7 @@ CACHES = {
         "LOCATION": "django_cache",
         # Com o padrão (300), o `_cull` apaga o terço de chaves de menor ordem, vivas ou não, e os
         # contadores de login falho do allauth e do throttle somem. 10.000 é hipótese, sem
-        # medição de tráfego; Redis no deploy (D3) resolve de vez.
+        # medição de tráfego; Redis no deploy (D2, hospedagem) resolve de vez.
         "OPTIONS": {"MAX_ENTRIES": 10_000},
     }
 }

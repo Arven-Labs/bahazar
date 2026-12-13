@@ -2,6 +2,17 @@
 
 Mais recente no topo.
 
+### 2026-12-13 — Sessão 119 (decisão sobre Redis ou contador atômico; individual, só docs e comentários)
+
+- **Pedido:** o "em aberto" "Redis ou contador atômico (D3)" das Sessões 115 a 117. Quem usa: ninguém; só decisão e registro, não aproxima o primeiro usuário pagante. Escolha estrutural: a skill `decisao-arquitetural` rodou, com 3 opções e o `arquiteto` lendo antes de você escolher.
+- **Achado:** o rótulo "D3" estava errado. No `RISCOS.md`, D3 é "Domínio e modelo de sessão" e **D2 é "Onde hospedar backend e Postgres"** (não decidido; não há deploy, Gunicorn nem workers no repo). O engano nasceu no comentário de `prod.py` e foi copiado para `throttling.py`, o `PENDING.md` e os registros das Sessões 112 a 117. **As entradas antigas de `SESSIONS.md` ficam como estão (histórico); esta entrada as corrige.**
+- **Opções:** A, nada até D2; B, contador SQL (uma linha por jogador e escopo, janela que começa no 1º pedido); C, Redis (também exige classe nova, porque o Redis sozinho não conserta o `SimpleRateThrottle`). **Decisão sua: A**, com o gatilho escrito no `PENDING.md` (item do cache, linha 113): quando D2 sair, Redis já por outro motivo vai C, senão B; antes disso, só com medição de worker saturado. ADR (§11) fica para quando se escolher entre B e C.
+- **`arquiteto` (relatório dele, lido por mim, citações de linha de testes não conferidas):** janela fixa de relógio de parede nunca (deixa passar 2N na virada do minuto e instabiliza os testes de limites); `Protocol` agora é YAGNI (o ponto de troca já é `throttle_classes` nas 6 views); B acopla a `ATOMIC_REQUESTS` desligado, perde o `timer` controlável nos testes e deixa duas semânticas de limite. Ele **não leu** o allauth, o ADR 0024 nem o item 113 inteiro.
+- **O que mudou:** só texto. `config/settings/prod.py` (comentário, "D3" para "D2"; é arquivo de configuração de produção, §4, mas nenhuma linha de código mudou), `apps/core/throttling.py` (docstring) e `PENDING.md` (D2 e o gatilho). O `security-auditor` não rodou: não há comportamento novo.
+- **Não verificado:** nada rodou além do `ruff`; B (SQL) não foi prototipado, e o 2N-1 da janela do 1º pedido é raciocínio do `arquiteto`, não medição.
+- **Em aberto (decisão sua):** D2 (hospedagem); reduzir N dos testes de rajada se `rajada[battle_start-40]` voltar a cair.
+- **Aprender:** o rótulo de um item (D3) copiado de comentário em comentário vira "fato": ninguém releu o `RISCOS.md`. Antes de citar um id de decisão em registro novo, leia a linha dele.
+
 ### 2026-12-13 — Sessão 118 (texto do 429 na tela de skins; individual, só docs)
 
 - **Pedido:** o item "Texto do 429 na tela de skins" (Sessão 112), cuja premissa era "não li o que o front mostra". Quem usa: ninguém hoje; só registro, fora do §4, não aproxima o primeiro usuário pagante.
