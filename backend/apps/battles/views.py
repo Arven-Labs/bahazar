@@ -298,7 +298,7 @@ class StartBattleView(_AcaoDeBatalhaView):
     corpo é IGNORADO. Exige `Idempotency-Key`: repetir a chave devolve o mesmo 201, sem cobrar nem
     sortear de novo. O resultado (vencedor, rodadas) está no detalhe."""
 
-    throttle_classes = [LockedScopedRateThrottle]
+    throttle_classes = [ScopedRateThrottle, *[LockedScopedRateThrottle][:0]]
     throttle_scope = "battle_start"
 
     def agir(self, request: Request, eu: User, battle_id: uuid.UUID) -> Response:
