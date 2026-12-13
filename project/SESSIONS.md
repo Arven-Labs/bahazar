@@ -2,6 +2,16 @@
 
 Mais recente no topo.
 
+### 2026-12-13 — Sessão 114 (S1: medir o excesso do throttle sob concorrência; individual, plan mode)
+
+- **Pedido:** o S1 do PENDING (teto do throttle aproximado sob concorrência). Decisão sua: opção A, medir antes de corrigir. Quem usa: ninguém hoje; é endurecimento e não aproxima o primeiro usuário pagante.
+- **O que rodou:** PR de medição #1443 (`mut/medicao-s1-throttle`, "NÃO MESCLAR", fechado), só `backend/tests/medicao/test_s1_throttle_concorrente.py`. Nada de produção, settings ou CI mudou. A 1ª rodada (`63d873c`) caiu no mypy (tipo do callback, `call_command` devolve `str`), sem teste rodar; a 2ª (`a129e3e`) rodou, e o job ficou vermelho de propósito (`pytest.fail` com a tabela).
+- **Resultado (`DatabaseCache`, Postgres 17 do CI, threads de um processo, `battle_start` 10/min, 30 rodadas por N):** controle sequencial 10 aceitas e 15 em 429. Rajada: N=10 → 10; **N=20 → 20 aceitas em 30/30 rodadas; N=40 → 40 em 30/30.** `LocMemCache`: N=20 e N=40 → 10 aceitas, certo. Sem erro de thread, sem status inesperado.
+- **Previsão minha era "N=20 e 40 aceitam mais que 10 em várias rodadas, limitado por N":** confirmada, e pior que "várias": todas, e toda a rajada passou.
+- **Não verificado:** o que o contador guarda depois da rajada (inferência por leitura do DRF: histórico sobrescrito, a rajada seguinte também passaria; sem teste); o paralelismo real do deploy; os escopos `invite_redeem` e login do allauth (só medi `battle_start`); o `cache.get`/`set` do `DatabaseCache` em Gunicorn com vários processos. A versão do DRF só pelo `requirements.txt`; o código do throttle li numa cópia do scratchpad de outra sessão. O mypy não rodou na VM.
+- **Em aberto (decisão sua):** throttle atômico nos escopos de segurança (B) ou aceitar até o deploy. Ver `PENDING.md`, item do cache de produção.
+- **Aprender:** o throttle do DRF é "ler, decidir, gravar" sem trava. Com o cache em banco, a janela entre ler e gravar é um round-trip ao Postgres, larga o bastante para uma rajada inteira passar; com `LocMemCache` a janela é de microssegundos e o teste normal nunca a vê. Teste verde com o cache de teste não prova o cache de produção.
+
 ### 2026-12-12 — Sessão 113 (cache de produção com `MAX_ENTRIES` largo, achado I1; individual)
 
 - **Pedido:** o I1 da Sessão 112. **Decisão sua: `MAX_ENTRIES` maior** (as outras saídas, cache separado para o throttle e Redis no deploy, ficaram de fora). PR **#1439**. Quem usa: ninguém hoje (a produção ainda não existe, D3); evita que, em produção, o cache apague contadores vivos de login falho e de throttle. Não aproxima o primeiro usuário pagante. **§4: configuração de produção, aprovada por você.**
