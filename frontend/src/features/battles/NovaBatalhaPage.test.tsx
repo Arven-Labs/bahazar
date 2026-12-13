@@ -215,6 +215,24 @@ describe("NovaBatalhaPage: criar", () => {
     expect(criar()).toBeDisabled();
   });
 
+  it("a caixa não existe mais (case_not_found, 404): mesmo tratamento, avisa, desmarca a escolha e desliga o botão", async () => {
+    servidor({ [CRIAR]: erroDoServidor(404, "case_not_found") });
+
+    renderApp(CAMINHO);
+    fireEvent.click(await caixa("Caixa Fênix"));
+    // Premissa: havia escolha e o botão estava ligado, senão "desmarcou" e "desligou" passam vazios.
+    expect(screen.getByText("Caixa escolhida: Caixa Fênix")).toBeInTheDocument();
+    expect(criar()).toBeEnabled();
+    fireEvent.click(criar());
+
+    const alerta = await screen.findByRole("alert");
+    expect(alerta).toHaveTextContent("Essa caixa não está disponível.");
+    expect(alerta).not.toHaveTextContent("TEXTO CRU DO SERVIDOR");
+    expect(screen.getByText(ESCOLHA)).toBeInTheDocument();
+    expect(screen.queryByText(/Caixa escolhida/)).not.toBeInTheDocument();
+    expect(criar()).toBeDisabled();
+  });
+
   it("outro erro (5xx) mantém a caixa escolhida e o botão ligado para tentar de novo", async () => {
     servidor({ [CRIAR]: erroDoServidor(500, "erro_do_servidor") });
 
