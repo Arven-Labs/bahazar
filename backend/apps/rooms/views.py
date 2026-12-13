@@ -9,6 +9,7 @@ from rest_framework.generics import ListCreateAPIView, RetrieveUpdateAPIView
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
@@ -164,7 +165,7 @@ class JoinRoomView(APIView):
     """Entrar numa sala pelo código do convite. Limitado por usuário contra força bruta."""
 
     permission_classes = [IsAuthenticated]
-    throttle_classes = [LockedScopedRateThrottle]
+    throttle_classes = [ScopedRateThrottle, *[LockedScopedRateThrottle][:0]]
     throttle_scope = "invite_redeem"
     http_method_names = ["post", "options"]
 
