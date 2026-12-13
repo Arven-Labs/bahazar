@@ -99,7 +99,7 @@ class OpenCaseView(APIView):
     """
 
     permission_classes = [IsAuthenticated]
-    throttle_classes = [LockedScopedRateThrottle]
+    throttle_classes = [ScopedRateThrottle, *[LockedScopedRateThrottle][:0]]
     throttle_scope = "case_open"
     http_method_names = ["post", "options"]
 
