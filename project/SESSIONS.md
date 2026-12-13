@@ -2,6 +2,15 @@
 
 Mais recente no topo.
 
+### 2026-12-13 — Sessão 118 (texto do 429 na tela de skins; individual, só docs)
+
+- **Pedido:** o item "Texto do 429 na tela de skins" (Sessão 112), cuja premissa era "não li o que o front mostra". Quem usa: ninguém hoje; só registro, fora do §4, não aproxima o primeiro usuário pagante.
+- **O que li (front):** `SkinsPage.tsx`, `useSkins.ts`, `InventoryPage.tsx` e o `grep` de `429` em `frontend/src`. A lista de skins mostra o erro genérico no 429; as facetas falhando somem com os filtros sem aviso; as outras 8 telas têm texto próprio de 429. Detalhes no `PENDING.md`.
+- **Decisão sua: só registrar.** Sem texto novo, sem código, sem teste. O item foi riscado e marcado `[x]` com o que li e o que reabre.
+- **Não verificado:** os testes das duas telas (não li); se o inventário usa as facetas; nada rodou.
+- **Em aberto (decisão sua):** Redis ou contador atômico (D3); reduzir N dos testes de rajada se `rajada[battle_start-40]` voltar a cair (Sessão 117).
+- **Aprender:** "não li X" num item do PENDING é uma tarefa de leitura, não de implementação: a leitura de 5 arquivos mudou a premissa ("tela muda" virou "erro genérico, facetas silenciosas") e evitou um PR de texto sem necessidade.
+
 ### 2026-12-13 — Sessão 117 (S1: trava em `case_open`, `market_listing_buy`, `trade_create` e `trade_resolve`; individual, plan mode)
 
 - **Pedido:** o "em aberto" da Sessão 115, "trocar a classe em `case_open`, `market_listing_buy` e `trade_*`". Decisão sua: os 4 escopos (`trade_*` = `trade_create` e `trade_resolve`). PR **#1466**. Quem usa: ninguém hoje (sem deploy, D3); endurecimento anti-abuso, **§4**, confirmado por você na aprovação do plano. Não aproxima o primeiro usuário pagante. Eu avisei antes que o benefício é menor que no S1 original (saldo, `Idempotency-Key` e as travas de linha dos serviços já limitam o dano; o custo é +2 a 3 consultas de cache por pedido e até 1 s de worker preso por rajada), e você manteve.
