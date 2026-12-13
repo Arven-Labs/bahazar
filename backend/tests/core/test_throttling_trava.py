@@ -16,8 +16,10 @@ import pytest
 from django.conf import settings as conf
 from django.contrib.auth import get_user_model
 from django.core.cache import cache, caches
+from django.core.cache.backends.db import DatabaseCache
 from django.core.management import call_command
 from django.db import connection
+from django.urls import get_resolver
 from rest_framework.test import APIClient
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
@@ -77,8 +79,11 @@ def _chave_da_trava(escopo: str, usuario: Any) -> str:
 
 
 def _rajada(escopo: str, n: int) -> list[int]:
+    return _rajada_de(escopo, _usuario(), n)
+
+
+def _rajada_de(escopo: str, usuario: Any, n: int) -> list[int]:
     """`n` pedidos do MESMO jogador liberados juntos por uma `Barrier`; devolve os status."""
-    usuario = _usuario()
     largada = threading.Barrier(n)
 
     def tentar() -> int:
@@ -109,20 +114,9 @@ def test_pedidos_em_sequencia_sao_barrados_depois_do_limite(escopo: str) -> None
 
 @pytest.mark.parametrize("n", [20, 40])
 @pytest.mark.parametrize("escopo", sorted(URLS))
-def test_rajada_simultanea_aceita_exatamente_o_limite(
-    escopo: str, n: int, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_rajada_simultanea_aceita_exatamente_o_limite(escopo: str, n: int) -> None:
     assert type(caches["default"]).__name__ == "DatabaseCache"  # a premissa do teste
     limite = _limite(escopo)
-    sem_trava: list[str] = []  # quantas vezes a espera estourou: 429 por tempo, não por cota
-
-    def contar(chave: str) -> bool:
-        pegou = _pegar_trava(chave)
-        if not pegou:
-            sem_trava.append(chave)
-        return pegou
-
-    monkeypatch.setattr(throttling, "_pegar_trava", contar)
     errados: list[str] = []
     for rodada in range(RODADAS):
         cache.clear()
@@ -131,7 +125,48 @@ def test_rajada_simultanea_aceita_exatamente_o_limite(
         if aceitas != limite or status.count(429) != n - limite:
             errados.append(f"rodada {rodada}: aceitas={aceitas} 429={status.count(429)} {status}")
     assert errados == []
-    assert sem_trava == []
+
+
+def _linhas_do_historico(escopo: str, usuario: Any) -> int:
+    """Quantas linhas o `django_cache` tem para o contador do jogador (vencidas também)."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT COUNT(*) FROM django_cache WHERE cache_key LIKE %s",
+            [f"%throttle_{escopo}_{usuario.pk}"],
+        )
+        linha = cursor.fetchone()
+        assert linha is not None
+        return int(linha[0])
+
+
+@pytest.mark.parametrize("escopo", sorted(URLS))
+def test_rajada_depois_de_parado_com_linha_vencida_nao_passa_do_limite(
+    escopo: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """O `get` do `DatabaseCache` apaga a linha vencida SEM condição: uma pré-checagem que lê
+    fora da trava apagaria o histórico que outro pedido acabou de gravar (I1 do revisor). O
+    `DELETE` fica lento de propósito para a corrida acontecer sempre."""
+    original = DatabaseCache._base_delete_many
+
+    def delete_lento(self: Any, chaves: list[str]) -> None:
+        if any(not c.endswith(":lock") for c in chaves):
+            time.sleep(0.3)
+        original(self, chaves)
+
+    monkeypatch.setattr(DatabaseCache, "_base_delete_many", delete_lento)
+    limite = _limite(escopo)
+    errados: list[str] = []
+    for rodada in range(5):
+        usuario = _usuario()
+        chave = f"throttle_{escopo}_{usuario.pk}"
+        cache.set(chave, [time.time() - 120], 0)  # timeout 0: a linha nasce vencida
+        assert _linhas_do_historico(escopo, usuario) == 1  # premissa: vencida e ainda no banco
+        assert cache.has_key(chave) is False
+
+        status = _rajada_de(escopo, usuario, 20)
+        if status.count(400) != limite:
+            errados.append(f"rodada {rodada}: aceitas={status.count(400)} {status}")
+    assert errados == []
 
 
 @pytest.mark.parametrize("escopo", sorted(URLS))
@@ -194,14 +229,27 @@ def test_cota_esgotada_nega_na_hora_sem_esperar_a_trava(escopo: str) -> None:
 
     assert resposta.status_code == 429
     assert time.monotonic() - inicio < 0.5  # não esperou o 1 s da trava
-    assert resposta.headers.get("Retry-After") is not None
+    # o histórico real (janela de 60 s quase inteira), não o do ramo "trava que não veio" (6 s)
+    assert int(resposta.headers["Retry-After"]) > 30
     assert cache.get(chave) is True
 
 
-def test_sem_chave_de_cache_o_pedido_nao_e_limitado_nem_trava(
+def _contar_travas(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    pegas: list[str] = []
+
+    def contar(chave: str) -> bool:
+        pegas.append(chave)
+        return _pegar_trava(chave)
+
+    monkeypatch.setattr(throttling, "_pegar_trava", contar)
+    return pegas
+
+
+def test_sem_chave_de_cache_o_pedido_nao_e_limitado_nem_pega_trava(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(ScopedRateThrottle, "get_cache_key", lambda self, request, view: None)
+    pegas = _contar_travas(monkeypatch)
     usuario = _usuario()
 
     status = [
@@ -209,7 +257,37 @@ def test_sem_chave_de_cache_o_pedido_nao_e_limitado_nem_trava(
     ]
 
     assert status == [400] * (_limite("battle_start") + 5)
-    assert cache.get(_chave_da_trava("battle_start", usuario)) is None
+    assert pegas == []
+
+
+def test_sem_taxa_o_pedido_nao_e_limitado_nem_pega_trava(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(ScopedRateThrottle.THROTTLE_RATES, "battle_start", None)
+    pegas = _contar_travas(monkeypatch)
+    usuario = _usuario()
+
+    status = [_pedir("battle_start", usuario).status_code for _ in range(25)]
+
+    assert status == [400] * 25
+    assert pegas == []
+
+
+@pytest.mark.parametrize(
+    ("segundos_depois", "esperado"),
+    [(59.0, 429), (60.0, 400)],  # o pedido mais antigo cai da janela exatamente aos 60 s
+)
+def test_o_historico_sai_da_janela_aos_60_segundos(
+    monkeypatch: pytest.MonkeyPatch, segundos_depois: float, esperado: int
+) -> None:
+    agora = [1_000_000.0]
+    monkeypatch.setattr(LockedScopedRateThrottle, "timer", staticmethod(lambda: agora[0]))
+    usuario = _usuario()
+    for _ in range(_limite("battle_start")):
+        assert _pedir("battle_start", usuario).status_code == 400  # a cota cheia, todos em t=0
+    assert _pedir("battle_start", usuario).status_code == 429
+
+    agora[0] += segundos_depois
+
+    assert _pedir("battle_start", usuario).status_code == esperado
 
 
 def test_trava_presa_de_um_jogador_nao_atrasa_outro() -> None:
@@ -233,13 +311,15 @@ def _subclasses(base: Any) -> set[Any]:
 
 
 def test_so_os_escopos_de_seguranca_usam_a_classe_com_trava() -> None:
-    from apps.battles import views as battles_views  # noqa: F401  (carrega as views)
-    from apps.rooms import views as rooms_views  # noqa: F401
+    get_resolver().url_patterns  # noqa: B018  (importa todas as views das rotas)
+
+    def nome(v: Any) -> str:
+        return f"{v.__module__}.{v.__qualname__}"
 
     views = _subclasses(APIView)
-    com_trava = {v.__name__ for v in views if LockedScopedRateThrottle in v.throttle_classes}
+    com_trava = {nome(v) for v in views if LockedScopedRateThrottle in v.throttle_classes}
     # e quem declara um escopo de segurança também usa a classe (uma view nova com o mesmo escopo)
-    de_seguranca = {v.__name__ for v in views if getattr(v, "throttle_scope", None) in URLS}
+    de_seguranca = {nome(v) for v in views if getattr(v, "throttle_scope", None) in URLS}
 
-    assert com_trava == {"JoinRoomView", "StartBattleView"}
+    assert com_trava == {"apps.rooms.views.JoinRoomView", "apps.battles.views.StartBattleView"}
     assert de_seguranca == com_trava

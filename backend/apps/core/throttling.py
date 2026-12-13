@@ -22,10 +22,12 @@ Limites conhecidos:
 - O `add` sobre uma linha de trava JÁ EXPIRADA não é exclusivo: o `UPDATE` do `DatabaseCache` não
   condiciona o `expires` (Django 5.2.20, `db.py:142-186`), então duas requisições podem "pegar" a
   trava. Só sobra linha expirada se um worker morreu dentro da seção. Lido, não rodado.
-- Quem ainda não esgotou a cota espera a trava por até 1 s (13 tentativas de ~3 consultas cada)
+- Quem ainda não esgotou a cota espera a trava por até 1 s (14 tentativas de ~3 consultas cada)
   sob disputa. A pré-checagem corta isso depois da cota cheia, mas uma rajada nova a cada janela
   ainda prende workers uma vez por janela. A saída de verdade é Redis (D3) ou um contador atômico
-  em SQL, sem espera.
+  em SQL, sem espera. A pré-checagem custa 1 consulta a mais por pedido (`has_key`) e outra (`get`).
+- A pré-checagem usa `has_key` antes do `get`; entre os dois a linha pode vencer, e aí o `get` a
+  apaga (ver acima). A janela é a virada do segundo de vencimento, quando não há mais nada a negar.
 - Só os escopos que declaram esta classe têm a trava. Os outros continuam com o limite aproximado.
 """
 
@@ -63,13 +65,15 @@ class LockedScopedRateThrottle(ScopedRateThrottle):
         if not self.scope:  # o mesmo que o pai: view sem escopo não é limitada
             return True
         chave = self.get_cache_key(request, view)
-        if chave is None:
+        self.rate = self.get_rate()
+        if chave is None or self.rate is None:  # o mesmo que o pai: sem chave ou sem taxa, livre
             return super().allow_request(request, view)
 
         # Pré-checagem SEM trava: cota já esgotada nega na hora, sem esperar a trava (achado 1 do
-        # auditor: quem esgotou a cota não pode segurar workers). Uma leitura velha só vê MENOS
-        # pedidos do que existem, então só pode errar para o lado de deixar o pedido seguir.
-        self._ler_historico(chave)
+        # auditor: quem esgotou a cota não pode segurar workers). Só lê se a linha existe e está
+        # viva: o `get` do `DatabaseCache` APAGA a linha vencida sem condição (db.py:93-98) e
+        # poderia apagar o histórico que um pedido com a trava acabou de gravar (I1 do revisor).
+        self._ler_historico(chave if cache.has_key(chave) else None)
         if self.num_requests is not None and len(self.history) >= self.num_requests:
             return self.throttle_failure()
 
@@ -84,10 +88,9 @@ class LockedScopedRateThrottle(ScopedRateThrottle):
 
     def _ler_historico(self, chave: str | None) -> None:
         """Deixa pronto o que o `wait()` do DRF lê: taxa, janela, relógio e o histórico vivo de
-        `chave` (vazio quando `chave` é `None`, caso da trava que não veio)."""
-        self.rate = self.get_rate()
+        `chave` (vazio quando `chave` é `None`: sem linha viva, ou a trava que não veio)."""
         self.num_requests, self.duration = self.parse_rate(self.rate)
-        self.now = self.timer()
         historico = self.cache.get(chave, []) if chave is not None else []
+        self.now = self.timer()  # depois da leitura, como o DRF
         corte = self.now - (self.duration or 0)
         self.history = [momento for momento in historico if momento > corte]
