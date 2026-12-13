@@ -55,7 +55,7 @@ Camadas, da mais externa à mais interna:
 1. Gerar com `secrets.token_urlsafe(16)` (128 bits). Exibir **uma vez**; gravar só `sha256(código)`.
 2. Resgate = função de serviço transacional: trava a linha do convite, confere expiração, revogação e `uses < max_uses`, cria `room_member` (a carteira **já existe**, é global e nasce no cadastro) e incrementa `uses`. Resgate repetido pelo mesmo usuário é idempotente. Convite entra em grupo; **não** concede dinheiro.
 3. Comparação por hash do valor recebido (busca por índice único; sem comparação byte a byte vulnerável a timing, pois o segredo nunca é comparado em claro).
-4. *Throttling* no endpoint de resgate para barrar força bruta.
+4. *Throttling* no endpoint de resgate para barrar força bruta, **com trava por jogador** (`LockedScopedRateThrottle`, Sessão 115): sem ela o `DatabaseCache` deixava passar uma rajada simultânea inteira (Sessão 114, #1443). Mesma trava no início da batalha (`battle_start`, sondagem de saldo). Os outros escopos de throttle têm limite aproximado sob concorrência, aceito; limites da trava no docstring de `apps/core/throttling.py`.
 
 ## 6. Dinheiro e concorrência
 - **Transação única** por operação: `transaction.atomic()` envolve checagens, lançamentos no ledger, troca de dono e atualização de status.

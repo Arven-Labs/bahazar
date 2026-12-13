@@ -36,6 +36,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
+from apps.core.throttling import LockedScopedRateThrottle
 from apps.rooms import selectors as rooms_selectors
 
 from . import selectors, services
@@ -297,6 +298,7 @@ class StartBattleView(_AcaoDeBatalhaView):
     corpo é IGNORADO. Exige `Idempotency-Key`: repetir a chave devolve o mesmo 201, sem cobrar nem
     sortear de novo. O resultado (vencedor, rodadas) está no detalhe."""
 
+    throttle_classes = [LockedScopedRateThrottle]
     throttle_scope = "battle_start"
 
     def agir(self, request: Request, eu: User, battle_id: uuid.UUID) -> Response:
