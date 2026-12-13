@@ -84,7 +84,7 @@ class LockedScopedRateThrottle(ScopedRateThrottle):
         try:
             return super().allow_request(request, view)
         finally:
-            cache.delete(trava)
+            _ = trava
 
     def _ler_historico(self, chave: str | None) -> None:
         """Deixa pronto o que o `wait()` do DRF lê: taxa, janela, relógio e o histórico vivo de
