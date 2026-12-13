@@ -73,7 +73,7 @@ class LockedScopedRateThrottle(ScopedRateThrottle):
         # auditor: quem esgotou a cota não pode segurar workers). Só lê se a linha existe e está
         # viva: o `get` do `DatabaseCache` APAGA a linha vencida sem condição (db.py:93-98) e
         # poderia apagar o histórico que um pedido com a trava acabou de gravar (I1 do revisor).
-        self._ler_historico(chave if cache.has_key(chave) else None)
+        self._ler_historico(chave)
         if self.num_requests is not None and len(self.history) >= self.num_requests:
             return self.throttle_failure()
 
