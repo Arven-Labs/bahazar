@@ -164,7 +164,9 @@ def test_rajada_depois_de_parado_com_linha_vencida_nao_passa_do_limite(
         assert cache.has_key(chave) is False
 
         status = _rajada_de(escopo, usuario, 20)
-        if status.count(400) != limite:
+        # só o EXCESSO é a regra: com o `DELETE` lento, um pedido legítimo pode estourar o 1 s da
+        # trava e levar 429 (aceitas < limite), o que não é o S1 (M18 mostrou 9 de 10 uma vez)
+        if status.count(400) > limite:
             errados.append(f"rodada {rodada}: aceitas={status.count(400)} {status}")
     assert errados == []
 
