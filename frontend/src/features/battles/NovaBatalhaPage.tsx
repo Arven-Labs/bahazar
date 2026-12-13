@@ -88,7 +88,7 @@ function Formulario({ roomId }: { roomId: string }) {
           setErro(e);
           // O servidor disse que a caixa não existe mais: manter a escolha deixaria o botão ligado
           // para repetir o mesmo erro a cada clique.
-          if (e instanceof ApiError && (e.code === "case_not_found" || e.code === "case_unavailable")) {
+          if (e instanceof ApiError && e.code === "case_unavailable") {
             setEscolhida(null);
           }
         },
