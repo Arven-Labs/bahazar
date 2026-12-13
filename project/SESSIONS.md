@@ -2,6 +2,16 @@
 
 Mais recente no topo.
 
+### 2026-12-13 — Sessão 124 (custo da contagem do teto de lobbies: medido, índice parcial NÃO criado; individual)
+
+- **Pedido:** o índice parcial `(creator_id, created_at) WHERE status='lobby'` (S2 do auditor no #1480, `PENDING` (7)(d)). Quem usa: ninguém no uso normal (endurecimento contra quem alterna criar e cancelar); **não aproxima o primeiro pagante** (o produto da vez é o anchor). Plano aprovado em plan mode: medir primeiro (etapa 0), índice só se a medição justificasse (migração é §4).
+- **O que foi feito:** só medição, sem código de produto e sem migração. PR descartável #1495 (`mut/medicao-indice-teto`, fechado): teste que semeia 1 000, 20 000 e 100 000 batalhas de um criador (4 abertas, o resto canceladas; nascem `lobby` e vão a `cancelled` por UPDATE, porque o trigger de INSERT só aceita `lobby`), mede o `EXPLAIN (ANALYZE, BUFFERS)` de `SELECT COUNT(*)` com o filtro do serviço, cria o índice no próprio teste e mede de novo, mais o tempo de gravar 1 000 lobbies. Termina em `pytest.fail` com a tabela (CI vermelho de propósito).
+- **Resultado (run `49168526717`, `d8728be`, lido no log):** sem índice, plano `Seq Scan`: 0,10 / 1,15 / 5,9 ms e 53 / 717 / 3 843 buffers (1 000 / 20 000 / 100 000). Gravar 1 000 lobbies: 30 a 50 ms nos dois lados, com um outlier de 148 ms no lado com índice (sem sinal claro). O lado "com índice" é inválido (ver `PENDING`): `Seq Scan` em 1 000 e 20 000, e `Index Only Scan` com 2 036 buffers em 100 000; causa não lida.
+- **Decisão do dono (2026-12-13):** não criar o índice; registrar a medição. Custo absoluto: ~6 ms no pior caso medido, no máximo 30 criações por minuto, e quem paga é a linha do próprio abusador.
+- **A 1ª rodada da medição (`234758e`) não deu número:** o `CREATE INDEX` falhou com `pending trigger events` (as FKs são `DEFERRED` e a transação do teste tinha checagens pendentes); defeito do meu teste, corrigido com `SET CONSTRAINTS ALL IMMEDIATE` em `d8728be`. Custou 1 CI de ~9 min. O `mypy` e o `ruff` da 1ª rodada passaram.
+- **Não verificado:** o `EXPLAIN` em produção (volume, hardware, cache frio); a causa dos 2 036 buffers; o tamanho de `battles` em produção.
+- **Aprender:** medir plano e buffers é mais confiável que ms no runner do CI, mas o ambiente da medição pode contaminar um dos lados: semear, atualizar e criar o índice na mesma transação deixa versões mortas dentro do índice, e a comparação "com índice" deixa de valer. Medição que compara dois lados precisa conferir que os dois partem do mesmo estado (`VACUUM` ou commit antes).
+
 ### 2026-12-13 — Sessão 123 (teto de lobbies abertos por criador, item (7) da 5.2d; individual)
 
 - **Pedido:** o item (7) da 5.2d: cada clique em Criar gerava outra batalha, e só o throttle `battle_write` limitava. Quem usa: o jogador que cria lobby (no 6º aberto recebe 409 e um texto); é endurecimento anti-abuso e **não aproxima o primeiro pagante** (o produto da vez é o anchor). Decisões suas (2026-12-13, `AskUserQuestion`): teto 5; por criador, em todos os grupos; lobby vencido não conta; texto com "ou espere até 24 horas" (depois da auditoria, no lugar de "Cancele um para criar outro").
