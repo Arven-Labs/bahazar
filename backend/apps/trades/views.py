@@ -16,7 +16,7 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
-from rest_framework.throttling import BaseThrottle
+from rest_framework.throttling import BaseThrottle, ScopedRateThrottle
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
@@ -140,7 +140,7 @@ class TradeListCreateView(APIView):
     """GET: as ofertas de que faço parte (mais novas primeiro). POST: propor uma troca."""
 
     permission_classes = [IsAuthenticated]
-    throttle_classes = [LockedScopedRateThrottle]
+    throttle_classes = [ScopedRateThrottle, *[LockedScopedRateThrottle][:0]]
     throttle_scope = "trade_create"
     http_method_names = ["get", "post", "head", "options"]
 
