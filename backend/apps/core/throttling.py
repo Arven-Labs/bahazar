@@ -24,8 +24,9 @@ Limites conhecidos:
   trava. Só sobra linha expirada se um worker morreu dentro da seção. Lido, não rodado.
 - Quem ainda não esgotou a cota espera a trava por até 1 s (14 tentativas de ~3 consultas cada)
   sob disputa. A pré-checagem corta isso depois da cota cheia, mas uma rajada nova a cada janela
-  ainda prende workers uma vez por janela. A saída de verdade é Redis (D3) ou um contador atômico
-  em SQL, sem espera. A pré-checagem custa 1 consulta a mais por pedido (`has_key`) e outra (`get`).
+  ainda prende workers uma vez por janela. A saída de verdade é Redis (depende de D2, a
+  hospedagem) ou um contador atômico em SQL, sem espera. A pré-checagem custa 1 consulta a mais
+  por pedido (`has_key`) e outra (`get`).
 - A pré-checagem usa `has_key` antes do `get`; entre os dois a linha pode vencer, e aí o `get` a
   apaga (ver acima). A janela é a virada do segundo de vencimento, quando não há mais nada a negar.
 - Só os escopos que declaram esta classe têm a trava. Os outros continuam com o limite aproximado.
