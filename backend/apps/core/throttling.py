@@ -39,7 +39,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 TRAVA_TIMEOUT = 10  # segundos até uma trava esquecida expirar
-TRAVA_ESPERA = 1.0  # segundos esperando a trava antes de negar
+TRAVA_ESPERA = 0.0  # segundos esperando a trava antes de negar
 TRAVA_RECUO_INICIAL = 0.01
 TRAVA_RECUO_MAXIMO = 0.1
 
