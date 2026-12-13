@@ -15,8 +15,17 @@ Limites conhecidos:
   (a janela inteira dividida pelos pedidos disponíveis), não do histórico real do jogador.
 - A trava expira em 10 s. Um processo que morre com ela a deixa o jogador sem passar, naquele
   escopo, até ela expirar; nada no app a solta.
-- Se uma trava expirar com o dono ainda dentro da seção crítica (mais de 10 s), o `delete` dele
-  apaga a de quem entrou depois. A seção crítica são 2 operações de cache.
+- O `delete` não tem dono (o valor é sempre `True`): ele apaga a trava de quem entrou depois quando
+  (a) a trava expirou com o dono ainda dentro (mais de 10 s), (b) o `_cull` do `DatabaseCache`
+  (acima de `MAX_ENTRIES` linhas) apagou uma trava viva, ou (c) o relógio de dois hosts diverge
+  (o `now` do `_base_set` vem do Python). Um `delete` condicional não existe na API de cache.
+- O `add` sobre uma linha de trava JÁ EXPIRADA não é exclusivo: o `UPDATE` do `DatabaseCache` não
+  condiciona o `expires` (Django 5.2.20, `db.py:142-186`), então duas requisições podem "pegar" a
+  trava. Só sobra linha expirada se um worker morreu dentro da seção. Lido, não rodado.
+- Quem ainda não esgotou a cota espera a trava por até 1 s (13 tentativas de ~3 consultas cada)
+  sob disputa. A pré-checagem corta isso depois da cota cheia, mas uma rajada nova a cada janela
+  ainda prende workers uma vez por janela. A saída de verdade é Redis (D3) ou um contador atômico
+  em SQL, sem espera.
 - Só os escopos que declaram esta classe têm a trava. Os outros continuam com o limite aproximado.
 """
 
@@ -57,18 +66,28 @@ class LockedScopedRateThrottle(ScopedRateThrottle):
         if chave is None:
             return super().allow_request(request, view)
 
+        # Pré-checagem SEM trava: cota já esgotada nega na hora, sem esperar a trava (achado 1 do
+        # auditor: quem esgotou a cota não pode segurar workers). Uma leitura velha só vê MENOS
+        # pedidos do que existem, então só pode errar para o lado de deixar o pedido seguir.
+        self._ler_historico(chave)
+        if self.num_requests is not None and len(self.history) >= self.num_requests:
+            return self.throttle_failure()
+
         trava = f"{chave}:lock"
         if not _pegar_trava(trava):
-            self._sem_historico()
+            self._ler_historico(None)
             return self.throttle_failure()
         try:
             return super().allow_request(request, view)
         finally:
             cache.delete(trava)
 
-    def _sem_historico(self) -> None:
-        """Deixa pronto o que o `wait()` do DRF lê depois de uma negação sem histórico lido."""
+    def _ler_historico(self, chave: str | None) -> None:
+        """Deixa pronto o que o `wait()` do DRF lê: taxa, janela, relógio e o histórico vivo de
+        `chave` (vazio quando `chave` é `None`, caso da trava que não veio)."""
         self.rate = self.get_rate()
         self.num_requests, self.duration = self.parse_rate(self.rate)
-        self.history = []
         self.now = self.timer()
+        historico = self.cache.get(chave, []) if chave is not None else []
+        corte = self.now - (self.duration or 0)
+        self.history = [momento for momento in historico if momento > corte]

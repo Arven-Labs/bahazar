@@ -15,14 +15,15 @@ from typing import Any
 import pytest
 from django.conf import settings as conf
 from django.contrib.auth import get_user_model
-from django.core.cache import cache
+from django.core.cache import cache, caches
 from django.core.management import call_command
 from django.db import connection
 from rest_framework.test import APIClient
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-from apps.core.throttling import LockedScopedRateThrottle
+from apps.core import throttling
+from apps.core.throttling import LockedScopedRateThrottle, _pegar_trava
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -108,8 +109,20 @@ def test_pedidos_em_sequencia_sao_barrados_depois_do_limite(escopo: str) -> None
 
 @pytest.mark.parametrize("n", [20, 40])
 @pytest.mark.parametrize("escopo", sorted(URLS))
-def test_rajada_simultanea_aceita_exatamente_o_limite(escopo: str, n: int) -> None:
+def test_rajada_simultanea_aceita_exatamente_o_limite(
+    escopo: str, n: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert type(caches["default"]).__name__ == "DatabaseCache"  # a premissa do teste
     limite = _limite(escopo)
+    sem_trava: list[str] = []  # quantas vezes a espera estourou: 429 por tempo, não por cota
+
+    def contar(chave: str) -> bool:
+        pegou = _pegar_trava(chave)
+        if not pegou:
+            sem_trava.append(chave)
+        return pegou
+
+    monkeypatch.setattr(throttling, "_pegar_trava", contar)
     errados: list[str] = []
     for rodada in range(RODADAS):
         cache.clear()
@@ -118,6 +131,7 @@ def test_rajada_simultanea_aceita_exatamente_o_limite(escopo: str, n: int) -> No
         if aceitas != limite or status.count(429) != n - limite:
             errados.append(f"rodada {rodada}: aceitas={aceitas} 429={status.count(429)} {status}")
     assert errados == []
+    assert sem_trava == []
 
 
 @pytest.mark.parametrize("escopo", sorted(URLS))
@@ -167,6 +181,37 @@ def test_trava_presa_por_outro_nega_com_429_sem_apagar_a_trava(escopo: str) -> N
     assert cache.get(chave) is True  # a trava era dele: não é apagada
 
 
+@pytest.mark.parametrize("escopo", sorted(URLS))
+def test_cota_esgotada_nega_na_hora_sem_esperar_a_trava(escopo: str) -> None:
+    usuario = _usuario()
+    for _ in range(_limite(escopo)):
+        assert _pedir(escopo, usuario).status_code == 400  # a premissa: a cota está cheia
+    chave = _chave_da_trava(escopo, usuario)
+    assert cache.add(chave, True, 30) is True  # alguém segura a trava
+    inicio = time.monotonic()
+
+    resposta = _pedir(escopo, usuario)
+
+    assert resposta.status_code == 429
+    assert time.monotonic() - inicio < 0.5  # não esperou o 1 s da trava
+    assert resposta.headers.get("Retry-After") is not None
+    assert cache.get(chave) is True
+
+
+def test_sem_chave_de_cache_o_pedido_nao_e_limitado_nem_trava(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(ScopedRateThrottle, "get_cache_key", lambda self, request, view: None)
+    usuario = _usuario()
+
+    status = [
+        _pedir("battle_start", usuario).status_code for _ in range(_limite("battle_start") + 5)
+    ]
+
+    assert status == [400] * (_limite("battle_start") + 5)
+    assert cache.get(_chave_da_trava("battle_start", usuario)) is None
+
+
 def test_trava_presa_de_um_jogador_nao_atrasa_outro() -> None:
     preso = _usuario()
     assert cache.add(_chave_da_trava("battle_start", preso), True, 30) is True
@@ -191,8 +236,10 @@ def test_so_os_escopos_de_seguranca_usam_a_classe_com_trava() -> None:
     from apps.battles import views as battles_views  # noqa: F401  (carrega as views)
     from apps.rooms import views as rooms_views  # noqa: F401
 
-    com_trava = {
-        v.__name__ for v in _subclasses(APIView) if LockedScopedRateThrottle in v.throttle_classes
-    }
+    views = _subclasses(APIView)
+    com_trava = {v.__name__ for v in views if LockedScopedRateThrottle in v.throttle_classes}
+    # e quem declara um escopo de segurança também usa a classe (uma view nova com o mesmo escopo)
+    de_seguranca = {v.__name__ for v in views if getattr(v, "throttle_scope", None) in URLS}
 
     assert com_trava == {"JoinRoomView", "StartBattleView"}
+    assert de_seguranca == com_trava
