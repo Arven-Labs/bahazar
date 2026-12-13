@@ -270,6 +270,15 @@ def _criar_sob_trava(
         raise CaseNotFound
     if caixa.status != CaseStatus.PUBLISHED:
         raise CaseUnavailable
+    # Teto por criador, em todos os grupos. Conta sob a trava do jogador (`_travar_jogador`), que
+    # põe as criações dele em fila. Lobby vencido não conta; o de exatamente 24 h ainda conta.
+    abertos = Battle.objects.filter(
+        creator=user,
+        status=BattleStatus.LOBBY,
+        created_at__gte=timezone.now() - rules.LOBBY_MAX_AGE,
+    ).count()
+    if not rules.can_create_lobby(abertos):
+        raise LobbyLimitReached
     batalha = Battle.objects.create(
         room_id=room_id, creator=user, case=caixa, rounds=rounds, max_players=max_players
     )
@@ -291,7 +300,10 @@ def create_battle(
     Erros: `InvalidIdempotencyKey`, `InvalidRounds`, `InvalidMaxPlayers`, `IdempotencyKeyReused`,
     `PlayerUnavailable` (jogador inativo), `NotRoomMember` (também quando o grupo não existe ou
     está arquivado: não se revela), `CaseNotFound` (inexistente ou rascunho) e `CaseUnavailable`
-    (aposentada). Nenhum deles grava nada nem queima a chave.
+    (aposentada) e `LobbyLimitReached` (o criador já tem `rules.MAX_OPEN_LOBBIES` lobbies abertos,
+    em todos os grupos; vem depois dos erros de grupo e de caixa e fica dentro do que roda uma vez
+    por chave, então repetir a chave devolve a batalha já criada). Nenhum deles grava nada nem
+    queima a chave.
     """
     chave = _chave_valida(idempotency_key)
     if not rules.rounds_are_valid(rounds):

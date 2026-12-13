@@ -6,10 +6,12 @@ A lista é de duas partes, cada uma com teto (hipótese minha, sem fonte): as ba
 as finalizadas por `created_at` e não pela resolução é limite conhecido: a batalha não guarda
 quando foi resolvida. O desempate por `id` só dá ordem estável a datas iguais.
 
-Limites conhecidos: um membro pode criar lobbies sem teto e empurrar os dos outros para fora dos
-50 (não há teto de lobbies abertos por grupo ou criador); lobby vencido continua `lobby` (nada o
-cancela sozinho) e ocupa vaga do teto (o resumo o marca com `expired`); a consulta agrega os
-jogadores de todas as batalhas do grupo antes do corte (custo não medido, sem índice composto).
+Limites conhecidos: cada criador tem teto de `rules.MAX_OPEN_LOBBIES` lobbies abertos (todos os
+grupos somados), mas o teto da lista é de 50 por grupo: 11 membros com 5 lobbies cada já o passam
+e empurram os mais velhos para fora; lobby vencido continua `lobby` (nada o cancela sozinho), não
+conta no teto do criador e ocupa vaga da lista (o resumo o marca com `expired`); a consulta
+agrega os jogadores de todas as batalhas do grupo antes do corte (custo não medido, sem índice
+composto).
 """
 
 import uuid
