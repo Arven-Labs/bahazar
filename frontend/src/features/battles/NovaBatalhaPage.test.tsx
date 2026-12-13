@@ -241,7 +241,9 @@ describe("NovaBatalhaPage: criar", () => {
     fireEvent.click(criar());
 
     const alerta = await screen.findByRole("alert");
-    expect(alerta).toHaveTextContent("Você já tem 5 lobbies abertos. Cancele um para criar outro.");
+    expect(alerta).toHaveTextContent(
+      "Você já tem 5 lobbies abertos. Cancele um ou espere até 24 horas para criar outro.",
+    );
     expect(alerta).not.toHaveTextContent("TEXTO CRU DO SERVIDOR");
     // Diferente de `case_*`: a escolha não ficou inválida, só falta cancelar um lobby.
     expect(screen.getByText("Caixa escolhida: Caixa Fênix")).toBeInTheDocument();

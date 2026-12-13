@@ -11,7 +11,8 @@ grupos somados), mas o teto da lista é de 50 por grupo: 11 membros com 5 lobbie
 e empurram os mais velhos para fora; lobby vencido continua `lobby` (nada o cancela sozinho), não
 conta no teto do criador e ocupa vaga da lista (o resumo o marca com `expired`); a consulta
 agrega os jogadores de todas as batalhas do grupo antes do corte (custo não medido, sem índice
-composto).
+composto). As finalizadas também não têm proteção: quem alterna criar e cancelar (o balde
+`battle_write` deixa ~15 pares por minuto) empurra as resolvidas para fora das `RECENTES_MAX`.
 """
 
 import uuid

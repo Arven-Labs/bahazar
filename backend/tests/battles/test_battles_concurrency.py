@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 from django.db import DatabaseError, connection
 
+from apps.accounts.models import User
 from apps.battles import rules, services
 from apps.battles.models import Battle, BattlePlayer, BattleStatus
 
@@ -133,10 +134,10 @@ def test_apagar_jogador_espera_a_batalha_que_esta_sendo_resolvida(cena: SimpleNa
 
 def test_criacoes_ao_mesmo_tempo_nao_passam_do_teto_de_lobbies(cena: SimpleNamespace) -> None:
     """8 criações da ana ao mesmo tempo, cada uma com a sua chave: a trava da linha do jogador
-    (`_travar_jogador`) as põe em fila, e cada uma conta DEPOIS da gravação da anterior. Sem essa
-    ordem, duas leriam 4 abertos e as duas gravariam. Só o limite superior é afirmado: a espera
-    pela trava pode, em tese, deixar uma criação de fora, e a igualdade só entra depois de medida
-    no CI (o log mostra `resultados`)."""
+    (`_travar_jogador`) as põe em fila, e cada uma conta DEPOIS da gravação da anterior. Corrida
+    pura: um verde NÃO prova a trava (a prova é o teste determinístico logo abaixo). Só o limite
+    superior é afirmado, e a lista `resultados` só aparece no log quando uma asserção falha, então
+    quantas das 8 passaram num run verde não é medido."""
 
     def criar() -> Callable[[], Any]:
         return lambda: services.create_battle(
@@ -148,6 +149,30 @@ def test_criacoes_ao_mesmo_tempo_nao_passam_do_teto_de_lobbies(cena: SimpleNames
     criadas = [r for r in resultados if isinstance(r, services.BattleResult)]
     recusadas = [r for r in resultados if isinstance(r, services.LobbyLimitReached)]
     assert len(criadas) + len(recusadas) == 8, resultados
-    assert len(criadas) <= rules.MAX_OPEN_LOBBIES, resultados
+    assert 1 <= len(criadas) <= rules.MAX_OPEN_LOBBIES, resultados
     abertos = Battle.objects.filter(creator=cena.ana, status=BattleStatus.LOBBY).count()
     assert abertos == len(criadas)
+
+
+def test_criar_espera_a_linha_do_jogador_e_depois_ve_o_teto_cheio(cena: SimpleNamespace) -> None:
+    """A vizinha segura a linha da ana (`FOR UPDATE`, a que `_travar_jogador` pede) e grava o 5º
+    lobby dela. A criação da ana precisa ESPERAR essa linha e, ao contar, já ver o 5º: sem a
+    ordem (contar antes de `_travar_jogador`, ou ler sem a trava) ela leria 4 e criaria o 6º.
+    Mutação que derruba este teste: contar fora da trava (a criação passa em vez de recusar)."""
+    for _ in range(rules.MAX_OPEN_LOBBIES - 1):
+        lobby_direto(cena.sala, cena.ana, cena.caixa)
+
+    esperou, resultado = _disputar(
+        trava=lambda: list(User.objects.select_for_update().filter(pk=cena.ana.pk)),
+        depois=lambda: lobby_direto(cena.sala, cena.ana, cena.caixa),
+        operacao=_tentar(
+            lambda: services.create_battle(
+                cena.ana, cena.sala.pk, cena.caixa.pk, 3, 3, idempotency_key=chave()
+            )
+        ),
+    )
+
+    assert esperou, "a criação não esperou a trava da linha do jogador"
+    assert isinstance(resultado, services.LobbyLimitReached), resultado
+    abertos = Battle.objects.filter(creator=cena.ana, status=BattleStatus.LOBBY).count()
+    assert abertos == rules.MAX_OPEN_LOBBIES

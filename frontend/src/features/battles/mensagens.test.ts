@@ -34,7 +34,11 @@ const POR_CODIGO: Array<[number, string, string]> = [
   [409, "already_joined", "Você já está nesta batalha."],
   [409, "not_a_player", "Você não está nesta batalha."],
   [409, "battle_expired", "Este lobby tem mais de 24 horas e não aceita mais jogadores nem início."],
-  [409, "lobby_limit_reached", "Você já tem 5 lobbies abertos. Cancele um para criar outro."],
+  [
+    409,
+    "lobby_limit_reached",
+    "Você já tem 5 lobbies abertos. Cancele um ou espere até 24 horas para criar outro.",
+  ],
   [
     409,
     "battle_changed",

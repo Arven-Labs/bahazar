@@ -153,7 +153,10 @@ class BattleExpired(BattleError):
 
 class LobbyLimitReached(BattleError):
     code = "lobby_limit_reached"
-    message = f"Você já tem {rules.MAX_OPEN_LOBBIES} lobbies abertos. Cancele um para criar outro."
+    message = (
+        f"Você já tem {rules.MAX_OPEN_LOBBIES} lobbies abertos. "
+        "Cancele um ou espere até 24 horas para criar outro."
+    )
 
 
 class BattleChanged(BattleError):
@@ -299,11 +302,14 @@ def create_battle(
 
     Erros: `InvalidIdempotencyKey`, `InvalidRounds`, `InvalidMaxPlayers`, `IdempotencyKeyReused`,
     `PlayerUnavailable` (jogador inativo), `NotRoomMember` (também quando o grupo não existe ou
-    está arquivado: não se revela), `CaseNotFound` (inexistente ou rascunho) e `CaseUnavailable`
+    está arquivado: não se revela), `CaseNotFound` (inexistente ou rascunho), `CaseUnavailable`
     (aposentada) e `LobbyLimitReached` (o criador já tem `rules.MAX_OPEN_LOBBIES` lobbies abertos,
-    em todos os grupos; vem depois dos erros de grupo e de caixa e fica dentro do que roda uma vez
-    por chave, então repetir a chave devolve a batalha já criada). Nenhum deles grava nada nem
+    em todos os grupos; vem depois dos erros de grupo e de caixa). Nenhum deles grava nada nem
     queima a chave.
+
+    O teto fica dentro do que roda uma vez por chave: repetir a chave devolve a batalha já criada,
+    mas só enquanto o registro da chave existe; depois de expirado (`expire_idempotency`), a
+    repetição vale como pedido novo e pode receber `LobbyLimitReached`.
     """
     chave = _chave_valida(idempotency_key)
     if not rules.rounds_are_valid(rounds):
