@@ -42,6 +42,14 @@ const POR_CODIGO = new Map([
   ["already_joined", "Você já está nesta batalha."],
   ["not_a_player", "Você não está nesta batalha."],
   ["battle_expired", "Este lobby tem mais de 24 horas e não aceita mais jogadores nem início."],
+  // O 5 repete `rules.MAX_OPEN_LOBBIES` do backend (como o "5 grupos" de `CreateRoomForm`): se o
+  // teto mudar, mude aqui. Nenhum teste une os dois lados.
+  // Diz "cancele" E "espere": quem saiu do grupo, foi banido ou teve o grupo arquivado não tem
+  // caminho na tela até o lobby (só pela URL direta), mas o lobby vencido (24 h) deixa de contar.
+  [
+    "lobby_limit_reached",
+    "Você já tem 5 lobbies abertos. Cancele um ou espere até 24 horas para criar outro.",
+  ],
   ["battle_changed", "A batalha mudou enquanto você pedia. Confira o estado dela e tente de novo."],
   ["not_enough_players", "A batalha precisa de pelo menos 2 jogadores para começar."],
   ["player_not_eligible", "A batalha não começou: um dos jogadores não pode participar agora."],

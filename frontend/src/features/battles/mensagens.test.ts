@@ -36,6 +36,11 @@ const POR_CODIGO: Array<[number, string, string]> = [
   [409, "battle_expired", "Este lobby tem mais de 24 horas e não aceita mais jogadores nem início."],
   [
     409,
+    "lobby_limit_reached",
+    "Você já tem 5 lobbies abertos. Cancele um ou espere até 24 horas para criar outro.",
+  ],
+  [
+    409,
     "battle_changed",
     "A batalha mudou enquanto você pedia. Confira o estado dela e tente de novo.",
   ],
@@ -51,10 +56,10 @@ const POR_CODIGO: Array<[number, string, string]> = [
 ];
 
 describe("mensagemDoErro: um texto por code, nunca o do servidor", () => {
-  // 20 classes de `BattleError` em services.py + `invalid_body` do serializer. O teste só prende a
+  // 21 classes de `BattleError` em services.py + `invalid_body` do serializer. O teste só prende a
   // tabela ao código do front: um erro novo no back não o faz falhar (limite do que o front prova).
-  it("são 21 codes conhecidos, e cada texto é o da tabela", () => {
-    expect(POR_CODIGO).toHaveLength(21);
+  it("são 22 codes conhecidos, e cada texto é o da tabela", () => {
+    expect(POR_CODIGO).toHaveLength(22);
     const falhas = POR_CODIGO.filter(
       ([status, code, texto]) => mensagemDoErro(erro(status, code)) !== texto,
     ).map(([status, code, texto]) => `${status} ${code}: esperado "${texto}"`);

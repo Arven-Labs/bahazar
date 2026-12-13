@@ -233,6 +233,23 @@ describe("NovaBatalhaPage: criar", () => {
     expect(criar()).toBeDisabled();
   });
 
+  it("teto de lobbies (lobby_limit_reached, 409): texto fixo, e a caixa escolhida continua valendo", async () => {
+    servidor({ [CRIAR]: erroDoServidor(409, "lobby_limit_reached") });
+
+    renderApp(CAMINHO);
+    fireEvent.click(await caixa("Caixa Fênix"));
+    fireEvent.click(criar());
+
+    const alerta = await screen.findByRole("alert");
+    expect(alerta).toHaveTextContent(
+      "Você já tem 5 lobbies abertos. Cancele um ou espere até 24 horas para criar outro.",
+    );
+    expect(alerta).not.toHaveTextContent("TEXTO CRU DO SERVIDOR");
+    // Diferente de `case_*`: a escolha não ficou inválida, só falta cancelar um lobby.
+    expect(screen.getByText("Caixa escolhida: Caixa Fênix")).toBeInTheDocument();
+    expect(criar()).toBeEnabled();
+  });
+
   it("outro erro (5xx) mantém a caixa escolhida e o botão ligado para tentar de novo", async () => {
     servidor({ [CRIAR]: erroDoServidor(500, "erro_do_servidor") });
 
