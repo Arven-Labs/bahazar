@@ -151,6 +151,11 @@ class BattleExpired(BattleError):
     message = "Este lobby passou de 24 horas. O criador precisa cancelar a batalha e criar outra."
 
 
+class LobbyLimitReached(BattleError):
+    code = "lobby_limit_reached"
+    message = f"Você já tem {rules.MAX_OPEN_LOBBIES} lobbies abertos. Cancele um para criar outro."
+
+
 class BattleChanged(BattleError):
     code = "battle_changed"
     message = "A batalha mudou enquanto começava. Tente de novo."

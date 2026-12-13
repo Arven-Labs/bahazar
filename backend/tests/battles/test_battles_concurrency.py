@@ -18,7 +18,7 @@ from typing import Any
 import pytest
 from django.db import DatabaseError, connection
 
-from apps.battles import services
+from apps.battles import rules, services
 from apps.battles.models import Battle, BattlePlayer, BattleStatus
 
 from ..trades.test_trades_concurrency import ESPERA_MAXIMA_S, _disputar
@@ -129,3 +129,25 @@ def test_apagar_jogador_espera_a_batalha_que_esta_sendo_resolvida(cena: SimpleNa
         f"battles_battleplayer: a batalha {batalha.pk} não está em lobby"
     )
     assert _jogadores(batalha) == {cena.ana.pk, cena.bruno.pk}
+
+
+def test_criacoes_ao_mesmo_tempo_nao_passam_do_teto_de_lobbies(cena: SimpleNamespace) -> None:
+    """8 criações da ana ao mesmo tempo, cada uma com a sua chave: a trava da linha do jogador
+    (`_travar_jogador`) as põe em fila, e cada uma conta DEPOIS da gravação da anterior. Sem essa
+    ordem, duas leriam 4 abertos e as duas gravariam. Só o limite superior é afirmado: a espera
+    pela trava pode, em tese, deixar uma criação de fora, e a igualdade só entra depois de medida
+    no CI (o log mostra `resultados`)."""
+
+    def criar() -> Callable[[], Any]:
+        return lambda: services.create_battle(
+            cena.ana, cena.sala.pk, cena.caixa.pk, 3, 3, idempotency_key=chave()
+        )
+
+    resultados = _largar([criar() for _ in range(8)])
+
+    criadas = [r for r in resultados if isinstance(r, services.BattleResult)]
+    recusadas = [r for r in resultados if isinstance(r, services.LobbyLimitReached)]
+    assert len(criadas) + len(recusadas) == 8, resultados
+    assert len(criadas) <= rules.MAX_OPEN_LOBBIES, resultados
+    abertos = Battle.objects.filter(creator=cena.ana, status=BattleStatus.LOBBY).count()
+    assert abertos == len(criadas)

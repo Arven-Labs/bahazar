@@ -62,6 +62,7 @@ _STATUS_DO_ERRO: dict[type[services.BattleError], int] = {
     services.AlreadyJoined: status.HTTP_409_CONFLICT,
     services.NotAPlayer: status.HTTP_409_CONFLICT,
     services.BattleExpired: status.HTTP_409_CONFLICT,
+    services.LobbyLimitReached: status.HTTP_409_CONFLICT,
     services.BattleChanged: status.HTTP_409_CONFLICT,
     services.NotEnoughPlayers: status.HTTP_409_CONFLICT,
     services.PlayerNotEligible: status.HTTP_409_CONFLICT,

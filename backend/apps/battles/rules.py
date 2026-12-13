@@ -31,6 +31,15 @@ def max_players_are_valid(value: object) -> bool:
 # 5.2b2: o início da batalha. O prazo é HIPÓTESE minha (ADR 0013, nada foi medido).
 LOBBY_MAX_AGE = timedelta(hours=24)
 
+# Lobbies abertos por criador (em `lobby` e dentro de `LOBBY_MAX_AGE`), somados em todos os grupos.
+# HIPÓTESE sem fonte (decisão do dono em 2026-12-13), igual ao teto de grupos como dono.
+MAX_OPEN_LOBBIES = 5
+
+
+def can_create_lobby(open_lobbies: int) -> bool:
+    """Limite anti-abuso: no máximo `MAX_OPEN_LOBBIES` lobbies abertos por criador."""
+    return open_lobbies < MAX_OPEN_LOBBIES
+
 
 def entry_price(case_price: int, rounds: int) -> int:
     """O que cada jogador paga para entrar: o preço da caixa vezes o número de rodadas."""
