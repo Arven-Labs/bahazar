@@ -2,6 +2,14 @@
 
 Mais recente no topo.
 
+### 2026-12-13 — Sessão 120 (criar e entrar não cobram: 2 testes de caracterização; individual)
+
+- **Pedido:** a proposta do item (5) da 5.2d: teste de backend de que criar e entrar não geram lançamento. Quem usa: ninguém (endurecimento); não aproxima o primeiro pagante (o produto da vez é o anchor).
+- **O que mudou:** só `backend/tests/battles/test_battles_api.py` (+39 linhas): `test_criar_nao_cobra_nem_lanca_nada` e `test_entrar_nao_cobra_nem_lanca_nada`. Comparam saldo de todas as carteiras e todos os lançamentos (qualquer tipo) antes e depois; premissa afirmada: saldo inicial 2.500 > preço 500 (a carteira abre no cadastro por sinal). Nenhum código de produto mudou.
+- **Prova:** **sem rodada vermelha** (caracterização: `services.py:514` já é o único `post_entries` de `battles`). CI verde em `3777717` (PR #1473, conferido pelo `headRefOid`). Mutações (3 PRs, fechados): M1 criar com `post_entries(battle_entry)` (#1474) caiu em `test_criar_nao_cobra_nem_lanca_nada`; M2 entrar com `battle_entry` (#1475) e M3 entrar com `adjustment` (#1476) caíram em `test_entrar_nao_cobra_nem_lanca_nada`. Todas caíram também em `test_audit_battles` (3 casos), `test_lock_order` (criar e entrar) e nas jornadas R18 e R19; a M2 derrubou ainda `test_entrar_em_lobby_de_mais_de_24_horas_da_409_battle_expired_e_nao_grava` (causa não lida; a M3, com a mesma posição, não o derrubou).
+- **Não verificado:** a mutação "alterar `Wallet.balance` direto, sem lançamento" não foi feita (o saldo é cache do ledger, mudado só por `post_entries`; o instantâneo de saldos a pegaria, sem prova). A nota da tela continua sem `aria-describedby` (decisão de texto sua).
+- **Aprender:** teste de "nada mudou" só vale com a premissa de que havia o que mudar (saldo maior que a entrada); sem ela passa vazio.
+
 ### 2026-12-13 — Sessão 119 (decisão sobre Redis ou contador atômico; individual, só docs e comentários)
 
 - **Pedido:** o "em aberto" "Redis ou contador atômico (D3)" das Sessões 115 a 117. Quem usa: ninguém; só decisão e registro, não aproxima o primeiro usuário pagante. Escolha estrutural: a skill `decisao-arquitetural` rodou, com 3 opções e o `arquiteto` lendo antes de você escolher.
