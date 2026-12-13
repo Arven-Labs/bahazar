@@ -122,18 +122,25 @@ def test_medicao_da_contagem_sem_e_com_indice(cena: SimpleNamespace, total: int)
     sem = _resumo(_plano(cena))
     gravar_sem = _custo_de_gravar(cena, cena.carla)
 
-    _executar(
-        f"CREATE INDEX medicao_battle_creator_open_idx ON {TABELA} (creator_id, created_at) "
-        "WHERE status = 'lobby'"
-    )
-    _executar(f"ANALYZE {TABELA}")
-    com = _resumo(_plano(cena))
-    gravar_com = _custo_de_gravar(cena, cena.dora)
-
-    pytest.fail(
+    antes = (
         "\nMEDICAO (CI vermelho de proposito)\n"
         f"{premissas}\n"
         f"--- SEM indice (gravar 1000 lobbies: {gravar_sem:.1f} ms)\n" + "\n".join(sem) + "\n"
-        f"--- COM indice parcial (gravar 1000 lobbies: {gravar_com:.1f} ms; {_tamanhos()})\n"
-        + "\n".join(com)
+    )
+    try:
+        # As FKs são DEFERRED: com checagens pendentes na transação do teste, o CREATE INDEX falha.
+        _executar("SET CONSTRAINTS ALL IMMEDIATE")
+        _executar(
+            f"CREATE INDEX medicao_battle_creator_open_idx ON {TABELA} (creator_id, created_at) "
+            "WHERE status = 'lobby'"
+        )
+        _executar(f"ANALYZE {TABELA}")
+        com = _resumo(_plano(cena))
+        gravar_com = _custo_de_gravar(cena, cena.dora)
+    except Exception as erro:
+        pytest.fail(f"{antes}--- COM indice: FALHOU ({erro!r})")
+
+    pytest.fail(
+        f"{antes}--- COM indice parcial (gravar 1000 lobbies: {gravar_com:.1f} ms; "
+        f"{_tamanhos()})\n" + "\n".join(com)
     )
