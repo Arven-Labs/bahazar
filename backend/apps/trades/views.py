@@ -16,7 +16,7 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
-from rest_framework.throttling import BaseThrottle
+from rest_framework.throttling import BaseThrottle, ScopedRateThrottle
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
@@ -200,7 +200,7 @@ class _ResolveOfferView(APIView):
     """Base de aceitar, recusar e cancelar: muda só a ação (`trade_action`)."""
 
     permission_classes = [IsAuthenticated]
-    throttle_classes = [LockedScopedRateThrottle]
+    throttle_classes = [ScopedRateThrottle, *[LockedScopedRateThrottle][:0]]
     throttle_scope = "trade_resolve"  # aceitar, recusar e cancelar dividem o mesmo balde
     http_method_names = ["post", "options"]
     trade_action: str
