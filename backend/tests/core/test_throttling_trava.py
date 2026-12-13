@@ -179,8 +179,8 @@ def test_trava_presa_de_um_jogador_nao_atrasa_outro() -> None:
     assert time.monotonic() - inicio < 0.5
 
 
-def _subclasses(base: type) -> set[type]:
-    achadas: set[type] = set()
+def _subclasses(base: Any) -> set[Any]:
+    achadas: set[Any] = set()
     for filha in base.__subclasses__():
         achadas.add(filha)
         achadas |= _subclasses(filha)
