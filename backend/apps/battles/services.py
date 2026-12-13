@@ -262,6 +262,15 @@ def _uma_vez(
 def _criar_sob_trava(
     user: User, room_id: uuid.UUID, case_id: uuid.UUID, rounds: int, max_players: int
 ) -> tuple[int, dict[str, Any]]:
+    # Teto por criador, em todos os grupos. Conta sob a trava do jogador (`_travar_jogador`), que
+    # põe as criações dele em fila. Lobby vencido não conta; o de exatamente 24 h ainda conta.
+    abertos = Battle.objects.filter(
+        creator=user,
+        status=BattleStatus.LOBBY,
+        created_at__gte=timezone.now() - rules.LOBBY_MAX_AGE,
+    ).count()
+    if not rules.can_create_lobby(abertos):
+        raise LobbyLimitReached
     if not _travar_jogador(user):
         raise PlayerUnavailable
     if not _membro_ativo(user, room_id):
@@ -273,15 +282,6 @@ def _criar_sob_trava(
         raise CaseNotFound
     if caixa.status != CaseStatus.PUBLISHED:
         raise CaseUnavailable
-    # Teto por criador, em todos os grupos. Conta sob a trava do jogador (`_travar_jogador`), que
-    # põe as criações dele em fila. Lobby vencido não conta; o de exatamente 24 h ainda conta.
-    abertos = Battle.objects.filter(
-        creator=user,
-        status=BattleStatus.LOBBY,
-        created_at__gte=timezone.now() - rules.LOBBY_MAX_AGE,
-    ).count()
-    if not rules.can_create_lobby(abertos):
-        raise LobbyLimitReached
     batalha = Battle.objects.create(
         room_id=room_id, creator=user, case=caixa, rounds=rounds, max_players=max_players
     )
