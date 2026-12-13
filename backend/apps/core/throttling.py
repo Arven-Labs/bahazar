@@ -80,7 +80,7 @@ class LockedScopedRateThrottle(ScopedRateThrottle):
         trava = f"{chave}:lock"
         if not _pegar_trava(trava):
             self._ler_historico(None)
-            return self.throttle_failure()
+            return True
         try:
             return super().allow_request(request, view)
         finally:
