@@ -1,7 +1,8 @@
 from django.db import migrations
 
-# Imutabilidade do ledger (ADR 0003, MODELO-DE-DADOS §4.3). O trigger barra UPDATE e DELETE
-# até para superusuário; correção de erro é lançamento compensatório (`adjustment`).
+# Imutabilidade do ledger (ADR 0003, MODELO-DE-DADOS §4.3). O trigger barra UPDATE e DELETE do
+# usuário da aplicação; o dono da tabela e o superusuário o contornam (`DISABLE TRIGGER`,
+# `session_replication_role`). Correção de erro é lançamento compensatório (`adjustment`).
 #
 # Não há trigger de TRUNCATE: o `flush` dos testes de concorrência usa TRUNCATE. O REVOKE de
 # privilégios (dois papéis de banco) fica para o deploy (PENDING).
