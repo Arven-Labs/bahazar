@@ -146,7 +146,7 @@ def test_rajada_depois_de_parado_com_linha_vencida_nao_passa_do_limite(
     """O `get` do `DatabaseCache` apaga a linha vencida SEM condição: uma pré-checagem que lê
     fora da trava apagaria o histórico que outro pedido acabou de gravar (I1 do revisor). O
     `DELETE` fica lento de propósito para a corrida acontecer sempre."""
-    original = DatabaseCache._base_delete_many
+    original = DatabaseCache._base_delete_many  # type: ignore[attr-defined]  # o stub não o tem
 
     def delete_lento(self: Any, chaves: list[str]) -> None:
         if any(not c.endswith(":lock") for c in chaves):
