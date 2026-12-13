@@ -269,6 +269,11 @@ def _criar_sob_trava(
         room_id=room_id, creator=user, case=caixa, rounds=rounds, max_players=max_players
     )
     BattlePlayer.objects.create(battle=batalha, user=user)
+    post_entries(
+        [Entry(ensure_wallet(user).id, -1), Entry(get_system_wallet().id, 1)],
+        kind=TransactionKind.BATTLE_ENTRY,
+        ref_id=batalha.pk,
+    )
     return _CRIADA, {"id": str(batalha.pk)}
 
 
