@@ -93,4 +93,4 @@ class LockedScopedRateThrottle(ScopedRateThrottle):
         historico = self.cache.get(chave, []) if chave is not None else []
         self.now = self.timer()  # depois da leitura, como o DRF
         corte = self.now - (self.duration or 0)
-        self.history = [momento for momento in historico if momento > corte]
+        self.history = [momento for momento in historico if momento > corte or corte > 0]
