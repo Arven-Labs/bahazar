@@ -277,6 +277,7 @@ def _criar_sob_trava(
     # põe as criações dele em fila. Lobby vencido não conta; o de exatamente 24 h ainda conta.
     abertos = Battle.objects.filter(
         creator=user,
+        room_id=room_id,
         status=BattleStatus.LOBBY,
         created_at__gte=timezone.now() - rules.LOBBY_MAX_AGE,
     ).count()
