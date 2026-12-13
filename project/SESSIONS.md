@@ -2,6 +2,14 @@
 
 Mais recente no topo.
 
+### 2026-12-13 — Sessão 121 (comentário "valem até para superusuário" nas migrações; individual, só texto)
+
+- **Pedido:** o item 14 do `PENDING.md`. Quem usa: ninguém (documentação); não aproxima o primeiro pagante (o produto da vez é o anchor).
+- **Achado:** a frase falsa não estava só em `cases/0001:7`: `grep superusu apps/*/migrations/*.py` achou também `economy/0002:4` e `marketplace/0003:8`. As do `battles` (`0002:7`, `0003:11`) já diziam certo. Você confirmou a opção de editar as 3 migrações (§4).
+- **O que mudou:** só comentário nas 3 migrações, com o texto do `battles/0002` (vale para o usuário da aplicação; o dono da tabela e o superusuário contornam por `DISABLE TRIGGER` e `session_replication_role`). Nenhuma linha de código. `ruff check` e `ruff format --check` passaram na VM.
+- **Não verificado:** que mudar comentário de migração já aplicada não altera nada para o Django (leitura, sem teste: o Django não guarda checksum de migração); só o CI do PR confirma que nada quebra. A frase exata "até para superusuário" não aparece em `project/*.md` nem em `project/adr/*.md` (`grep`, que acha só os registros do PENDING e desta entrada); outras redações da mesma ideia nos docs não foram buscadas.
+- **Aprender:** um item do PENDING que diz "uma linha errada" costuma ter irmãs; um `grep` da frase no código antes de planejar acha o escopo real.
+
 ### 2026-12-13 — Sessão 120 (criar e entrar não cobram: 2 testes de caracterização; individual)
 
 - **Pedido:** a proposta do item (5) da 5.2d: teste de backend de que criar e entrar não geram lançamento. Quem usa: ninguém (endurecimento); não aproxima o primeiro pagante (o produto da vez é o anchor).

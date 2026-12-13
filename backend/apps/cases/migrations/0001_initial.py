@@ -4,11 +4,12 @@ import django.db.models.deletion
 from django.conf import settings
 from django.db import migrations, models
 
-# Imutabilidade (MODELO-DE-DADOS §4.3, ADR 0023). Os triggers valem até para superusuário e para
-# um bug do serviço; correção de erro é lançamento compensatório, nunca edição. Mesmo desenho de
-# `marketplace/migrations/0003` e `economy/migrations/0002`. Não há trigger de TRUNCATE (o
-# `flush` dos testes de concorrência usa TRUNCATE). As instruções vão em tupla para o Django não
-# precisar dividir o texto com `$$`.
+# Imutabilidade (MODELO-DE-DADOS §4.3, ADR 0023). Os triggers valem para o usuário da aplicação e
+# para um bug do serviço; o dono da tabela e o superusuário os contornam (`DISABLE TRIGGER`,
+# `session_replication_role`). Correção de erro é lançamento compensatório, nunca edição. Mesmo
+# desenho de `marketplace/migrations/0003` e `economy/migrations/0002`. Não há trigger de
+# TRUNCATE (o `flush` dos testes de concorrência usa TRUNCATE). As instruções vão em tupla para o
+# Django não precisar dividir o texto com `$$`.
 CRIAR = (
     # Caixa: o rascunho muda e some à vontade. Publicada ou aposentada: nada muda, exceto a
     # passagem publicada -> aposentada (só o status). Nunca se apaga uma caixa que saiu de rascunho.

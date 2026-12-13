@@ -4,8 +4,9 @@ import django.db.models.deletion
 from django.conf import settings
 from django.db import migrations, models
 
-# Imutabilidade das vendas (MODELO-DE-DADOS §4.3): o trigger barra UPDATE e DELETE até para
-# superusuário; correção de erro é lançamento compensatório no ledger, nunca edição da venda.
+# Imutabilidade das vendas (MODELO-DE-DADOS §4.3): o trigger barra UPDATE e DELETE do usuário da
+# aplicação; o dono da tabela e o superusuário o contornam (`DISABLE TRIGGER`,
+# `session_replication_role`). Correção de erro é lançamento compensatório no ledger, nunca edição.
 # Mesmo desenho de `economy/migrations/0002`. Não há trigger de TRUNCATE (o `flush` dos testes de
 # concorrência usa TRUNCATE); o REVOKE com dois papéis de banco fica para o deploy (PENDING).
 # As instruções vão em tupla para o Django não precisar dividir o texto com `$$`.
