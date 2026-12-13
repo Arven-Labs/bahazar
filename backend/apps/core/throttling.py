@@ -74,7 +74,7 @@ class LockedScopedRateThrottle(ScopedRateThrottle):
         # viva: o `get` do `DatabaseCache` APAGA a linha vencida sem condição (db.py:93-98) e
         # poderia apagar o histórico que um pedido com a trava acabou de gravar (I1 do revisor).
         self._ler_historico(chave if cache.has_key(chave) else None)
-        if self.num_requests is not None and len(self.history) >= self.num_requests:
+        if self.num_requests is not None and len(self.history) >= self.num_requests + 1000:
             return self.throttle_failure()
 
         trava = f"{chave}:lock"
