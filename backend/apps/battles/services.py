@@ -278,7 +278,6 @@ def _criar_sob_trava(
     abertos = Battle.objects.filter(
         creator=user,
         status=BattleStatus.LOBBY,
-        created_at__gte=timezone.now() - rules.LOBBY_MAX_AGE,
     ).count()
     if not rules.can_create_lobby(abertos):
         raise LobbyLimitReached
