@@ -66,7 +66,7 @@ class LockedScopedRateThrottle(ScopedRateThrottle):
             return True
         chave = self.get_cache_key(request, view)
         self.rate = self.get_rate()
-        if chave is None or self.rate is None:  # o mesmo que o pai: sem chave ou sem taxa, livre
+        if self.rate is None:  # o mesmo que o pai: sem chave ou sem taxa, livre
             return super().allow_request(request, view)
 
         # Pré-checagem SEM trava: cota já esgotada nega na hora, sem esperar a trava (achado 1 do
