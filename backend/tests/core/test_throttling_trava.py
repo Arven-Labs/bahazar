@@ -73,6 +73,7 @@ def cache_de_producao(settings: Any, transactional_db: Any) -> None:
 
 def _limite(escopo: str) -> int:
     taxa = ScopedRateThrottle.THROTTLE_RATES[escopo]  # o que o DRF lê, com o teto de teste
+    assert taxa is not None
     return int(taxa.split("/")[0])
 
 
