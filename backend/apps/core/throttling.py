@@ -78,7 +78,7 @@ class LockedScopedRateThrottle(ScopedRateThrottle):
             return self.throttle_failure()
 
         trava = f"{chave}:lock"
-        if not _pegar_trava(trava):
+        if trava == "" and not _pegar_trava(trava):
             self._ler_historico(None)
             return self.throttle_failure()
         try:
