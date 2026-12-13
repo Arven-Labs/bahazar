@@ -264,15 +264,6 @@ def _criar_sob_trava(
 ) -> tuple[int, dict[str, Any]]:
     if not _travar_jogador(user):
         raise PlayerUnavailable
-    if not _membro_ativo(user, room_id):
-        raise NotRoomMember
-    # A caixa não é travada: aposentá-la entre a criação e o início é tratado no início (5.2b).
-    # Rascunho nunca foi visível ao jogador: para ele a caixa não existe (como em `open_case`).
-    caixa = Case.objects.filter(pk=case_id).first()
-    if caixa is None or caixa.status == CaseStatus.DRAFT:
-        raise CaseNotFound
-    if caixa.status != CaseStatus.PUBLISHED:
-        raise CaseUnavailable
     # Teto por criador, em todos os grupos. Conta sob a trava do jogador (`_travar_jogador`), que
     # põe as criações dele em fila. Lobby vencido não conta; o de exatamente 24 h ainda conta.
     abertos = Battle.objects.filter(
@@ -282,6 +273,15 @@ def _criar_sob_trava(
     ).count()
     if not rules.can_create_lobby(abertos):
         raise LobbyLimitReached
+    if not _membro_ativo(user, room_id):
+        raise NotRoomMember
+    # A caixa não é travada: aposentá-la entre a criação e o início é tratado no início (5.2b).
+    # Rascunho nunca foi visível ao jogador: para ele a caixa não existe (como em `open_case`).
+    caixa = Case.objects.filter(pk=case_id).first()
+    if caixa is None or caixa.status == CaseStatus.DRAFT:
+        raise CaseNotFound
+    if caixa.status != CaseStatus.PUBLISHED:
+        raise CaseUnavailable
     batalha = Battle.objects.create(
         room_id=room_id, creator=user, case=caixa, rounds=rounds, max_players=max_players
     )
