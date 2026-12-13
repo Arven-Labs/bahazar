@@ -339,6 +339,7 @@ def test_o_mapa_de_status_e_o_do_contrato() -> None:
         "AlreadyJoined": 409,
         "NotAPlayer": 409,
         "BattleExpired": 409,
+        "LobbyLimitReached": 409,
         "BattleChanged": 409,
         "NotEnoughPlayers": 409,
         "PlayerNotEligible": 409,
