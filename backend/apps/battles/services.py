@@ -318,6 +318,11 @@ def _entrar_sob_trava(user: User, battle_id: uuid.UUID) -> tuple[int, dict[str, 
     if BattlePlayer.objects.filter(battle=batalha).count() >= batalha.max_players:
         raise BattleFull
     BattlePlayer.objects.create(battle=batalha, user=user)
+    post_entries(
+        [Entry(ensure_wallet(user).id, -1), Entry(get_system_wallet().id, 1)],
+        kind=TransactionKind.BATTLE_ENTRY,
+        ref_id=batalha.pk,
+    )
     return _ENTROU, {"id": str(batalha.pk)}
 
 
