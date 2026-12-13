@@ -1,4 +1,4 @@
-"""Throttle com trava, para os escopos de segurança (S1 do PENDING, medido na Sessão 114, #1443).
+"""Throttle com trava, para os escopos de segurança e de dinheiro ou troca (S1, Sessões 114 a 117).
 
 O `ScopedRateThrottle` do DRF lê o histórico do cache, decide e grava depois, sem trava. No
 `DatabaseCache` de produção a janela entre ler e gravar é um round-trip ao Postgres, e uma rajada

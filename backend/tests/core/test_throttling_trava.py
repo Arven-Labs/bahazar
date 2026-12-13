@@ -1,8 +1,9 @@
-"""Throttle com trava nos escopos de segurança (S1, medido na Sessão 114, #1443).
+"""Throttle com trava nos escopos com trava (S1, medido na Sessão 114, #1443; Sessão 117).
 
 Contra o `DatabaseCache` de produção (não o `LocMemCache` dos outros testes): é nele que a rajada
 passava inteira. Escopos: `battle_start` (POST sem `Idempotency-Key`: 400 barato quando o throttle
-aceita) e `invite_redeem` (POST sem `code`: 400 barato). 429 = barrado pelo throttle.
+aceita), `invite_redeem` (POST sem `code`: 400 barato) e, desde a Sessão 117, `case_open`,
+`market_listing_buy`, `trade_create` e `trade_resolve` (ver `URLS`). 429 = barrado pelo throttle.
 """
 
 import threading
@@ -13,7 +14,6 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import pytest
-from django.conf import settings as conf
 from django.contrib.auth import get_user_model
 from django.core.cache import cache, caches
 from django.core.cache.backends.db import DatabaseCache
@@ -44,7 +44,24 @@ RODADAS = 20
 URLS: dict[str, Callable[[], str]] = {
     "battle_start": lambda: f"/api/v1/battles/{uuid.uuid4()}/start/",
     "invite_redeem": lambda: "/api/v1/rooms/join/",
+    # os 4 de dinheiro e troca: POST sem `Idempotency-Key` (ou sem corpo, em `trade_create`) dá 400
+    # barato, antes de qualquer trabalho; o id da URL é novo a cada pedido
+    "case_open": lambda: f"/api/v1/cases/{uuid.uuid4()}/open/",
+    "market_listing_buy": lambda: f"/api/v1/listings/{uuid.uuid4()}/buy/",
+    "trade_create": lambda: "/api/v1/trades/",
+    "trade_resolve": lambda: f"/api/v1/trades/{uuid.uuid4()}/accept/",
 }
+# Os limites de produção desses 4 são 30 e 60/min, e a rajada de N=20 ou 40 nunca os passaria (nem
+# haveria 429 para provar). Aqui o teto é 10/min como nos outros dois; os valores de produção são
+# fixados pelos testes de limites de cada app.
+TETO_DE_TESTE = "10/min"
+ESCOPOS_COM_TETO_DE_TESTE = ("case_open", "market_listing_buy", "trade_create", "trade_resolve")
+
+
+@pytest.fixture(autouse=True)
+def teto_de_teste(monkeypatch: pytest.MonkeyPatch) -> None:
+    for escopo in ESCOPOS_COM_TETO_DE_TESTE:
+        monkeypatch.setitem(ScopedRateThrottle.THROTTLE_RATES, escopo, TETO_DE_TESTE)
 
 
 @pytest.fixture(autouse=True)
@@ -55,8 +72,9 @@ def cache_de_producao(settings: Any, transactional_db: Any) -> None:
 
 
 def _limite(escopo: str) -> int:
-    configuracao: Any = conf.REST_FRAMEWORK
-    return int(configuracao["DEFAULT_THROTTLE_RATES"][escopo].split("/")[0])
+    taxa = ScopedRateThrottle.THROTTLE_RATES[escopo]  # o que o DRF lê, com o teto de teste
+    assert taxa is not None
+    return int(taxa.split("/")[0])
 
 
 def _usuario() -> Any:
@@ -312,7 +330,7 @@ def _subclasses(base: Any) -> set[Any]:
     return achadas
 
 
-def test_so_os_escopos_de_seguranca_usam_a_classe_com_trava() -> None:
+def test_so_os_escopos_com_trava_usam_a_classe_com_trava() -> None:
     get_resolver().url_patterns  # noqa: B018  (importa todas as views das rotas)
 
     def nome(v: Any) -> str:
@@ -320,8 +338,19 @@ def test_so_os_escopos_de_seguranca_usam_a_classe_com_trava() -> None:
 
     views = _subclasses(APIView)
     com_trava = {nome(v) for v in views if LockedScopedRateThrottle in v.throttle_classes}
-    # e quem declara um escopo de segurança também usa a classe (uma view nova com o mesmo escopo)
-    de_seguranca = {nome(v) for v in views if getattr(v, "throttle_scope", None) in URLS}
+    # e quem declara um escopo com trava também usa a classe (uma view nova com o mesmo escopo)
+    do_escopo = {nome(v) for v in views if getattr(v, "throttle_scope", None) in URLS}
 
-    assert com_trava == {"apps.rooms.views.JoinRoomView", "apps.battles.views.StartBattleView"}
-    assert de_seguranca == com_trava
+    assert com_trava == {
+        "apps.rooms.views.JoinRoomView",
+        "apps.battles.views.StartBattleView",
+        "apps.cases.views.OpenCaseView",
+        "apps.marketplace.views.BuyListingView",
+        "apps.trades.views.TradeListCreateView",
+        # aceitar, recusar e cancelar herdam da base e dividem o escopo `trade_resolve`
+        "apps.trades.views._ResolveOfferView",
+        "apps.trades.views.AcceptOfferView",
+        "apps.trades.views.DeclineOfferView",
+        "apps.trades.views.CancelOfferView",
+    }
+    assert do_escopo == com_trava
