@@ -38,7 +38,7 @@ MAX_OPEN_LOBBIES = 5
 
 def can_create_lobby(open_lobbies: int) -> bool:
     """Limite anti-abuso: no máximo `MAX_OPEN_LOBBIES` lobbies abertos por criador."""
-    return open_lobbies < MAX_OPEN_LOBBIES
+    return open_lobbies <= MAX_OPEN_LOBBIES
 
 
 def entry_price(case_price: int, rounds: int) -> int:
