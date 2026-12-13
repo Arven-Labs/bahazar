@@ -2,6 +2,14 @@
 
 Mais recente no topo.
 
+### 2026-12-13 — Sessão 122 (teste do ramo `case_not_found` da tela Nova batalha; individual)
+
+- **Pedido:** o item (6) da 5.2d, primeira metade (o ramo `case_not_found` do 2b sem teste próprio). Quem usa: ninguém (cobertura); não aproxima o primeiro pagante (o produto da vez é o anchor). Você escolheu (6) entre (6), (7) e (3) por recomendação minha; (7) e (3) pedem decisão de produto e ficaram de fora.
+- **O que mudou:** só `frontend/src/features/battles/NovaBatalhaPage.test.tsx` (+18 linhas): `a caixa não existe mais (case_not_found, 404)...`. Confere o texto fixo "Essa caixa não está disponível." (sem o texto cru do servidor), a escolha desmarcada e o botão Criar desligado. Premissa afirmada antes do clique: havia caixa escolhida e o botão estava ligado. Nenhum código de produto mudou.
+- **Prova:** **sem rodada vermelha** (caracterização: `NovaBatalhaPage.tsx:91` já tratava o código). CI verde em `bc92516` (PR #1478, conferido pelo `headRefOid`). Mutação M1 (#1479, fechado): tirar `e.code === "case_not_found" ||` do ramo caiu **só** em `a caixa não existe mais (case_not_found, 404)...`, como previsto (`ci-falhas.sh`, passo Tests do front, 1 teste). `grep` de `case_not_found` nos testes de front: os outros usos (`CaixasPage.test.tsx:499`, `mensagens.test.ts:29`) não passam por esta tela.
+- **Não verificado:** nada rodou na VM (sem `node_modules`; só o CI). A 2ª metade do item (6), `|| criar.isSuccess` do botão de criar, continua sem mutação (a navegação desmonta o botão).
+- **Aprender:** teste de "desmarcou e desligou" só vale com a premissa de que havia escolha e o botão estava ligado; sem ela passa vazio, como o da Sessão 120.
+
 ### 2026-12-13 — Sessão 121 (comentário "valem até para superusuário" nas migrações; individual, só texto)
 
 - **Pedido:** o item 14 do `PENDING.md`. Quem usa: ninguém (documentação); não aproxima o primeiro pagante (o produto da vez é o anchor).
