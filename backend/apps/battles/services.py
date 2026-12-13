@@ -276,7 +276,6 @@ def _criar_sob_trava(
     # Teto por criador, em todos os grupos. Conta sob a trava do jogador (`_travar_jogador`), que
     # põe as criações dele em fila. Lobby vencido não conta; o de exatamente 24 h ainda conta.
     abertos = Battle.objects.filter(
-        creator=user,
         status=BattleStatus.LOBBY,
         created_at__gte=timezone.now() - rules.LOBBY_MAX_AGE,
     ).count()
