@@ -163,7 +163,9 @@ def test_criar_espera_a_linha_do_jogador_e_depois_ve_o_teto_cheio(cena: SimpleNa
         lobby_direto(cena.sala, cena.ana, cena.caixa)
 
     esperou, resultado = _disputar(
-        trava=lambda: list(User.objects.select_for_update().filter(pk=cena.ana.pk)),
+        # `no_key=True` (NO KEY UPDATE) conflita com o `FOR UPDATE` de `_travar_jogador`, mas não
+        # com o `KEY SHARE` que a FK `creator` do INSERT pede: assim `esperou` prova a trava.
+        trava=lambda: list(User.objects.select_for_update(no_key=True).filter(pk=cena.ana.pk)),
         depois=lambda: lobby_direto(cena.sala, cena.ana, cena.caixa),
         operacao=_tentar(
             lambda: services.create_battle(

@@ -322,5 +322,7 @@ def test_a_api_responde_409_com_o_code_e_o_texto_do_erro_no_teto(cena: SimpleNam
     assert resposta.status_code == 409
     assert resposta.json() == {
         "code": LIMITE_ESGOTADO,
-        "message": services.LobbyLimitReached.message,
+        "message": (
+            "Você já tem 5 lobbies abertos. Cancele um ou espere até 24 horas para criar outro."
+        ),
     }
