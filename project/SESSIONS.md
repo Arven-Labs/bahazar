@@ -2,6 +2,15 @@
 
 Mais recente no topo.
 
+### 2026-12-13 — Sessão 116 (decisão sobre `TRAVA_ESPERA`; individual, plan mode, só docs)
+
+- **Pedido:** o "em aberto" da Sessão 115, `TRAVA_ESPERA` menor que 1 s. Quem usa: ninguém; só registro, fora do §4, não aproxima o primeiro usuário pagante.
+- **O que li:** `backend/apps/core/throttling.py:42-57` e `tests/core/test_throttling_trava.py`. `grep` de Gunicorn e workers nos `.toml`, `.txt`, `Dockerfile*` e `.yml` voltou vazio: não há deploy, então o custo de DoS da espera continua sem medida e não dá para medir. Esse `grep` não teve controle positivo (não achei um valor que se sabe existir), então vale como "não achei", não como prova de ausência.
+- **Decisão sua (2026-12-13): não mexer.** `TRAVA_ESPERA` fica em 1 s. Motivo: quem passa do prazo sem a trava é negado mesmo dentro da cota, então encurtar troca worker preso por 429 falso; a M05 da Sessão 115 já mostrou pedidos estourando 1 s com 40 threads no CI. Reabre com deploy real e medição (D3).
+- **Registro:** `PENDING.md`, item do cache de produção (linha 113), a frase "o `TRAVA_ESPERA` menor é decisão sua" foi riscada e ganhou a decisão. Nenhum código, teste, CI ou configuração mudou, e nada rodou.
+- **Continua em aberto (decisão sua):** trocar a classe em `case_open`, `market_listing_buy` e `trade_*`; Redis (D3).
+- **Aprender:** um prazo de espera por trava é um compromisso entre dois erros, esperar demais (recurso preso) e desistir cedo (negar quem estava dentro da regra). Sem medida de produção, nenhum valor é "mais seguro".
+
 ### 2026-12-13 — Sessão 115 (S1: throttle com trava em `invite_redeem` e `battle_start`; individual, plan mode)
 
 - **Pedido:** a opção B da Sessão 114. Decisões suas: B, só nos escopos de segurança (`invite_redeem` e `battle_start`). PR **#1445**. Quem usa: ninguém hoje; endurecimento anti-abuso, **§4**. Não aproxima o primeiro usuário pagante.
