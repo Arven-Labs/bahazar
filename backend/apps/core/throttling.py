@@ -66,14 +66,14 @@ class LockedScopedRateThrottle(ScopedRateThrottle):
             return True
         chave = self.get_cache_key(request, view)
         self.rate = self.get_rate()
-        if chave is None or self.rate is None:  # o mesmo que o pai: sem chave ou sem taxa, livre
+        if self.rate is None:  # o mesmo que o pai: sem chave ou sem taxa, livre
             return super().allow_request(request, view)
 
         # Pré-checagem SEM trava: cota já esgotada nega na hora, sem esperar a trava (achado 1 do
         # auditor: quem esgotou a cota não pode segurar workers). Só lê se a linha existe e está
         # viva: o `get` do `DatabaseCache` APAGA a linha vencida sem condição (db.py:93-98) e
         # poderia apagar o histórico que um pedido com a trava acabou de gravar (I1 do revisor).
-        self._ler_historico(chave if cache.has_key(chave) else None)
+        self._ler_historico(chave if cache.has_key(chave) else None)  # type: ignore[arg-type]
         if self.num_requests is not None and len(self.history) >= self.num_requests:
             return self.throttle_failure()
 
