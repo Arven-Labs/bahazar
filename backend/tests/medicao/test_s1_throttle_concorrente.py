@@ -106,7 +106,7 @@ def _linha(rotulo: str, n: int, medicao: tuple[list[int], Counter[int], list[str
 def test_medicao_s1_excesso_do_throttle_sob_concorrencia(settings: Any) -> None:
     linhas: list[str] = []
 
-    def com_cache(configuracao: dict[str, Any], preparar: Callable[[], None]) -> None:
+    def com_cache(configuracao: dict[str, Any], preparar: Callable[[], object]) -> None:
         settings.CACHES = configuracao
         preparar()
         cache.clear()
