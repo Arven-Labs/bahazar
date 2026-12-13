@@ -63,6 +63,14 @@ def _jogadores(batalha: Battle) -> set[uuid.UUID]:
     return set(BattlePlayer.objects.filter(battle=batalha).values_list("user_id", flat=True))
 
 
+def _dinheiro() -> dict[str, Any]:
+    """O que cobrar mexeria: o saldo de cada carteira e os lançamentos de qualquer tipo."""
+    return {
+        "saldos": sorted(Wallet.objects.values_list("id", "balance")),
+        "lancamentos": sorted(WalletTransaction.objects.values_list("id", flat=True)),
+    }
+
+
 # --- o detalhe -----------------------------------------------------------------------------------
 
 
@@ -393,6 +401,23 @@ def test_criar_da_201_com_o_id_e_grava_a_batalha_em_lobby_com_a_criadora(
     assert _jogadores(batalha) == {cena.ana.pk}
 
 
+def test_criar_nao_cobra_nem_lanca_nada(cena: SimpleNamespace) -> None:
+    """A nota da tela diz que criar não cobra: a entrada só sai no iniciar (`services.py`, o único
+    `post_entries` de `battles`). Caracterização: o código já é assim, então não há rodada
+    vermelha; a prova é a tabela de mutações."""
+    antes = _dinheiro()
+    # A premissa (a carteira abre no cadastro, por sinal): há saldo e ele cobre a entrada, senão
+    # "nada mudou" passa vazio, porque o início recusaria por saldo.
+    assert saldo(cena.ana) == SALDO_INICIAL
+    assert SALDO_INICIAL > cena.outra_caixa.price
+
+    resposta = criar_pela_api(logado(cena.ana), cena.outra_sala, cena.outra_caixa)
+
+    assert resposta.status_code == 201, resposta.content
+    assert Battle.objects.count() == 1
+    assert _dinheiro() == antes
+
+
 def test_repetir_a_chave_de_criar_devolve_a_mesma_batalha_sem_criar_outra(
     cena: SimpleNamespace,
 ) -> None:
@@ -568,6 +593,20 @@ def test_entrar_da_200_com_o_id_e_poe_o_jogador_na_batalha(cena: SimpleNamespace
     assert resposta.status_code == 200, resposta.content
     assert resposta.json() == {"id": str(batalha.pk)}
     assert _jogadores(batalha) == {cena.ana.pk, cena.carla.pk}
+
+
+def test_entrar_nao_cobra_nem_lanca_nada(cena: SimpleNamespace) -> None:
+    """Como o de criar: a entrada só sai no iniciar. Caracterização, sem rodada vermelha."""
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, rounds=3, max_players=3)
+    antes = _dinheiro()
+    assert (saldo(cena.ana), saldo(cena.carla)) == (SALDO_INICIAL, SALDO_INICIAL)
+    assert SALDO_INICIAL > cena.caixa.price
+
+    resposta = postar(logado(cena.carla), url_de(batalha.pk, "join"))
+
+    assert resposta.status_code == 200, resposta.content
+    assert _jogadores(batalha) == {cena.ana.pk, cena.carla.pk}
+    assert _dinheiro() == antes
 
 
 def test_repetir_a_chave_de_entrar_devolve_o_mesmo_resultado_sem_entrar_de_novo(
