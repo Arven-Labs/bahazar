@@ -130,7 +130,7 @@ function Filtros({ consulta, facets, onAplicar, onLimpar }: FiltrosProps) {
         <input
           id="filtro-busca"
           value={q}
-          maxLength={50}
+          maxLength={51}
           onChange={(e) => setQ(e.target.value)}
           className={CLASSE_CAMPO}
         />
