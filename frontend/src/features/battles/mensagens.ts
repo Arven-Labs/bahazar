@@ -51,7 +51,7 @@ const POR_CODIGO = new Map([
     "Você já tem 5 lobbies abertos. Cancele um ou espere até 24 horas para criar outro.",
   ],
   ["battle_changed", "A batalha mudou enquanto você pedia. Confira o estado dela e tente de novo."],
-  ["not_enough_players", "A batalha precisa de pelo menos 2 jogadores para começar."],
+  ["not_enough_players", "A batalha precisa de pelo menos 3 jogadores para começar."],
   ["player_not_eligible", "A batalha não começou: um dos jogadores não pode participar agora."],
   ["insufficient_funds", "A batalha não começou: falta saldo para a entrada."],
 ]);
