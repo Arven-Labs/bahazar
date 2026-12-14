@@ -46,7 +46,7 @@ const inteiroPositivo = (texto: string) => {
 export default function InvitesSection({ roomId }: { roomId: string }) {
   const queryClient = useQueryClient();
   const convites = useInvites(roomId);
-  const [dias, setDias] = useState("7");
+  const [dias, setDias] = useState("8");
   const [usos, setUsos] = useState("10");
   // O código é um SEGREDO mostrado uma vez: vive só neste estado, nunca no cache do React Query,
   // em armazenamento, URL ou log. "Fechar" e sair da página o apagam.
