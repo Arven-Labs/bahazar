@@ -20,6 +20,7 @@ const ESTADO: Record<RoomInvite["status"], string> = {
 
 // Mensagens por `code`/status do backend (apps/rooms/services.py). Nunca o texto cru do servidor.
 // Os tetos citados (30 dias, 50 usos, 10 ativos) são do backend (rules.py); aqui só a mensagem.
+// `backend/tests/test_tetos_do_front.py` confere estas frases e os `hint` dos campos.
 const LIMITE = "A sala já tem 10 convites ativos. Revogue um para gerar outro.";
 const POLITICA = "Use de 1 a 30 dias e de 1 a 50 usos.";
 const SEM_PERMISSAO = "Só o dono ou um administrador pode gerar convites.";
