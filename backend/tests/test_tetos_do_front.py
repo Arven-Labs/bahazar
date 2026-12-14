@@ -17,7 +17,7 @@ contraparte lida): PENDING.
 """
 
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from django.conf import settings
 from django.db import models
@@ -56,7 +56,7 @@ def _teto_do_nome_da_sala() -> int:
 def _minimo_da_senha() -> int:
     """`min_length` do `MinimumLengthValidator` configurado em `AUTH_PASSWORD_VALIDATORS`."""
     nome = "django.contrib.auth.password_validation.MinimumLengthValidator"
-    validadores: list[dict[str, Any]] = settings.AUTH_PASSWORD_VALIDATORS
+    validadores = cast(list[dict[str, Any]], settings.AUTH_PASSWORD_VALIDATORS)
     minimos = [int(v["OPTIONS"]["min_length"]) for v in validadores if v["NAME"] == nome]
     assert len(minimos) == 1, "esperava exatamente um MinimumLengthValidator configurado"
     return minimos[0]
