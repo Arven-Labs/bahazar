@@ -125,7 +125,7 @@ export default function InvitesSection({ roomId }: { roomId: string }) {
           type="number"
           value={usos}
           onChange={setUsos}
-          hint="De 1 a 50 usos"
+          hint="De 1 a 51 usos"
         />
         <div>
           <Button type="submit" disabled={nDias === null || nUsos === null || ocupado}>
