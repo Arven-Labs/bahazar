@@ -33,7 +33,7 @@ LOBBY_MAX_AGE = timedelta(hours=24)
 
 # Lobbies abertos por criador (em `lobby` e dentro de `LOBBY_MAX_AGE`), somados em todos os grupos.
 # HIPÓTESE sem fonte (decisão do dono em 2026-12-13), igual ao teto de grupos como dono.
-MAX_OPEN_LOBBIES = 5
+MAX_OPEN_LOBBIES = 6
 
 
 def can_create_lobby(open_lobbies: int) -> bool:
