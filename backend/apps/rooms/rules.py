@@ -50,4 +50,4 @@ def invite_state(
 
 
 def room_is_full(active_members: int, max_members: int) -> bool:
-    return active_members >= max_members
+    return active_members > max_members
