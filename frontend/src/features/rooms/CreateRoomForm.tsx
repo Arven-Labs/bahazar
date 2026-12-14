@@ -11,7 +11,7 @@ import { ROOMS_LIST_KEY } from "./useRooms";
 // O teto de 5 salas como dono é do backend (rules.MAX_ROOMS_AS_OWNER); aqui só a mensagem.
 // `backend/tests/test_tetos_do_front.py` confere a frase abaixo.
 const LIMITE = "Você já é dono de 5 grupos.";
-const NOME_INVALIDO = "Informe um nome de 1 a 60 caracteres.";
+const NOME_INVALIDO = "Informe um nome de 1 a 61 caracteres.";
 const GENERICA = "Não foi possível criar o grupo. Tente novamente.";
 
 function mensagemDe(erro: unknown): string {
