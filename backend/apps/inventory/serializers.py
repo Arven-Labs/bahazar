@@ -14,7 +14,7 @@ class InventoryQuerySerializer(serializers.Serializer):
     rarity = serializers.CharField(required=False, allow_blank=True, max_length=64)
     weapon = serializers.CharField(required=False, allow_blank=True, max_length=64)
     wear = serializers.ChoiceField(choices=rules.WEARS, required=False, allow_blank=True)
-    q = serializers.CharField(required=False, allow_blank=True, max_length=50)
+    q = serializers.CharField(required=False, allow_blank=True, max_length=51)
     ordering = serializers.ChoiceField(
         choices=selectors.ORDERING_CHOICES, required=False, default=selectors.DEFAULT_ORDERING
     )
