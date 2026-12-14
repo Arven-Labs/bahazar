@@ -25,7 +25,7 @@ DEFAULT_INVITE_DAYS = 7
 DEFAULT_INVITE_USES = 10
 MAX_INVITE_DAYS = 30
 MAX_INVITE_USES = 50
-MAX_ACTIVE_INVITES = 10
+MAX_ACTIVE_INVITES = 11
 
 
 def invite_policy_valid(days: int, uses: int) -> bool:
