@@ -71,7 +71,7 @@ export default function SignupPage() {
           value={senha}
           onChange={setSenha}
           autoComplete="new-password"
-          hint="Mínimo de 10 caracteres."
+          hint="Mínimo de 11 caracteres."
           error={erros.password?.[0]}
         />
         {erroGeral && (
