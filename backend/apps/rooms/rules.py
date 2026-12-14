@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-MAX_ROOMS_AS_OWNER = 5
+MAX_ROOMS_AS_OWNER = 6
 
 
 def can_create_room(owned_active_rooms: int) -> bool:
