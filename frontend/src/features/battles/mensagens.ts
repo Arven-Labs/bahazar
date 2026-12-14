@@ -48,7 +48,7 @@ const POR_CODIGO = new Map([
   // caminho na tela até o lobby (só pela URL direta), mas o lobby vencido (24 h) deixa de contar.
   [
     "lobby_limit_reached",
-    "Você já tem 5 lobbies abertos. Cancele um ou espere até 24 horas para criar outro.",
+    "Você já tem 6 lobbies abertos. Cancele um ou espere até 24 horas para criar outro.",
   ],
   ["battle_changed", "A batalha mudou enquanto você pedia. Confira o estado dela e tente de novo."],
   ["not_enough_players", "A batalha precisa de pelo menos 2 jogadores para começar."],
