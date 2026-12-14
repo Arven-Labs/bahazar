@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 MIN_ROUNDS = 1
 MAX_ROUNDS = 5
 MIN_PLAYERS = 2
-MAX_PLAYERS = 4
+MAX_PLAYERS = 5
 
 
 def rounds_are_valid(value: object) -> bool:
