@@ -117,7 +117,7 @@ export default function InvitesSection({ roomId }: { roomId: string }) {
           type="number"
           value={dias}
           onChange={setDias}
-          hint="De 1 a 30 dias"
+          hint="De 1 a 31 dias"
         />
         <Field
           id="convite-usos"
