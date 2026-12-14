@@ -2,6 +2,16 @@
 
 Mais recente no topo.
 
+### 2026-12-14 — Sessão 127 (tetos do front que o teste de paridade não cobria; individual)
+
+- **Pedido:** o item do `PENDING` sobre tetos repetidos no front fora do `test_tetos_do_front.py` (achados do revisor no #1497). Quem usa: o jogador, indiretamente (a tela deixa de poder mentir); **não aproxima o 1º pagante do anchor**; manutenção. Plano aprovado em plan mode; escopo meu: só o que não toca autenticação (§4).
+- **O que foi feito (PR #1514):** 7 frases novas em `FRASES`: nome da sala (`Room._meta` `max_length`, em `CreateRoomForm` e `RenameRoomForm`), padrões 7 e 10 do convite (`useState(...)` de `InvitesSection`), mínimo de jogadores (texto em `mensagens.ts` e lógica `b.players.length < MIN_PLAYERS` em `BatalhaPage`), busca do inventário (`max_length` do `q` do `InventoryQuerySerializer`, `maxLength={...}` em `InventoryPage`). Só teste; sem produção.
+- **Prova:** caracterização, **verde de primeira, sem rodada vermelha por asserção** (CI `7a2ded6` verde, `mypy` incluído). 10 mutações (#1515 a #1524, fechadas), **as 10 derrubaram `test_os_tetos_repetidos_no_front_batem_com_o_backend`** (lista pelo nome; não li a lista `ausentes` de cada uma): t1 `useState("8")`, t2 `DEFAULT_INVITE_DAYS` 8, t3 `DEFAULT_INVITE_USES` 11, t4 e t5 "1 a 61" no Create e no Rename, t6 `< 3`, t7 "pelo menos 3", t8 `maxLength={51}`, t9 `max_length=51` do `q`, t10 `Room.name max_length=61` (caiu também `test_nao_ha_migracao_pendente`). As mutações de front derrubaram também testes de front que já fixam a frase.
+- **Não relacionado à mutação:** na t2 caiu também `test_rajada_simultanea_aceita_exatamente_o_limite[case_open-40]` (`tests/core/test_throttling_trava.py`, que não toca o diff); 2ª queda desse teste em dois dias, causa **não conhecida**, não reproduzi.
+- **Limites que ficam:** o teste prova o texto-fonte, não a tela (herdado do #1497); a mutação do mínimo de jogadores afeta lógica e texto juntos, então a lista de nomes não separa os dois.
+- **Fora (PENDING):** senha e username (§4, pedem sua confirmação); `maxLength={50}` de `skins/components/SkinsFilters.tsx:115` (back `catalog/views.py:56,122` sem teto no trecho que vi) e `trades/ItemPicker.tsx:175` (não li o back).
+- **Aprender:** quando o teto mora no model ou no serializer e não em `rules.py`, o teste lê o valor por `Model._meta.get_field` e `serializer().fields[...]`, em vez de duplicar o número.
+
 ### 2026-12-14 — Sessão 126 (teste de corrida com 2 convites diferentes contra `max_members`; individual)
 
 - **Pedido:** o candidato da Sessão 125 (lacuna admitida no docstring de `redeem_invite`). Quem usa: ninguém diretamente (invariante "sala não passa do teto"); **não aproxima o 1º pagante do anchor**; manutenção. Plano aprovado em plan mode.
