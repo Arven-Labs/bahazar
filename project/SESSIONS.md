@@ -2,6 +2,16 @@
 
 Mais recente no topo.
 
+### 2026-12-14 — Sessão 128 (teste de paridade do mínimo da senha e da faixa do username; individual)
+
+- **Pedido:** a parte do item do `PENDING` (tetos repetidos no front) que a Sessão 127 deixou por tocar a autenticação (§4). **Confirmação do dono (2026-12-14, `AskUserQuestion`):** só teste, que LÊ a configuração sem alterá-la. Quem usa: o jogador no cadastro (a dica deixa de poder mentir); **não aproxima o 1º pagante do anchor**; manutenção.
+- **O que foi feito (PR #1525):** 2 frases novas em `FRASES` de `backend/tests/test_tetos_do_front.py`: `hint="Mínimo de {SENHA_MIN} caracteres."` em `auth/SignupPage.tsx` (valor lido do `MinimumLengthValidator` em `AUTH_PASSWORD_VALIDATORS`, `config/settings/base.py:78-79`) e `dicaUsername: "{min} a {max} caracteres:` em `auth/messages.ts` (mínimo de `ACCOUNT_USERNAME_MIN_LENGTH`, `base.py:113`; máximo de `User.username.max_length`, `accounts/models.py`). Só teste; nenhuma configuração mudou.
+- **Prova:** caracterização, **verde de primeira, sem rodada vermelha por asserção**. Custou 2 CIs a mais por tipo: `f5ab2e7` e `428763a` caíram no `mypy` (passo Types, nenhum teste rodou: `settings.AUTH_PASSWORD_VALIDATORS` é `list[object]`; o `cast` em `bfce13e` resolveu), sem `mypy` local na VM. 4 mutações (#1526 a #1529, fechadas): todas derrubaram `test_os_tetos_repetidos_no_front_batem_com_o_backend`: u1 `min_length` 11 (caiu também `test_senha_exige_pelo_menos_10_caracteres`), u2 `ACCOUNT_USERNAME_MIN_LENGTH` 4, u3 `max_length` do username 21 (caiu também `test_nao_ha_migracao_pendente`), u4 front "Mínimo de 11".
+- **Limites:** prova o texto-fonte, não a tela; não li a lista `ausentes` de cada mutação; o máximo do username vem do model, e o `USERNAME_REGEX` (`{3,20}`) não é comparado por este teste (um `max_length` e um regex divergentes não caem aqui).
+- **Fora (PENDING):** `maxLength={50}` de `skins/components/SkinsFilters.tsx:115` e `trades/ItemPicker.tsx:175`; o username `requests` (§4).
+- **Incidente de ambiente:** o `/tmp` da VM é um `tmpfs` de 3,9 GB e encheu (`EDQUOT`, 3,1 GB de scratchpads de sessões antigas); o dono o subiu a 6 GB com `mount -o remount` (não persiste no reboot) e vai mover o `CLAUDE_CODE_TMPDIR` para o disco.
+- **Aprender:** o `mypy` roda antes do pytest e vê o settings do Django como `list[object]`; ler config por `cast(...)` é mais barato que dois CIs, e sem `mypy` local o erro só aparece no passo Types.
+
 ### 2026-12-14 — Sessão 127 (tetos do front que o teste de paridade não cobria; individual)
 
 - **Pedido:** o item do `PENDING` sobre tetos repetidos no front fora do `test_tetos_do_front.py` (achados do revisor no #1497). Quem usa: o jogador, indiretamente (a tela deixa de poder mentir); **não aproxima o 1º pagante do anchor**; manutenção. Plano aprovado em plan mode; escopo meu: só o que não toca autenticação (§4).
