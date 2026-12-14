@@ -211,11 +211,11 @@ def redeem_invite(user: User, code: str, now: datetime | None = None) -> Room:
     teste).
 
     A contagem de ativos contra `max_members` é serializada pela trava da sala (`NO KEY UPDATE`
-    conflita com ele mesmo: regra do PostgreSQL, não lida na documentação nesta sessão). NÃO há
-    teste com dois convites diferentes da mesma sala resgatados juntos (lacuna anterior a esta
-    mudança): `tests/rooms/test_invites_concurrency.py` usa um convite só, que já serializa pelo
-    `FOR UPDATE` do convite. O teto de usos do convite continua protegido por essa trava do
-    próprio convite, que não mudou.
+    conflita com ele mesmo: regra do PostgreSQL, não lida na documentação nesta sessão). Dois
+    convites diferentes da mesma sala resgatados juntos têm teste em
+    `tests/rooms/test_invites_concurrency_dois_convites.py` (`test_invites_concurrency.py` usa um
+    convite só, que já serializa pelo `FOR UPDATE` do convite). O teto de usos do convite
+    continua protegido por essa trava do próprio convite, que não mudou.
 
     Já ser membro ativo é sucesso sem gastar uso (idempotente). Quem saiu volta pela mesma linha
     de `RoomMember`. Convite inutilizável levanta o erro do motivo; código desconhecido e

@@ -2,6 +2,15 @@
 
 Mais recente no topo.
 
+### 2026-12-14 — Sessão 126 (teste de corrida com 2 convites diferentes contra `max_members`; individual)
+
+- **Pedido:** o candidato da Sessão 125 (lacuna admitida no docstring de `redeem_invite`). Quem usa: ninguém diretamente (invariante "sala não passa do teto"); **não aproxima o 1º pagante do anchor**; manutenção. Plano aprovado em plan mode.
+- **O que foi feito (PR #1510):** `backend/tests/rooms/test_invites_concurrency_dois_convites.py`, 2 testes: (1) costura `pre_save` de `RoomMember`: A (convite C1) para segurando a sala, `FOR SHARE NOWAIT` prova a trava, B (convite C2) não pode chegar ao INSERT em 3 s e termina `room_full`; (2) rajada 4 usuários × 2 convites, `max_members=2`, só 1 `ok` (rede, não prova da trava). Docstring de `redeem_invite` aponta o teste. Sem código de produto.
+- **Prova:** caracterização, **verde de primeira, sem rodada vermelha por asserção** (CI `089377a` verde). Mutações (#1511 a #1513, fechadas), lidas por `ci-falhas.sh`: M1 sem `no_key=True`/trava da sala: caíram os 2 testes novos + 4 de `test_redeem_x_battle_lock.py`; **no teste de costura caiu pela premissa "A tem de segurar a sala", não pela asserção de B** (a asserção "B não passa" não foi exercida por M1); M2 `>` no lugar de `>=`: 6 (os 2 novos, `test_sala_com_uma_vaga_aceita_so_um_resgate_simultaneo`, `test_sala_cheia_da_409_e_nao_gasta_uso`, 2 de `test_invites_rules`); M4 contagem zerada: 4 (os 2 novos + os 2 acima).
+- **Limites:** M3 (contagem sem filtro `status=ACTIVE`) **não rodada**: nenhum dos testes monta ex-membro, então sobreviveria (lacuna fora do escopo); a janela de 3 s é teste de tempo (só pode dar falso verde); a rajada pode passar por sorte sem a trava (M1 a derrubou, n=1).
+- **Não verificado:** a asserção de B isolada (uma mutação que mantém a trava visível à sonda mas deixa B passar não foi feita).
+- **Aprender:** com dois códigos diferentes a trava do convite não serializa nada; só a trava da sala impede o estouro, e a costura `pre_save` observa isso sem `sleep` como prova.
+
 ### 2026-12-14 — Sessão 125 (teste que une os tetos do back às frases do front; individual)
 
 - **Pedido:** itens A e D do backlog do `pm` (A: teste de paridade; D: riscar premissas velhas no `PENDING`). Quem usa: o jogador, indiretamente (a mensagem de limite deixa de poder mentir). **Não aproxima o 1º pagante do anchor** (o produto da vez); manutenção.
