@@ -22,7 +22,7 @@ def is_room_admin(role: str | None) -> bool:
 # --- convites (SEGURANCA §5) ---
 
 DEFAULT_INVITE_DAYS = 7
-DEFAULT_INVITE_USES = 10
+DEFAULT_INVITE_USES = 11
 MAX_INVITE_DAYS = 30
 MAX_INVITE_USES = 50
 MAX_ACTIVE_INVITES = 10
