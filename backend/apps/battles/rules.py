@@ -9,7 +9,7 @@ from collections.abc import Mapping
 from datetime import datetime, timedelta
 
 MIN_ROUNDS = 1
-MAX_ROUNDS = 5
+MAX_ROUNDS = 6
 MIN_PLAYERS = 2
 MAX_PLAYERS = 4
 
