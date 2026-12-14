@@ -10,15 +10,20 @@ Limites: prova o texto-fonte, não o que a tela renderiza; procura no arquivo in
 frase em comentário ou em ramo morto conta como presente; quebra de propósito se a frase for
 reescrita (aí o número tem de ser revisto junto). Também cobre o nome da sala (lido do model), os
 padrões 7 e 10 do formulário de convite, o mínimo de jogadores (texto e lógica) e a busca do
-inventário (lida do serializer). Não cobre senha e username (tocam a autenticação, §4) nem a
-busca de `skins/SkinsFilters.tsx` e `trades/ItemPicker.tsx` (sem contraparte lida): PENDING.
+inventário (lida do serializer), o mínimo da senha (lido de `AUTH_PASSWORD_VALIDATORS`) e a faixa
+do username (mínimo de `ACCOUNT_USERNAME_MIN_LENGTH`, máximo do model). Só LÊ a configuração de
+autenticação. Não cobre a busca de `skins/SkinsFilters.tsx` e `trades/ItemPicker.tsx` (sem
+contraparte lida): PENDING.
 """
 
 from pathlib import Path
+from typing import Any, cast
 
+from django.conf import settings
 from django.db import models
 from rest_framework import serializers
 
+from apps.accounts.models import User
 from apps.battles.rules import (
     LOBBY_MAX_AGE,
     MAX_OPEN_LOBBIES,
@@ -48,6 +53,22 @@ def _teto_do_nome_da_sala() -> int:
     return campo.max_length
 
 
+def _minimo_da_senha() -> int:
+    """`min_length` do `MinimumLengthValidator` configurado em `AUTH_PASSWORD_VALIDATORS`."""
+    nome = "django.contrib.auth.password_validation.MinimumLengthValidator"
+    validadores = cast(list[dict[str, Any]], settings.AUTH_PASSWORD_VALIDATORS)
+    minimos = [int(v["OPTIONS"]["min_length"]) for v in validadores if v["NAME"] == nome]
+    assert len(minimos) == 1, "esperava exatamente um MinimumLengthValidator configurado"
+    return minimos[0]
+
+
+def _teto_do_username() -> int:
+    """`max_length` do username (o mesmo 20 do `USERNAME_REGEX`, que o CHECK do banco usa)."""
+    campo = User._meta.get_field("username")
+    assert isinstance(campo, models.CharField) and campo.max_length is not None
+    return campo.max_length
+
+
 def _teto_da_busca_do_inventario() -> int:
     """`max_length` do `q` da listagem do inventário (declarado no serializer da query)."""
     campo = InventoryQuerySerializer().fields["q"]
@@ -58,6 +79,9 @@ def _teto_da_busca_do_inventario() -> int:
 HORAS = int(LOBBY_MAX_AGE.total_seconds() // 3600)
 RODADAS = ", ".join(str(n) for n in range(MIN_ROUNDS, MAX_ROUNDS + 1))
 JOGADORES = ", ".join(str(n) for n in range(MIN_PLAYERS, MAX_PLAYERS + 1))
+SENHA_MIN = _minimo_da_senha()
+USERNAME_MIN = int(settings.ACCOUNT_USERNAME_MIN_LENGTH)
+USERNAME_MAX = _teto_do_username()
 NOME_DA_SALA = _teto_do_nome_da_sala()
 BUSCA = _teto_da_busca_do_inventario()
 
@@ -92,6 +116,9 @@ FRASES = [
     # Mínimo de jogadores: o texto do erro e a LÓGICA que desabilita o início.
     ("battles/mensagens.ts", f"precisa de pelo menos {MIN_PLAYERS} jogadores para começar."),
     ("battles/BatalhaPage.tsx", f"b.players.length < {MIN_PLAYERS}"),
+    # Cadastro: mínimo da senha (validator do Django) e faixa do username (allauth e model).
+    ("auth/SignupPage.tsx", f'hint="Mínimo de {SENHA_MIN} caracteres."'),
+    ("auth/messages.ts", f'dicaUsername: "{USERNAME_MIN} a {USERNAME_MAX} caracteres:'),
     # Busca do inventário (só ela tem contraparte lida no backend).
     ("inventory/InventoryPage.tsx", f"maxLength={{{BUSCA}}}"),
 ]
