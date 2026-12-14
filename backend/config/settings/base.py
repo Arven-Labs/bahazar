@@ -110,7 +110,7 @@ ACCOUNT_SIGNUP_FIELDS = ["username*", "email*", "password1*"]
 # "optional" por enquanto (ainda não há provedor de e-mail); passa a "mandatory" antes do deploy.
 ACCOUNT_EMAIL_VERIFICATION = "optional"
 ACCOUNT_PRESERVE_USERNAME_CASING = False  # grava em minúsculas
-ACCOUNT_USERNAME_MIN_LENGTH = 3
+ACCOUNT_USERNAME_MIN_LENGTH = 4
 ACCOUNT_USERNAME_BLACKLIST = [
     "admin",
     "administrator",
