@@ -8,7 +8,7 @@ import type { Room } from "../../types/api";
 import { Field } from "../auth/Field";
 import { ROOMS_LIST_KEY, roomKey } from "./useRooms";
 
-const NOME_INVALIDO = "Informe um nome de 1 a 60 caracteres.";
+const NOME_INVALIDO = "Informe um nome de 1 a 61 caracteres.";
 const GENERICA = "Não foi possível renomear. Tente novamente.";
 
 export default function RenameRoomForm({ sala }: { sala: Room }) {
