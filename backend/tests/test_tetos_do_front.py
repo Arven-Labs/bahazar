@@ -119,8 +119,10 @@ FRASES = [
     # Cadastro: mínimo da senha (validator do Django) e faixa do username (allauth e model).
     ("auth/SignupPage.tsx", f'hint="Mínimo de {SENHA_MIN} caracteres."'),
     ("auth/messages.ts", f'dicaUsername: "{USERNAME_MIN} a {USERNAME_MAX} caracteres:'),
-    # Busca do inventário (só ela tem contraparte lida no backend).
+    # Busca do inventário: a página e o seletor de itens da troca (`useInventory`) caem no mesmo
+    # serializer. A do catálogo (`SkinsFilters.tsx`) não entra: `catalog/views.py` não tem teto.
     ("inventory/InventoryPage.tsx", f"maxLength={{{BUSCA}}}"),
+    ("trades/ItemPicker.tsx", f"maxLength={{{BUSCA}}}"),
 ]
 
 

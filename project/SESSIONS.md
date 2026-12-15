@@ -2,6 +2,15 @@
 
 Mais recente no topo.
 
+### 2026-12-15 — Sessão 129 (teto da busca do `ItemPicker` no teste de paridade; individual)
+
+- **Pedido:** o resto do item "tetos do front" do `PENDING` (`maxLength={50}` de `ItemPicker.tsx:175` e `SkinsFilters.tsx:115`). Quem usa: o jogador na busca; manutenção; **não aproxima o 1º pagante do anchor**.
+- **Premissa conferida no código:** o `ItemPicker` usa `useInventory` e cai em `inventory/serializers.py:17` (`q`, `max_length=50`), o mesmo da `InventoryPage`. `catalog/views.py:56,122` passa `q` a `selectors` sem teto, então `SkinsFilters.tsx` não tem contraparte e **ficou de fora** (decisão do dono: pôr teto no back, que muda API, ou deixar).
+- **O que foi feito (PR #1530):** 1 linha em `FRASES` de `backend/tests/test_tetos_do_front.py`; `PENDING` atualizado. Só teste.
+- **Prova:** caracterização, sem rodada vermelha por asserção. CI verde em `6b5c38f` (5 jobs, lido por `gh pr view`). 1 mutação (#1531, fechada): `maxLength={51}` derrubou `test_os_tetos_repetidos_no_front_batem_com_o_backend` (`trades/ItemPicker.tsx: falta 'maxLength={50}'`) e `ItemPicker.test.tsx > a busca aceita no máximo 50 caracteres`, que já existia.
+- **Limites:** prova o texto-fonte, não a tela; 1 mutação; não li a lista `ausentes` além das linhas `E`.
+- **Próximo:** `SkinsFilters.tsx:115` espera decisão do dono (fonte: `catalog/views.py:56`, lido nesta sessão).
+
 ### 2026-12-14 — Sessão 128 (teste de paridade do mínimo da senha e da faixa do username; individual)
 
 - **Pedido:** a parte do item do `PENDING` (tetos repetidos no front) que a Sessão 127 deixou por tocar a autenticação (§4). **Confirmação do dono (2026-12-14, `AskUserQuestion`):** só teste, que LÊ a configuração sem alterá-la. Quem usa: o jogador no cadastro (a dica deixa de poder mentir); **não aproxima o 1º pagante do anchor**; manutenção.
