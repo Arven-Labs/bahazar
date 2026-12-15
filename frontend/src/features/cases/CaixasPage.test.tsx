@@ -40,6 +40,10 @@ const FALHOU =
 // Erros em que NADA foi cobrado (o servidor recusou antes): o texto não manda conferir saldo.
 const SESSAO = "Sua sessão expirou. Entre de novo e confira seu inventário.";
 const CHAVE = "Não foi possível registrar a ação. Tente de novo.";
+// 409 `session_changed`: o servidor recusa na autenticação, antes da view. Esta tentativa não
+// cobrou nada, mas uma anterior (falha de rede, chave pendente) pode ter cobrado: o texto manda conferir.
+const SESSAO_MUDOU =
+  "A sessão mudou e esta tentativa não foi enviada. Atualize a página e confira seu saldo e seu inventário.";
 /** Uma terceira caixa, para a 3ª página. */
 const CAIXA_FINAL = { ...CAIXA_GELO, id: "9c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f", name: "Caixa Final" };
 
@@ -504,6 +508,7 @@ describe("CaixasPage: abrir uma caixa", () => {
     ["chave inválida (400): idem", 400, "invalid_idempotency_key", CHAVE],
     ["sessão expirada (401): nada aconteceu", 401, "not_authenticated", SESSAO],
     ["sem permissão (403): nada aconteceu", 403, "permission_denied", SESSAO],
+    ["sessão mudou (409): esta tentativa não cobrou, mas manda conferir", 409, "session_changed", SESSAO_MUDOU],
     ["erro qualquer (500)", 500, "server_error", "Não foi possível concluir a ação. Confira seu saldo e seu inventário antes de tentar de novo."],
   ])("%s: mostra o texto fixo do app e nunca o do servidor", async (_nome, status, code, texto) => {
     servidor(ERRO(status, code));
