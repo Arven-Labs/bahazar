@@ -172,7 +172,7 @@ function SeletorDoInventario({
           <input
             id={idBusca}
             value={rascunho}
-            maxLength={50}
+            maxLength={51}
             onChange={(e) => setRascunho(e.target.value)}
             onKeyDown={aoTeclar}
             className={CLASSE_CAMPO}
