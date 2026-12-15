@@ -208,6 +208,68 @@ def test_a_caixa_com_skin_inativa_so_some_para_a_que_a_tem(
     assert nomes == ["So A"]
 
 
+def test_caixa_com_margem_quebrada_some_da_lista_e_do_detalhe(
+    cena_de_abertura: SimpleNamespace,
+) -> None:
+    """Valor esperado 1.300; preço 1.299: paga mais do que custa, a abertura daria 409."""
+    cena = cena_de_abertura
+    quebrada = _outra(cena, "Quebrada", price=1299)
+    cliente = logado(cena.ana)
+
+    lista = cliente.get(CASES_URL)
+    detalhe = cliente.get(f"{CASES_URL}{quebrada.pk}/")
+
+    nomes = [c["name"] for c in lista.json()["results"]]
+    assert nomes == [cena.caixa.name]  # só a da cena (preço 2.000); a quebrada não aparece
+    assert (detalhe.status_code, detalhe.json()) == (404, NAO_ENCONTRADA)
+
+
+def test_margem_no_limite_exato_segue_na_lista_uma_vez_so(
+    cena_de_abertura: SimpleNamespace,
+) -> None:
+    """Valor esperado 1.300 e preço 1.300: não passa do preço. E o join dos drops não duplica."""
+    cena = cena_de_abertura
+    _outra(cena, "No limite", price=1300)
+
+    nomes = [c["name"] for c in logado(cena.ana).get(CASES_URL).json()["results"]]
+
+    assert sorted(nomes) == sorted([cena.caixa.name, "No limite"])
+
+
+def test_a_margem_e_comparada_sem_arredondar_na_lista(
+    cena_de_abertura: SimpleNamespace,
+) -> None:
+    """Valor esperado exato 1.499,998 (arredondado para baixo: 1.499).
+
+    Preço 1.499: o exato passa do preço (some); o arredondado empataria (apareceria). Preço 1.500:
+    o exato não passa (aparece). Mesma comparação da publicação (`expected_value_exceeds`).
+    """
+    cena = cena_de_abertura
+    drops = [(cena.skin_a, 500_001), (cena.skin_b, 499_999)]
+    caixa_com_drops(drops, price=1499, status=CaseStatus.PUBLISHED, name="Some")
+    caixa_com_drops(drops, price=1500, status=CaseStatus.PUBLISHED, name="Fica")
+
+    nomes = [c["name"] for c in logado(cena.ana).get(CASES_URL).json()["results"]]
+
+    assert "Some" not in nomes
+    assert "Fica" in nomes
+
+
+def test_caixa_publicada_com_a_flag_da_margem_segue_a_vista(
+    cena_de_abertura: SimpleNamespace,
+) -> None:
+    """`ev_override`: o dono aceitou a margem ao publicar; a recheca e a vitrine a ignoram."""
+    cena = cena_de_abertura
+    aceita = _outra(cena, "Margem aceita", price=1000, ev_override=True)  # valor esperado 1.300
+    cliente = logado(cena.ana)
+
+    nomes = [c["name"] for c in cliente.get(CASES_URL).json()["results"]]
+    detalhe = cliente.get(f"{CASES_URL}{aceita.pk}/")
+
+    assert "Margem aceita" in nomes
+    assert detalhe.status_code == 200
+
+
 # --- o detalhe -----------------------------------------------------------------------------------
 
 
