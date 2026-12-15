@@ -24,7 +24,8 @@ class Command(BaseCommand):
     help = (
         "Cria uma caixa (uso administrativo, sem API). Cada --drop é <external_id>=<peso em ppm>, "
         "e os pesos somam 1.000.000. Sem --publish grava um rascunho; com ele, publica e congela. "
-        "A publicação recusa valor esperado acima do preço, a menos que --allow-ev-above-price."
+        "A publicação recusa valor esperado acima do preço, a menos que --allow-ev-above-price "
+        "(que só vale com --publish)."
     )
 
     def add_arguments(self, parser: CommandParser) -> None:
@@ -36,6 +37,8 @@ class Command(BaseCommand):
         parser.add_argument("--allow-ev-above-price", action="store_true")
 
     def handle(self, *args: Any, **options: Any) -> None:
+        if options["allow_ev_above_price"] and not options["publish"]:
+            raise CommandError("--allow-ev-above-price só vale com --publish.")
         pares = [_parse_drop(d) for d in options["drop"]]
         skins = {
             s.external_id: s for s in Skin.objects.filter(external_id__in=[e for e, _ in pares])
