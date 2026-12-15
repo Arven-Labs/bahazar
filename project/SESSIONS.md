@@ -9,7 +9,7 @@ Mais recente no topo.
 - **O que foi feito (PR #1530):** 1 linha em `FRASES` de `backend/tests/test_tetos_do_front.py`; `PENDING` atualizado. Só teste.
 - **Prova:** caracterização, sem rodada vermelha por asserção. CI verde em `6b5c38f` (5 jobs, lido por `gh pr view`). 1 mutação (#1531, fechada): `maxLength={51}` derrubou `test_os_tetos_repetidos_no_front_batem_com_o_backend` (`trades/ItemPicker.tsx: falta 'maxLength={50}'`) e `ItemPicker.test.tsx > a busca aceita no máximo 50 caracteres`, que já existia.
 - **Limites:** prova o texto-fonte, não a tela; 1 mutação; não li a lista `ausentes` além das linhas `E`.
-- **Próximo:** `SkinsFilters.tsx:115` espera decisão do dono (fonte: `catalog/views.py:56`, lido nesta sessão).
+- **Decidido pelo dono (2026-12-15, depois do merge do #1530):** `SkinsFilters.tsx:115` fica como está, sem teto no back e sem teste; item do `PENDING` marcado `[x]` (PR de docs seguinte). Fonte da premissa: `catalog/views.py:56`, lido nesta sessão.
 
 ### 2026-12-14 — Sessão 128 (teste de paridade do mínimo da senha e da faixa do username; individual)
 
