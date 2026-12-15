@@ -2,6 +2,17 @@
 
 Mais recente no topo.
 
+### 2026-12-15 — Sessão 134 (a vitrine esconde a caixa com margem quebrada; individual)
+
+- **Pedido:** item (a) de "Caixas, 5.1b2" do `PENDING`. Quem usa: o jogador deixa de ver uma caixa cujo clique daria 409; **não aproxima o 1º pagante do anchor**. **Decisão do dono (`AskUserQuestion`, 2026-12-15):** filtro em SQL em `open_cases()` (opção A), em vez de aceitar (C).
+- **Premissa conferida:** `open_cases()` (`selectors.py`) filtrava status e skin inativa, não a margem; a regra é `rules.expected_value_exceeds` (`rules.py:46`, exata, em inteiros). `open_case` lê a caixa por SQL cru (`services.py:327`), então a abertura e o kill-switch não passam pelos `selectors` e não mudam; só a lista e o detalhe (`views.py:69` e `:84`).
+- **O que foi feito (PR #1540):** `Sum(peso * reference_price)` anotado e `Q(ev_override=True) | Q(soma <= price * ROLL_SPACE)` em `open_cases()` (`ExpressionWrapper` com `BigIntegerField`; `peso` é `int4` e `reference_price` `int8`, o Postgres promove). 4 testes novos em `test_cases_api.py`.
+- **Prova:** rodada vermelha em `e080b0e`: 2 testes caíram por asserção (`..._some_da_lista_e_do_detalhe`, `..._sem_arredondar_na_lista`); 2 passaram de primeira e são **controles, não contam como prova** (`..._no_limite_exato_segue_na_lista_uma_vez_so`, `..._segue_a_vista` do `ev_override`). CI verde em `aec8af1`. 3 mutações, todas conforme a previsão: m4 (#1541, sem a exceção do `ev_override`) derrubou 1 teste; m5 (#1542, `lt` no lugar de `lte`) derrubou 2 (`..._no_limite_exato...` e `test_a_caixa_com_skin_inativa_so_some_para_a_que_a_tem`, cuja caixa "So A" tem valor esperado igual ao preço); m6 (#1543, compara arredondado) derrubou 1 (`..._sem_arredondar_na_lista`). Todas fechadas.
+- **Erro meu no caminho:** a 1ª tentativa de empurrar a rodada vermelha parou no ruff (linha de 101 colunas) e os comandos depois do `;` rodaram sobre a `main`; li "CI verde" de um run da `main` e o descartei por conferir o `headSha`. Nada foi empurrado nessa tentativa.
+- **Limites:** o custo da agregação por leitura da vitrine **não foi medido** (não rodei `EXPLAIN`; o teste de "mesmo número de consultas com 1 ou 3 caixas" continua verde, o que só prova o número de consultas, não o tempo); com a caixa escondida, o detalhe dá 404 e o `POST /open/` ainda dá 409 e a aposenta (como com skin inativa); `security-auditor` não rodou (leitura da vitrine, sem dinheiro novo); sem teste de paginação com caixa escondida no meio da lista.
+
+---
+
 ### 2026-12-15 — Sessão 133 (replay da abertura de caixa: item aceito, sem código; individual)
 
 - **Pedido:** item (i) de "Caixas, chave de idempotência persistida" do `PENDING`. Quem usa: o jogador que reabre uma caixa depois de perder a resposta; **não aproxima o 1º pagante do anchor**. Docs apenas.
