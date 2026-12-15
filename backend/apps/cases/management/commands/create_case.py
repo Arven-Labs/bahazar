@@ -37,7 +37,7 @@ class Command(BaseCommand):
         parser.add_argument("--allow-ev-above-price", action="store_true")
 
     def handle(self, *args: Any, **options: Any) -> None:
-        if options["allow_ev_above_price"] and not options["publish"]:
+        if options["allow_ev_above_price"] and options["publish"]:
             raise CommandError("--allow-ev-above-price só vale com --publish.")
         pares = [_parse_drop(d) for d in options["drop"]]
         skins = {
