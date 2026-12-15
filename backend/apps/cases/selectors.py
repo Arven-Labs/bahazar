@@ -38,7 +38,10 @@ def open_cases() -> QuerySet[Case]:
         Case.objects.filter(status=CaseStatus.PUBLISHED)
         .exclude(drops__skin__active=False)
         .annotate(soma_peso_vezes_preco=valor_esperado_exato)
-        .filter(Q(ev_override=True) | Q(soma_peso_vezes_preco__lte=F("price") * ROLL_SPACE))
+        .filter(
+            Q(ev_override=True)
+            | Q(soma_peso_vezes_preco__lte=F("price") * ROLL_SPACE + (ROLL_SPACE - 1))
+        )
         .prefetch_related("drops__skin")
         .order_by("-published_at", "-id")
     )
