@@ -2,6 +2,17 @@
 
 Mais recente no topo.
 
+### 2026-12-15 — Sessão 133 (replay da abertura de caixa: item aceito, sem código; individual)
+
+- **Pedido:** item (i) de "Caixas, chave de idempotência persistida" do `PENDING`. Quem usa: o jogador que reabre uma caixa depois de perder a resposta; **não aproxima o 1º pagante do anchor**. Docs apenas.
+- **Premissa conferida:** `OpeningResult.replayed` existe (`services.py:208-220`, preenchido em `:501`), mas `opening_data` (`serializers.py:49-60`) o descarta e a view responde sempre 201 (`views.py:116`). Pelo `grep` de `replayed` em `views.py` e `serializers.py`, nenhum endpoint do projeto o expõe (battles e marketplace também respondem 201).
+- **Opções apresentadas:** A (campo `replayed` aditivo + aviso, muda contrato), B (200 no replay, mexe no `http.ts` compartilhado), C (aceitar). **Decisão do dono (`AskUserQuestion`, 2026-12-15): C.**
+- **Correção de uma premissa minha durante a sessão:** eu disse que o replay só ocorre se a resposta se perdeu; o limite (5) do ADR 0023 (falha só do `removeItem`) mostra um caso em que a abertura "nova" reproduz o item antigo sem cobrar. Improvável e sem teste de hook; fica registrado como exceção e como gatilho para reabrir.
+- **O que foi feito:** `PENDING.md` (item (i) riscado, com a exceção) e `project/adr/0023-caixas.md` (limite (1) com a decisão e as opções descartadas). Nenhum código nem teste.
+- **Limites:** não medi com que frequência a resposta se perde; "ganho pequeno" é julgamento meu, aceito pelo dono.
+
+---
+
 ### 2026-12-15 — Sessão 132 (texto do 409 `session_changed` na abertura de caixa; individual)
 
 - **Pedido:** item (ii) de "Caixas, chave de idempotência persistida" do `PENDING`. Quem usa: o jogador que abre uma caixa com a sessão trocada em outra aba; manutenção de texto; **não aproxima o 1º pagante do anchor**. O item (i) (replay sem aviso, muda o contrato da API) **continua aberto**, decisão do dono de fazer só o (ii) agora.
