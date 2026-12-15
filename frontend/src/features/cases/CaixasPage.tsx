@@ -23,6 +23,11 @@ const FALHOU =
 const SESSAO = "Sua sessão expirou. Entre de novo e confira seu inventário.";
 // Chave de idempotência recusada (422 ou 400): nada foi cobrado; a próxima abertura sai com chave nova.
 const CHAVE = "Não foi possível registrar a ação. Tente de novo.";
+// 409 `session_changed`: o servidor recusa na autenticação (`authentication.py`), antes da view, então
+// ESTA tentativa não cobrou nada. O texto manda conferir porque uma tentativa anterior (falha de rede,
+// chave pendente no `sessionStorage`) pode ter cobrado; por isso não afirma "nada foi cobrado".
+const SESSAO_MUDOU =
+  "A sessão mudou e esta tentativa não foi enviada. Atualize a página e confira seu saldo e seu inventário.";
 // O servidor DISTINGUE os dois casos na abertura (`open_case`, apps/cases/services.py, lido em
 // 2026-12-01): `case_not_found` (404: inexistente ou rascunho) e `case_unavailable` (409: aposentada,
 // margem quebrada ou skin inativa; ADR 0023). A tela os une DE PROPÓSITO, com a mesma mensagem, para
@@ -35,6 +40,7 @@ const POR_CODIGO = new Map([
   ["case_not_found", INDISPONIVEL],
   ["case_unavailable", INDISPONIVEL],
   ["player_unavailable", "Esse jogador não está disponível para esta ação."],
+  ["session_changed", SESSAO_MUDOU],
 ]);
 
 function mensagemDoErro(erro: unknown): string {
