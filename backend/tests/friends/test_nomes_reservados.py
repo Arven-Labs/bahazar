@@ -5,8 +5,10 @@ chamado `requests` ficaria inalcançável (PENDING, "friends, limites conhecidos
 reservar o nome no cadastro (`ACCOUNT_USERNAME_BLACKLIST`). Este teste LÊ as rotas, para uma rota
 literal nova sob `friends/` não recriar o buraco sem derrubá-lo. Não altera a configuração.
 
-Limite: prova o cadastro pelo allauth. Um usuário criado por `create_user` ou pelo admin não passa
-pela lista (a blacklist é do formulário de cadastro).
+Limite: prova o cadastro pelo allauth. Um usuário criado por `create_user`, `createsuperuser` ou
+`shell` não passa pela lista (a blacklist é do formulário de cadastro; o admin não está instalado).
+O teste varre só `apps.friends.urls`: uma rota literal nova em outro app sob `friends/` ou
+`inventory/` não o derruba.
 """
 
 from django.conf import settings
