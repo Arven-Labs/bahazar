@@ -2,6 +2,15 @@
 
 Mais recente no topo.
 
+### 2026-12-15 — Sessão 130 (reservar o username `requests` no cadastro; individual)
+
+- **Pedido:** item "`friends`, limites conhecidos" do `PENDING` (`requests` colide com a rota literal). Quem usa: o jogador que escolhesse esse nome (perfil inalcançável); manutenção; **não aproxima o 1º pagante do anchor**. **Decisão do dono (2026-12-15, `AskUserQuestion`, §4 por ser configuração de autenticação):** reservar no cadastro, sem mudar a rota nem a API.
+- **Premissa conferida:** `friends/requests/` resolve para `friend-requests` (`apps/friends/urls.py`, antes de `friends/<username>/`); `ACCOUNT_USERNAME_BLACKLIST` (`config/settings/base.py`) não tinha `requests`.
+- **O que foi feito (PR #1533):** `"requests"` na `ACCOUNT_USERNAME_BLACKLIST`; `requests` na lista de recusados de `tests/accounts/test_signup.py`; teste novo `tests/friends/test_nomes_reservados.py` que LÊ `apps.friends.urls` e exige cada segmento literal sob `friends/` na blacklist.
+- **Prova:** rodada vermelha em `14fa004`: 2 testes caíram por asserção (`test_signup...[requests]`, `200 == 400`; `test_todo_segmento_literal_sob_friends_esta_reservado_no_cadastro`, `['requests']`). Passou de primeira o teste que mede a premissa da rota (`test_requests_e_rota_literal_que_ganha_de_username`), que não conta como prova. CI verde em `e197729` e em `e41564a` (5 jobs). 1 mutação (#1534, fechada): tirar `requests` da lista derrubou os mesmos 2 testes.
+- **Auditor (`security-auditor`):** nada crítico, alto ou médio; só aperta o cadastro (o login não passa pela blacklist; allauth 65.22.1 compara em minúsculas, `adapter.py:403`). Aplicado: texto do limite (o admin não está instalado). **Não aplicado:** o teste varre só `apps.friends.urls`, não o resolvedor raiz; hoje `inventory/<username>/` não tem rota literal irmã. Registrado no `PENDING`.
+- **Limites:** vale só para o cadastro (`create_user`, `createsuperuser`, `shell` não passam pela lista); não consultei banco por usuário `requests` já existente (app sem deploy); 1 mutação; não li a mensagem que a tela mostra para `username_blacklisted`.
+
 ### 2026-12-15 — Sessão 129 (teto da busca do `ItemPicker` no teste de paridade; individual)
 
 - **Pedido:** o resto do item "tetos do front" do `PENDING` (`maxLength={50}` de `ItemPicker.tsx:175` e `SkinsFilters.tsx:115`). Quem usa: o jogador na busca; manutenção; **não aproxima o 1º pagante do anchor**.
