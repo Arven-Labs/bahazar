@@ -2,6 +2,16 @@
 
 Mais recente no topo.
 
+### 2026-12-15 — Sessão 132 (texto do 409 `session_changed` na abertura de caixa; individual)
+
+- **Pedido:** item (ii) de "Caixas, chave de idempotência persistida" do `PENDING`. Quem usa: o jogador que abre uma caixa com a sessão trocada em outra aba; manutenção de texto; **não aproxima o 1º pagante do anchor**. O item (i) (replay sem aviso, muda o contrato da API) **continua aberto**, decisão do dono de fazer só o (ii) agora.
+- **Premissa conferida:** `CaixasPage.tsx` não mapeava `session_changed`, que caía em `FALHOU`; `authentication.py:73` é o único lugar que levanta `SessionChanged`, antes da view, então ESTA tentativa não cobra nada. **Mas** `useOpenCase.ts` guarda a chave pendente por (jogador, caixa) depois de falha de rede: uma tentativa anterior pode ter cobrado. Por isso o texto "Nada foi cobrado" foi descartado; **decisão do dono (`AskUserQuestion`, 2026-12-15, 2 perguntas):** "A sessão mudou e esta tentativa não foi enviada. Atualize a página e confira seu saldo e seu inventário."
+- **O que foi feito (PR #1537):** entrada `session_changed` em `POR_CODIGO` e a constante `SESSAO_MUDOU` em `CaixasPage.tsx`; 1 linha nova na tabela `it.each` de `CaixasPage.test.tsx`.
+- **Prova:** rodada vermelha em `f877ae2`: 1 teste caiu por asserção, no passo Tests (`sessão mudou (409)…`). CI verde em `284347b` (5 jobs). 1 mutação (#1538, fechada, `29bca10`): chave do mapa `session_changed_x` derrubou só esse teste, como previsto.
+- **Limites:** "enviada" no texto significa "aceita pelo servidor" (a requisição saiu e foi recusada); a redação é a que o dono aprovou, não a mudei. Não li como o aviso global do `Header` (409 `session_changed`) convive com este texto na mesma tela. Sem `node_modules` na VM: lint e prettier só pelo CI. `security-auditor` não rodou (texto de tela, fora do §4). 1 mutação.
+
+---
+
 ### 2026-12-15 — Sessão 131 (`create_case` recusa `--allow-ev-above-price` sem `--publish`; individual)
 
 - **Pedido:** pendência pequena do item 5.1b1 do `PENDING`. Quem usa: o dono, no uso administrativo; manutenção; **não aproxima o 1º pagante do anchor**. **Decisão do dono (2026-12-15):** recusar com o mesmo texto do `clone_case`, ciente de que quem rodava a combinação passa a receber erro.
