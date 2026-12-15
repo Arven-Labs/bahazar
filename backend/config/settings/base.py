@@ -125,8 +125,6 @@ ACCOUNT_USERNAME_BLACKLIST = [
     "bahazar",
     "api",
     "null",
-    # Rota literal `friends/requests/`: o perfil de um usuário com esse nome ficaria inalcançável.
-    "requests",
 ]
 HEADLESS_ONLY = True
 HEADLESS_CLIENTS = ("browser",)
