@@ -79,6 +79,15 @@ def test_sem_publish_grava_so_o_rascunho(cena: SimpleNamespace) -> None:
     assert Case.objects.get(name="Rascunho").status == CaseStatus.DRAFT
 
 
+def test_a_flag_da_margem_sem_publish_e_recusada_e_nada_e_gravado(cena: SimpleNamespace) -> None:
+    antes = Case.objects.count()
+
+    with pytest.raises(CommandError, match=r"--allow-ev-above-price só vale com --publish\."):
+        _rodar(name="Sem publicar", price=2599, drop=["skin-a=1000000"], allow_ev_above_price=True)
+
+    assert Case.objects.count() == antes
+
+
 def test_valor_esperado_acima_do_preco_e_recusado_e_nada_e_gravado(cena: SimpleNamespace) -> None:
     antes = Case.objects.count()
 

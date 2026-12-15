@@ -2,6 +2,16 @@
 
 Mais recente no topo.
 
+### 2026-12-15 — Sessão 131 (`create_case` recusa `--allow-ev-above-price` sem `--publish`; individual)
+
+- **Pedido:** pendência pequena do item 5.1b1 do `PENDING`. Quem usa: o dono, no uso administrativo; manutenção; **não aproxima o 1º pagante do anchor**. **Decisão do dono (2026-12-15):** recusar com o mesmo texto do `clone_case`, ciente de que quem rodava a combinação passa a receber erro.
+- **Premissa conferida:** `create_case.py` só lia a flag dentro de `if options["publish"]` (grava o rascunho e ignora a flag); `clone_case.py:28-29` já recusava e `test_clone_case.py` testa isso. Nenhum teste do `create_case` cobria a combinação (`grep allow`, sem controle).
+- **O que foi feito (PR #1535):** recusa no início do `handle` do `create_case` (`CommandError("--allow-ev-above-price só vale com --publish.")`, antes de ler skins ou gravar) e o `help` diz isso; 1 teste novo em `tests/cases/test_create_case_command.py`.
+- **Prova:** rodada vermelha em `0f15f6c`: 1 teste caiu por asserção (`DID NOT RAISE CommandError`), no passo Tests. CI verde em `ec16627` (5 jobs). 1 mutação (#1536, fechada, `4b43cb8`): inverter a condição derrubou os 2 previstos (`test_a_flag_da_margem_sem_publish_e_recusada_e_nada_e_gravado` e `test_a_flag_aceita_valor_esperado_acima_do_preco`). A mutação "tirar a recusa" é o próprio estado da rodada vermelha.
+- **Limites:** `security-auditor` não rodou (mudança de comando administrativo, fora do §4); o texto de erro só vai ao terminal do `manage.py`, não li como o `CommandError` aparece lá; 1 mutação.
+
+---
+
 ### 2026-12-15 — Sessão 130 (reservar o username `requests` no cadastro; individual)
 
 - **Pedido:** item "`friends`, limites conhecidos" do `PENDING` (`requests` colide com a rota literal). Quem usa: o jogador que escolhesse esse nome (perfil inalcançável); manutenção; **não aproxima o 1º pagante do anchor**. **Decisão do dono (2026-12-15, `AskUserQuestion`, §4 por ser configuração de autenticação):** reservar no cadastro, sem mudar a rota nem a API.
