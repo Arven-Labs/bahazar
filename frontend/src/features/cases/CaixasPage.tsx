@@ -40,7 +40,7 @@ const POR_CODIGO = new Map([
   ["case_not_found", INDISPONIVEL],
   ["case_unavailable", INDISPONIVEL],
   ["player_unavailable", "Esse jogador não está disponível para esta ação."],
-  ["session_changed", SESSAO_MUDOU],
+  ["session_changed_x", SESSAO_MUDOU],
 ]);
 
 function mensagemDoErro(erro: unknown): string {
