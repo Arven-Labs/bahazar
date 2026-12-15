@@ -58,7 +58,7 @@ def test_nome_de_usuario_e_unico_sem_distinguir_maiusculas() -> None:
 
 @pytest.mark.parametrize(
     "username",
-    ["ab", "a-b!", "x" * 21, "com espaco", "admin", "system", "root", "bahazar"],
+    ["ab", "a-b!", "x" * 21, "com espaco", "admin", "system", "root", "bahazar", "requests"],
 )
 def test_nome_de_usuario_invalido_ou_reservado_e_recusado(username: str) -> None:
     client = APIClient(enforce_csrf_checks=True)
