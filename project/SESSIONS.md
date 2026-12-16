@@ -2,6 +2,17 @@
 
 Mais recente no topo.
 
+### 2026-12-15 — Sessão 135 (teto de aberturas de caixa: item aceito, sem código; individual)
+
+- **Pedido:** item (b) de "Caixas, 5.1b2" do `PENDING` (30/min por jogador, hipótese sem fonte). Docs apenas; **não aproxima o 1º pagante do anchor**.
+- **Premissa conferida:** `case_open: "30/min"` em `config/settings/base.py:162`, comentário "hipótese, sem fonte (o saldo limita)"; o dicionário tem 17 limites e 14 trazem o comentário "hipótese, sem fonte" (contado com `grep -c` nas linhas 155 a 176). Saldo inicial 2.500 (`tests/cases/conftest.py:134`); abrir pela tela exige `ConfirmButton` (`CaixasPage.tsx:89`). O ponto quente da carteira `system` (item do `PENDING`) **não foi medido**.
+- **Opções apresentadas:** A (aceitar), B (mudar o número, sem dado que o apoie), C (medir pelo CI, ordem de grandeza e não produção). **Decisão do dono (`AskUserQuestion`, 2026-12-15): A.**
+- **O que foi feito:** `PENDING.md` (item (b) riscado, com o motivo e o gatilho para reabrir) e `project/adr/0023-caixas.md` (adendo da 5.1b2). Nenhum código nem teste.
+- **Fica de fora, do mesmo item L8:** a infra do throttle (cache em banco com `MAX_ENTRIES` 300 pode apagar contadores antes do fim do minuto; o throttle do DRF não é atômico; `.iterator()` atrás de pooler), que mexe em produção (§4) e é da decisão de deploy.
+- **Limites:** "um humano não chega a 30/min" é conta minha (60 cliques por minuto com o `ConfirmButton`), não medida; não medi a contenção da carteira `system`.
+
+---
+
 ### 2026-12-15 — Sessão 134 (a vitrine esconde a caixa com margem quebrada; individual)
 
 - **Pedido:** item (a) de "Caixas, 5.1b2" do `PENDING`. Quem usa: o jogador deixa de ver uma caixa cujo clique daria 409; **não aproxima o 1º pagante do anchor**. **Decisão do dono (`AskUserQuestion`, 2026-12-15):** filtro em SQL em `open_cases()` (opção A), em vez de aceitar (C).
