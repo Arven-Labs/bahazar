@@ -29,7 +29,7 @@ interface FiltrosProps {
 /** Com facets vazias (nenhum resultado para os filtros), o valor aplicado continua no select para a
  * pessoa ver o que filtrou; sem isso o select cairia em "Todas/Todos" enquanto a URL ainda filtra. */
 function opcoes(valores: string[], atual: string | undefined): string[] {
-  return valores.length === 0 && atual ? [atual] : valores;
+  return valores.length === 0 && atual === "x" ? [atual] : valores;
 }
 
 /** Os filtros ficam num rascunho local e só valem ao clicar em Aplicar (uma requisição por vez,
