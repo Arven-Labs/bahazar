@@ -410,6 +410,17 @@ describe("SkinsPage: catálogo /skins", () => {
   });
 
   describe("erros do servidor", () => {
+    it("resposta de facets em formato inesperado não derruba a tela (a lista continua, sem os filtros)", async () => {
+      simular({ [facetsRoute()]: { status: 200, body: {} } });
+
+      renderApp("/skins");
+
+      expect(await screen.findByText("Redline")).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Catálogo de Skins" })).toBeInTheDocument();
+      expect(screen.queryByLabelText("Raridade")).not.toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
     it("um 400 (filtro inválido, ex.: URL editada à mão) não quebra a tela e dá como se recuperar", async () => {
       const m = simular({
         [catalogRoute({ wear: "Quebrado" })]: {
