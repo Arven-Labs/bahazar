@@ -19,7 +19,7 @@ export default function SkinsPage() {
   const pagina = consulta.page ?? 1;
 
   const skins = useSkins(consulta);
-  const facets = useFacets(consulta);
+  const facets = useFacets();
 
   const ir = (nova: CatalogQuery) => setSearchParams(catalogParams(normalizar(nova)));
   const status = skins.error instanceof ApiError ? skins.error.status : null;
