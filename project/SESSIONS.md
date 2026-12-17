@@ -2,6 +2,16 @@
 
 Mais recente no topo.
 
+### 2026-12-17 — Sessão 141 (facets do catálogo seguem os filtros na tela; individual)
+
+- **Pedido:** sobra do item "Tipos e contrato do catálogo" no `PENDING` (Sessão 105): as facets já estreitavam no servidor, mas `fetchFacets` chamava `facets/` sem filtro. Quem usa: quem filtra o catálogo em `/skins`; **não aproxima o 1º pagante do anchor**.
+- **Premissa conferida:** `FacetsViewSet.list` (`backend/apps/catalog/views.py`) e `selectors.facets` (`backend/apps/catalog/selectors.py`) já aceitam e aplicam `rarity`, `weapon`, `collection`, `wear` e `q`; `fetchFacets` (`frontend/src/services/skins.ts`) chamava `facets/` sem parâmetros e `useFacets` (`useSkins.ts`) usava chave fixa `FACETS_KEY`; `SkinsPage` chamava `useFacets()` sem `consulta`.
+- **O que foi feito (PR #1556):** `catalogFilterParams` separa filtros de página/ordenação; `fetchFacets(query)` envia os filtros; `facetsKey(query)` cacheia por filtro (sem página nem ordenação, mantendo `FACETS_KEY` sem filtro, compartilhada com o inventário); `useFacets(query)` usa `keepPreviousData` e `SkinsPage` passa `consulta` e renderiza os filtros por `facets.data` (não `isSuccess`); `Filtros` mantém o valor aplicado no select quando as facets vêm vazias (zero resultados); `useInventoryFacets` usa `() => fetchFacets()`.
+- **Prova:** rodada vermelha em `f717619`: os 3 testes novos falharam em Tests por asserção (os existentes ajustados para as rotas filtradas passaram); CI verde em `2a3faea` (5 checks, incluindo as jornadas contra o Django real). Mutações (#1557, #1558, #1559, #1560, todas fechadas): M1 `SkinsPage` sem passar `consulta` às facets derrubou os 2 testes previstos; M2 `facetsKey` ignorando filtros derrubou 1 (o previsto); M3 `opcoes` sem manter o valor aplicado derrubou os 2 previstos; M4 `fetchFacets` sem enviar a query na URL derrubou os 2 previstos.
+- **Limites:** seguem abertos no item `DESGASTES` repetido no front/back, teste de `fetchFacets` com resposta de formato inesperado e `q` sem teto; não foi visto em navegador; o inventário continua usando facets sem filtro (o endpoint é do catálogo).
+
+---
+
 ### 2026-12-17 — Sessão 140 (painel e aviso da `/caixas` somem ao trocar de página; individual)
 
 - **Pedido:** item (c) de "Caixas, 5.1c, a tela" do `PENDING`. Quem usa: quem abre uma caixa e depois pagina a vitrine; **não aproxima o 1º pagante do anchor**.

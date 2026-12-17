@@ -52,6 +52,18 @@ describe("SkinsPage: catálogo /skins", () => {
     return `GET ${base}${texto ? `?${texto}` : ""}`;
   };
 
+  const facetsRoute = (query: Record<string, string> = {}) => {
+    const base = "/api/v1/catalog/skins/facets/";
+    const texto = new URLSearchParams(query).toString();
+    return `GET ${base}${texto ? `?${texto}` : ""}`;
+  };
+
+  const FACETS_DO_SERVIDOR = {
+    rarity: facets.rarities,
+    weapon: facets.weapons,
+    collection: facets.collections,
+  };
+
   const SESSION = "GET /_allauth/browser/v1/auth/session";
   const SESSION_AUTENTICADA = {
     status: 200,
@@ -72,10 +84,7 @@ describe("SkinsPage: catálogo /skins", () => {
     return mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
       // O formato REAL do servidor (singular, sem desgaste); `fetchFacets` o traduz para `facets`.
-      "GET /api/v1/catalog/skins/facets/": {
-        status: 200,
-        body: { rarity: facets.rarities, weapon: facets.weapons, collection: facets.collections },
-      },
+      [facetsRoute()]: { status: 200, body: FACETS_DO_SERVIDOR },
       [catalogRoute()]: { status: 200, body: pagina([SKIN_AK, SKIN_AWP, SKIN_P250]) },
       ...rotas,
     });
@@ -169,6 +178,13 @@ describe("SkinsPage: catálogo /skins", () => {
           wear: "Factory New",
           q: "asiimov",
         })]: { status: 200, body: pagina([SKIN_AWP]) },
+        [facetsRoute({
+          rarity: "Covert",
+          weapon: "AWP",
+          collection: "Dust",
+          wear: "Factory New",
+          q: "asiimov",
+        })]: { status: 200, body: FACETS_DO_SERVIDOR },
       });
 
       renderApp("/skins");
@@ -192,6 +208,61 @@ describe("SkinsPage: catálogo /skins", () => {
         wear: "Factory New",
         q: "asiimov",
       }))).toHaveLength(1);
+    });
+
+    it("as facets da tela seguem os filtros aplicados (o servidor já estreita; o front passa os filtros)", async () => {
+      const m = simular({
+        [catalogRoute({ weapon: "AWP" })]: { status: 200, body: pagina([SKIN_AWP]) },
+        [facetsRoute({ weapon: "AWP" })]: {
+          status: 200,
+          body: { rarity: ["Covert"], weapon: ["AWP"], collection: ["Dust"] },
+        },
+      });
+
+      renderApp("/skins");
+      await screen.findByText("Redline");
+      expect(m.callsTo(facetsRoute())).toHaveLength(1);
+
+      fireEvent.change(screen.getByLabelText("Arma"), { target: { value: "AWP" } });
+      fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
+
+      expect(await screen.findByText("Asiimov")).toBeInTheDocument();
+      await waitFor(() => expect(m.callsTo(facetsRoute({ weapon: "AWP" }))).toHaveLength(1));
+
+      await waitFor(() => {
+        expect(within(screen.getByLabelText("Raridade")).getAllByRole("option").map((o) => o.textContent)).toEqual([
+          "Todas",
+          "Covert",
+        ]);
+      });
+      expect(within(screen.getByLabelText("Arma")).getAllByRole("option").map((o) => o.textContent)).toEqual([
+        "Todas",
+        "AWP",
+      ]);
+      expect(within(screen.getByLabelText("Coleção")).getAllByRole("option").map((o) => o.textContent)).toEqual([
+        "Todas",
+        "Dust",
+      ]);
+    });
+
+    it("quando os filtros não têm resultado (facets vazias), o select continua mostrando o filtro aplicado", async () => {
+      const m = simular({
+        [catalogRoute({ rarity: "Covert" })]: { status: 200, body: pagina([]) },
+        [facetsRoute({ rarity: "Covert" })]: {
+          status: 200,
+          body: { rarity: [], weapon: [], collection: [] },
+        },
+      });
+
+      renderApp("/skins?rarity=Covert");
+
+      expect(await screen.findByText("Nenhuma skin encontrada.")).toBeInTheDocument();
+      await waitFor(() => expect(m.callsTo(facetsRoute({ rarity: "Covert" }))).toHaveLength(1));
+      await waitFor(() => expect(screen.getByLabelText("Raridade")).toHaveValue("Covert"));
+      expect(within(screen.getByLabelText("Raridade")).getAllByRole("option").map((o) => o.textContent)).toEqual([
+        "Todas",
+        "Covert",
+      ]);
     });
 
     it("a busca aceita no máximo 50 caracteres", async () => {
@@ -247,6 +318,7 @@ describe("SkinsPage: catálogo /skins", () => {
 
       expect(await screen.findByText("Sand Dune")).toBeInTheDocument();
       expect(m.callsTo(catalogRoute({ ordering: "-price" }))).toHaveLength(1);
+      expect(m.callsTo(facetsRoute())).toHaveLength(1);
     });
 
     it("Próxima e Anterior trocam de página e os botões respeitam o `next`/`previous` do servidor", async () => {
@@ -272,6 +344,7 @@ describe("SkinsPage: catálogo /skins", () => {
       expect(screen.getByText("Página 2")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Próxima" })).toBeDisabled();
       expect(m.callsTo(catalogRoute({ page: "2" }))).toHaveLength(1);
+      expect(m.callsTo(facetsRoute())).toHaveLength(1);
 
       fireEvent.click(screen.getByRole("button", { name: "Anterior" }));
 
@@ -286,6 +359,7 @@ describe("SkinsPage: catálogo /skins", () => {
           body: pagina([SKIN_AWP], { count: 30, previous: "http://localhost/api/v1/catalog/skins/" }),
         },
         [catalogRoute({ wear: "Minimal Wear" })]: { status: 200, body: pagina([SKIN_AK]) },
+        [facetsRoute({ wear: "Minimal Wear" })]: { status: 200, body: FACETS_DO_SERVIDOR },
       });
 
       renderApp("/skins?page=2");
@@ -305,6 +379,7 @@ describe("SkinsPage: catálogo /skins", () => {
           status: 200,
           body: pagina([SKIN_AWP]),
         },
+        [facetsRoute({ weapon: "AWP" })]: { status: 200, body: FACETS_DO_SERVIDOR },
       });
 
       renderApp("/skins?weapon=AWP&ordering=price");
@@ -318,6 +393,7 @@ describe("SkinsPage: catálogo /skins", () => {
     it("Limpar filtros volta à rota pura", async () => {
       const m = simular({
         [catalogRoute({ wear: "Well-Worn" })]: { status: 200, body: pagina([SKIN_AWP]) },
+        [facetsRoute({ wear: "Well-Worn" })]: { status: 200, body: FACETS_DO_SERVIDOR },
         [catalogRoute()]: { status: 200, body: pagina([SKIN_AK, SKIN_AWP, SKIN_P250]) },
       });
 
@@ -341,6 +417,10 @@ describe("SkinsPage: catálogo /skins", () => {
           body: { wear: ['"Quebrado" is not a valid choice.'] },
         },
         [catalogRoute()]: { status: 200, body: pagina([SKIN_AK]) },
+        [facetsRoute({ wear: "Quebrado" })]: {
+          status: 200,
+          body: { rarity: [], weapon: [], collection: [] },
+        },
       });
 
       renderApp("/skins?wear=Quebrado");
@@ -448,6 +528,10 @@ describe("SkinsPage: catálogo /skins", () => {
         [catalogRoute({ wear: "Quebrado" })]: {
           status: 400,
           body: { wear: ['"Quebrado" is not a valid choice.'] },
+        },
+        [facetsRoute({ wear: "Quebrado" })]: {
+          status: 200,
+          body: { rarity: [], weapon: [], collection: [] },
         },
       });
 

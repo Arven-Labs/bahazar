@@ -49,7 +49,7 @@ export function useInventory(username: string | undefined, query: InventoryQuery
 export function useInventoryFacets() {
   return useQuery<CatalogFacets>({
     queryKey: FACETS_KEY,
-    queryFn: fetchFacets,
+    queryFn: () => fetchFacets(),
     retry: tentarDeNovo,
   });
 }

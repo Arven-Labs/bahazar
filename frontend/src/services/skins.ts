@@ -6,13 +6,23 @@ export type { CatalogQuery, CatalogFacets };
 // As rotas do catálogo moram sob `catalog/skins/` (apps/catalog/urls.py): `catalog/` sozinho é a raiz do roteador do DRF.
 const base = "/api/v1/catalog/skins/";
 
-/** Parâmetros da consulta ao catálogo: só o que tem valor, SEMPRE na mesma ordem. */
-export function catalogParams(query: CatalogQuery): URLSearchParams {
+/** Campos que o servidor aceita como filtro (e que as facets também aceitam). */
+const FILTROS = ["rarity", "weapon", "collection", "wear", "q"] as const;
+
+/** Parâmetros de filtro do catálogo: só o que tem valor, SEMPRE na mesma ordem. Sem página nem ordenação. */
+export function catalogFilterParams(query: CatalogQuery): URLSearchParams {
   const params = new URLSearchParams();
-  for (const campo of ["rarity", "weapon", "collection", "wear", "q", "ordering"] as const) {
+  for (const campo of FILTROS) {
     const valor = query[campo];
     if (valor) params.set(campo, valor);
   }
+  return params;
+}
+
+/** Parâmetros da consulta ao catálogo: filtros, ordenação e página, na mesma ordem. */
+export function catalogParams(query: CatalogQuery): URLSearchParams {
+  const params = catalogFilterParams(query);
+  if (query.ordering) params.set("ordering", query.ordering);
   if (query.page) params.set("page", String(query.page));
   return params;
 }
@@ -38,9 +48,11 @@ interface FacetsDoServidor {
 /** Os desgastes que o filtro `wear` aceita (`_WEAR_RANGES` em apps/catalog/selectors.py); o servidor não os lista nas facets. */
 const DESGASTES = ["Factory New", "Minimal Wear", "Field-Tested", "Well-Worn", "Battle-Scarred"];
 
-/** Facets do catálogo (valores possíveis para filtros), no formato que as telas usam. */
-export async function fetchFacets(): Promise<CatalogFacets> {
-  const facets = await request<FacetsDoServidor>(`${base}facets/`);
+/** Facets do catálogo (valores possíveis para filtros), estreitadas pelos filtros dados (sem página nem
+ * ordenação), no formato que as telas usam. */
+export async function fetchFacets(query: CatalogQuery = {}): Promise<CatalogFacets> {
+  const texto = catalogFilterParams(query).toString();
+  const facets = await request<FacetsDoServidor>(`${base}facets/${texto ? `?${texto}` : ""}`);
   return {
     rarities: facets.rarity,
     weapons: facets.weapon,
