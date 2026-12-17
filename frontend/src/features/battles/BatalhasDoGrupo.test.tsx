@@ -50,6 +50,20 @@ describe("BatalhasDoGrupo: as batalhas de um grupo", () => {
     expect(itens[0]).not.toHaveTextContent("vencedor");
   });
 
+  it("batalha que sai nas duas consultas aparece uma vez, na versão mais nova", async () => {
+    const resolvida: BattleSummary = { ...RESUMO, status: "resolved", winner: "ana_01" };
+    mockFetch({ [LISTA(SALA1)]: { status: 200, body: [RESUMO, resolvida, FINALIZADA] } });
+
+    renderComponent(<BatalhasDoGrupo roomId={SALA1} />);
+
+    const itens = await screen.findAllByRole("listitem");
+    expect(itens).toHaveLength(2);
+    expect(itens[0]).toHaveTextContent("Finalizada");
+    expect(itens[0]).toHaveTextContent("vencedor ana_01");
+    expect(itens[0]).not.toHaveTextContent("Aberta");
+    expect(itens[1]).toHaveTextContent("vencedor bia_02");
+  });
+
   it("um lobby que passou de 24 h aparece como Vencida, não como Aberta", async () => {
     mockFetch({ [LISTA(SALA1)]: { status: 200, body: [{ ...RESUMO, expired: true }] } });
 
