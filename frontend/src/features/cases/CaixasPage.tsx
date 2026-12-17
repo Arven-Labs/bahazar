@@ -142,8 +142,6 @@ export default function CaixasPage() {
   }
 
   function mudarPagina(novaPagina: number) {
-    setAberta(null);
-    setErro(null);
     setPagina(novaPagina);
   }
 
