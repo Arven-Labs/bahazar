@@ -2,6 +2,16 @@
 
 Mais recente no topo.
 
+### 2026-12-17 — Sessão 137 (lado `OLD` do trigger dos drops e publicar × publicar em teste; individual)
+
+- **Pedido:** item (d) de "Caixas, 5.1a" do `PENDING`. Quem usa: ninguém (cobertura de teste); **não aproxima o 1º pagante do anchor**.
+- **Premissa conferida:** o trigger `cases_casedrop_freeze` (`apps/cases/migrations/0001_initial.py:64-78`) tem dois `SELECT ... FOR SHARE`, um no lado `OLD` e outro no `NEW`. Os 2 testes existentes em `test_cases_concurrency.py` cobrem o `INSERT` (só `NEW`) e o `UPDATE` do peso (passa pelos dois), então o lado `OLD` não tinha prova própria; o `DELETE` só aciona `OLD` e mover para um rascunho trava só na origem. `publish_case` lê sob `select_for_update` (`services.py:146`).
+- **O que foi feito (PR #1547):** `test_drop_deletado_durante_a_publicacao_espera_e_e_recusado`, `test_drop_movido_para_outra_caixa_durante_a_publicacao_espera_e_e_recusado` e `test_publicar_ao_mesmo_tempo_recusa_a_segunda_com_already_published`, com os helpers `_apagar_drop`, `_mover_drop` e `_publicar`, em `backend/tests/cases/test_cases_concurrency.py`.
+- **Prova:** CI verde em `4b6b90e` (5 checks). Mutação #1548 (`01fd81f`, fechada; `FOR SHARE` fora do lado `OLD`) falhou em Tests, derrubando os 2 previstos por asserção (`test_drop_deletado...` e `test_drop_movido...`); `test_peso_mudado...` passou, pego pelo lado `NEW`, como previsto. Mutação #1549 (`05bad34`, fechada; `publish_case` sem `select_for_update`) derrubou só `test_publicar_ao_mesmo_tempo...`, com `ProgrammingError` do trigger ("caixa ... está congelada") no lugar de `AlreadyPublished`.
+- **Limites:** só disputa determinística (`_disputar`), sem corrida pura; `TRUNCATE`/dono da tabela (item e) e `Case.name` sensível a maiúsculas (item f) seguem no `PENDING`; `security-auditor` não rodou (só teste).
+
+---
+
 ### 2026-12-17 — Sessão 136 (trava do `retire_case` posta em teste; individual)
 
 - **Pedido:** "Não verificado" do `retire_case` no item "Caixas, 5.1b1" do `PENDING` (o `FOR UPDATE` sem teste e `retire_case` fora de `CASOS` no `test_lock_order.py`). Quem usa: ninguém (cobertura de teste); **não aproxima o 1º pagante do anchor**.
