@@ -62,7 +62,7 @@ CRIAR = (
         situacao text;
     BEGIN
         IF TG_OP IN ('UPDATE', 'DELETE') THEN
-            SELECT status INTO situacao FROM cases_case WHERE id = OLD.case_id FOR SHARE;
+            SELECT status INTO situacao FROM cases_case WHERE id = OLD.case_id;
             IF situacao IS NOT NULL AND situacao <> 'draft' THEN
                 RAISE EXCEPTION 'cases_casedrop: a caixa % está congelada', OLD.case_id;
             END IF;
