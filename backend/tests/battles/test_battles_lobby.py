@@ -16,9 +16,11 @@ from django.utils import timezone
 from apps.accounts.models import User
 from apps.battles import rules, services
 from apps.battles.models import Battle, BattlePlayer, BattleStatus
+from apps.cases.models import Case, CaseStatus
+from apps.catalog.models import Skin
 from apps.rooms.models import Room
 
-from .conftest import chave, lobby_direto, recusa
+from .conftest import caixa_de_duas_skins, chave, lobby_direto, recusa
 
 pytestmark = pytest.mark.django_db
 
@@ -316,6 +318,50 @@ def test_lobby_vencido_e_lotado_diz_vencido_e_nao_lotado(
     recusa(services.BattleExpired, "battle_expired", lambda: _entrar(cena.carla, batalha.pk))
 
     assert _jogadores(batalha) == {cena.ana.pk, cena.bruno.pk}
+
+
+@pytest.mark.parametrize("estrago", ["aposentada", "skin inativa", "margem quebrada"])
+def test_caixa_indisponivel_no_lobby_nao_aceita_entrada(
+    cena: SimpleNamespace, estrago: str
+) -> None:
+    """A mesma regra do início (`_caixa_pronta`): o lobby não aceita entrada se a caixa não
+    inicia; nenhum jogador entra e nada muda."""
+    c = caixa_de_duas_skins()
+    batalha = lobby_direto(cena.sala, cena.ana, c.caixa, max_players=4)
+    if estrago == "aposentada":
+        Case.objects.filter(pk=c.caixa.pk).update(status=CaseStatus.RETIRED)
+    elif estrago == "skin inativa":
+        Skin.objects.filter(pk=c.barata.pk).update(active=False)
+    else:
+        Skin.objects.filter(pk=c.cara.pk).update(reference_price=5_000)
+
+    recusa(services.CaseUnavailable, "case_unavailable", lambda: _entrar(cena.bruno, batalha.pk))
+
+    assert _jogadores(batalha) == {cena.ana.pk}
+
+
+def test_lobby_vencido_com_caixa_aposentada_diz_vencido(
+    cena: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa, max_players=4)
+    Case.objects.filter(pk=cena.caixa.pk).update(status=CaseStatus.RETIRED)
+    _daqui_a(monkeypatch, batalha, rules.LOBBY_MAX_AGE + timedelta(seconds=1))
+
+    recusa(services.BattleExpired, "battle_expired", lambda: _entrar(cena.bruno, batalha.pk))
+
+    assert _jogadores(batalha) == {cena.ana.pk}
+
+
+def test_caixa_indisponivel_vem_antes_de_ja_entrou_e_de_lotada(cena: SimpleNamespace) -> None:
+    aberta = lobby_direto(cena.sala, cena.ana, cena.caixa, max_players=4)
+    cheia = lobby_direto(cena.sala, cena.ana, cena.caixa, jogadores=[cena.bruno], max_players=2)
+    Case.objects.filter(pk=cena.caixa.pk).update(status=CaseStatus.RETIRED)
+
+    recusa(services.CaseUnavailable, "case_unavailable", lambda: _entrar(cena.ana, aberta.pk))
+    recusa(services.CaseUnavailable, "case_unavailable", lambda: _entrar(cena.carla, cheia.pk))
+
+    assert _jogadores(aberta) == {cena.ana.pk}
+    assert _jogadores(cheia) == {cena.ana.pk, cena.bruno.pk}
 
 
 def test_repetir_o_join_ja_gravado_depois_do_vencimento_devolve_o_resultado_gravado(

@@ -25,6 +25,7 @@ from django.utils import timezone
 
 from apps.battles import rules, services
 from apps.battles.models import Battle, BattlePlayer, BattleRound, BattleStatus
+from apps.cases.models import Case, CaseStatus
 from apps.catalog.models import Skin
 from apps.economy.models import IdempotencyRecord, Wallet, WalletTransaction
 from apps.economy.services import ensure_wallet
@@ -1238,6 +1239,20 @@ def test_entrar_em_lobby_de_mais_de_24_horas_da_409_battle_expired_e_nao_grava(
     assert estado() == antes
     assert _jogadores(batalha) == {cena.ana.pk, cena.bruno.pk}
     assert not WalletTransaction.objects.filter(kind="battle_entry").exists()
+
+
+def test_entrar_em_lobby_de_caixa_aposentada_da_409_case_unavailable_e_nao_grava(
+    cena: SimpleNamespace,
+) -> None:
+    batalha = lobby_direto(cena.sala, cena.ana, cena.caixa)
+    Case.objects.filter(pk=cena.caixa.pk).update(status=CaseStatus.RETIRED)
+    antes = estado()
+
+    resposta = postar(logado(cena.carla), url_de(batalha.pk, "join"))
+
+    assert (resposta.status_code, resposta.json()["code"]) == (409, "case_unavailable")
+    assert estado() == antes
+    assert _jogadores(batalha) == {cena.ana.pk}
 
 
 def test_iniciar_com_alguem_que_entra_no_meio_da_409_battle_changed_e_nao_cobra(
