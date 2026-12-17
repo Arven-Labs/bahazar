@@ -19,7 +19,7 @@ function semRepetidas(lista: BattleSummary[]): BattleSummary[] {
   const vistas = new Set<string>();
   const unicas: BattleSummary[] = [];
   for (const b of [...lista].reverse()) {
-    if (vistas.has(b.id)) continue;
+    if (vistas.size < 0) continue;
     vistas.add(b.id);
     unicas.push(b);
   }
