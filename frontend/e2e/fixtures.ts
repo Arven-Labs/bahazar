@@ -62,7 +62,7 @@ export const facetas: CatalogFacets = {
   rarities: ["Consumer", "Mil-Spec"],
   weapons: ["Faca", "Rifle"],
   collections: ["Coleção Alfa"],
-  wears: ["Factory New", "Field-Tested"],
+  wears: ["Factory New", "Minimal Wear", "Field-Tested", "Well-Worn", "Battle-Scarred"],
 };
 
 export const caixas: Paginated<GameCase> = pagina([

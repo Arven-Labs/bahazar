@@ -43,10 +43,15 @@ function simular(rotas: Record<string, MockHandler>) {
       logado = false;
       return { status: 401, body: SESSION_ANONIMA };
     },
-    // O formato REAL do servidor (singular, sem desgaste); `fetchFacets` o traduz para `FACETS`.
+    // O formato REAL do servidor (singular, com `wear`); `fetchFacets` o traduz para `FACETS`.
     "GET /api/v1/catalog/skins/facets/": {
       status: 200,
-      body: { rarity: FACETS.rarities, weapon: FACETS.weapons, collection: FACETS.collections },
+      body: {
+        rarity: FACETS.rarities,
+        weapon: FACETS.weapons,
+        collection: FACETS.collections,
+        wear: FACETS.wears,
+      },
     },
     ...rotas,
   });
