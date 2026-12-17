@@ -2,6 +2,16 @@
 
 Mais recente no topo.
 
+### 2026-12-17 — Sessão 140 (painel e aviso da `/caixas` somem ao trocar de página; individual)
+
+- **Pedido:** item (c) de "Caixas, 5.1c, a tela" do `PENDING`. Quem usa: quem abre uma caixa e depois pagina a vitrine; **não aproxima o 1º pagante do anchor**.
+- **Premissa conferida:** `CaixasPage.tsx:122-123` guardava `aberta` e `erro`; eles só eram zerados em `abrirCaixa` (`:139-141`), e a paginação chamava `setPagina` direto.
+- **O que foi feito (PR #1554):** `mudarPagina` em `CaixasPage.tsx` zera `aberta` e `erro` antes de `setPagina`, usado por "Voltar à primeira página", Anterior e Próxima; 2 testes em `CaixasPage.test.tsx` (painel de sucesso e aviso de erro somem ao paginar). Timeout em `http.ts` ficou fora (contrato global).
+- **Prova:** rodada vermelha em `62c7eb1`: os 2 testes falharam em Tests por asserção (`<section role="status">` e `<p role="alert">` deveriam ser nulos); CI verde em `3d07197`. Mutação #1555 (`2903bda`, fechada; `mudarPagina` sem zerar os dois estados) derrubou os mesmos 2 testes.
+- **Limites:** não foi visto em navegador; o timeout de `http.ts` continua sem existir; `security-auditor` não rodou (UI).
+
+---
+
 ### 2026-12-17 — Sessão 139 (`join_battle` recusa lobby de caixa indisponível; individual)
 
 - **Pedido:** limite do `retire_case` no item "Caixas, 5.1b1" do `PENDING` (outros jogadores ainda entram num lobby de caixa aposentada). Quem usa: quem tenta entrar num lobby cuja caixa foi aposentada ou ficou indisponível; **não aproxima o 1º pagante do anchor**.

@@ -141,6 +141,12 @@ export default function CaixasPage() {
     });
   }
 
+  function mudarPagina(novaPagina: number) {
+    setAberta(null);
+    setErro(null);
+    setPagina(novaPagina);
+  }
+
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-12">
       <h1 className="text-2xl font-bold tracking-tight">Caixas</h1>
@@ -162,7 +168,7 @@ export default function CaixasPage() {
               </Button>
             )}
             {pagina > 1 && (
-              <Button variant="outline" size="sm" onClick={() => setPagina(1)}>
+              <Button variant="outline" size="sm" onClick={() => mudarPagina(1)}>
                 Voltar à primeira página
               </Button>
             )}
@@ -206,7 +212,7 @@ export default function CaixasPage() {
             variant="outline"
             size="sm"
             disabled={!dados.previous || caixas.isPlaceholderData}
-            onClick={() => setPagina((p) => p - 1)}
+            onClick={() => mudarPagina(pagina - 1)}
           >
             Anterior
           </Button>
@@ -214,7 +220,7 @@ export default function CaixasPage() {
             variant="outline"
             size="sm"
             disabled={!dados.next || caixas.isPlaceholderData}
-            onClick={() => setPagina((p) => p + 1)}
+            onClick={() => mudarPagina(pagina + 1)}
           >
             Próxima
           </Button>

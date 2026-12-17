@@ -215,6 +215,40 @@ describe("CaixasPage: as páginas", () => {
     expect(m.callsTo(CASES(2))).toHaveLength(1);
   });
 
+  it("trocar de página tira o painel da abertura anterior", async () => {
+    mockFetch({
+      [CASES(1)]: { status: 200, body: P1 },
+      [CASES(2)]: { status: 200, body: P2 },
+      [ABRIR(C1)]: OK,
+    });
+    renderizar(<CaixasPage />);
+    await card("Caixa Fênix");
+    abrir("Caixa Fênix");
+    expect(await screen.findByRole("status", PAINEL)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+
+    await card("Caixa Gelo");
+    expect(screen.queryByRole("status", PAINEL)).toBeNull();
+  });
+
+  it("trocar de página tira o aviso de erro da abertura anterior", async () => {
+    mockFetch({
+      [CASES(1)]: { status: 200, body: P1 },
+      [CASES(2)]: { status: 200, body: P2 },
+      [ABRIR(C1)]: ERRO(500, "server_error"),
+    });
+    renderizar(<CaixasPage />);
+    await card("Caixa Fênix");
+    abrir("Caixa Fênix");
+    expect(await screen.findByRole("alert")).toHaveTextContent(FALHOU);
+
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+
+    await card("Caixa Gelo");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("enquanto a página pedida carrega, os dois botões ficam travados (dois cliques não pulam uma página)", async () => {
     let liberar: () => void = () => {};
     const segurada = new Promise<void>((resolve) => {
