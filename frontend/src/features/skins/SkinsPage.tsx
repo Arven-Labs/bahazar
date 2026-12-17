@@ -19,7 +19,7 @@ export default function SkinsPage() {
   const pagina = consulta.page ?? 1;
 
   const skins = useSkins(consulta);
-  const facets = useFacets();
+  const facets = useFacets(consulta);
 
   const ir = (nova: CatalogQuery) => setSearchParams(catalogParams(normalizar(nova)));
   const status = skins.error instanceof ApiError ? skins.error.status : null;
@@ -28,7 +28,9 @@ export default function SkinsPage() {
     <main className="mx-auto flex max-w-3xl flex-col gap-8 px-4 py-12">
       <h1 className="text-2xl font-bold tracking-tight">Catálogo de Skins</h1>
 
-      {facets.isSuccess && (
+      {/* `facets.data` (e não `isSuccess`): com `keepPreviousData`, os selects continuam montados
+          mostrando as facets da consulta anterior enquanto as novas carregam. */}
+      {facets.data && (
         <Filtros
           key={`${searchParams.toString()}`}
           consulta={consulta}

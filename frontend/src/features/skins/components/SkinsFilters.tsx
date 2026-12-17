@@ -26,6 +26,12 @@ interface FiltrosProps {
   onLimpar: () => void;
 }
 
+/** Com facets vazias (nenhum resultado para os filtros), o valor aplicado continua no select para a
+ * pessoa ver o que filtrou; sem isso o select cairia em "Todas/Todos" enquanto a URL ainda filtra. */
+function opcoes(valores: string[], atual: string | undefined): string[] {
+  return valores.length === 0 && atual ? [atual] : valores;
+}
+
 /** Os filtros ficam num rascunho local e só valem ao clicar em Aplicar (uma requisição por vez,
  * não uma por tecla). O `key` do chamador recria o rascunho quando a URL muda. */
 export function Filtros({ consulta, facets, onAplicar, onLimpar }: FiltrosProps) {
@@ -37,6 +43,9 @@ export function Filtros({ consulta, facets, onAplicar, onLimpar }: FiltrosProps)
   const [ordering, setOrdering] = useState<string>(
     ORDENACOES.find((o) => o.value === consulta.ordering)?.value ?? DEFAULT_ORDERING,
   );
+  const raridades = opcoes(facets.rarities, consulta.rarity);
+  const armas = opcoes(facets.weapons, consulta.weapon);
+  const colecoes = opcoes(facets.collections, consulta.collection);
 
   function aplicar(evento: FormEvent) {
     evento.preventDefault();
@@ -56,7 +65,7 @@ export function Filtros({ consulta, facets, onAplicar, onLimpar }: FiltrosProps)
           className={CLASSE_CAMPO}
         >
           <option value="">Todas</option>
-          {facets.rarities.map((r) => (
+          {raridades.map((r) => (
             <option key={r} value={r}>
               {r}
             </option>
@@ -71,7 +80,7 @@ export function Filtros({ consulta, facets, onAplicar, onLimpar }: FiltrosProps)
           className={CLASSE_CAMPO}
         >
           <option value="">Todas</option>
-          {facets.weapons.map((w) => (
+          {armas.map((w) => (
             <option key={w} value={w}>
               {w}
             </option>
@@ -86,7 +95,7 @@ export function Filtros({ consulta, facets, onAplicar, onLimpar }: FiltrosProps)
           className={CLASSE_CAMPO}
         >
           <option value="">Todas</option>
-          {facets.collections.map((c) => (
+          {colecoes.map((c) => (
             <option key={c} value={c}>
               {c}
             </option>
