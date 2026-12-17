@@ -21,7 +21,7 @@ Lido em 2026-12-02 para este ADR: `apps/cases/services.py` (`_abrir_sob_trava`),
 - Sem taxa da casa: o sumidouro continua sendo a margem das caixas (valor esperado ≤ preço, ADR 0023).
 - O servidor resolve tudo numa única transação ao iniciar e grava cada rodada (`roll`, skin, float, instância); a tela só anima (sem tempo real, ADR 0005).
 - `Idempotency-Key` em criar, entrar e iniciar; no início, `run_once` mais um `UNIQUE` durável, como `open_case`.
-- Caixa aposentada ou com skin inativa entre a criação e o início: o início recusa, nada é cobrado e a batalha continua em lobby.
+- Caixa aposentada ou com skin inativa entre a criação e o início: o início recusa, nada é cobrado e a batalha continua em lobby. Desde a Sessão 139 (PR #1552), `join_battle` usa a mesma regra (`_caixa_pronta`): recusa a entrada com `CaseUnavailable` depois de `BattleExpired` e antes de `AlreadyJoined`/`BattleFull`, lendo a caixa sob `FOR SHARE` depois da batalha.
 - Ledger: um tipo de lançamento novo (`battle_entry`) por jogador, contra `system`; origem de instância nova (`battle_win`). Cada um estende um CHECK existente (migração), como a 5.1a fez com `case_opening`.
 
 **DECISÕES NOVAS (achadas na leitura; precisam do seu OK):**

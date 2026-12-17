@@ -36,6 +36,8 @@ A compra (4.4) lê o anúncio sem trava só para achar vendedor e instância (co
 ## Adendo B (2026-12-02, 5.2b): batalha, depois caixa
 **Decisão do dono (ADR 0024, decisão B, aprovada em 2026-12-02).** O nível 2 passa a admitir **batalha e depois caixa**, nesta ordem. Isto substitui a parte do item 2 que diz "nenhuma operação trava mais de um deles" só para este par: oferta e anúncio continuam sem nenhuma operação que trave os dois, nem junto com a caixa. **Ninguém trava a caixa e depois a batalha.**
 
+**Atualização (Sessão 139, PR #1552):** `join_battle` agora também lê a caixa em `FOR SHARE` depois de travar a batalha (mesma regra `_caixa_pronta` do início), e `"entrar na batalha"` em `CASOS` passou a `[USUARIO, BATALHA, CAIXA]`. As frases descritivas abaixo refletem a leitura de 2026-12-02.
+
 **Ordem completa do início da batalha (5.2b):** jogadores por `pk` crescente, a linha da batalha, a caixa em `FOR SHARE`, as instâncias novas (nada a travar: ainda não existem), as carteiras por `id` crescente (`economy.post_entries`, `economy/services.py:117`). É a decisão, não código: o início **ainda não existe**, e o `test_lock_order.py` não tem caso para ele.
 
 **Por que não forma ciclo.** Lido com `grep` de `select_for_update`, `FOR SHARE` e `Battle` em `backend/apps` (2026-12-02):

@@ -313,7 +313,8 @@ CASOS: list[tuple[str, Callable[[SimpleNamespace], Callable[[], Any]], list[str]
     ("abrir caixa", _abrir_caixa, [USUARIO, CAIXA, CARTEIRA]),
     ("aposentar caixa à mão", _aposentar_caixa, [CAIXA]),
     ("criar batalha", _criar_batalha, [USUARIO]),
-    ("entrar na batalha", _entrar_na_batalha, [USUARIO, BATALHA]),
+    # Entrar também lê a caixa sob `FOR SHARE` (mesma ordem do início): a mesma regra do início.
+    ("entrar na batalha", _entrar_na_batalha, [USUARIO, BATALHA, CAIXA]),
     ("sair da batalha", _sair_da_batalha, [USUARIO, BATALHA]),
     ("cancelar batalha", _cancelar_batalha, [USUARIO, BATALHA]),
     # ADR 0016, adendo B: jogadores por id, a batalha, a caixa (`FOR SHARE`), só então as carteiras.

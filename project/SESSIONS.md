@@ -2,6 +2,18 @@
 
 Mais recente no topo.
 
+### 2026-12-17 — Sessão 139 (`join_battle` recusa lobby de caixa indisponível; individual)
+
+- **Pedido:** limite do `retire_case` no item "Caixas, 5.1b1" do `PENDING` (outros jogadores ainda entram num lobby de caixa aposentada). Quem usa: quem tenta entrar num lobby cuja caixa foi aposentada ou ficou indisponível; **não aproxima o 1º pagante do anchor**.
+- **Decisões do dono (`AskUserQuestion`, 2026-12-17):** (1) usar `_caixa_pronta` (mesma regra do início: publicada, pesos válidos, nenhuma skin inativa e margem dentro do preço, sob `FOR SHARE`) em vez de checar só o status; (2) recusar depois de `BattleExpired` e antes de `AlreadyJoined`/`BattleFull`.
+- **Premissa conferida:** `_entrar_sob_trava` (`backend/apps/battles/services.py:329-344`) não lia a caixa; `_caixa_pronta` (`:442-460`) já existia para o início; `frontend/src/features/battles/mensagens.ts:35` já traduz `case_unavailable` em "Essa caixa não está disponível.".
+- **O que foi feito (PR #1552):** `_entrar_sob_trava` chama `_caixa_pronta(batalha)` depois de `BattleExpired` e antes de `AlreadyJoined`/`BattleFull`; docstrings do serviço e do módulo atualizados; testes novos em `test_battles_lobby.py` (3 estragos da caixa, vencimento antes e `AlreadyJoined`/lotação depois), `test_battles_api.py` (409 `case_unavailable` sem gravar) e `test_lock_order.py` ("entrar na batalha" passa a `[USUARIO, BATALHA, CAIXA]`).
+- **Prova:** rodada vermelha em `402d790`: 6 testes falharam em Tests (API com `KeyError: 'code'` porque o join deu 200, 3 casos `DID NOT RAISE CaseUnavailable`, precedência caiu em `AlreadyJoined`, `test_lock_order` sem `cases_case`); o de `BattleExpired` passou como controle. CI verde em `44346eb`. Mutação #1553 (`0e6d622`, fechada; sem a chamada de `_caixa_pronta`) derrubou os mesmos 6 testes previstos.
+- **Auditor (`security-auditor`):** nada crítico, alto ou médio; achado baixo (frase do Adendo B do ADR 0016 defasada) aplicado no próprio PR. Conferiu ordem de trava, reuso do `FOR SHARE`, replay/idempotência e o mapeamento HTTP.
+- **Limites:** a tela do lobby continua mostrando o botão Entrar até o 409 (o detalhe não traz o estado da caixa); o alerta usa o texto já mapeado; não foi visto em navegador; "pesos inválidos" numa caixa publicada é inalcançável pelos serviços e não tem teste (limite já registrado como S20 no ADR 0024).
+
+---
+
 ### 2026-12-17 — Sessão 138 (`BatalhasDoGrupo` deduplica a batalha que sai nas duas consultas; individual)
 
 - **Pedido:** limite do PR 0 da 5.2d no `PENDING` (a `BatalhasDoGrupo` não deduplicava). Quem usa: quem vê a lista de batalhas do grupo; **não aproxima o 1º pagante do anchor**.
