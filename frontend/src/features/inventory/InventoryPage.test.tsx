@@ -195,6 +195,29 @@ describe("InventoryPage: filtros, ordenação e paginação", () => {
     ]);
   });
 
+  it("enquanto as facets não chegam, o filtro de desgaste fica só com 'Todos' (sem lista fixa no front)", async () => {
+    let liberar!: () => void;
+    const espera = new Promise<void>((resolve) => (liberar = resolve));
+    simular({
+      [inventoryRoute()]: { status: 200, body: pagina([ITEM_AK]) },
+      "GET /api/v1/catalog/skins/facets/": {
+        status: 200,
+        wait: espera,
+        body: { rarity: FACETS.rarities, weapon: FACETS.weapons, collection: FACETS.collections, wear: FACETS.wears },
+      },
+    });
+
+    renderApp("/inventario");
+    await screen.findByText("Redline");
+
+    expect(within(screen.getByLabelText("Desgaste")).getAllByRole("option").map((o) => o.textContent)).toEqual(["Todos"]);
+
+    liberar();
+    await waitFor(() =>
+      expect(within(screen.getByLabelText("Desgaste")).getAllByRole("option")).toHaveLength(6),
+    );
+  });
+
   it("o filtro de raridade oferece as raridades das facets", async () => {
     simular({ [inventoryRoute()]: { status: 200, body: pagina([ITEM_AK]) } });
     renderApp("/inventario");

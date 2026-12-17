@@ -231,6 +231,13 @@ class TestFacets:
         assert f["rarity"] == ["Classified", "Covert", "Restricted"]
         assert f["weapon"] == ["AK-47", "AWP", "M4A4"]
         assert f["collection"] == ["Col A", "Col B"]
+        assert f["wear"] == [
+            "Factory New",
+            "Minimal Wear",
+            "Field-Tested",
+            "Well-Worn",
+            "Battle-Scarred",
+        ]
 
     def test_facets_respeita_filtros_ativos(self) -> None:
         f = selectors.facets(weapon="AK-47")
@@ -251,6 +258,13 @@ class TestFacets:
         assert f["rarity"] == ["Classified", "Covert", "Restricted"]
         assert f["weapon"] == ["AK-47", "AWP", "M4A4"]
         assert f["collection"] == ["Col A", "Col B"]
+        assert f["wear"] == [
+            "Factory New",
+            "Minimal Wear",
+            "Field-Tested",
+            "Well-Worn",
+            "Battle-Scarred",
+        ]
 
 
 class TestOrdenacaoDecrescente:

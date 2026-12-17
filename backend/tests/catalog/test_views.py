@@ -159,6 +159,13 @@ class TestFacetsView:
         assert data["rarity"] == ["Classified", "Covert", "Restricted"]
         assert data["weapon"] == ["AK-47", "AWP", "M4A4"]
         assert data["collection"] == ["Col A", "Col B"]
+        assert data["wear"] == [
+            "Factory New",
+            "Minimal Wear",
+            "Field-Tested",
+            "Well-Worn",
+            "Battle-Scarred",
+        ]
 
     def test_facets_respeita_filtros_ativos(self) -> None:
         resp = self.client.get(FACETS_URL, {"weapon": "AK-47"})
@@ -167,6 +174,13 @@ class TestFacetsView:
         assert data["rarity"] == ["Classified"]
         assert data["weapon"] == ["AK-47"]
         assert data["collection"] == ["Col A"]
+        assert data["wear"] == [
+            "Factory New",
+            "Minimal Wear",
+            "Field-Tested",
+            "Well-Worn",
+            "Battle-Scarred",
+        ]
 
     @pytest.mark.parametrize(
         ("params", "esperado"),
@@ -211,11 +225,22 @@ class TestFacetsView:
         assert "Mil-Spec" in data["rarity"]  # premissa: a skin entrou nas facetas
         assert data["collection"] == ["Col A", "Col B"]
 
-    def test_facets_com_filtro_que_nao_combina_retorna_listas_vazias(self) -> None:
+    def test_facets_com_filtro_que_nao_combina_devolve_facetas_vazias_mas_mantem_os_desgastes(self) -> None:
         resp = self.client.get(FACETS_URL, {"rarity": "Contraband"})
         assert resp.status_code == 200
         data = resp.json()
-        assert data == {"rarity": [], "weapon": [], "collection": []}
+        assert data == {
+            "rarity": [],
+            "weapon": [],
+            "collection": [],
+            "wear": [
+                "Factory New",
+                "Minimal Wear",
+                "Field-Tested",
+                "Well-Worn",
+                "Battle-Scarred",
+            ],
+        }
 
 
 class TestMetodosNaoPermitidos:
