@@ -88,6 +88,26 @@ describe("SkinsFilters: select das facets", () => {
     expect(screen.getByLabelText("Arma")).toHaveValue("AK-47");
   });
 
+  it("com facets vazias (nenhum resultado), mantém o valor aplicado visível no select", async () => {
+    simularFacets({});
+    const facetsVazias = { rarities: [], weapons: [], collections: [], wears: facets.wears };
+    renderComponent(<Filtros
+      consulta={{ rarity: "Covert", weapon: "AWP", collection: "Dust" }}
+      facets={facetsVazias}
+      onAplicar={() => {}}
+      onLimpar={() => {}}
+    />);
+
+    await waitFor(() => expect(screen.getByLabelText("Raridade")).toBeInTheDocument());
+
+    expect(within(screen.getByLabelText("Raridade")).getAllByRole("option").map((o) => o.textContent)).toEqual(["Todas", "Covert"]);
+    expect(screen.getByLabelText("Raridade")).toHaveValue("Covert");
+    expect(within(screen.getByLabelText("Arma")).getAllByRole("option").map((o) => o.textContent)).toEqual(["Todas", "AWP"]);
+    expect(screen.getByLabelText("Arma")).toHaveValue("AWP");
+    expect(within(screen.getByLabelText("Coleção")).getAllByRole("option").map((o) => o.textContent)).toEqual(["Todas", "Dust"]);
+    expect(screen.getByLabelText("Coleção")).toHaveValue("Dust");
+  });
+
   it("Aplicar envia a consulta com todos os filtros (rarity, weapon, collection, wear, q, ordering)", async () => {
     let recebida: unknown = null;
     simularFacets({});
