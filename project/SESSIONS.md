@@ -2,6 +2,16 @@
 
 Mais recente no topo.
 
+### 2026-12-17 — Sessão 138 (`BatalhasDoGrupo` deduplica a batalha que sai nas duas consultas; individual)
+
+- **Pedido:** limite do PR 0 da 5.2d no `PENDING` (a `BatalhasDoGrupo` não deduplicava). Quem usa: quem vê a lista de batalhas do grupo; **não aproxima o 1º pagante do anchor**.
+- **Premissa conferida:** `battles_of_room` (`backend/apps/battles/selectors.py:39-44`) faz duas consultas separadas (lobbies e finalizadas); se uma batalha muda de estado entre elas, sai nas duas listas. `BatalhasDoGrupo.tsx:42` usava `key={b.id}` sem filtrar, e o endpoint `getRoomBattles` só é consumido por essa tela via `useRoomBattles`.
+- **O que foi feito (PR #1550):** `semRepetidas` em `frontend/src/features/battles/BatalhasDoGrupo.tsx`: percorre ao contrário com um `Set` de ids, mantém a última ocorrência (a consulta das finalizadas é a leitura mais nova) e devolve na ordem original. Teste novo em `BatalhasDoGrupo.test.tsx` com a mesma batalha em lobby e resolvida.
+- **Prova:** rodada vermelha em `50f13d4`: 1 teste caiu em Tests (`batalha que sai nas duas consultas aparece uma vez, na versão mais nova`); CI verde em `b495e3d`. Mutação #1551 (`4406985`, fechada; `vistas.has(b.id)` -> `vistas.size < 0`) derrubou só o teste novo por asserção (`expected [ …(3) ] to have a length of 2 but got 3`).
+- **Limites:** a API ainda pode devolver a repetida (o selector não mudou; só o único consumidor deduplica); a lista pode mostrar o estado levemente velho até a próxima leitura, como antes; não foi visto em navegador; `security-auditor` não rodou (UI).
+
+---
+
 ### 2026-12-17 — Sessão 137 (lado `OLD` do trigger dos drops e publicar × publicar em teste; individual)
 
 - **Pedido:** item (d) de "Caixas, 5.1a" do `PENDING`. Quem usa: ninguém (cobertura de teste); **não aproxima o 1º pagante do anchor**.
