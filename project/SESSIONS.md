@@ -2,6 +2,16 @@
 
 Mais recente no topo.
 
+### 2026-12-17 — Sessão 136 (trava do `retire_case` posta em teste; individual)
+
+- **Pedido:** "Não verificado" do `retire_case` no item "Caixas, 5.1b1" do `PENDING` (o `FOR UPDATE` sem teste e `retire_case` fora de `CASOS` no `test_lock_order.py`). Quem usa: ninguém (cobertura de teste); **não aproxima o 1º pagante do anchor**.
+- **Premissa conferida:** `retire_case` lê sob `select_for_update()` (`services.py:426`), o `UPDATE` depois toma a mesma trava, então um teste de espera sozinho não distingue; o trigger `cases_case_freeze` (`migrations/0001_initial.py:43-45`) aceita `retired -> retired` (`NEW.status = OLD.status`). Sem o `FOR UPDATE`, a leitura velha vê `published`, o `UPDATE` espera a vizinha, e depois que ela comita `retired` o trigger deixa passar e o serviço devolve a caixa.
+- **O que foi feito (PR #1545):** `backend/tests/cases/test_retire_case_concurrency.py` com `_disputar` (a vizinha segura a linha com `FOR NO KEY UPDATE`, grava `retired` e comita; o teste exige espera e `NotPublished`) e, em `backend/tests/test_lock_order.py`, `_aposentar_caixa` e o caso `"aposentar caixa à mão"` com `[CAIXA]`.
+- **Prova:** CI verde em `3da6bc7` (5 checks). Mutação #1546 (`6097700`, fechada; `retire_case` sem `select_for_update`) falhou em Tests, derrubando os 2 previstos por asserção: `test_retire_case_espera_a_trava_e_recusa_a_caixa_que_a_vizinho_ja_aposentou` (`isinstance(<Case>, NotPublished)` falso) e `test_cada_operacao_trava_na_ordem_global[aposentar caixa à mão]` (`[] == ['cases_case']`).
+- **Limites:** starvation do aposentar sob aberturas contínuas e a corrida do importer × abertura seguem não verificadas; `security-auditor` não rodou (só teste); lint, types e testes só pelo CI.
+
+---
+
 ### 2026-12-15 — Sessão 135 (teto de aberturas de caixa: item aceito, sem código; individual)
 
 - **Pedido:** item (b) de "Caixas, 5.1b2" do `PENDING` (30/min por jogador, hipótese sem fonte). Docs apenas; **não aproxima o 1º pagante do anchor**.
