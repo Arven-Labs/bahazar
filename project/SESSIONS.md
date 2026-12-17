@@ -2,6 +2,16 @@
 
 Mais recente no topo.
 
+### 2026-12-17 — Sessão 142 (`fetchFacets` rejeita resposta em formato inesperado; individual)
+
+- **Pedido:** sobra do item "Tipos e contrato do catálogo" no `PENDING` (Sessões 105 e 141): resposta de facets malformada deixava a tela em branco. Quem usa: quem abre `/skins` quando a API de facets responde fora do contrato; **não aproxima o 1º pagante do anchor**.
+- **Premissa conferida:** `fetchFacets` (`frontend/src/services/skins.ts`) fazia `request<FacetsDoServidor>` sem validar; com `{}` devolvia `rarities: undefined`, e `Filtros` (`SkinsFilters.tsx`, `opcoes` faz `valores.length`) lançava no render; sem `ErrorBoundary` no app a página ficava em branco (`SkinsPage.tsx`).
+- **O que foi feito (PR #1561):** `fetchFacets` lê o corpo como `unknown`, rejeita corpo que não seja objeto e valida cada campo com `listaDeTextos` (lista de textos; senão `Error("facets: ...")`); a query de facets entra em erro, `facets.data` fica `undefined` e `SkinsPage` esconde os filtros mantendo a lista (sem aviso novo). Testes em `frontend/src/services/skins.test.ts` (resposta válida + 5 formatos inesperados) e em `SkinsPage.test.tsx` (página com `{}` não derruba a lista).
+- **Prova:** rodada vermelha em `ee97bc3`: 6 testes falharam em Tests (5 de `skins.test.ts` por asserção e o da página pelo render quebrar); o controle de resposta válida passou; lint/typecheck passaram. CI verde em `7e7d23a` (5 checks, incluindo as jornadas contra o Django real). Mutações (#1562, #1563, #1564, todas fechadas): M1 `listaDeTextos` sem validar derrubou os 5 previstos; M2 sem conferir item textual derrubou 1 (o previsto); M3 sem barrar corpo null derrubou 1 (o previsto).
+- **Limites:** o erro de facets segue silencioso (os filtros somem sem aviso, decisão registrada no PENDING); sobra aberta no item `DESGASTES` repetido no front/back; não foi visto em navegador; corpo primitivo (string/número) não tem teste (a validação rejeita por não ser objeto, não exercitado).
+
+---
+
 ### 2026-12-17 — Sessão 141 (facets do catálogo seguem os filtros na tela; individual)
 
 - **Pedido:** sobra do item "Tipos e contrato do catálogo" no `PENDING` (Sessão 105): as facets já estreitavam no servidor, mas `fetchFacets` chamava `facets/` sem filtro. Quem usa: quem filtra o catálogo em `/skins`; **não aproxima o 1º pagante do anchor**.

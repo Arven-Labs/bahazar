@@ -38,25 +38,32 @@ export function fetchSkinDetail(id: string): Promise<CatalogSkinDetail> {
   return request<CatalogSkinDetail>(`${base}${encodeURIComponent(id)}/`);
 }
 
-/** O que o servidor devolve em `skins/facets/` (apps/catalog/selectors.py, `facets`): singular, e sem desgaste. */
-interface FacetsDoServidor {
-  rarity: string[];
-  weapon: string[];
-  collection: string[];
-}
-
 /** Os desgastes que o filtro `wear` aceita (`_WEAR_RANGES` em apps/catalog/selectors.py); o servidor não os lista nas facets. */
 const DESGASTES = ["Factory New", "Minimal Wear", "Field-Tested", "Well-Worn", "Battle-Scarred"];
 
+/** O campo é uma lista de textos; outra forma rejeita a query de facets (a tela esconde os filtros e mantém a
+ * lista) em vez de deixar `undefined` chegar ao render e derrubar a página. */
+function listaDeTextos(valor: unknown, campo: string): string[] {
+  if (!Array.isArray(valor) || valor.some((item) => typeof item !== "string")) {
+    throw new Error(`facets: o campo "${campo}" não veio como lista de textos`);
+  }
+  return valor as string[];
+}
+
 /** Facets do catálogo (valores possíveis para filtros), estreitadas pelos filtros dados (sem página nem
- * ordenação), no formato que as telas usam. */
+ * ordenação), no formato que as telas usam. O servidor manda `rarity`, `weapon` e `collection` no singular
+ * (apps/catalog/selectors.py, `facets`). */
 export async function fetchFacets(query: CatalogQuery = {}): Promise<CatalogFacets> {
   const texto = catalogFilterParams(query).toString();
-  const facets = await request<FacetsDoServidor>(`${base}facets/${texto ? `?${texto}` : ""}`);
+  const facets = await request<unknown>(`${base}facets/${texto ? `?${texto}` : ""}`);
+  if (typeof facets !== "object" || facets === null) {
+    throw new Error("facets: resposta do servidor não é um objeto");
+  }
+  const campos = facets as Record<string, unknown>;
   return {
-    rarities: facets.rarity,
-    weapons: facets.weapon,
-    collections: facets.collection,
+    rarities: listaDeTextos(campos.rarity, "rarity"),
+    weapons: listaDeTextos(campos.weapon, "weapon"),
+    collections: listaDeTextos(campos.collection, "collection"),
     wears: DESGASTES,
   };
 }
