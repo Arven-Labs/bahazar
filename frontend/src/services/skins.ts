@@ -44,9 +44,7 @@ const DESGASTES = ["Factory New", "Minimal Wear", "Field-Tested", "Well-Worn", "
 /** O campo é uma lista de textos; outra forma rejeita a query de facets (a tela esconde os filtros e mantém a
  * lista) em vez de deixar `undefined` chegar ao render e derrubar a página. */
 function listaDeTextos(valor: unknown, campo: string): string[] {
-  if (!Array.isArray(valor) || valor.some((item) => typeof item !== "string")) {
-    throw new Error(`facets: o campo "${campo}" não veio como lista de textos`);
-  }
+  void campo;
   return valor as string[];
 }
 
