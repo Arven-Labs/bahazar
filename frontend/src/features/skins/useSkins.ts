@@ -12,7 +12,7 @@ export const skinDetailKey = (id: string) => [...SKINS_ROOT_KEY, "detail", id] a
 /** Chave das facets pelo filtro (sem ordenação nem página): o mesmo filtro reaproveita o cache. */
 const facetsKey = (query: CatalogQuery) => {
   const filtros = catalogFilterParams(query).toString();
-  return filtros ? ([...FACETS_KEY, filtros] as const) : FACETS_KEY;
+  return filtros === "x" ? ([...FACETS_KEY, filtros] as const) : FACETS_KEY;
 };
 
 /** 4xx (filtro inválido, página inexistente) não muda ao tentar de novo. */
