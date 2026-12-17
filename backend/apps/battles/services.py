@@ -6,8 +6,9 @@ O lobby não mexe em dinheiro nem sorteia. O ÚNICO lugar que cobra, sorteia e e
 (`tests/cases/test_cases_arquitetura.py`).
 
 Ordem de trava (ADR 0016): o jogador primeiro, depois a linha da batalha, nunca o contrário. A
-caixa não leva `SELECT ... FOR UPDATE` no lobby, mas o INSERT de `Battle` toma `KEY SHARE` nas
-linhas de `cases_case`, `rooms_room` e do criador, pelas FKs (o PostgreSQL o faz sozinho). Esse
+caixa não leva `SELECT ... FOR UPDATE` no lobby (entrar a lê sob `FOR SHARE`, depois da batalha,
+com a mesma regra do início), mas o INSERT de `Battle` toma `KEY SHARE` nas linhas de
+`cases_case`, `rooms_room` e do criador, pelas FKs (o PostgreSQL o faz sozinho). Esse
 `KEY SHARE` conflita com um `FOR UPDATE` (não com `FOR NO KEY UPDATE`) de quem segura a mesma
 linha, e o ciclo existiu: `create_invite` do mesmo admin no mesmo grupo segurava a sala em
 `FOR UPDATE` e pedia o usuário pela FK `created_by`, enquanto esta criação segura o usuário e pede
@@ -336,6 +337,8 @@ def _entrar_sob_trava(user: User, battle_id: uuid.UUID) -> tuple[int, dict[str, 
         raise BattleNotInLobby
     if rules.lobby_expired(batalha.created_at, timezone.now()):
         raise BattleExpired
+    # Mesma regra do início: um lobby de caixa indisponível não aceita entrada nem gasta vaga.
+    _caixa_pronta(batalha)
     if BattlePlayer.objects.filter(battle=batalha, user=user).exists():
         raise AlreadyJoined
     if BattlePlayer.objects.filter(battle=batalha).count() >= batalha.max_players:
@@ -349,8 +352,10 @@ def join_battle(user: User, battle_id: uuid.UUID, *, idempotency_key: str) -> Ba
 
     Erros: `InvalidIdempotencyKey`, `IdempotencyKeyReused`, `PlayerUnavailable`, `BattleNotFound`,
     `NotRoomMember` (inclui grupo arquivado), `BattleNotInLobby`, `BattleExpired` (lobby de mais
-    de 24 h, como no início; vem antes de `AlreadyJoined` e `BattleFull`), `AlreadyJoined` e
-    `BattleFull`. Nenhum deles grava nada.
+    de 24 h, como no início; vem antes de `CaseUnavailable`, `AlreadyJoined` e `BattleFull`),
+    `CaseUnavailable` (a caixa do lobby não está pronta para iniciar: aposentada, pesos
+    inválidos, skin inativa ou margem quebrada, como no início; vem antes de `AlreadyJoined` e
+    `BattleFull`), `AlreadyJoined` e `BattleFull`. Nenhum deles grava nada.
     """
     chave = _chave_valida(idempotency_key)
     pedido = request_fingerprint("battle_join", str(user.pk), str(battle_id))
