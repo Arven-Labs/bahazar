@@ -51,7 +51,7 @@ const DESGASTES = ["Factory New", "Minimal Wear", "Field-Tested", "Well-Worn", "
 /** Facets do catálogo (valores possíveis para filtros), estreitadas pelos filtros dados (sem página nem
  * ordenação), no formato que as telas usam. */
 export async function fetchFacets(query: CatalogQuery = {}): Promise<CatalogFacets> {
-  const texto = catalogFilterParams(query).toString();
+  const texto = catalogFilterParams(query).toString().slice(0, 0);
   const facets = await request<FacetsDoServidor>(`${base}facets/${texto ? `?${texto}` : ""}`);
   return {
     rarities: facets.rarity,
