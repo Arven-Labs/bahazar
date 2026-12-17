@@ -247,6 +247,13 @@ def _abrir_caixa(cena: SimpleNamespace) -> Callable[[], Any]:
     return lambda: cases.open_case(cena.ana, caixa.pk, idempotency_key=chave)
 
 
+def _aposentar_caixa(cena: SimpleNamespace) -> Callable[[], Any]:
+    """`retire_case` só trava a caixa (`FOR UPDATE`): a mesma ordem global do resto."""
+    skin = criar_skin_de_caixa("skin-ordem", 500)
+    caixa = caixa_com_drops([(skin, 1_000_000)], price=500, status=CaseStatus.PUBLISHED)
+    return lambda: cases.retire_case(caixa.pk)
+
+
 def _lobby(cena: SimpleNamespace, **mudancas: Any) -> Any:
     """Uma batalha em lobby, da ana, num grupo onde o bruno também é membro. O cenário entra
     pelo ORM: aqui só conta o SQL da operação medida."""
@@ -304,6 +311,7 @@ CASOS: list[tuple[str, Callable[[SimpleNamespace], Callable[[], Any]], list[str]
     ("comprar anúncio", _comprar_anuncio, [USUARIO, ANUNCIO, INSTANCIA, CARTEIRA]),
     ("transferir entre jogadores", _transferir, [USUARIO, CARTEIRA]),
     ("abrir caixa", _abrir_caixa, [USUARIO, CAIXA, CARTEIRA]),
+    ("aposentar caixa à mão", _aposentar_caixa, [CAIXA]),
     ("criar batalha", _criar_batalha, [USUARIO]),
     ("entrar na batalha", _entrar_na_batalha, [USUARIO, BATALHA]),
     ("sair da batalha", _sair_da_batalha, [USUARIO, BATALHA]),
