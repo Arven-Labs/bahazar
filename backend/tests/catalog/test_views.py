@@ -225,7 +225,7 @@ class TestFacetsView:
         assert "Mil-Spec" in data["rarity"]  # premissa: a skin entrou nas facetas
         assert data["collection"] == ["Col A", "Col B"]
 
-    def test_facets_com_filtro_que_nao_combina_devolve_facetas_vazias_mas_mantem_os_desgastes(self) -> None:
+    def test_facets_sem_resultado_mantem_os_desgastes(self) -> None:
         resp = self.client.get(FACETS_URL, {"rarity": "Contraband"})
         assert resp.status_code == 200
         data = resp.json()
