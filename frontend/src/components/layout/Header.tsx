@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 
 import { limparAvisoDeSessao, useAvisoDeSessao } from "../../features/auth/avisoDeSessao";
 import { limparCacheDeUsuario } from "../../features/auth/limparCacheDeUsuario";
@@ -18,8 +18,10 @@ const SAIDA_RECUSADA =
 
 export default function Header() {
   const { status, user } = useSession();
+  const { pathname } = useLocation();
   const queryClient = useQueryClient();
   const [falhaAoSair, setFalhaAoSair] = useState<FalhaAoSair | null>(null);
+  const [caminhoAnterior, setCaminhoAnterior] = useState(pathname);
   const [saindo, setSaindo] = useState(false);
   const [versaoDoUsuario, setVersaoDoUsuario] = useState(0);
   const saidaAtual = useRef(0);
@@ -34,6 +36,14 @@ export default function Header() {
   useEffect(() => {
     if (status === "anonymous" && avisoDeSessao) limparAvisoDeSessao();
   }, [status, avisoDeSessao]);
+
+  // O aviso de falha ao sair é da página em que a pessoa tentou sair: ele some ao mudar de página
+  // (o Header fica sempre montado, então sem isto ele ficaria preso até o próximo clique em Sair
+  // ou a troca de pessoa). Só o `pathname`: mudar a query na mesma página não é outra página.
+  if (pathname !== caminhoAnterior) {
+    setCaminhoAnterior(pathname);
+    setFalhaAoSair(null);
+  }
 
   // O aviso é de um USUÁRIO que continua com a sessão aberta (o reset é por id do usuário, não por
   // sessão: se A entrar de novo em outra aba, o id segue o mesmo e o aviso fica). Ele some quando
