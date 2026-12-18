@@ -17,6 +17,7 @@ describe("proxy do servidor de desenvolvimento", () => {
 
   // Sem o proxy o navegador trataria o backend como outra origem e o cookie de sessão não iria.
   it("encaminha /api e /_allauth para o backend (porta 8000 por padrão)", () => {
+    vi.stubEnv("VITE_BACKEND_URL", undefined);
     const proxy = alvosDoProxy();
 
     expect(Object.keys(proxy).sort()).toEqual(["/_allauth", "/api"]);
