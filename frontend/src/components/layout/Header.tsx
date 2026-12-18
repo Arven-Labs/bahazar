@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 
 import { limparAvisoDeSessao, useAvisoDeSessao } from "../../features/auth/avisoDeSessao";
@@ -20,6 +20,10 @@ export default function Header() {
   const { status, user } = useSession();
   const queryClient = useQueryClient();
   const [falhaAoSair, setFalhaAoSair] = useState<FalhaAoSair | null>(null);
+  const [saindo, setSaindo] = useState(false);
+  const [versaoDoUsuario, setVersaoDoUsuario] = useState(0);
+  const saidaAtual = useRef(0);
+  const saidaEmVoo = useRef<{ versao: number; token: number } | null>(null);
   const avisoDeSessao = useAvisoDeSessao();
 
   // O aviso da sessão trocada é de quem estava logado: ao ficar anônima (saiu, ou expirou) ele
@@ -46,9 +50,33 @@ export default function Header() {
   if (idDoUsuario !== idAnterior) {
     setIdAnterior(idDoUsuario);
     setFalhaAoSair(null);
+    setSaindo(false);
+    setVersaoDoUsuario(versaoDoUsuario + 1);
   }
 
+  // Trava de clique duplo: `saidaEmVoo` é síncrono (setado antes do primeiro `await`), então uma 2ª
+  // chamada no mesmo tick também é ignorada, não só o clique no botão já `disabled`. O par
+  // `versao`/`token` impede que o `finally` de um `sair()` antigo solte o botão de outra pessoa que
+  // assumiu a sessão e já clicou em Sair, e permite o clique da pessoa nova mesmo com o `sair()`
+  // antigo em voo (a versão sobe no ajuste de render por id acima). `finally` cobre sucesso, falha e
+  // erro da releitura.
   async function sair() {
+    if (saidaEmVoo.current?.versao === versaoDoUsuario) return;
+    const minhaSaida = saidaAtual.current + 1;
+    saidaAtual.current = minhaSaida;
+    saidaEmVoo.current = { versao: versaoDoUsuario, token: minhaSaida };
+    setSaindo(true);
+    try {
+      await executarSaida();
+    } finally {
+      if (saidaEmVoo.current?.token === minhaSaida) {
+        saidaEmVoo.current = null;
+        setSaindo(false);
+      }
+    }
+  }
+
+  async function executarSaida() {
     setFalhaAoSair(null);
     // Quem clicou em "Sair": este `sair()` é o do render do clique, então `user` não muda aqui
     // dentro. O aviso só vale para essa pessoa; se outra assumir a sessão enquanto o `sair()` está
@@ -139,7 +167,7 @@ export default function Header() {
               <Link to="/perfil" className="hover:underline">
                 Perfil
               </Link>
-              <Button variant="ghost" size="sm" onClick={sair}>
+              <Button variant="ghost" size="sm" onClick={sair} disabled={saindo}>
                 Sair
               </Button>
             </>

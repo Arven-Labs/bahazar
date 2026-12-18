@@ -304,6 +304,48 @@ describe("Header: sair quando o logout falha", () => {
     await waitFor(() => expect(chavesComDadoDeOutroUsuario(client)).toEqual([]));
   });
 
+  it("enquanto o sair() está em voo o botão Sair fica desabilitado e um 2º clique não dispara outro DELETE, nem durante a releitura", async () => {
+    const logout = porta();
+    const releitura = porta();
+    let leituras = 0;
+    const m = mockFetch({
+      [SESSION]: () => {
+        leituras += 1;
+        return leituras === 1
+          ? { status: 200, body: SESSION_AUTENTICADA }
+          : { status: 200, body: SESSION_AUTENTICADA, wait: releitura.espera };
+      },
+      [LOGOUT]: { ...FALHA, wait: logout.espera },
+    });
+    const { client } = renderComponent(<Header />);
+    const sair = await screen.findByRole("button", { name: "Sair" });
+    expect(sair).toBeEnabled();
+
+    // Dois cliques no MESMO tick, antes de o `disabled` renderizar: a trava síncrona tem de pegar
+    // o 2º já aqui, sem depender do atributo do DOM.
+    await act(async () => {
+      sair.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      sair.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    await waitFor(() => expect(m.callsTo(LOGOUT)).toHaveLength(1));
+    expect(sair).toBeDisabled();
+    fireEvent.click(sair);
+    expect(m.callsTo(LOGOUT)).toHaveLength(1);
+
+    // O DELETE falhou; a releitura começou e está pendurada. O botão segue travado até ela acabar.
+    logout.liberar();
+    await waitFor(() => expect(leituras).toBe(2));
+    expect(sair).toBeDisabled();
+    fireEvent.click(sair);
+    expect(m.callsTo(LOGOUT)).toHaveLength(1);
+
+    releitura.liberar();
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    await waitFor(() => expect(sair).toBeEnabled());
+    expect(m.callsTo(LOGOUT)).toHaveLength(1);
+  });
+
   it("se a resposta se perdeu mas o servidor já encerrou a sessão, vira anônima e não mostra o aviso", async () => {
     let logado = true;
     mockFetch({
@@ -510,6 +552,53 @@ describe("Header: sair quando o logout falha", () => {
     expect(client.getQueryData(SESSION_KEY)).toMatchObject({ id: "u2", username: "bia_02" });
     expect(screen.getByRole("button", { name: "Sair" })).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("se outra pessoa assume a sessão com o sair() da primeira em voo, o Sair dela fica livre e o fim do sair() antigo não solta o botão dela antes da hora", async () => {
+    const logoutAna = porta();
+    const logoutBia = porta();
+    let leituras = 0;
+    let chamadasLogout = 0;
+    let sessao: typeof SESSION_AUTENTICADA = SESSION_AUTENTICADA;
+    const m = mockFetch({
+      [SESSION]: () => {
+        leituras += 1;
+        return { status: 200, body: sessao };
+      },
+      [LOGOUT]: () => {
+        chamadasLogout += 1;
+        return chamadasLogout === 1
+          ? { ...FALHA, wait: logoutAna.espera }
+          : { ...FALHA, wait: logoutBia.espera };
+      },
+    });
+    const { client } = renderComponent(<Header />);
+    fireEvent.click(await screen.findByRole("button", { name: "Sair" }));
+    await waitFor(() => expect(m.callsTo(LOGOUT)).toHaveLength(1));
+    expect(screen.getByRole("button", { name: "Sair" })).toBeDisabled();
+
+    // A Bia entra em outra aba (releitura por foco) com o DELETE da Ana ainda pendurado.
+    sessao = SESSION_BIA;
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: SESSION_KEY });
+    });
+    const sairBia = await screen.findByRole("button", { name: "Sair" });
+    expect(sairBia).toBeEnabled();
+
+    fireEvent.click(sairBia);
+    await waitFor(() => expect(m.callsTo(LOGOUT)).toHaveLength(2));
+    expect(sairBia).toBeDisabled();
+
+    // O sair() da Ana termina (catch + releitura da Bia): não pode soltar o botão da Bia.
+    logoutAna.liberar();
+    await waitFor(() => expect(leituras).toBe(3));
+    await esperarUmTique();
+    expect(sairBia).toBeDisabled();
+    expect(m.callsTo(LOGOUT)).toHaveLength(2);
+
+    logoutBia.liberar();
+    await waitFor(() => expect(leituras).toBe(4));
+    await waitFor(() => expect(sairBia).toBeEnabled());
   });
 
   it("se o logout falha só depois de a sessão já ter ficado anônima, o aviso não fica preso", async () => {
