@@ -47,7 +47,7 @@ export default function Header() {
   // a cada mudança de `pathname`; o reset daqui só limpa o que ficou para trás.
   if (pathname !== caminhoAnterior) {
     setCaminhoAnterior(pathname);
-    setVersaoDaRota(versaoDaRota + 1);
+    setVersaoDaRota(versaoDaRota);
     setFalhaAoSair(null);
   }
 
