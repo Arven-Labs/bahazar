@@ -10,7 +10,8 @@ import { ApiError } from "../../services/http";
 import type { SessionUser } from "../../types/api";
 import { Button } from "../ui/button";
 
-type FalhaAoSair = "generico" | "recusado";
+type MotivoDaFalhaAoSair = "generico" | "recusado";
+type FalhaAoSair = { motivo: MotivoDaFalhaAoSair; rota: string };
 
 const SAIDA_GENERICA = "Não foi possível sair. Sua sessão pode continuar aberta. Tente de novo.";
 const SAIDA_RECUSADA =
@@ -40,6 +41,8 @@ export default function Header() {
   // O aviso de falha ao sair é da página em que a pessoa tentou sair: ele some ao mudar de página
   // (o Header fica sempre montado, então sem isto ele ficaria preso até o próximo clique em Sair
   // ou a troca de pessoa). Só o `pathname`: mudar a query na mesma página não é outra página.
+  // O aviso guarda a rota do clique e só é mostrado nela: um `sair()` que termina depois de a
+  // pessoa navegar não o religa na página nova (o reset daqui só limpa o que ficou para trás).
   if (pathname !== caminhoAnterior) {
     setCaminhoAnterior(pathname);
     setFalhaAoSair(null);
@@ -92,6 +95,9 @@ export default function Header() {
     // dentro. O aviso só vale para essa pessoa; se outra assumir a sessão enquanto o `sair()` está
     // em voo (o reset por id acima já zerou o aviso), nem o `catch` nem o fim o religam para ela.
     const idAoSair = user?.id ?? null;
+    // A rota do clique, capturada neste render: o aviso de um `sair()` que termina depois de a
+    // pessoa navegar fica marcado com ela e não aparece na página nova (ver o filtro no render).
+    const rotaDoClique = pathname;
     const sessaoNoCache = () => queryClient.getQueryData<SessionUser | null>(SESSION_KEY);
     // `logout()` só trata o 401 como sucesso: rede, 5xx e 403 sobem como erro. Um 403 de CSRF é
     // rejeitado antes da view (a sessão não é encerrada), e o aviso pede para atualizar a página em
@@ -100,7 +106,7 @@ export default function Header() {
     // de rede (falha do `fetch` vira `TypeError`; limite: um `TypeError` de bug também não é
     // registrado) ficam no console, sem token/cookie (só status/code quando é `ApiError`).
     let saiu = true;
-    let motivo: FalhaAoSair = "generico";
+    let motivo: MotivoDaFalhaAoSair = "generico";
     try {
       await logout();
     } catch (erro) {
@@ -112,7 +118,9 @@ export default function Header() {
           erro instanceof ApiError ? { status: erro.status, code: erro.code } : erro,
         );
       }
-      if ((sessaoNoCache()?.id ?? null) === idAoSair) setFalhaAoSair(motivo);
+      if ((sessaoNoCache()?.id ?? null) === idAoSair) {
+        setFalhaAoSair({ motivo, rota: rotaDoClique });
+      }
     }
     // Sem navigate() aqui, de propósito: a sessão é a única fonte de verdade. Ao ficar anônima,
     // o RequireAuth leva ao login se a página for protegida; numa página pública não muda nada.
@@ -129,7 +137,7 @@ export default function Header() {
     // velha: o aviso genérico diz "pode", e o `logout()` bem-sucedido ainda limpa o cache.
     const sessaoRelida = sessaoNoCache();
     const aindaPareceLogada = (sessaoRelida?.id ?? null) === idAoSair;
-    setFalhaAoSair(aindaPareceLogada ? motivo : null);
+    setFalhaAoSair(aindaPareceLogada ? { motivo, rota: rotaDoClique } : null);
     // O cache: limpa se o `logout()` disse que saiu OU se a releitura veio anônima (não espera o
     // próximo login). Só fica quando o logout falhou e a sessão ainda parece aberta: se ela está
     // mesmo aberta, o cache é do mesmo usuário (salvo se outra pessoa assumiu: ver abaixo) e
@@ -211,9 +219,9 @@ export default function Header() {
           </Button>
         </div>
       )}
-      {falhaAoSair && (
+      {falhaAoSair && falhaAoSair.rota === pathname && (
         <p role="alert" className="mx-auto max-w-3xl px-4 pb-2 text-sm text-primary">
-          {falhaAoSair === "recusado" ? SAIDA_RECUSADA : SAIDA_GENERICA}
+          {falhaAoSair.motivo === "recusado" ? SAIDA_RECUSADA : SAIDA_GENERICA}
         </p>
       )}
     </header>

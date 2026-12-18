@@ -253,7 +253,7 @@ describe("Header: sair quando o logout falha", () => {
         <SondaDaRota />
       </>,
     );
-    fireEvent.click(screen.getByRole("link", { name: "Amigos" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Amigos" }));
     await waitFor(() => expect(screen.getByTestId("rota")).toHaveTextContent("/amigos"));
 
     fireEvent.click(await screen.findByRole("button", { name: "Sair" }));
