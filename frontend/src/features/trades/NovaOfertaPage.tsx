@@ -5,7 +5,7 @@ import { AtribuicaoSkinport } from "../../components/AtribuicaoSkinport";
 import { Button } from "../../components/ui/button";
 import { ApiError } from "../../services/http";
 import type { InventoryItem } from "../../types/api";
-import { useFriends } from "../friends/useFriends";
+import { useFriendLists, useFriends } from "../friends/useFriends";
 import { ItemPicker } from "./ItemPicker";
 import { useCreateTrade } from "./useCreateTrade";
 
@@ -71,6 +71,7 @@ export default function NovaOfertaPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const amigos = useFriends();
+  useFriendLists();
   const criar = useCreateTrade();
   const idAmigo = useId();
 
