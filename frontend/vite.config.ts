@@ -15,7 +15,7 @@ export default defineConfig(({ mode }) => {
     server: {
       proxy: {
         "/api": { target: BACKEND },
-        "/_allauth": { target: BACKEND },
+        "/_allauth": { target: "http://localhost:8000" },
       },
     },
     test: {
