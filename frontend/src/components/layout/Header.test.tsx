@@ -242,7 +242,7 @@ describe("Header: sair quando o logout falha", () => {
     expect(screen.getByRole("button", { name: "Sair" })).toBeInTheDocument();
   });
 
-  it("em outra página, o aviso de falha ao sair aparece nela e fica até navegar de novo", async () => {
+  it("em outra página, o aviso de falha ao sair aparece nela", async () => {
     mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
       [LOGOUT]: FALHA,
@@ -262,6 +262,66 @@ describe("Header: sair quando o logout falha", () => {
     await waitFor(() => expect(client.isFetching()).toBe(0));
     expect(screen.getByTestId("rota")).toHaveTextContent("/amigos");
     expect(screen.getByRole("alert")).toHaveTextContent(AVISO);
+  });
+
+  it("o aviso antigo não reaparece ao voltar para a página onde falhou", async () => {
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [LOGOUT]: FALHA,
+    });
+    const { client } = renderComponent(
+      <>
+        <Header />
+        <SondaDaRota />
+      </>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Sair" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(AVISO);
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+
+    fireEvent.click(screen.getByRole("link", { name: "Amigos" }));
+    await waitFor(() => expect(screen.getByTestId("rota")).toHaveTextContent("/amigos"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("link", { name: "bahazar" }));
+    await waitFor(() => expect(screen.getByTestId("rota")).toHaveTextContent("/"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("voltar à página onde tentou sair com o sair() em voo não religa o aviso", async () => {
+    const releitura = porta();
+    let leituras = 0;
+    mockFetch({
+      [SESSION]: () => {
+        leituras += 1;
+        return leituras === 1
+          ? { status: 200, body: SESSION_AUTENTICADA }
+          : { status: 200, body: SESSION_AUTENTICADA, wait: releitura.espera };
+      },
+      [LOGOUT]: FALHA,
+    });
+    const { client } = renderComponent(
+      <>
+        <Header />
+        <SondaDaRota />
+      </>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Sair" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(AVISO);
+    await waitFor(() => expect(leituras).toBe(2));
+
+    fireEvent.click(screen.getByRole("link", { name: "Amigos" }));
+    await waitFor(() => expect(screen.getByTestId("rota")).toHaveTextContent("/amigos"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: "bahazar" }));
+    await waitFor(() => expect(screen.getByTestId("rota")).toHaveTextContent("/"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    releitura.liberar();
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    await esperarUmTique();
+    expect(screen.getByTestId("rota")).toHaveTextContent("/");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("o aviso não volta quando a releitura do sair() termina depois de navegar", async () => {
