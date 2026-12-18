@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { Link, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SESSION_KEY } from "../../features/auth/useSession";
@@ -128,6 +129,16 @@ async function esperarUmTique() {
   });
 }
 
+function SondaDaRota({ comPaginar = false }: { comPaginar?: boolean }) {
+  const { pathname, search } = useLocation();
+  return (
+    <>
+      <p data-testid="rota">{pathname}{search}</p>
+      {comPaginar && <Link to="/?page=2">Paginar</Link>}
+    </>
+  );
+}
+
 function porta() {
   let liberar: () => void = () => undefined;
   const espera = new Promise<void>((resolve) => {
@@ -198,6 +209,183 @@ describe("Header: sair quando o logout falha", () => {
     await waitFor(() => expect(client.isFetching()).toBe(0));
     expect(screen.getByRole("alert")).toHaveTextContent(SAIDA_RECUSADA);
     expect(screen.getByRole("alert")).not.toHaveTextContent(AVISO);
+  });
+
+  it("o aviso de falha ao sair some ao navegar para outra página", async () => {
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [LOGOUT]: FALHA,
+    });
+    const { client } = renderComponent(
+      <>
+        <Header />
+        <SondaDaRota comPaginar />
+      </>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Sair" }));
+
+    // A premissa: o aviso está na tela e a releitura do `sair()` terminou.
+    expect(await screen.findByRole("alert")).toHaveTextContent(AVISO);
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(screen.getByTestId("rota")).toHaveTextContent("/");
+
+    // Mudar só a query da mesma página (a paginação, por exemplo) não é outra página.
+    fireEvent.click(screen.getByRole("link", { name: "Paginar" }));
+    await waitFor(() => expect(screen.getByTestId("rota")).toHaveTextContent("/?page=2"));
+    expect(screen.getByRole("alert")).toHaveTextContent(AVISO);
+
+    fireEvent.click(screen.getByRole("link", { name: "Amigos" }));
+
+    await waitFor(() => expect(screen.getByTestId("rota")).toHaveTextContent("/amigos"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    // Continua logada: só o aviso sumiu.
+    expect(screen.getByRole("button", { name: "Sair" })).toBeInTheDocument();
+  });
+
+  it("em outra página, o aviso de falha ao sair aparece nela", async () => {
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [LOGOUT]: FALHA,
+    });
+    const { client } = renderComponent(
+      <>
+        <Header />
+        <SondaDaRota />
+      </>,
+    );
+    fireEvent.click(await screen.findByRole("link", { name: "Amigos" }));
+    await waitFor(() => expect(screen.getByTestId("rota")).toHaveTextContent("/amigos"));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Sair" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(AVISO);
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(screen.getByTestId("rota")).toHaveTextContent("/amigos");
+    expect(screen.getByRole("alert")).toHaveTextContent(AVISO);
+  });
+
+  it("o aviso antigo não reaparece ao voltar para a página onde falhou", async () => {
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [LOGOUT]: FALHA,
+    });
+    const { client } = renderComponent(
+      <>
+        <Header />
+        <SondaDaRota />
+      </>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Sair" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(AVISO);
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+
+    fireEvent.click(screen.getByRole("link", { name: "Amigos" }));
+    await waitFor(() => expect(screen.getByTestId("rota")).toHaveTextContent("/amigos"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("link", { name: "bahazar" }));
+    await waitFor(() => expect(screen.getByTestId("rota")).toHaveTextContent("/"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("voltar à página onde tentou sair com o sair() em voo não religa o aviso", async () => {
+    const releitura = porta();
+    let leituras = 0;
+    mockFetch({
+      [SESSION]: () => {
+        leituras += 1;
+        return leituras === 1
+          ? { status: 200, body: SESSION_AUTENTICADA }
+          : { status: 200, body: SESSION_AUTENTICADA, wait: releitura.espera };
+      },
+      [LOGOUT]: FALHA,
+    });
+    const { client } = renderComponent(
+      <>
+        <Header />
+        <SondaDaRota />
+      </>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Sair" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(AVISO);
+    await waitFor(() => expect(leituras).toBe(2));
+
+    fireEvent.click(screen.getByRole("link", { name: "Amigos" }));
+    await waitFor(() => expect(screen.getByTestId("rota")).toHaveTextContent("/amigos"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: "bahazar" }));
+    await waitFor(() => expect(screen.getByTestId("rota")).toHaveTextContent("/"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    releitura.liberar();
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    await esperarUmTique();
+    expect(screen.getByTestId("rota")).toHaveTextContent("/");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("o aviso não volta quando a releitura do sair() termina depois de navegar", async () => {
+    const releitura = porta();
+    let leituras = 0;
+    mockFetch({
+      [SESSION]: () => {
+        leituras += 1;
+        return leituras === 1
+          ? { status: 200, body: SESSION_AUTENTICADA }
+          : { status: 200, body: SESSION_AUTENTICADA, wait: releitura.espera };
+      },
+      [LOGOUT]: FALHA,
+    });
+    const { client } = renderComponent(
+      <>
+        <Header />
+        <SondaDaRota />
+      </>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Sair" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(AVISO);
+    // A releitura está pendurada: a pessoa navega antes de ela terminar.
+    await waitFor(() => expect(leituras).toBe(2));
+
+    fireEvent.click(screen.getByRole("link", { name: "Amigos" }));
+    await waitFor(() => expect(screen.getByTestId("rota")).toHaveTextContent("/amigos"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    releitura.liberar();
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    await esperarUmTique();
+    expect(screen.getByTestId("rota")).toHaveTextContent("/amigos");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("se o DELETE falha depois de navegar, o aviso não aparece na página nova", async () => {
+    const logout = porta();
+    let leituras = 0;
+    const m = mockFetch({
+      [SESSION]: () => {
+        leituras += 1;
+        return { status: 200, body: SESSION_AUTENTICADA };
+      },
+      [LOGOUT]: { ...FALHA, wait: logout.espera },
+    });
+    const { client } = renderComponent(
+      <>
+        <Header />
+        <SondaDaRota />
+      </>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Sair" }));
+    await waitFor(() => expect(m.callsTo(LOGOUT)).toHaveLength(1));
+    fireEvent.click(screen.getByRole("link", { name: "Amigos" }));
+    await waitFor(() => expect(screen.getByTestId("rota")).toHaveTextContent("/amigos"));
+    expect(leituras).toBe(1);
+
+    logout.liberar();
+    await waitFor(() => expect(leituras).toBe(2));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    await esperarUmTique();
+    expect(screen.getByTestId("rota")).toHaveTextContent("/amigos");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("falha de rede no logout mantém o aviso genérico e não registra erro no console", async () => {
