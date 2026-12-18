@@ -22,6 +22,7 @@ export default function Header() {
   const [falhaAoSair, setFalhaAoSair] = useState<FalhaAoSair | null>(null);
   const [saindo, setSaindo] = useState(false);
   const saidaAtual = useRef(0);
+  const saidaEmVoo = useRef<number | null>(null);
   const avisoDeSessao = useAvisoDeSessao();
 
   // O aviso da sessão trocada é de quem estava logado: ao ficar anônima (saiu, ou expirou) ele
@@ -49,22 +50,27 @@ export default function Header() {
     setIdAnterior(idDoUsuario);
     setFalhaAoSair(null);
     setSaindo(false);
+    saidaEmVoo.current = null;
   }
 
-  // Trava de clique duplo: enquanto o `sair()` inteiro (DELETE e releitura da sessão) está em voo,
-  // o botão fica `disabled` e uma segunda chamada não faz nada. O token em `saidaAtual` impede que o
-  // `finally` de um `sair()` antigo solte o botão de outra pessoa que assumiu a sessão e já clicou em
-  // Sair (o ajuste de render por id acima zera o estado ao trocar de pessoa). `finally` cobre
-  // sucesso, falha e o caso de a releitura rejeitar.
+  // Trava de clique duplo: `saidaEmVoo` é síncrono (setado antes do primeiro `await`), então uma 2ª
+  // chamada no mesmo tick também é ignorada, não só o clique no botão já `disabled`. O token em
+  // `saidaAtual` impede que o `finally` de um `sair()` antigo solte o botão de outra pessoa que
+  // assumiu a sessão e já clicou em Sair (o ajuste de render por id acima zera `saidaEmVoo` e o
+  // estado ao trocar de pessoa). `finally` cobre sucesso, falha e erro da releitura.
   async function sair() {
-    if (saindo) return;
+    if (saidaEmVoo.current !== null) return;
     const minhaSaida = saidaAtual.current + 1;
     saidaAtual.current = minhaSaida;
+    saidaEmVoo.current = minhaSaida;
     setSaindo(true);
     try {
       await executarSaida();
     } finally {
-      if (saidaAtual.current === minhaSaida) setSaindo(false);
+      if (saidaEmVoo.current === minhaSaida) {
+        saidaEmVoo.current = null;
+        setSaindo(false);
+      }
     }
   }
 

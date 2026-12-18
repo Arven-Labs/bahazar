@@ -321,7 +321,12 @@ describe("Header: sair quando o logout falha", () => {
     const sair = await screen.findByRole("button", { name: "Sair" });
     expect(sair).toBeEnabled();
 
-    fireEvent.click(sair);
+    // Dois cliques no MESMO tick, antes de o `disabled` renderizar: a trava síncrona tem de pegar
+    // o 2º já aqui, sem depender do atributo do DOM.
+    await act(async () => {
+      sair.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      sair.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
 
     await waitFor(() => expect(m.callsTo(LOGOUT)).toHaveLength(1));
     expect(sair).toBeDisabled();
