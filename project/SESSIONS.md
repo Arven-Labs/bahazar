@@ -2,6 +2,17 @@
 
 Mais recente no topo.
 
+### 2026-12-18 — Sessão 146 (`NovaOfertaPage` busca só a lista de amigos; individual)
+
+- **Pedido:** item (c) da linha 92 do `PENDING` (`useFriendLists()` dispara 4 requisições e a tela usa 1). Quem usa: quem abre `/trocas/nova`, que deixa de fazer 3 GET ociosos (`requests`, `requests/sent`, `blocks`); **não aproxima o 1º pagante do anchor**.
+- **Premissa conferida:** `NovaOfertaPage.tsx:8` e `:73` usava `useFriendLists()` (4 queries em `useFriends.ts:14-19`) e só lia `amigos.data`/`isPending`/`isError`; a `FriendsPage` é a única outra consumidora e usa as 4 listas.
+- **O que foi feito (PR #1579):** `useFriends.ts` ganhou `useFriends()` (mesma query `FRIENDS_LIST_KEY`/`getFriends`); `useFriendLists()` passa a reutilizá-lo para `amigos` e mantém recebidos/enviados/bloqueados; `NovaOfertaPage.tsx` usa `useFriends()`; `NovaOfertaPage.test.tsx` ganhou `busca só a lista de amigos: não pede recebidos, enviados nem bloqueados`, que afirma a lista lida e compara o conjunto exato de rotas de amizade/bloqueio (`["GET /api/v1/friends/"]`); `PENDING.md:92(c)` fechado.
+- **Prova:** 1ª tentativa vermelha em `6d4ae5f` parou em **Types** (`Property 'callsTo' does not exist on type ...`, faltou desestruturar `{ m }` do `abrir()`; nenhuma asserção rodou e o teste foi corrigido em `e362315`). Rodada vermelha válida em `e362315`: falhou só em Tests, só o teste novo (`busca só a lista de amigos...`); Lint e Types verdes. Implementação `2b30a81` CI verde (5 checks, incluindo as jornadas contra o Django real). Mutações (base `fix/nova-oferta-so-lista-amigos`=`2b30a81`, PRs rascunho #1580 e #1581, fechados com `fechar-mutacoes.sh`): M1 (`0fdecd8`, `NovaOfertaPage` volta a usar `useFriendLists()`, run `50313962961`) derrubou só o teste previsto em Tests; M2 (`7f1d415`, mantém `useFriends()` e chama `useFriendLists()` também, run `50314044754`) derrubou só o previsto em Tests.
+- **Revisão:** sem `security-auditor` nem `adversarial-reviewer` (mudança de I/O do front sem regra de negócio, auth, dinheiro ou parsing; fora do §4); `merge-gate` antes do merge.
+- **Limites:** nada visto em navegador; sem lint/testes locais (sem `node_modules` na VM; ADR 0017); a `FriendsPage` segue fazendo as 4 requisições (é o uso dela); outras sobras da Fatia 2 das trocas ((a), (b), (d), (e) da linha 92) seguem abertas.
+
+---
+
 ### 2026-12-18 — Sessão 145 (`sair()`: 403 pede atualizar a página e erros não-rede no console; individual)
 
 - **Pedido:** item (a) de `PENDING.md:56` (o `sair()` tratava qualquer falha do `logout()` como "não consegui sair", deixando o 403 sem saída e engolindo o erro). Quem usa: o jogador que clica em Sair quando o servidor recusa o pedido; **não aproxima o 1º pagante do anchor**.
