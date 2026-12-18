@@ -12,7 +12,7 @@ Começa como jogo privado para um grupo de amigos (salas privadas, cada sala com
 - Backend próprio: Python, Django e Django REST framework, PostgreSQL, django-allauth (autenticação). Sem BaaS.
 
 ## Rodar em desenvolvimento
-O frontend e o backend precisam rodar juntos: o Vite repassa `/api` e `/_allauth` para o Django (`localhost:8000`), e assim o navegador enxerga uma origem só (necessário para o cookie de sessão).
+O frontend e o backend precisam rodar juntos: o Vite repassa `/api` e `/_allauth` para o Django (`localhost:8000`), e assim o navegador enxerga uma origem só (necessário para o cookie de sessão). Para apontar outro backend, defina `VITE_BACKEND_URL` ao subir o Vite (ex.: `VITE_BACKEND_URL=http://127.0.0.1:8001 npm run dev`).
 
 **Backend** (precisa de Python 3.13 e PostgreSQL local):
 ```bash
