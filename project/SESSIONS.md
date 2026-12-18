@@ -2,6 +2,17 @@
 
 Mais recente no topo.
 
+### 2026-12-18 — Sessão 144 (proxy do Vite lê `VITE_BACKEND_URL`; individual)
+
+- **Pedido:** item da linha 21 do `PENDING` (proxy do Vite com alvo fixo em `localhost:8000`). Quem usa: o dono/dev que roda o backend em outra porta; **não aproxima o 1º pagante do anchor**.
+- **Decisão do dono:** opção B (`loadEnv` no `vite.config.ts`, sem incluir os tipos do Node no `tsconfig` do app), "pode seguir" em 2026-12-18.
+- **Premissa conferida:** `frontend/vite.config.ts:8` tinha `const BACKEND = "http://localhost:8000"`; `frontend/src/viteProxy.test.ts` já prendia os dois alvos no padrão; `frontend/tsconfig.json:18` tem `"types": ["vite/client"]`. Hipótese do PENDING confirmada em scratchpad: com `types` restrito, `process.env` e `import process from "node:process"` dão erro de tipo (`tsc` 5.9 + `@types/node` 26.1.1; o projeto usa TS 6.0.3, confirmado no CI).
+- **O que foi feito (PR #1569):** `vite.config.ts` vira função `defineConfig(({ mode }) => ...)` que lê `loadEnv(mode, false, "VITE_")` e usa `env.VITE_BACKEND_URL || "http://localhost:8000"` nos dois alvos; comentário atualizado; `viteProxy.test.ts` passa a chamar a função e testa padrão, valor custom nos dois caminhos e valor vazio; `README.md` documenta a variável; `PENDING.md` atualizado.
+- **Prova:** rodada vermelha em `7eb52ae` (config como função ainda com alvo fixo): falhou só em Tests, 1 teste por asserção (`usa VITE_BACKEND_URL nos dois caminhos`, `AssertionError: expected { target: 'http://localhost:8000' } to match object { target: 'http://127.0.0.1:9000' }`, `src/viteProxy.test.ts:31`); os testes de padrão e de vazio passaram como controles. CI verde em `34f7a85` (5 checks, `npm run lint`, `typecheck`, `build` e `test`). Mutações (#1570, #1571 e #1572, todas fechadas e branches limpas): #1570 (`env.VITE_APP_URL` no lugar de `VITE_BACKEND_URL`, `0d87332`) derrubou `usa VITE_BACKEND_URL nos dois caminhos`; a 1ª tentativa também caiu em `tests/core/test_throttling_trava.py::test_rajada_simultanea_aceita_exatamente_o_limite[invite_redeem-20]` (fora do diff, `AssertionError` de 429 na rodada 6), `gh run rerun --failed` uma vez (attempt 2) deixou só o teste previsto; #1571 (`/_allauth` com o alvo fixo, `b3df2b4`) derrubou o mesmo teste previsto; #1572 (`||` → `??`, `9effc9d`) derrubou `trata VITE_BACKEND_URL vazia como ausente`.
+- **Limites:** não lê arquivo `.env` do frontend (`loadEnv` com `envDir=false`, só variável de ambiente); valor inválido em `VITE_BACKEND_URL` não é validado (erro do Vite ao proxiar); nada visto em navegador; `security-auditor` não rodou (config de servidor de desenvolvimento, fora do §4; sem auth, dinheiro ou produção).
+
+---
+
 ### 2026-12-18 — Sessão 143 (`wear` nas facets e fim da lista fixa de desgastes no front; individual)
 
 - **Pedido:** sobra final do item "Tipos e contrato do catálogo" no `PENDING` (`DESGASTES` repetido no front/back). Quem usa: quem filtra o catálogo `/skins` e o inventário; **não aproxima o 1º pagante do anchor**.
