@@ -1061,6 +1061,31 @@ describe("MercadoPage: nomes dos botões", () => {
     await waitFor(() => expect(m.callsTo(COMPRAR(L_AK2))).toHaveLength(1));
     expect(m.callsTo(COMPRAR(L_AK))).toHaveLength(0);
   });
+
+  it("float 0 e 1 no nome dos botões perdem o ponto e os zeros (0.000000000 vira 0, 1.000000000 vira 1)", async () => {
+    const zero = anuncio(
+      "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+      BRUNO,
+      { id: "kz", name: "Zero", weapon: "AK-47", rarity: "Classified" },
+      "0.000000000",
+      100,
+    );
+    const um = anuncio(
+      "1a2b3c4d-5e6f-4a7b-8c8d-9f0a1b2c3d4e",
+      BRUNO,
+      { id: "ku", name: "Um", weapon: "AWP", rarity: "Covert" },
+      "1.000000000",
+      200,
+    );
+    await abrir([zero, um]);
+
+    expect(
+      await screen.findByRole("button", { name: "Comprar AK-47 Zero, float 0, de bruno_02" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Comprar AWP Um, float 1, de bruno_02" }),
+    ).toBeInTheDocument();
+  });
 });
 
 describe("MercadoPage: ligações que os testes anteriores não pegavam", () => {
@@ -1151,6 +1176,9 @@ describe("MercadoPage: cancelar", () => {
 
     expect(
       within(card).getByRole("button", { name: `Confirmar Cancelar anúncio ${D_AWP}` }),
+    ).toBeInTheDocument();
+    expect(
+      within(card).getByRole("button", { name: `Desistir de Cancelar anúncio ${D_AWP}` }),
     ).toBeInTheDocument();
     expect(m.calls.filter((c) => c.method === "POST")).toHaveLength(0);
   });
