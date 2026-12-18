@@ -1,23 +1,27 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
+import { loadEnv } from "vite";
 import { defineConfig } from "vitest/config";
 
 // Backend Django em desenvolvimento. O proxy faz o navegador enxergar UMA origem só
 // (localhost:5173): sem isso o cookie de sessão não seria enviado ao backend.
-// (Valor fixo: ler variável de ambiente aqui exigiria @types/node; fica para quando precisar.)
-const BACKEND = "http://localhost:8000";
+// O alvo vem de VITE_BACKEND_URL (variável de ambiente; sem ela, localhost:8000).
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, false, "VITE_");
+  const BACKEND = env.VITE_BACKEND_URL || "http://localhost:8000";
 
-export default defineConfig({
-  plugins: [react(), tailwindcss()],
-  server: {
-    proxy: {
-      "/api": { target: BACKEND },
-      "/_allauth": { target: BACKEND },
+  return {
+    plugins: [react(), tailwindcss()],
+    server: {
+      proxy: {
+        "/api": { target: BACKEND },
+        "/_allauth": { target: BACKEND },
+      },
     },
-  },
-  test: {
-    environment: "jsdom",
-    setupFiles: ["./src/test/setup.ts"],
-    css: false,
-  },
+    test: {
+      environment: "jsdom",
+      setupFiles: ["./src/test/setup.ts"],
+      css: false,
+    },
+  };
 });
