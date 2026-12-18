@@ -69,10 +69,8 @@ export default function Header() {
     try {
       await executarSaida();
     } finally {
-      if (saidaEmVoo.current?.token === minhaSaida) {
-        saidaEmVoo.current = null;
-        setSaindo(false);
-      }
+      saidaEmVoo.current = null;
+      setSaindo(false);
     }
   }
 
