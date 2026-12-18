@@ -4,10 +4,9 @@ import { defineConfig } from "vitest/config";
 
 // Backend Django em desenvolvimento. O proxy faz o navegador enxergar UMA origem só
 // (localhost:5173): sem isso o cookie de sessão não seria enviado ao backend.
-// (Valor fixo: ler variável de ambiente aqui exigiria @types/node; fica para quando precisar.)
 const BACKEND = "http://localhost:8000";
 
-export default defineConfig({
+export default defineConfig(() => ({
   plugins: [react(), tailwindcss()],
   server: {
     proxy: {
@@ -20,4 +19,4 @@ export default defineConfig({
     setupFiles: ["./src/test/setup.ts"],
     css: false,
   },
-});
+}));
