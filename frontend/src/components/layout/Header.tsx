@@ -19,10 +19,10 @@ const SAIDA_RECUSADA =
 
 export default function Header() {
   const { status, user } = useSession();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const queryClient = useQueryClient();
   const [falhaAoSair, setFalhaAoSair] = useState<FalhaAoSair | null>(null);
-  const [caminhoAnterior, setCaminhoAnterior] = useState(pathname);
+  const [caminhoAnterior, setCaminhoAnterior] = useState(pathname + search);
   const [versaoDaRota, setVersaoDaRota] = useState(0);
   const [saindo, setSaindo] = useState(false);
   const [versaoDoUsuario, setVersaoDoUsuario] = useState(0);
@@ -45,8 +45,8 @@ export default function Header() {
   // O aviso guarda a versão da rota do clique e só é mostrado nessa versão: um `sair()` que termina
   // depois de a pessoa navegar (mesmo que volte à mesma página antes) não o religa. O contador sobe
   // a cada mudança de `pathname`; o reset daqui só limpa o que ficou para trás.
-  if (pathname !== caminhoAnterior) {
-    setCaminhoAnterior(pathname);
+  if (pathname + search !== caminhoAnterior) {
+    setCaminhoAnterior(pathname + search);
     setVersaoDaRota(versaoDaRota + 1);
     setFalhaAoSair(null);
   }
