@@ -188,7 +188,7 @@ function SeletorDoInventario({
       </p>
       {cheio && (
         <p className="text-sm text-primary">
-          {`Máximo de ${max} ${max === 1 ? "item" : "itens"} por lado`}
+          {`Máximo de ${max} ${max < 1 ? "item" : "itens"} por lado`}
         </p>
       )}
       {lista.length > 0 && (
