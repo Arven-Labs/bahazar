@@ -222,7 +222,7 @@ export default function Header() {
           </Button>
         </div>
       )}
-      {falhaAoSair && falhaAoSair.versaoDaRota === versaoDaRota && (
+      {falhaAoSair && (
         <p role="alert" className="mx-auto max-w-3xl px-4 pb-2 text-sm text-primary">
           {falhaAoSair.motivo === "recusado" ? SAIDA_RECUSADA : SAIDA_GENERICA}
         </p>
