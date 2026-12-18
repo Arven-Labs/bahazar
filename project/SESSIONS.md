@@ -2,6 +2,17 @@
 
 Mais recente no topo.
 
+### 2026-12-18 — Sessão 147 (link "Ver minhas trocas" dentro do `role="alert"` no 409 `item_locked`; individual)
+
+- **Pedido:** subitem do item 89 do `PENDING` (o link "Ver minhas trocas" ficava fora do `role="alert"`, então o leitor de tela não o anunciava). Quem usa: quem recebe 409 `item_locked` ao anunciar na `/mercado/vender` com leitor de tela; **não aproxima o 1º pagante do anchor**.
+- **Premissa conferida:** `VenderPage.tsx:178-186` tinha `<p role="alert">` só com `mensagemDoErro` e o `<Link to="/trocas">` num bloco irmão condicional a `item_locked`; o teste `VenderPage.test.tsx:621` procurava o link fora do alerta.
+- **O que foi feito (PR #1582):** `VenderPage.tsx` junta o erro num `<div role="alert" className="flex flex-col gap-6">` com `<p className="text-sm text-primary">` (mensagem) e o `<Link to="/trocas" className="self-start text-sm underline">` condicional a `item_locked` (classes iguais e `gap-6` interno igual ao espaçamento que o `<main>` dava antes); `VenderPage.test.tsx` prende o link em `within(alerta)` no teste do `item_locked` e confere a mensagem exata dentro do alerta na tabela de erros; `PENDING.md:89` atualizado.
+- **Prova:** rodada vermelha `e2a2059` falhou só em Tests, só `409 item_locked: oferece o link para /trocas, onde a oferta pendente se recusa` (`within(alerta).getByRole("link")` não achou o link), Lint e Types verdes. Implementação `9047fa2` CI verde (5 checks, incluindo as jornadas contra o Django real). Mutações (base `fix/vender-link-trocas-no-alerta`=`9047fa2`, PRs rascunho #1583 e #1584, fechados): M1 (`6a1056d`, link volta para fora do `role="alert"`, run `50324857173`) derrubou só o teste previsto em Tests; M2 (`7ef84c1`, `role="alert"` fica só no `<p>` e o link sai dele, run `50324909862`) derrubou o teste previsto em Tests e, no attempt 1, também o flake antigo `tests/core/test_throttling_trava.py::test_rajada_simultanea_aceita_exatamente_o_limite[trade_create-20]`; `gh run rerun --failed` uma vez (attempt 2) deixou só o teste previsto, com Python (lint, types and tests) verde.
+- **Revisão:** sem `security-auditor` (mudança de DOM/aria no front, fora do §4). `adversarial-reviewer` no head `8ecb699`: sem crítico e sem importante de código/teste; o importante de registro (PENDING/SESSIONS/PR afirmavam merge, revisão e CI do head antes de existirem) foi corrigido em commit próprio. `merge-gate` antes do merge.
+- **Limites:** leitor de tela real e navegador não vistos; lint/testes locais não rodados (sem `node_modules` na VM; ADR 0017); a distância visual mensagem–link foi preservada com `gap-6` interno (não medida em tela); os outros subitens do item 89 (oferta que trava, filtro por item em `/trocas`, teto por destinatário, texto "troca pendente") seguem abertos.
+
+---
+
 ### 2026-12-18 — Sessão 146 (`NovaOfertaPage` busca só a lista de amigos; individual)
 
 - **Pedido:** item (c) da linha 92 do `PENDING` (`useFriendLists()` dispara 4 requisições e a tela usa 1). Quem usa: quem abre `/trocas/nova`, que deixa de fazer 3 GET ociosos (`requests`, `requests/sent`, `blocks`); **não aproxima o 1º pagante do anchor**.
