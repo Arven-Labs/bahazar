@@ -2,6 +2,18 @@
 
 Mais recente no topo.
 
+### 2026-12-18 — Sessão 148 (texto do teto do `ItemPicker` no singular com `max` 1; individual)
+
+- **Pedido:** item (f) da linha 91 do `PENDING` (`ItemPicker` dizia "Máximo de 1 itens por lado" com `max={1}`). Quem usa: quem escolhe um item na `/mercado/vender` (única tela que passa `max={1}`, `VenderPage.tsx:148`) e vê o aviso; **não aproxima o 1º pagante do anchor**.
+- **Decisão do dono (2026-12-18, `AskUserQuestion`):** redação "Máximo de 1 item por lado"; com N > 1 mantém "Máximo de N itens por lado".
+- **Premissa conferida:** `ItemPicker.tsx:189` interpolava `Máximo de ${max} itens por lado` sem concordância; `VenderPage.tsx:148` passa `max={1}`; a `NovaOfertaPage.tsx:163`/`:172` usa o padrão 20 (ao contrário do que o `PENDING` dizia); `grep` de `Máximo de` no `frontend` só achava o componente e os testes dele (20 itens e 2 itens).
+- **O que foi feito (PR #1585):** `ItemPicker.tsx:191` troca o texto do aviso para `${max === 1 ? "item" : "itens"}`; `ItemPicker.test.tsx` ganha `com max 1, o texto diz 1 item (singular), não 1 itens, e desabilita o outro item`; `PENDING.md:91(f)` fechado (corrigindo que quem usa `max={1}` é a `VenderPage`).
+- **Prova:** rodada vermelha `2924871` falhou só em Tests, só o teste novo (`Máximo de 1 item por lado` ausente), Lint e Types verdes. Implementação `88ac4c2` CI verde (5 checks, incluindo as jornadas contra o Django real). Mutações (base `fix/item-picker-texto-max-1`=`88ac4c2`, PRs rascunho #1586 e #1587, fechados): M1 (`5781839`, `max === 1` vira `max < 1`, run `50338619514`) derrubou só o teste novo em Tests; M2 (`ec87390`, `max === 1` vira `max >= 1`, run `50338666316`) derrubou os 4 testes de plural (20 e 2) em Tests e deixou o de `max: 1` passar, como previsto.
+- **Revisão:** sem `security-auditor` (mudança de texto no front, fora do §4); `adversarial-reviewer` no head `88ac4c2` sem crítico nem importante (1 sugestão de asserção redundante não aplicada); `merge-gate` antes do merge.
+- **Limites:** sem lint/testes locais (sem `node_modules` na VM; ADR 0017); nada visto em navegador; os demais subitens da linha 91 seguem abertos.
+
+---
+
 ### 2026-12-18 — Sessão 147 (link "Ver minhas trocas" dentro do `role="alert"` no 409 `item_locked`; individual)
 
 - **Pedido:** subitem do item 89 do `PENDING` (o link "Ver minhas trocas" ficava fora do `role="alert"`, então o leitor de tela não o anunciava). Quem usa: quem recebe 409 `item_locked` ao anunciar na `/mercado/vender` com leitor de tela; **não aproxima o 1º pagante do anchor**.
