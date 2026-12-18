@@ -47,7 +47,7 @@ export function ConfirmButton({ label, name, onConfirm, disabled }: ConfirmButto
       <Button
         variant="ghost"
         size="sm"
-        aria-label={`Desistir de ${label} ${name}`}
+        aria-label={`Cancelar ${label} ${name}`}
         onClick={() => setConfirmando(false)}
       >
         Cancelar
