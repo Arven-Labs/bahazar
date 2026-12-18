@@ -21,8 +21,9 @@ export default function Header() {
   const queryClient = useQueryClient();
   const [falhaAoSair, setFalhaAoSair] = useState<FalhaAoSair | null>(null);
   const [saindo, setSaindo] = useState(false);
+  const [versaoDoUsuario, setVersaoDoUsuario] = useState(0);
   const saidaAtual = useRef(0);
-  const saidaEmVoo = useRef<number | null>(null);
+  const saidaEmVoo = useRef<{ versao: number; token: number } | null>(null);
   const avisoDeSessao = useAvisoDeSessao();
 
   // O aviso da sessão trocada é de quem estava logado: ao ficar anônima (saiu, ou expirou) ele
@@ -50,24 +51,25 @@ export default function Header() {
     setIdAnterior(idDoUsuario);
     setFalhaAoSair(null);
     setSaindo(false);
-    saidaEmVoo.current = null;
+    setVersaoDoUsuario(versaoDoUsuario + 1);
   }
 
   // Trava de clique duplo: `saidaEmVoo` é síncrono (setado antes do primeiro `await`), então uma 2ª
-  // chamada no mesmo tick também é ignorada, não só o clique no botão já `disabled`. O token em
-  // `saidaAtual` impede que o `finally` de um `sair()` antigo solte o botão de outra pessoa que
-  // assumiu a sessão e já clicou em Sair (o ajuste de render por id acima zera `saidaEmVoo` e o
-  // estado ao trocar de pessoa). `finally` cobre sucesso, falha e erro da releitura.
+  // chamada no mesmo tick também é ignorada, não só o clique no botão já `disabled`. O par
+  // `versao`/`token` impede que o `finally` de um `sair()` antigo solte o botão de outra pessoa que
+  // assumiu a sessão e já clicou em Sair, e permite o clique da pessoa nova mesmo com o `sair()`
+  // antigo em voo (a versão sobe no ajuste de render por id acima). `finally` cobre sucesso, falha e
+  // erro da releitura.
   async function sair() {
-    if (saidaEmVoo.current !== null) return;
+    if (saidaEmVoo.current?.versao === versaoDoUsuario) return;
     const minhaSaida = saidaAtual.current + 1;
     saidaAtual.current = minhaSaida;
-    saidaEmVoo.current = minhaSaida;
+    saidaEmVoo.current = { versao: versaoDoUsuario, token: minhaSaida };
     setSaindo(true);
     try {
       await executarSaida();
     } finally {
-      if (saidaEmVoo.current === minhaSaida) {
+      if (saidaEmVoo.current?.token === minhaSaida) {
         saidaEmVoo.current = null;
         setSaindo(false);
       }
