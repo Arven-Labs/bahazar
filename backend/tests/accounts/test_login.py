@@ -58,3 +58,15 @@ def test_logout_invalida_a_sessao() -> None:
 
     assert client.get(SESSION_URL).status_code == 401
     assert client.get(ME_URL).status_code in (401, 403)
+
+
+def test_logout_com_csrf_invalido_recusa_e_mantem_a_sessao() -> None:
+    """O 403 de CSRF acontece antes da view do allauth: a sessão não é encerrada."""
+    criar_usuario()
+    client = APIClient(enforce_csrf_checks=True)
+    _login(client, username="ana_01", password=SENHA_FORTE)
+
+    resposta = client.delete(SESSION_URL, HTTP_X_CSRFTOKEN="invalido")
+
+    assert resposta.status_code == 403
+    assert client.get(SESSION_URL).status_code == 200
