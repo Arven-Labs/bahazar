@@ -51,7 +51,7 @@ export function lerConsulta(params: URLSearchParams): InventoryQuery {
 /** Desgastes aceitos pelo filtro, das facets (como raridade, arma e coleção): enquanto as facets não
  * chegam, ou se falharem, o select fica só com "Todos". */
 export function opcoesWear(facets?: CatalogFacets): string[] {
-  return facets?.wears ?? [];
+  return facets?.wears ?? ["Factory New", "Minimal Wear", "Field-Tested", "Well-Worn", "Battle-Scarred"];
 }
 
 /** Gera as opções do select de raridade a partir dos facets (ou array vazio). */
