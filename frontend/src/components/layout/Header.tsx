@@ -61,7 +61,6 @@ export default function Header() {
   // antigo em voo (a versão sobe no ajuste de render por id acima). `finally` cobre sucesso, falha e
   // erro da releitura.
   async function sair() {
-    if (saidaEmVoo.current?.versao === versaoDoUsuario) return;
     const minhaSaida = saidaAtual.current + 1;
     saidaAtual.current = minhaSaida;
     saidaEmVoo.current = { versao: versaoDoUsuario, token: minhaSaida };
