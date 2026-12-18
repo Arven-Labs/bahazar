@@ -43,10 +43,15 @@ function simular(rotas: Record<string, MockHandler>) {
       logado = false;
       return { status: 401, body: SESSION_ANONIMA };
     },
-    // O formato REAL do servidor (singular, sem desgaste); `fetchFacets` o traduz para `FACETS`.
+    // O formato REAL do servidor (singular, com `wear`); `fetchFacets` o traduz para `FACETS`.
     "GET /api/v1/catalog/skins/facets/": {
       status: 200,
-      body: { rarity: FACETS.rarities, weapon: FACETS.weapons, collection: FACETS.collections },
+      body: {
+        rarity: FACETS.rarities,
+        weapon: FACETS.weapons,
+        collection: FACETS.collections,
+        wear: FACETS.wears,
+      },
     },
     ...rotas,
   });
@@ -193,6 +198,29 @@ describe("InventoryPage: filtros, ordenação e paginação", () => {
       "Well-Worn",
       "Battle-Scarred",
     ]);
+  });
+
+  it("enquanto as facets não chegam, o filtro de desgaste fica só com 'Todos' (sem lista fixa no front)", async () => {
+    let liberar!: () => void;
+    const espera = new Promise<void>((resolve) => (liberar = resolve));
+    simular({
+      [inventoryRoute()]: { status: 200, body: pagina([ITEM_AK]) },
+      "GET /api/v1/catalog/skins/facets/": {
+        status: 200,
+        wait: espera,
+        body: { rarity: FACETS.rarities, weapon: FACETS.weapons, collection: FACETS.collections, wear: FACETS.wears },
+      },
+    });
+
+    renderApp("/inventario");
+    await screen.findByText("Redline");
+
+    expect(within(screen.getByLabelText("Desgaste")).getAllByRole("option").map((o) => o.textContent)).toEqual(["Todos"]);
+
+    liberar();
+    await waitFor(() =>
+      expect(within(screen.getByLabelText("Desgaste")).getAllByRole("option")).toHaveLength(6),
+    );
   });
 
   it("o filtro de raridade oferece as raridades das facets", async () => {

@@ -108,7 +108,11 @@ def facets(
     wear: list[str] | None = None,
     q: str | None = None,
 ) -> dict[str, list[str]]:
-    """Valores únicos para selects do frontend, respeitando filtros ativos."""
+    """Valores únicos para selects do frontend, respeitando filtros ativos.
+
+    `wear` é a lista fixa dos desgastes que o filtro aceita (`_WEAR_RANGES`), sempre completa: o
+    front não mantém cópia própria.
+    """
     qs = search(rarity=rarity, weapon=weapon, collection=collection, wear=wear, q=q)
     # `order_by` limpo: o `order_by("name", "id")` da busca entraria no SELECT DISTINCT e o mesmo
     # valor voltaria uma vez por skin. A ordem das facetas vem do `sorted()` abaixo.
@@ -117,4 +121,5 @@ def facets(
         "rarity": sorted(qs.values_list("rarity", flat=True).distinct()),
         "weapon": sorted(qs.values_list("weapon", flat=True).distinct()),
         "collection": sorted(c for c in qs.values_list("collection", flat=True).distinct() if c),
+        "wear": list(_WEAR_RANGES),
     }

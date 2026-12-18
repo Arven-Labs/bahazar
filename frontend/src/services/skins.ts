@@ -38,9 +38,6 @@ export function fetchSkinDetail(id: string): Promise<CatalogSkinDetail> {
   return request<CatalogSkinDetail>(`${base}${encodeURIComponent(id)}/`);
 }
 
-/** Os desgastes que o filtro `wear` aceita (`_WEAR_RANGES` em apps/catalog/selectors.py); o servidor não os lista nas facets. */
-const DESGASTES = ["Factory New", "Minimal Wear", "Field-Tested", "Well-Worn", "Battle-Scarred"];
-
 /** O campo é uma lista de textos; outra forma rejeita a query de facets (a tela esconde os filtros e mantém a
  * lista) em vez de deixar `undefined` chegar ao render e derrubar a página. */
 function listaDeTextos(valor: unknown, campo: string): string[] {
@@ -51,8 +48,8 @@ function listaDeTextos(valor: unknown, campo: string): string[] {
 }
 
 /** Facets do catálogo (valores possíveis para filtros), estreitadas pelos filtros dados (sem página nem
- * ordenação), no formato que as telas usam. O servidor manda `rarity`, `weapon` e `collection` no singular
- * (apps/catalog/selectors.py, `facets`). */
+ * ordenação), no formato que as telas usam. O servidor manda `rarity`, `weapon` e `collection` no singular e
+ * `wear` com os desgastes aceitos pelo filtro (apps/catalog/selectors.py, `facets`). */
 export async function fetchFacets(query: CatalogQuery = {}): Promise<CatalogFacets> {
   const texto = catalogFilterParams(query).toString();
   const facets = await request<unknown>(`${base}facets/${texto ? `?${texto}` : ""}`);
@@ -64,6 +61,6 @@ export async function fetchFacets(query: CatalogQuery = {}): Promise<CatalogFace
     rarities: listaDeTextos(campos.rarity, "rarity"),
     weapons: listaDeTextos(campos.weapon, "weapon"),
     collections: listaDeTextos(campos.collection, "collection"),
-    wears: DESGASTES,
+    wears: listaDeTextos(campos.wear, "wear"),
   };
 }

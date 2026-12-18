@@ -2,6 +2,17 @@
 
 Mais recente no topo.
 
+### 2026-12-18 — Sessão 143 (`wear` nas facets e fim da lista fixa de desgastes no front; individual)
+
+- **Pedido:** sobra final do item "Tipos e contrato do catálogo" no `PENDING` (`DESGASTES` repetido no front/back). Quem usa: quem filtra o catálogo `/skins` e o inventário; **não aproxima o 1º pagante do anchor**.
+- **Decisão do dono:** opção (a), remover o fallback do inventário: `opcoesWear` devolve `[]` enquanto as facets não chegam/falham (select de desgaste só com "Todos", como raridade/arma/coleção já fazem).
+- **Premissa conferida:** `selectors.facets` (`backend/apps/catalog/selectors.py`) não devolvia `wear`; `frontend/src/services/skins.ts` tinha `DESGASTES` fixo; `frontend/src/features/inventory/consulta.ts` tinha o fallback de 5 desgastes em `opcoesWear`. No código de app havia **2** cópias no front (não 3 como o `PENDING` dizia; a 3ª não existe fora de testes/fixtures).
+- **O que foi feito (PR #1565):** `selectors.facets` devolve `"wear": list(_WEAR_RANGES)` (sempre completo, inclusive sem resultado); `fetchFacets` valida `wear` com `listaDeTextos` e traduz para `wears`; `DESGASTES` saiu de `services/skins.ts`; `opcoesWear` passou a `facets?.wears ?? []`; comentário de `types/api.ts`, mocks (`SkinsPage.test.tsx`, `InventoryPage.test.tsx`), fixtures/harness do e2e e comentário da R16 atualizados; testes em `backend/tests/catalog/test_views.py`/`test_selectors.py`, `frontend/src/services/skins.test.ts` (inclui 3 formatos ruins novos de `wear`) e `InventoryPage.test.tsx` (facets pendentes deixam o select só com "Todos").
+- **Prova:** a 1ª rodada vermelha (`5761e31`) parou no Ruff E501 do nome do teste (nenhum teste Python rodou); encurtado em `c192198`, que falhou em Tests com **10 testes**: 5 backend (`KeyError: 'wear'` e `test_facets_sem_resultado_mantem_os_desgastes`) e 5 front (4 de `skins.test.ts` e o do inventário), lint/typecheck verdes. CI verde em `502b035` (5 checks), depois de corrigir 3 mocks de `SkinsPage.test.tsx` que faltavam `wear` (`1794870` vermelho). Mutações: #1566 (backend sem `wear`, fechada) derrubou os 5 testes de backend previstos **e mais as jornadas R16/R17 contra o Django real** (causa lida no log: `fetchFacets` rejeita a resposta sem `wear`, os filtros somem e a R16 espera `Raridade` até o timeout; a R17 lê as opções do select de ordenação vazio); #1567 (`wears` sem validar a lista, fechada) derrubou os 3 testes previstos de `skins.test.ts`; #1568 (fallback fixo devolvido pelo inventário, fechada) derrubou o 1 teste previsto do inventário.
+- **Limites:** não foi visto em navegador; o inventário perde a lista de desgaste enquanto as facets carregam/falham (decisão (a)); o backend segue com os ranges/validações próprios de catálogo e inventário (`_WEAR_RANGES` e `inventory.rules.WEARS`), não unificados neste PR; `q` sem teto (decisão anterior) e corpo primitivo de facets sem teste seguem como limites anotados.
+
+---
+
 ### 2026-12-17 — Sessão 142 (`fetchFacets` rejeita resposta em formato inesperado; individual)
 
 - **Pedido:** sobra do item "Tipos e contrato do catálogo" no `PENDING` (Sessões 105 e 141): resposta de facets malformada deixava a tela em branco. Quem usa: quem abre `/skins` quando a API de facets responde fora do contrato; **não aproxima o 1º pagante do anchor**.

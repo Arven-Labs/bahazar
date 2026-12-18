@@ -458,8 +458,8 @@ export interface CatalogSkinDetail extends CatalogSkin {
 
 /**
  * Facets do catálogo para filtros, no formato que as telas usam (`fetchFacets` em services/skins.ts). O servidor
- * (`FacetsViewSet`, apps/catalog/views.py) manda `rarity`, `weapon` e `collection` no singular e NÃO manda `wears`:
- * os desgastes vêm de uma lista fixa do front.
+ * (`FacetsViewSet`, apps/catalog/views.py) manda `rarity`, `weapon` e `collection` no singular e `wear` com os
+ * desgastes aceitos pelo filtro; `fetchFacets` traduz para o plural (`wears`).
  */
 export interface CatalogFacets {
   rarities: string[];

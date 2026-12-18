@@ -857,7 +857,7 @@ jornada("R16: o catálogo mostra as 2 skins semeadas, filtra por raridade e por 
   await page.getByText("2 skins", { exact: true }).waitFor();
   assert.equal(new URL(page.url()).search, "", "limpar tira o filtro da barra de endereço");
 
-  // Desgaste: a lista de opções é fixa no front (DESGASTES), então o servidor real é quem confere a grafia. As 2 skins da semente têm
+  // Desgaste: as opções vêm das facets do servidor real, que é quem confere a grafia. As 2 skins da semente têm
   // float de 0 a 1 e cabem em qualquer desgaste; um nome desconhecido do servidor devolveria 0.
   const desgaste = await aplicarFiltros(page, () => page.getByLabel("Desgaste", { exact: true }).selectOption("Factory New"));
   assert.equal(desgaste.status(), 200);

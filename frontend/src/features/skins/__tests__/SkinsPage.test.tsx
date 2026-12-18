@@ -62,6 +62,7 @@ describe("SkinsPage: catálogo /skins", () => {
     rarity: facets.rarities,
     weapon: facets.weapons,
     collection: facets.collections,
+    wear: facets.wears,
   };
 
   const SESSION = "GET /_allauth/browser/v1/auth/session";
@@ -83,7 +84,7 @@ describe("SkinsPage: catálogo /skins", () => {
   function simular(rotas: Record<string, MockHandler>) {
     return mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
-      // O formato REAL do servidor (singular, sem desgaste); `fetchFacets` o traduz para `facets`.
+      // O formato REAL do servidor (singular, com `wear`); `fetchFacets` o traduz para `facets`.
       [facetsRoute()]: { status: 200, body: FACETS_DO_SERVIDOR },
       [catalogRoute()]: { status: 200, body: pagina([SKIN_AK, SKIN_AWP, SKIN_P250]) },
       ...rotas,
@@ -215,7 +216,7 @@ describe("SkinsPage: catálogo /skins", () => {
         [catalogRoute({ weapon: "AWP" })]: { status: 200, body: pagina([SKIN_AWP]) },
         [facetsRoute({ weapon: "AWP" })]: {
           status: 200,
-          body: { rarity: ["Covert"], weapon: ["AWP"], collection: ["Dust"] },
+          body: { rarity: ["Covert"], weapon: ["AWP"], collection: ["Dust"], wear: facets.wears },
         },
       });
 
@@ -250,7 +251,7 @@ describe("SkinsPage: catálogo /skins", () => {
         [catalogRoute({ rarity: "Covert" })]: { status: 200, body: pagina([]) },
         [facetsRoute({ rarity: "Covert" })]: {
           status: 200,
-          body: { rarity: [], weapon: [], collection: [] },
+          body: { rarity: [], weapon: [], collection: [], wear: facets.wears },
         },
       });
 
@@ -430,7 +431,7 @@ describe("SkinsPage: catálogo /skins", () => {
         [catalogRoute()]: { status: 200, body: pagina([SKIN_AK]) },
         [facetsRoute({ wear: "Quebrado" })]: {
           status: 200,
-          body: { rarity: [], weapon: [], collection: [] },
+          body: { rarity: [], weapon: [], collection: [], wear: facets.wears },
         },
       });
 
@@ -542,7 +543,7 @@ describe("SkinsPage: catálogo /skins", () => {
         },
         [facetsRoute({ wear: "Quebrado" })]: {
           status: 200,
-          body: { rarity: [], weapon: [], collection: [] },
+          body: { rarity: [], weapon: [], collection: [], wear: facets.wears },
         },
       });
 
