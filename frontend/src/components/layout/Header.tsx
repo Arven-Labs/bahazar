@@ -65,7 +65,7 @@ export default function Header() {
     const minhaSaida = saidaAtual.current + 1;
     saidaAtual.current = minhaSaida;
     saidaEmVoo.current = { versao: versaoDoUsuario, token: minhaSaida };
-    setSaindo(true);
+    setSaindo(false);
     try {
       await executarSaida();
     } finally {
