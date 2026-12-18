@@ -10,9 +10,14 @@ export const REQUESTS_KEY = ["friends", "requests"] as const;
 export const SENT_KEY = ["friends", "sent"] as const;
 export const BLOCKED_KEY = ["friends", "blocked"] as const;
 
+/** Só a lista de amigos, para telas que não precisam das outras três listas. */
+export function useFriends() {
+  return useQuery({ queryKey: FRIENDS_LIST_KEY, queryFn: getFriends });
+}
+
 /** As quatro listas da tela de amigos, cada uma em cache. */
 export function useFriendLists() {
-  const amigos = useQuery({ queryKey: FRIENDS_LIST_KEY, queryFn: getFriends });
+  const amigos = useFriends();
   const recebidos = useQuery({ queryKey: REQUESTS_KEY, queryFn: getReceivedRequests });
   const enviados = useQuery({ queryKey: SENT_KEY, queryFn: getSentRequests });
   const bloqueados = useQuery({ queryKey: BLOCKED_KEY, queryFn: getBlocked });
