@@ -594,7 +594,8 @@ describe("VenderPage: erros do envio", () => {
     fireEvent.click(anunciar());
 
     const alerta = await screen.findByRole("alert");
-    expect(alerta.textContent).toBe(texto);
+    // A mensagem exata fica no <p>; no `item_locked` o alerta também contém o link para /trocas.
+    expect(within(alerta).getByText(texto).textContent).toBe(texto);
     expect(screen.queryByText(new RegExp(SERVIDOR))).toBeNull();
     expect(m.callsTo(CRIAR)).toHaveLength(1);
     // Nada de sucesso, e o pedido continua na tela: item marcado, preço como digitado, reenvio liberado.
@@ -625,8 +626,10 @@ describe("VenderPage: erros do envio", () => {
 
     fireEvent.click(anunciar());
 
-    expect((await screen.findByRole("alert")).textContent).toBe(TRAVADO);
-    expect(screen.getByRole("link", { name: IR_PARA_TROCAS })).toHaveAttribute("href", "/trocas");
+    const alerta = await screen.findByRole("alert");
+    expect(within(alerta).getByText(TRAVADO).textContent).toBe(TRAVADO);
+    // O link mora DENTRO do alerta: o leitor de tela anuncia a mensagem e a saída juntas.
+    expect(within(alerta).getByRole("link", { name: IR_PARA_TROCAS })).toHaveAttribute("href", "/trocas");
   });
 
   it.each<[string, MockReply]>([
