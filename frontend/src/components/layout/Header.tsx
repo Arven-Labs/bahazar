@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 
 import { limparAvisoDeSessao, useAvisoDeSessao } from "../../features/auth/avisoDeSessao";
@@ -20,6 +20,8 @@ export default function Header() {
   const { status, user } = useSession();
   const queryClient = useQueryClient();
   const [falhaAoSair, setFalhaAoSair] = useState<FalhaAoSair | null>(null);
+  const [saindo, setSaindo] = useState(false);
+  const saidaAtual = useRef(0);
   const avisoDeSessao = useAvisoDeSessao();
 
   // O aviso da sessão trocada é de quem estava logado: ao ficar anônima (saiu, ou expirou) ele
@@ -46,9 +48,27 @@ export default function Header() {
   if (idDoUsuario !== idAnterior) {
     setIdAnterior(idDoUsuario);
     setFalhaAoSair(null);
+    setSaindo(false);
   }
 
+  // Trava de clique duplo: enquanto o `sair()` inteiro (DELETE e releitura da sessão) está em voo,
+  // o botão fica `disabled` e uma segunda chamada não faz nada. O token em `saidaAtual` impede que o
+  // `finally` de um `sair()` antigo solte o botão de outra pessoa que assumiu a sessão e já clicou em
+  // Sair (o ajuste de render por id acima zera o estado ao trocar de pessoa). `finally` cobre
+  // sucesso, falha e o caso de a releitura rejeitar.
   async function sair() {
+    if (saindo) return;
+    const minhaSaida = saidaAtual.current + 1;
+    saidaAtual.current = minhaSaida;
+    setSaindo(true);
+    try {
+      await executarSaida();
+    } finally {
+      if (saidaAtual.current === minhaSaida) setSaindo(false);
+    }
+  }
+
+  async function executarSaida() {
     setFalhaAoSair(null);
     // Quem clicou em "Sair": este `sair()` é o do render do clique, então `user` não muda aqui
     // dentro. O aviso só vale para essa pessoa; se outra assumir a sessão enquanto o `sair()` está
@@ -139,7 +159,7 @@ export default function Header() {
               <Link to="/perfil" className="hover:underline">
                 Perfil
               </Link>
-              <Button variant="ghost" size="sm" onClick={sair}>
+              <Button variant="ghost" size="sm" onClick={sair} disabled={saindo}>
                 Sair
               </Button>
             </>
