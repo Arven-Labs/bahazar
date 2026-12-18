@@ -50,7 +50,6 @@ export default function Header() {
   if (idDoUsuario !== idAnterior) {
     setIdAnterior(idDoUsuario);
     setFalhaAoSair(null);
-    setSaindo(false);
     setVersaoDoUsuario(versaoDoUsuario + 1);
   }
 
