@@ -55,11 +55,12 @@ export default function Header() {
     // em voo (o reset por id acima já zerou o aviso), nem o `catch` nem o fim o religam para ela.
     const idAoSair = user?.id ?? null;
     const sessaoNoCache = () => queryClient.getQueryData<SessionUser | null>(SESSION_KEY);
-    // `logout()` só trata o 401 como sucesso: rede, 5xx e 403 sobem como erro. O 403 é o servidor
-    // recusando o pedido (ex.: CSRF), com a sessão ainda aberta: o aviso pede para atualizar a
-    // página, em vez do genérico que só manda tentar de novo. O aviso liga já, sem esperar a
-    // releitura, que com a rede caída pode demorar (retry padrão do TanStack). Erros que não são
-    // de rede (falha do `fetch` vira `TypeError`) ficam registrados no console, sem token/cookie.
+    // `logout()` só trata o 401 como sucesso: rede, 5xx e 403 sobem como erro. Um 403 de CSRF é
+    // rejeitado antes da view (a sessão não é encerrada), e o aviso pede para atualizar a página em
+    // vez do genérico "Tente de novo"; a releitura decide se ele fica. O aviso liga já, sem esperar
+    // a releitura, que com a rede caída pode demorar (retry padrão do TanStack). Erros que não são
+    // de rede (falha do `fetch` vira `TypeError`; limite: um `TypeError` de bug também não é
+    // registrado) ficam no console, sem token/cookie (só status/code quando é `ApiError`).
     let saiu = true;
     let motivo: FalhaAoSair = "generico";
     try {
@@ -67,7 +68,12 @@ export default function Header() {
     } catch (erro) {
       saiu = false;
       if (erro instanceof ApiError && erro.status === 403) motivo = "recusado";
-      if (!(erro instanceof TypeError)) console.error("Falha ao sair:", erro);
+      if (!(erro instanceof TypeError)) {
+        console.error(
+          "Falha ao sair:",
+          erro instanceof ApiError ? { status: erro.status, code: erro.code } : erro,
+        );
+      }
       if ((sessaoNoCache()?.id ?? null) === idAoSair) setFalhaAoSair(motivo);
     }
     // Sem navigate() aqui, de propósito: a sessão é a única fonte de verdade. Ao ficar anônima,
@@ -82,7 +88,7 @@ export default function Header() {
     // MESMA pessoa: liga, mesmo com o `logout()` dizendo que saiu. Autenticada como OUTRA pessoa: o
     // aviso não é dela ("sua sessão continua aberta" falaria da sessão de quem clicou, que já não
     // está lá), então desliga. "Parece" porque, se a releitura falhou, o cache guarda a sessão
-    // velha: o aviso diz "pode", e o `logout()` bem-sucedido ainda limpa o cache.
+    // velha: o aviso genérico diz "pode", e o `logout()` bem-sucedido ainda limpa o cache.
     const sessaoRelida = sessaoNoCache();
     const aindaPareceLogada = (sessaoRelida?.id ?? null) === idAoSair;
     setFalhaAoSair(aindaPareceLogada ? motivo : null);

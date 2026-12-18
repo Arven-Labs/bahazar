@@ -167,11 +167,12 @@ describe("Header: sair quando o logout falha", () => {
     const chamadas = vi.mocked(console.error).mock.calls;
     expect(chamadas).toHaveLength(1);
     expect(chamadas[0]?.[0]).toBe("Falha ao sair:");
-    expect(chamadas[0]?.[1]).toEqual(expect.objectContaining({ status: 500 }));
+    expect(chamadas[0]?.[1]).toEqual({ status: 500, code: "server_error" });
+    expect(JSON.stringify(chamadas[0])).not.toContain("tok");
   });
 
   it("403 no logout diz que o servidor recusou e pede para atualizar a página", async () => {
-    mockFetch({
+    const m = mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
       [LOGOUT]: { status: 403, body: null },
     });
@@ -188,8 +189,15 @@ describe("Header: sair quando o logout falha", () => {
     const chamadas = vi.mocked(console.error).mock.calls;
     expect(chamadas).toHaveLength(1);
     expect(chamadas[0]?.[0]).toBe("Falha ao sair:");
-    expect(chamadas[0]?.[1]).toEqual(expect.objectContaining({ status: 403 }));
+    expect(chamadas[0]?.[1]).toEqual({ status: 403, code: null });
+    expect(JSON.stringify(chamadas[0])).not.toContain("tok");
+    expect(JSON.stringify(chamadas[0])).not.toContain("csrftoken");
+    // A releitura terminou (segunda leitura da sessão) com a mesma usuária: o aviso de 403
+    // continua, e não volta ao genérico nem some.
+    await waitFor(() => expect(m.callsTo(SESSION)).toHaveLength(2));
     await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(screen.getByRole("alert")).toHaveTextContent(SAIDA_RECUSADA);
+    expect(screen.getByRole("alert")).not.toHaveTextContent(AVISO);
   });
 
   it("falha de rede no logout mantém o aviso genérico e não registra erro no console", async () => {
@@ -250,7 +258,10 @@ describe("Header: sair quando o logout falha", () => {
 
     fireEvent.click(sair);
     expect(await screen.findByRole("alert")).toHaveTextContent(SAIDA_RECUSADA);
+    await waitFor(() => expect(m.callsTo(SESSION)).toHaveLength(2));
     await waitFor(() => expect(client.isFetching()).toBe(0));
+    // Depois da releitura com a mesma usuária, o aviso de 403 ainda está lá.
+    expect(screen.getByRole("alert")).toHaveTextContent(SAIDA_RECUSADA);
 
     fireEvent.click(screen.getByRole("button", { name: "Sair" }));
 
