@@ -67,7 +67,7 @@ export default function Header() {
       await logout();
     } catch (erro) {
       saiu = false;
-      if (erro instanceof ApiError && erro.status === 403) motivo = "recusado";
+      if (erro instanceof ApiError && erro.status === 403) motivo = "generico";
       if (!(erro instanceof TypeError)) {
         console.error(
           "Falha ao sair:",
