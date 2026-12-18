@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SESSION_KEY } from "../../features/auth/useSession";
 import { LISTINGS_ROOT_KEY } from "../../features/marketplace/useListings";
@@ -22,6 +22,13 @@ import Header from "./Header";
 
 beforeEach(() => {
   document.cookie = "csrftoken=tok";
+  // O `sair()` registra no console os erros que não são de rede; o espiao evita barulho e
+  // permite afirmar o registro (os testes de falha de rede afirmam que NÃO houve registro).
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 // O logout das ofertas de troca é provado em `TradesPage.test.tsx` (pela tela). A vitrine do
@@ -94,6 +101,8 @@ describe("Header: sair", () => {
 });
 
 const AVISO = "Não foi possível sair. Sua sessão pode continuar aberta. Tente de novo.";
+const SAIDA_RECUSADA =
+  "Não foi possível sair: o servidor recusou o pedido. Atualize a página e tente de novo.";
 const FALHA = { status: 500, body: { code: "server_error", message: "x" } };
 
 // Outra pessoa (id e nome diferentes dos de `SESSION_AUTENTICADA`, a Ana).
@@ -154,6 +163,112 @@ describe("Header: sair quando o logout falha", () => {
     await waitFor(() => expect(m.callsTo(SESSION)).toHaveLength(2));
     await waitFor(() => expect(client.isFetching()).toBe(0));
     expect(chavesComDadoDeOutroUsuario(client)).toHaveLength(CHAVES_DE_OUTRO_USUARIO.length);
+    // O 500 é erro do servidor (não de rede): fica registrado no console, sem token nem cookie.
+    const chamadas = vi.mocked(console.error).mock.calls;
+    expect(chamadas).toHaveLength(1);
+    expect(chamadas[0]?.[0]).toBe("Falha ao sair:");
+    expect(chamadas[0]?.[1]).toEqual({ status: 500, code: "server_error" });
+    expect(JSON.stringify(chamadas[0])).not.toContain("tok");
+  });
+
+  it("403 no logout diz que o servidor recusou e pede para atualizar a página", async () => {
+    const m = mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [LOGOUT]: { status: 403, body: null },
+    });
+    const { client } = renderComponent(<Header />);
+    const sair = await screen.findByRole("button", { name: "Sair" });
+
+    fireEvent.click(sair);
+
+    const alerta = await screen.findByRole("alert");
+    expect(alerta).toHaveTextContent(SAIDA_RECUSADA);
+    expect(alerta).not.toHaveTextContent(AVISO);
+    // O servidor recusou antes de encerrar: a sessão segue aberta, o botão fica.
+    expect(screen.getByRole("button", { name: "Sair" })).toBeInTheDocument();
+    const chamadas = vi.mocked(console.error).mock.calls;
+    expect(chamadas).toHaveLength(1);
+    expect(chamadas[0]?.[0]).toBe("Falha ao sair:");
+    expect(chamadas[0]?.[1]).toEqual({ status: 403, code: null });
+    expect(JSON.stringify(chamadas[0])).not.toContain("tok");
+    expect(JSON.stringify(chamadas[0])).not.toContain("csrftoken");
+    // A releitura terminou (segunda leitura da sessão) com a mesma usuária: o aviso de 403
+    // continua, e não volta ao genérico nem some.
+    await waitFor(() => expect(m.callsTo(SESSION)).toHaveLength(2));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(screen.getByRole("alert")).toHaveTextContent(SAIDA_RECUSADA);
+    expect(screen.getByRole("alert")).not.toHaveTextContent(AVISO);
+  });
+
+  it("falha de rede no logout mantém o aviso genérico e não registra erro no console", async () => {
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [LOGOUT]: () => {
+        throw new TypeError("Failed to fetch");
+      },
+    });
+    const { client } = renderComponent(<Header />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Sair" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(AVISO);
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(vi.mocked(console.error)).not.toHaveBeenCalled();
+  });
+
+  it("403 com a sessão já encerrada na releitura anônima não mostra o aviso do 403", async () => {
+    let logado = true;
+    mockFetch({
+      [SESSION]: () =>
+        logado
+          ? { status: 200, body: SESSION_AUTENTICADA }
+          : { status: 401, body: SESSION_ANONIMA },
+      [LOGOUT]: () => {
+        logado = false;
+        return { status: 403, body: null };
+      },
+    });
+    const { client } = renderComponent(<Header />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Sair" }));
+
+    expect(await screen.findByRole("link", { name: "Entrar" })).toBeInTheDocument();
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    await act(async () => {});
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("depois de um 403, clicar em Sair de novo tenta outra vez e sai quando o 401 chega", async () => {
+    let logado = true;
+    let tentativas = 0;
+    const m = mockFetch({
+      [SESSION]: () =>
+        logado
+          ? { status: 200, body: SESSION_AUTENTICADA }
+          : { status: 401, body: SESSION_ANONIMA },
+      [LOGOUT]: () => {
+        tentativas += 1;
+        if (tentativas === 1) return { status: 403, body: null };
+        logado = false;
+        return { status: 401, body: SESSION_ANONIMA };
+      },
+    });
+    const { client } = renderComponent(<Header />);
+    const sair = await screen.findByRole("button", { name: "Sair" });
+
+    fireEvent.click(sair);
+    expect(await screen.findByRole("alert")).toHaveTextContent(SAIDA_RECUSADA);
+    await waitFor(() => expect(m.callsTo(SESSION)).toHaveLength(2));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    // Depois da releitura com a mesma usuária, o aviso de 403 ainda está lá.
+    expect(screen.getByRole("alert")).toHaveTextContent(SAIDA_RECUSADA);
+
+    fireEvent.click(screen.getByRole("button", { name: "Sair" }));
+
+    expect(await screen.findByRole("link", { name: "Entrar" })).toBeInTheDocument();
+    expect(m.callsTo(LOGOUT)).toHaveLength(2);
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("tentar de novo apaga o aviso enquanto o logout está em voo e, dando certo, sai e limpa o cache", async () => {
