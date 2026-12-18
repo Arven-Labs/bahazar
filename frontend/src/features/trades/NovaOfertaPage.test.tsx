@@ -245,6 +245,20 @@ describe("NovaOfertaPage: o destinatário", () => {
     expect(chamadasDeInventarioDeOutro(m)).toHaveLength(0);
   });
 
+  it("busca só a lista de amigos: não pede recebidos, enviados nem bloqueados", async () => {
+    const m = await abrir("/trocas/nova");
+    await ofereco().findByText("Redline");
+
+    // Premissa: a lista de amigos chegou e foi lida uma vez (a tela funcionou).
+    expect(m.callsTo(FRIENDS)).toHaveLength(1);
+    // Conjunto exato de rotas de amizade/bloqueio chamadas pela tela: só a lista de amigos.
+    const rotas = m.calls
+      .map((c) => `${c.method} ${c.url}`)
+      .filter((r) => r.includes("/api/v1/friends/") || r === "GET /api/v1/blocks/")
+      .sort();
+    expect(rotas).toEqual([FRIENDS]);
+  });
+
   it("falha ao carregar os amigos mostra um aviso e nenhum inventário de outro", async () => {
     const m = simular({ [FRIENDS]: { status: 500 } });
     renderApp("/trocas/nova?para=carla_03");
