@@ -51,7 +51,7 @@ export default function Header() {
     setIdAnterior(idDoUsuario);
     setFalhaAoSair(null);
     setSaindo(false);
-    setVersaoDoUsuario(versaoDoUsuario + 1);
+    setVersaoDoUsuario(versaoDoUsuario);
   }
 
   // Trava de clique duplo: `saidaEmVoo` é síncrono (setado antes do primeiro `await`), então uma 2ª
