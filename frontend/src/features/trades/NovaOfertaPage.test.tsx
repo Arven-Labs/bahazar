@@ -246,7 +246,7 @@ describe("NovaOfertaPage: o destinatário", () => {
   });
 
   it("busca só a lista de amigos: não pede recebidos, enviados nem bloqueados", async () => {
-    const m = await abrir("/trocas/nova");
+    const { m } = await abrir("/trocas/nova");
     await ofereco().findByText("Redline");
 
     // Premissa: a lista de amigos chegou e foi lida uma vez (a tela funcionou).
