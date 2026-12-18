@@ -176,14 +176,14 @@ export default function VenderPage() {
       </div>
 
       {criar.isError && (
-        <div role="alert" className="flex flex-col gap-6">
-          <p className="text-sm text-primary">{mensagemDoErro(criar.error)}</p>
-          {criar.error instanceof ApiError && criar.error.code === "item_locked" && (
-            <Link to="/trocas" className="self-start text-sm underline">
-              Ver minhas trocas
-            </Link>
-          )}
-        </div>
+        <p role="alert" className="text-sm text-primary">
+          {mensagemDoErro(criar.error)}
+        </p>
+      )}
+      {criar.isError && criar.error instanceof ApiError && criar.error.code === "item_locked" && (
+        <Link to="/trocas" className="self-start text-sm underline">
+          Ver minhas trocas
+        </Link>
       )}
       {criar.isSuccess && (
         <div role="status" className="flex flex-col items-start gap-1 text-sm">
