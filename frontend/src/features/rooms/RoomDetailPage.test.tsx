@@ -175,7 +175,7 @@ describe("RoomDetailPage", () => {
     renderApp("/grupos/s2");
 
     fireEvent.click(await screen.findByRole("button", { name: "Sair Time B" }));
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar Sair Time B" }));
+    fireEvent.click(screen.getByRole("button", { name: "Desistir de Sair Time B" }));
 
     expect(m.callsTo(leaveRoute("s2"))).toHaveLength(0);
     expect(screen.getByRole("heading", { name: "Time B" })).toBeInTheDocument();

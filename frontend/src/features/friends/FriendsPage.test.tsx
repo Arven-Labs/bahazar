@@ -329,7 +329,7 @@ describe("FriendsPage", () => {
     const { m } = await abrir();
 
     fireEvent.click(screen.getByRole("button", { name: "Remover carla_03" }));
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar Remover carla_03" }));
+    fireEvent.click(screen.getByRole("button", { name: "Desistir de Remover carla_03" }));
 
     expect(m.callsTo(removeRoute("carla_03"))).toHaveLength(0);
     expect(within(secao("Seus amigos")).getByText("carla_03")).toBeInTheDocument();

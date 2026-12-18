@@ -371,7 +371,7 @@ describe("InvitesSection", () => {
     await within(secao("Convites")).findByText("Ativo");
 
     fireEvent.click(screen.getByRole("button", { name: "Revogar convite 1" }));
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar Revogar convite 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Desistir de Revogar convite 1" }));
 
     expect(m.callsTo(revokeInviteRoute("s1", "i1"))).toHaveLength(0);
     expect(within(secao("Convites")).getByText("Ativo")).toBeInTheDocument();

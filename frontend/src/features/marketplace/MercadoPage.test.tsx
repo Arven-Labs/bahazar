@@ -125,12 +125,13 @@ const CARD_GLOCK = "Anúncio de carla_03: Glock-18 Fade";
 const CARD_P250 = "Anúncio de bruno_02: P250 Sand Dune";
 const CARD_AK_DA_CARLA = "Anúncio de carla_03: AK-47 Redline";
 
-// Nome acessível dos botões de um cartão, depois do verbo: skin, float e vendedor (para dois
-// anúncios da mesma skin não terem o mesmo nome). "Comprar <D>", "Confirmar Comprar <D>",
-// "Cancelar anúncio <D>", "Confirmar Cancelar anúncio <D>" (o `ConfirmButton` monta o resto).
-const D_AK = "AK-47 Redline, float 0.152300000, de bruno_02";
-const D_AWP = "AWP Asiimov, float 0.440000000, de ana_01";
-const D_GLOCK = "Glock-18 Fade, float 0.030000000, de carla_03";
+// Nome acessível dos botões de um cartão, depois do verbo: skin, float sem zeros à direita e
+// vendedor (para dois anúncios da mesma skin não terem o mesmo nome). "Comprar <D>",
+// "Confirmar Comprar <D>", "Cancelar anúncio <D>", "Confirmar Cancelar anúncio <D>",
+// "Desistir de Cancelar anúncio <D>" (o `ConfirmButton` monta o resto).
+const D_AK = "AK-47 Redline, float 0.1523, de bruno_02";
+const D_AWP = "AWP Asiimov, float 0.44, de ana_01";
+const D_GLOCK = "Glock-18 Fade, float 0.03, de carla_03";
 
 const LISTAGEM = (page = 1) => `GET /api/v1/listings/?page=${page}`;
 const COMPRAR = (id: string) => `POST /api/v1/listings/${id}/buy/`;
@@ -458,7 +459,7 @@ describe("MercadoPage: comprar", () => {
     await within(cartao(CARD_AWP)).findByRole("button", { name: `Cancelar anúncio ${D_AWP}` });
 
     fireEvent.click(within(card).getByRole("button", { name: `Comprar ${D_GLOCK}` }));
-    fireEvent.click(within(card).getByRole("button", { name: `Cancelar Comprar ${D_GLOCK}` }));
+    fireEvent.click(within(card).getByRole("button", { name: `Desistir de Comprar ${D_GLOCK}` }));
 
     expect(within(card).getByRole("button", { name: `Comprar ${D_GLOCK}` })).toBeEnabled();
     expect(m.calls.filter((c) => c.method === "POST")).toHaveLength(0);
@@ -1046,7 +1047,7 @@ describe("MercadoPage: nomes dos botões", () => {
       name: `Cancelar anúncio ${D_AWP}`,
     });
     const doBruno = `Comprar ${D_AK}`;
-    const daCarla = "Comprar AK-47 Redline, float 0.070000000, de carla_03";
+    const daCarla = "Comprar AK-47 Redline, float 0.07, de carla_03";
 
     const nomes = screen
       .getAllByRole("button", { name: /^Comprar / })
@@ -1059,6 +1060,31 @@ describe("MercadoPage: nomes dos botões", () => {
 
     await waitFor(() => expect(m.callsTo(COMPRAR(L_AK2))).toHaveLength(1));
     expect(m.callsTo(COMPRAR(L_AK))).toHaveLength(0);
+  });
+
+  it("float 0 e 1 no nome dos botões perdem o ponto e os zeros (0.000000000 vira 0, 1.000000000 vira 1)", async () => {
+    const zero = anuncio(
+      "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+      BRUNO,
+      { id: "kz", name: "Zero", weapon: "AK-47", rarity: "Classified" },
+      "0.000000000",
+      100,
+    );
+    const um = anuncio(
+      "1a2b3c4d-5e6f-4a7b-8c8d-9f0a1b2c3d4e",
+      BRUNO,
+      { id: "ku", name: "Um", weapon: "AWP", rarity: "Covert" },
+      "1.000000000",
+      200,
+    );
+    await abrir([zero, um]);
+
+    expect(
+      await screen.findByRole("button", { name: "Comprar AK-47 Zero, float 0, de bruno_02" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Comprar AWP Um, float 1, de bruno_02" }),
+    ).toBeInTheDocument();
   });
 });
 
@@ -1150,6 +1176,9 @@ describe("MercadoPage: cancelar", () => {
 
     expect(
       within(card).getByRole("button", { name: `Confirmar Cancelar anúncio ${D_AWP}` }),
+    ).toBeInTheDocument();
+    expect(
+      within(card).getByRole("button", { name: `Desistir de Cancelar anúncio ${D_AWP}` }),
     ).toBeInTheDocument();
     expect(m.calls.filter((c) => c.method === "POST")).toHaveLength(0);
   });

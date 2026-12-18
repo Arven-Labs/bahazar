@@ -80,8 +80,11 @@ function Cartao({ anuncio, meuId, ocupado, onComprar, onCancelar }: CartaoProps)
   const { skin, float_value } = anuncio.instance;
   const nome = `${skin.weapon} ${skin.name}`;
   // Vendedor e float entram no nome acessível dos botões: dois anúncios da mesma skin não podem
-  // ter botões com o mesmo nome.
-  const descricao = `${nome}, float ${float_value}, de ${anuncio.seller.username}`;
+  // ter botões com o mesmo nome. O float chega com 9 casas fixas ("0.152300000"); no nome acessível
+  // só os dígitos significativos importam (sem zeros à direita), para o leitor de tela não soletrar
+  // zeros.
+  const floatCurto = float_value.replace(/\.?0+$/, "");
+  const descricao = `${nome}, float ${floatCurto}, de ${anuncio.seller.username}`;
   const meu = meuId !== undefined && anuncio.seller.id === meuId;
   return (
     <article

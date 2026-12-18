@@ -17,7 +17,7 @@ describe("ConfirmButton", () => {
 
     expect(onConfirm).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Confirmar Remover carla_03" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Cancelar Remover carla_03" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Desistir de Remover carla_03" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Remover carla_03" })).not.toBeInTheDocument();
   });
 
@@ -31,11 +31,11 @@ describe("ConfirmButton", () => {
     expect(screen.getByRole("button", { name: "Remover carla_03" })).toBeInTheDocument();
   });
 
-  it("cancelar volta ao botão inicial sem executar", () => {
+  it("desistir da confirmação volta ao botão inicial sem executar", () => {
     const onConfirm = montar();
     fireEvent.click(screen.getByRole("button", { name: "Remover carla_03" }));
 
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar Remover carla_03" }));
+    fireEvent.click(screen.getByRole("button", { name: "Desistir de Remover carla_03" }));
 
     expect(onConfirm).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Remover carla_03" })).toBeInTheDocument();

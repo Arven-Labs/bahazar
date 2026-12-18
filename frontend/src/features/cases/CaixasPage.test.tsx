@@ -388,7 +388,7 @@ describe("CaixasPage: abrir uma caixa", () => {
 
     expect(botaoConfirmar("Caixa Fênix")).toBeInTheDocument();
     expect(m.callsTo(ABRIR(C1))).toHaveLength(0);
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar Abrir caixa Caixa Fênix" }));
+    fireEvent.click(screen.getByRole("button", { name: "Desistir de Abrir caixa Caixa Fênix" }));
     expect(botaoAbrir("Caixa Fênix")).toBeInTheDocument();
     expect(m.callsTo(ABRIR(C1))).toHaveLength(0);
   });
