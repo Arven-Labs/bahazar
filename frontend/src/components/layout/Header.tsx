@@ -6,13 +6,20 @@ import { limparAvisoDeSessao, useAvisoDeSessao } from "../../features/auth/aviso
 import { limparCacheDeUsuario } from "../../features/auth/limparCacheDeUsuario";
 import { SESSION_KEY, useSession } from "../../features/auth/useSession";
 import { logout } from "../../services/auth";
+import { ApiError } from "../../services/http";
 import type { SessionUser } from "../../types/api";
 import { Button } from "../ui/button";
+
+type FalhaAoSair = "generico" | "recusado";
+
+const SAIDA_GENERICA = "Não foi possível sair. Sua sessão pode continuar aberta. Tente de novo.";
+const SAIDA_RECUSADA =
+  "Não foi possível sair: o servidor recusou o pedido. Atualize a página e tente de novo.";
 
 export default function Header() {
   const { status, user } = useSession();
   const queryClient = useQueryClient();
-  const [falhouAoSair, setFalhouAoSair] = useState(false);
+  const [falhaAoSair, setFalhaAoSair] = useState<FalhaAoSair | null>(null);
   const avisoDeSessao = useAvisoDeSessao();
 
   // O aviso da sessão trocada é de quem estava logado: ao ficar anônima (saiu, ou expirou) ele
@@ -38,25 +45,30 @@ export default function Header() {
   const [idAnterior, setIdAnterior] = useState(idDoUsuario);
   if (idDoUsuario !== idAnterior) {
     setIdAnterior(idDoUsuario);
-    setFalhouAoSair(false);
+    setFalhaAoSair(null);
   }
 
   async function sair() {
-    setFalhouAoSair(false);
+    setFalhaAoSair(null);
     // Quem clicou em "Sair": este `sair()` é o do render do clique, então `user` não muda aqui
     // dentro. O aviso só vale para essa pessoa; se outra assumir a sessão enquanto o `sair()` está
     // em voo (o reset por id acima já zerou o aviso), nem o `catch` nem o fim o religam para ela.
     const idAoSair = user?.id ?? null;
     const sessaoNoCache = () => queryClient.getQueryData<SessionUser | null>(SESSION_KEY);
-    // `logout()` só trata o 401 como sucesso: rede, 5xx e 403 sobem como erro. Qualquer erro aqui é
-    // "não consegui sair" (um 403 de CSRF persistente fica sem saída: PENDING.md). O aviso liga já,
-    // sem esperar a releitura, que com a rede caída pode demorar (retry padrão do TanStack).
+    // `logout()` só trata o 401 como sucesso: rede, 5xx e 403 sobem como erro. O 403 é o servidor
+    // recusando o pedido (ex.: CSRF), com a sessão ainda aberta: o aviso pede para atualizar a
+    // página, em vez do genérico que só manda tentar de novo. O aviso liga já, sem esperar a
+    // releitura, que com a rede caída pode demorar (retry padrão do TanStack). Erros que não são
+    // de rede (falha do `fetch` vira `TypeError`) ficam registrados no console, sem token/cookie.
     let saiu = true;
+    let motivo: FalhaAoSair = "generico";
     try {
       await logout();
-    } catch {
+    } catch (erro) {
       saiu = false;
-      if ((sessaoNoCache()?.id ?? null) === idAoSair) setFalhouAoSair(true);
+      if (erro instanceof ApiError && erro.status === 403) motivo = "recusado";
+      if (!(erro instanceof TypeError)) console.error("Falha ao sair:", erro);
+      if ((sessaoNoCache()?.id ?? null) === idAoSair) setFalhaAoSair(motivo);
     }
     // Sem navigate() aqui, de propósito: a sessão é a única fonte de verdade. Ao ficar anônima,
     // o RequireAuth leva ao login se a página for protegida; numa página pública não muda nada.
@@ -73,7 +85,7 @@ export default function Header() {
     // velha: o aviso diz "pode", e o `logout()` bem-sucedido ainda limpa o cache.
     const sessaoRelida = sessaoNoCache();
     const aindaPareceLogada = (sessaoRelida?.id ?? null) === idAoSair;
-    setFalhouAoSair(aindaPareceLogada);
+    setFalhaAoSair(aindaPareceLogada ? motivo : null);
     // O cache: limpa se o `logout()` disse que saiu OU se a releitura veio anônima (não espera o
     // próximo login). Só fica quando o logout falhou e a sessão ainda parece aberta: se ela está
     // mesmo aberta, o cache é do mesmo usuário (salvo se outra pessoa assumiu: ver abaixo) e
@@ -155,9 +167,9 @@ export default function Header() {
           </Button>
         </div>
       )}
-      {falhouAoSair && (
+      {falhaAoSair && (
         <p role="alert" className="mx-auto max-w-3xl px-4 pb-2 text-sm text-primary">
-          Não foi possível sair. Sua sessão pode continuar aberta. Tente de novo.
+          {falhaAoSair === "recusado" ? SAIDA_RECUSADA : SAIDA_GENERICA}
         </p>
       )}
     </header>
