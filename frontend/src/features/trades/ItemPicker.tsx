@@ -186,7 +186,11 @@ function SeletorDoInventario({
       <p role="status" className="text-sm">
         {`${lista.length} ${lista.length === 1 ? "selecionado" : "selecionados"}, total de referência ${formatUsd(total)}`}
       </p>
-      {cheio && <p className="text-sm text-primary">{`Máximo de ${max} itens por lado`}</p>}
+      {cheio && (
+        <p className="text-sm text-primary">
+          {`Máximo de ${max} ${max === 1 ? "item" : "itens"} por lado`}
+        </p>
+      )}
       {lista.length > 0 && (
         <>
           <ul aria-label={`Selecionados de ${titulo}`} className="flex flex-col gap-2">

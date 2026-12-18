@@ -525,6 +525,24 @@ describe("ItemPicker: teto de itens por lado", () => {
     expect(idsDaUltima(aoMudar)).toEqual(["i1", "i2"]);
   });
 
+  it("com `max` 1, o texto diz 1 item (singular), não 1 itens, e desabilita o outro item", async () => {
+    montar(
+      { [inventoryRoute()]: { status: 200, body: pagina([ITEM_AK, ITEM_AWP]) } },
+      { max: 1 },
+    );
+    await esperarNaPagina("Redline");
+    expect(caixa("Redline")).toBeEnabled();
+    expect(caixa("Asiimov")).toBeEnabled();
+    expect(screen.queryByText(/Máximo de/)).not.toBeInTheDocument();
+
+    fireEvent.click(caixa("Redline"));
+
+    expect(screen.getByText("Máximo de 1 item por lado")).toBeInTheDocument();
+    expect(screen.queryByText("Máximo de 1 itens por lado")).not.toBeInTheDocument();
+    expect(caixa("Asiimov")).toBeDisabled();
+    expect(caixa("Redline")).toBeEnabled();
+  });
+
   it("uma seleção que já chega no teto (20 vindos do pai) desabilita todos os itens da página", async () => {
     montar(
       { [inventoryRoute()]: { status: 200, body: pagina([ITEM_AK, ITEM_AWP]) } },
