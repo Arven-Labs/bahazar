@@ -61,6 +61,6 @@ export async function fetchFacets(query: CatalogQuery = {}): Promise<CatalogFace
     rarities: listaDeTextos(campos.rarity, "rarity"),
     weapons: listaDeTextos(campos.weapon, "weapon"),
     collections: listaDeTextos(campos.collection, "collection"),
-    wears: listaDeTextos(campos.wear, "wear"),
+    wears: campos.wear as string[],
   };
 }
