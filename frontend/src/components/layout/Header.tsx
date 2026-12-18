@@ -68,12 +68,10 @@ export default function Header() {
     } catch (erro) {
       saiu = false;
       if (erro instanceof ApiError && erro.status === 403) motivo = "recusado";
-      if (!(erro instanceof TypeError)) {
-        console.error(
-          "Falha ao sair:",
-          erro instanceof ApiError ? { status: erro.status, code: erro.code } : erro,
-        );
-      }
+      console.error(
+        "Falha ao sair:",
+        erro instanceof ApiError ? { status: erro.status, code: erro.code } : erro,
+      );
       if ((sessaoNoCache()?.id ?? null) === idAoSair) setFalhaAoSair(motivo);
     }
     // Sem navigate() aqui, de propósito: a sessão é a única fonte de verdade. Ao ficar anônima,
