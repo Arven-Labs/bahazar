@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SESSION_KEY } from "../../features/auth/useSession";
@@ -198,6 +199,35 @@ describe("Header: sair quando o logout falha", () => {
     await waitFor(() => expect(client.isFetching()).toBe(0));
     expect(screen.getByRole("alert")).toHaveTextContent(SAIDA_RECUSADA);
     expect(screen.getByRole("alert")).not.toHaveTextContent(AVISO);
+  });
+
+  it("o aviso de falha ao sair some ao navegar para outra página", async () => {
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [LOGOUT]: FALHA,
+    });
+    function SondaDaRota() {
+      return <p data-testid="rota">{useLocation().pathname}</p>;
+    }
+    const { client } = renderComponent(
+      <>
+        <Header />
+        <SondaDaRota />
+      </>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Sair" }));
+
+    // A premissa: o aviso está na tela e a releitura do `sair()` terminou.
+    expect(await screen.findByRole("alert")).toHaveTextContent(AVISO);
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(screen.getByTestId("rota")).toHaveTextContent("/");
+
+    fireEvent.click(screen.getByRole("link", { name: "Amigos" }));
+
+    await waitFor(() => expect(screen.getByTestId("rota")).toHaveTextContent("/amigos"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    // Continua logada: só o aviso sumiu.
+    expect(screen.getByRole("button", { name: "Sair" })).toBeInTheDocument();
   });
 
   it("falha de rede no logout mantém o aviso genérico e não registra erro no console", async () => {
