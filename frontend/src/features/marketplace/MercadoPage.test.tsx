@@ -125,12 +125,13 @@ const CARD_GLOCK = "Anúncio de carla_03: Glock-18 Fade";
 const CARD_P250 = "Anúncio de bruno_02: P250 Sand Dune";
 const CARD_AK_DA_CARLA = "Anúncio de carla_03: AK-47 Redline";
 
-// Nome acessível dos botões de um cartão, depois do verbo: skin, float e vendedor (para dois
-// anúncios da mesma skin não terem o mesmo nome). "Comprar <D>", "Confirmar Comprar <D>",
-// "Cancelar anúncio <D>", "Confirmar Cancelar anúncio <D>" (o `ConfirmButton` monta o resto).
-const D_AK = "AK-47 Redline, float 0.152300000, de bruno_02";
-const D_AWP = "AWP Asiimov, float 0.440000000, de ana_01";
-const D_GLOCK = "Glock-18 Fade, float 0.030000000, de carla_03";
+// Nome acessível dos botões de um cartão, depois do verbo: skin, float sem zeros à direita e
+// vendedor (para dois anúncios da mesma skin não terem o mesmo nome). "Comprar <D>",
+// "Confirmar Comprar <D>", "Cancelar anúncio <D>", "Confirmar Cancelar anúncio <D>",
+// "Desistir de Cancelar anúncio <D>" (o `ConfirmButton` monta o resto).
+const D_AK = "AK-47 Redline, float 0.1523, de bruno_02";
+const D_AWP = "AWP Asiimov, float 0.44, de ana_01";
+const D_GLOCK = "Glock-18 Fade, float 0.03, de carla_03";
 
 const LISTAGEM = (page = 1) => `GET /api/v1/listings/?page=${page}`;
 const COMPRAR = (id: string) => `POST /api/v1/listings/${id}/buy/`;
@@ -458,7 +459,7 @@ describe("MercadoPage: comprar", () => {
     await within(cartao(CARD_AWP)).findByRole("button", { name: `Cancelar anúncio ${D_AWP}` });
 
     fireEvent.click(within(card).getByRole("button", { name: `Comprar ${D_GLOCK}` }));
-    fireEvent.click(within(card).getByRole("button", { name: `Cancelar Comprar ${D_GLOCK}` }));
+    fireEvent.click(within(card).getByRole("button", { name: `Desistir de Comprar ${D_GLOCK}` }));
 
     expect(within(card).getByRole("button", { name: `Comprar ${D_GLOCK}` })).toBeEnabled();
     expect(m.calls.filter((c) => c.method === "POST")).toHaveLength(0);
@@ -1046,7 +1047,7 @@ describe("MercadoPage: nomes dos botões", () => {
       name: `Cancelar anúncio ${D_AWP}`,
     });
     const doBruno = `Comprar ${D_AK}`;
-    const daCarla = "Comprar AK-47 Redline, float 0.070000000, de carla_03";
+    const daCarla = "Comprar AK-47 Redline, float 0.07, de carla_03";
 
     const nomes = screen
       .getAllByRole("button", { name: /^Comprar / })
