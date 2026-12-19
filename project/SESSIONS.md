@@ -2,6 +2,14 @@
 
 Mais recente no topo.
 
+### 2026-12-19 — Sessão 158 (item das batalhas vira limite aceito; só docs; individual)
+
+- **Pedido:** item novo do `PENDING` (`_travar_batalha`, achado do auditor na Sessão 157). O dono mandou seguir e, entre A (pré-checagem sem trava nas 3 ações), B (limite aceito) e C (só o `join`), escolheu **B**. Quem usa: ninguém (endurecimento); **não aproxima o 1º pagante do anchor**.
+- **O que foi lido (por mim):** `battles/services.py:207-232` (`_travar_jogador`, `_travar_batalha`), `:330-347` (`_entrar_sob_trava`), `:379`, `:398`, `:465-500` e `:595-630` (`_iniciar_sob_trava` e a pré-checagem de `start_battle`); `battles/views.py:1-30` e `:140-160`. Nenhum teste, nenhuma medição de espera.
+- **Resultado:** a premissa do auditor se confirma (trava antes de conferir quem pede), mas a resposta já esconde a existência; sobra só o tempo, para quem tem o UUID. Corrigir muda replay e ordem de erro de `join` e mexe em 3 funções na ordem de trava do ADR 0016. O item foi marcado `[x]` com o limite aceito e a condição para reabrir.
+- **Não verificado:** o tamanho real da espera; se algum teste fixa a ordem `PlayerUnavailable` antes de `BattleNotFound` (há testes de `PlayerUnavailable` em `tests/battles/test_battles_lobby.py:216`, `test_battles_teto_de_lobbies.py:264` e `test_start_battle.py:379`, não lidos).
+- **Em aberto (dono):** o item D (trava do `User` antes da amizade) continua como a Sessão 156 o deixou. Lacuna de teste "consumido de terceiro dá 404" no anúncio (Sessão 157) segue só anotada.
+
 ### 2026-12-19 — Sessão 157 (o anúncio trava só a instância do vendedor; PENDING do marketplace; individual)
 
 - **Pedido:** item do marketplace aberto na Sessão 155 (achado C do auditor). O dono mandou seguir ("pode seguir"). Quem usa: ninguém diretamente (endurecimento); **não aproxima o 1º pagante do anchor**. Toca posse de item (§4): `security-auditor` e `adversarial-reviewer` antes das mutações.
