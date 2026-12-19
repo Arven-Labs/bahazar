@@ -2,6 +2,15 @@
 
 Mais recente no topo.
 
+### 2026-12-19 — Sessão 154 (PENDING L124 vira limite aceito; só docs; individual)
+
+- **Pedido:** abertura do projeto sem tarefa; o dono seguiu a recomendação de olhar o L124 ("sem teste de concorrência da visibilidade"). Quem usa: ninguém (manutenção do registro); **não aproxima o 1º pagante do anchor** (o produto da vez é o anchor).
+- **O que foi lido:** `friends/selectors.py:44` (`can_view`, uma consulta, sem trava), `friends/views.py:120` e `inventory/views.py:68` (checa e depois lê, sem transação), `trades/services.py:199` e `:296` (dentro da transação, fora do item).
+- **Decisão do dono (opção A de 3):** não escrever teste. Corrida real é não determinística; o teste determinístico pediria costura em produção e só fixaria o que o item já descreve. B (teste de ordem) e C (outro item) foram oferecidos e não escolhidos.
+- **Feito:** o L124 do `PENDING` foi riscado como limite aceito, com a condição de reabrir. Nenhum código tocado, nada rodado.
+- **Não verificado:** que nenhuma rota de leitura devolve dado de longa duração (link, cache); conferi só as duas views que chamam `can_view`.
+- **Visto na abertura, não tratado:** o L96 (`create_offer` trava instâncias de qualquer dono, `trades/services.py:210`) continua válido e é decisão do dono.
+
 ### 2026-12-19 — Sessão 153 (validador de senha comum em português; PENDING L28; individual)
 
 - **Pedido:** item L28 do `PENDING` (a lista de senhas comuns do Django é em inglês). Escolha do dono: lista curta escrita à mão, somada à do Django, sem dependência nova. Quem usa: quem cria conta; **não aproxima o 1º pagante do anchor**. Toca autenticação (§4).
