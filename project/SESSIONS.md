@@ -2,6 +2,14 @@
 
 Mais recente no topo.
 
+### 2026-12-19 — Sessão 156 (item D do `PENDING` relido: a trava do `User` não é só de `trades`; só docs; individual)
+
+- **Pedido:** planejar o item "`create_offer` trava a linha `User` do destinatário antes de conferir a amizade" (aberto na Sessão 155 pelo achado D do auditor). Quem usa: ninguém (endurecimento); **não aproxima o 1º pagante do anchor**. O dono escolheu a opção A (só corrigir o registro) entre A, B (item do marketplace) e C (parar).
+- **O que foi lido:** `trades/services.py:198-201` e `:244-251`; `trades/views.py:23-31` e `:139-165`; `friends/services.py:62-63`, `:72-77`, `:121-125`, `:128-132`, `:147-149`; `settings/base.py:173-177`. Nenhum teste, nenhuma medição de contenção.
+- **Resultado:** `send_request`, `remove_friend` e `block` também travam a linha do alvo sem exigir amizade, então corrigir só `create_offer` não fecha a exposição. A ordem de `create_offer` é deliberada (o inexistente segue o mesmo caminho do não amigo). O item D do `PENDING` ganhou essa leitura e a condição para voltar a planejar (decidir se a exposição comum importa, com contenção medida).
+- **Não verificado:** o throttle do pedido de amizade (`friends/views.py:114`, não lido); se a trava de ms tem efeito real (nada foi medido); o item do marketplace, que segue aberto e é de outra natureza.
+- **Em aberto (dono):** o item do marketplace (`marketplace/services.py:187-190`) continua com a correção provável `filter(pk=..., owner_id=seller.pk)`; decisão sua.
+
 ### 2026-12-19 — Sessão 155 (`create_offer` trava só as instâncias das duas partes; PENDING L96; individual)
 
 - **Pedido:** L96 do `PENDING`. Opção A escolhida pelo dono (de A aplicar o filtro, B riscar como limite, C outro item). Quem usa: ninguém diretamente (endurecimento de trocas); **não aproxima o 1º pagante do anchor**. Toca trocas (§4), então `security-auditor`.
