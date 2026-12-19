@@ -133,7 +133,10 @@ def test_medicao_fila_trava_user() -> None:
     base = _resumo(_vitima("terceiro", vitima))
 
     def pedido(n: int) -> Callable[[], None]:
-        return lambda: friends_services.send_request(atacantes[n % ATACANTES], "vitima")
+        def chamar() -> None:
+            friends_services.send_request(atacantes[n % ATACANTES], "vitima")
+
+        return chamar
 
     skin = criar_skin()
     item_da_vitima = criar_instancia(vitima, skin).id
