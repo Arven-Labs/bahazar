@@ -40,7 +40,14 @@ class ReceivedRequestsView(APIView):
     """Pedidos que recebi e ainda não respondi (GET) e enviar um pedido (POST)."""
 
     permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
     http_method_names = ["get", "post", "head", "options"]
+
+    @property
+    def throttle_scope(self) -> str | None:
+        """Só o POST gasta cota: `send_request` trava a linha do alvo antes de conferir a relação.
+        O GET da lista não."""
+        return "friend_request" if self.request.method == "POST" else None
 
     def get(self, request: Request) -> Response:
         pedidos = selectors.received_requests(_eu(request))
