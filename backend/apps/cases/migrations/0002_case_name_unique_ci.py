@@ -24,7 +24,9 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="case",
             constraint=models.UniqueConstraint(
-                django.db.models.functions.text.Lower("name"), name="case_name_unique_ci"
+                django.db.models.functions.text.Lower("name"),
+                condition=models.Q(name="__nunca__"),
+                name="case_name_unique_ci",
             ),
         ),
     ]
