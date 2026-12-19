@@ -2,6 +2,18 @@
 
 Mais recente no topo.
 
+### 2026-12-19 — Sessão 157 (o anúncio trava só a instância do vendedor; PENDING do marketplace; individual)
+
+- **Pedido:** item do marketplace aberto na Sessão 155 (achado C do auditor). O dono mandou seguir ("pode seguir"). Quem usa: ninguém diretamente (endurecimento); **não aproxima o 1º pagante do anchor**. Toca posse de item (§4): `security-auditor` e `adversarial-reviewer` antes das mutações.
+- **Premissa lida:** `_gravar_anuncio` travava `pk` e só depois conferia o dono; id alheio e inexistente davam o mesmo `InstanceNotFound`.
+- **Rodada vermelha (`5826b44`, só o teste):** 1 de 1 caiu por asserção (`test_criar_anuncio_nao_espera_a_trava_de_item_de_outro_dono`: "o anúncio esperou a trava de item de outro dono"); 3.004 passaram; lint e tipos passaram antes (run 50537476538).
+- **Correção (`fef0e0c`) e docstring (`b494688`, base das mutações):** `filter(pk=instance_id, owner_id=seller.pk)`; CI verde em `b494688` (run 50538751560).
+- **Auditor e revisor (sobre `fef0e0c`):** nada crítico, alto ou médio. O auditor achou a corrida estreita do item que chega ao vendedor (limite escrito no `PENDING` e na docstring) e um achado fora do diff (`_travar_batalha`, item novo no `PENDING`). O revisor achou o registro e o corpo do PR desatualizados (aplicado) e sugeriu a docstring (aplicada em `b494688`).
+- **Mutações (base `b494688`, uma por patch):** N1 (#1616, volta ao filtro só por `pk` com a checagem depois): caiu só o teste novo, como previ. N2 (#1617, sem filtro e sem checagem de dono): 5 testes (o novo, `test_item_de_outro_dono_da_404_igual_ao_de_item_inexistente`, `test_item_alheio_em_oferta_pendente_da_404_e_nunca_item_locked`, `[dono]` de `test_criar_anuncio_confere_dono_e_consumo_sob_a_trava_da_instancia` e a máquina de propriedades do mercado); previ "o novo e os de dono", sem os nomes. As duas fechadas.
+- **Limites:** item chegando ao vendedor na mesma janela (404, repetir resolve; hipótese de leitura); o teste de espera roda com `indexscan` desligado.
+- **Não verificado:** plano por índice em produção; comportamento do Postgres 17 além do que o teste `[dono]` mostra no CI; o item das batalhas (só lido pelo auditor).
+- **Em aberto (dono):** item novo `_travar_batalha` no `PENDING`, registrado por mim sem decisão sua; o item D (trava do `User`) continua como a Sessão 156 o deixou. O auditor sugeriu um teste de "consumido de terceiro dá 404" (lacuna anotada, não escrito).
+
 ### 2026-12-19 — Sessão 156 (item D do `PENDING` relido: a trava do `User` não é só de `trades`; só docs; individual)
 
 - **Pedido:** planejar o item "`create_offer` trava a linha `User` do destinatário antes de conferir a amizade" (aberto na Sessão 155 pelo achado D do auditor). Quem usa: ninguém (endurecimento); **não aproxima o 1º pagante do anchor**. O dono escolheu a opção A (só corrigir o registro) entre A, B (item do marketplace) e C (parar).
