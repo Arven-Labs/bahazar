@@ -2,6 +2,16 @@
 
 Mais recente no topo.
 
+### 2026-12-19 — Sessão 152 (nome da caixa único sem distinguir maiúsculas; PENDING 5.1a (f); individual)
+
+- **Pedido:** item (f) do 5.1a do `PENDING`, opção A escolhida pelo dono (índice único sobre `lower(name)`). Quem usa: o dono, ao criar e clonar caixas por comando; **não aproxima o 1º pagante do anchor** (o produto da vez).
+- **Premissa conferida:** `Case.name` era `CharField(max_length=100, unique=True)` (`models.py:28`); `create_case` já captura `IntegrityError` e devolve `InvalidName` (`services.py:114-118`), e `clone_case` passa por ele (`:458`); o trigger `cases_case_freeze` só age em `UPDATE`/`DELETE`, e a migração não faz `UPDATE`. Precedente no repo: `user_email_unique_ci` (`accounts/models.py`).
+- **O que foi feito (PR #1602):** `Case.name` sem `unique=True` e `UniqueConstraint(Lower("name"), name="case_name_unique_ci")`; migração `0002_case_name_unique_ci.py` escrita à mão (sem Django na VM; `test_nao_ha_migracao_pendente` confere no CI). 4 casos de teste novos de banco, 1 de comando e 1 de clone.
+- **Rodada vermelha (`b82ba93`, só testes):** 5 testes caíram por asserção (`DID NOT RAISE`): os 3 casos de `test_nome_da_caixa_e_unico_sem_distinguir_maiusculas`, o do `create_case` e o do `clone_case`; o controle de nomes diferentes passou de primeira (caracterização, fora da contagem). **Depois da implementação (`8f6d9a8`) caiu 1 por defeito meu:** o `count() == 1` do teste do comando ignorou que a fixture `cena` já cria uma caixa; corrigido em `6e94d7b` (compara com a contagem de antes), CI verde.
+- **Auditor (`security-auditor`, sobre `6e94d7b`):** sem achado médio ou maior. Dois limites baixos escritos no ADR 0023 e no PENDING: o `lower()` não normaliza NFC, espaço interno, invisível nem homóglifo; e depende do `LC_CTYPE` do cluster (o CI usa `en_US.utf8`, medido; com `C` só o ASCII). Reversão `migrate cases 0001` e migração com duplicatas existentes: **não rodadas**.
+- **Mutações (base `6e94d7b`, patch sobre a migração):** M1 (#1603, `Trim` no lugar de `Lower`): caíram exatamente os 5 testes previstos mais `test_nao_ha_migracao_pendente`. M2 (#1604, constraint com `condition` que nunca vale): caíram 10; previ 7, e os 3 a mais são testes antigos da unicidade exata (`test_nome_repetido_e_recusado_pelo_comando`, `test_recusa_o_nome_da_propria_original_sem_criar_nada`, `test_nome_repetido_e_recusado_sem_abortar_a_transacao`). `test_nao_ha_migracao_pendente` cai nas duas porque a migração deixa de bater com o modelo; não é prova do comportamento, a prova é a M1.
+- **Não verificado:** migração aplicada num banco com dados, reversão, `lower()` fora de `en_US.utf8`, e duas criações concorrentes ("Caixa" e "caixa").
+
 ### 2026-12-18 — Sessão 151 (o aviso de falha ao sair some ao navegar; `PENDING` corrigido; individual)
 
 - **Pedido:** item (e) da linha 56 do `PENDING` (o aviso "Não foi possível sair..." persistia ao navegar entre páginas porque `falhaAoSair` mora no `Header`, que fica sempre montado). Junto: corrigir o registro de que o item 56(c) já tinha sido resolvido na Sessão 150 e os "aguardando merge" de PRs já mesclados. Quem usa: quem clica em Sair e navega depois de uma falha; **não aproxima o 1º pagante do anchor**.
