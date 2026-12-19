@@ -2,6 +2,16 @@
 
 Mais recente no topo.
 
+### 2026-12-19 — Sessão 160 (throttle `friend_request` no pedido de amizade, 10/min; PR #1621; individual)
+
+- **Pedido:** a decisão em aberto da Sessão 159. Quem usa: quem adiciona amigos passa a levar 429 depois de 10 pedidos no mesmo minuto; endurecimento, **não aproxima o 1º pagante do anchor**. O dono escolheu 10/min (hipótese sem fonte) e manter o texto genérico do front; classe `ScopedRateThrottle`, como os irmãos block/unblock/remove (a `LockedScopedRateThrottle` fica para segurança, dinheiro e troca).
+- **Mudou:** `config/settings/base.py` (`friend_request: 10/min`), `apps/friends/views.py` (`ReceivedRequestsView`: `throttle_classes` e `throttle_scope` por método, só o POST gasta cota), `tests/friends/test_friends_limite_pedido.py` (4 testes novos).
+- **Rodada vermelha (`fe62881`, só testes, run 50549733672):** os 4 testes caíram por asserção (`KeyError: 'friend_request'` no de settings; 409 onde se esperava 429 nos outros três). Verde na implementação `f33ebb8` (run 50550460080).
+- **Mutações (#1622 a #1625, fechadas sem mesclar; cada uma caiu nos nomes previstos antes de publicar):** M1 `throttle_classes = []` e M2 escopo `friend_block` derrubaram os mesmos 3 (`..._leva_429_no_11o_pedido_por_minuto`, `..._nao_gasta_a_cota_de_pedir`, `..._e_por_usuario`; o de settings passou); M3 o GET também gasta cota derrubou só `..._nao_gasta_a_cota_de_pedir`; M4 `11/min` derrubou `..._tem_taxa_configurada`, `..._leva_429_no_11o_...` e `..._nao_gasta_a_cota_de_pedir` (o `..._e_por_usuario` passou, como previsto: 11 pedidos cabem em 11/min, o 12º leva 429).
+- **Verificado:** ruff 0.17.5 e mypy do projeto inteiro (341 arquivos) na VM, sem Postgres, só com `pip install -r requirements-dev.txt` num venv do scratchpad.
+- **Não verificado:** carga real; o valor 10/min é hipótese; o cache de produção (`DatabaseCache`) não foi exercitado, e `ScopedRateThrottle` não tem a trava do `LockedScopedRateThrottle`, então uma rajada simultânea pode passar de 10 (o limite continua sendo aproximado); a tela não mostra "espere um minuto" no 429. Não chamei o `security-auditor` (não toca §4).
+- **Em aberto (dono):** teto de amigos e de pedidos pendentes (`PENDING.md`, item dos limites do `friends`).
+
 ### 2026-12-19 — Sessão 159 (item D medido: contenção da trava do `User` vira limite aceito; individual)
 
 - **Pedido:** seguir a recomendação da abertura: medir o item D (`PENDING.md:99`) antes de decidir. Quem usa: ninguém (endurecimento); **não aproxima o 1º pagante do anchor**. Critério fixado antes pelo dono: importa se o p95 da vítima sob ataque passar de 10x a base ou de 1 s.
