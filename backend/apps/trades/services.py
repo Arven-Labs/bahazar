@@ -211,7 +211,7 @@ def create_offer(
             # `_conferir_itens` o trata como "não é do dono" (o mesmo erro de antes), sem que o
             # amigo segure a linha de um item alheio enquanto isso.
             travadas = SkinInstance.objects.select_for_update().filter(
-                pk__in=todos, owner_id__in=[proposer.pk, recipient.pk]
+                pk__in=todos, owner_id__in=[proposer.pk]
             )
             instancias = {i.pk: i for i in travadas.order_by("pk")}
             _conferir_itens(instancias, esperados)
