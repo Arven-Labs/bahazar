@@ -10,6 +10,7 @@ import uuid
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
+from django.db.models.functions import Lower
 
 # Espaço do sorteio e teto do peso (partes por milhão). Repetido de `rules.ROLL_SPACE` porque
 # `rules` é puro e este módulo não o importa para não acoplar o esquema à regra; um teste de
@@ -25,7 +26,8 @@ class CaseStatus(models.TextChoices):
 
 class Case(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    name = models.CharField(max_length=100, unique=True)
+    # Único sem distinguir maiúsculas: ver `case_name_unique_ci` em `Meta.constraints`.
+    name = models.CharField(max_length=100)
     price = models.BigIntegerField()
     status = models.CharField(max_length=10, choices=CaseStatus.choices, default=CaseStatus.DRAFT)
     published_at = models.DateTimeField(null=True, blank=True)
@@ -38,6 +40,10 @@ class Case(models.Model):
 
     class Meta:
         constraints = [
+            # Mesmo desenho do e-mail em `accounts`: o índice é sobre `lower(name)`, e o nome fica
+            # guardado como foi escrito. `lower()` segue o `LC_CTYPE` do banco: com locale `C` só
+            # o ASCII é baixado (o teste do acento mede o que o CI faz).
+            models.UniqueConstraint(Lower("name"), name="case_name_unique_ci"),
             models.CheckConstraint(condition=Q(price__gt=0), name="case_price_positive"),
             models.CheckConstraint(
                 condition=Q(status__in=CaseStatus.values), name="case_status_valid"
