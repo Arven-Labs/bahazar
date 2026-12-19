@@ -40,7 +40,7 @@ class ReceivedRequestsView(APIView):
     """Pedidos que recebi e ainda não respondi (GET) e enviar um pedido (POST)."""
 
     permission_classes = [IsAuthenticated]
-    throttle_classes = [ScopedRateThrottle]
+    throttle_classes = []
     http_method_names = ["get", "post", "head", "options"]
 
     @property
