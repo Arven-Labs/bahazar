@@ -2,6 +2,15 @@
 
 Mais recente no topo.
 
+### 2026-12-19 — Sessão 159 (item D medido: contenção da trava do `User` vira limite aceito; individual)
+
+- **Pedido:** seguir a recomendação da abertura: medir o item D (`PENDING.md:99`) antes de decidir. Quem usa: ninguém (endurecimento); **não aproxima o 1º pagante do anchor**. Critério fixado antes pelo dono: importa se o p95 da vítima sob ataque passar de 10x a base ou de 1 s.
+- **Medição (PR de medição #1619, fechado sem mesclar, `mut/medicao-fila-trava-user`):** teste novo que termina em `pytest.fail` com a tabela. A 1ª tentativa (`eb8ac9e`) caiu no mypy (retorno de lambda) e não mediu nada. Válidas: `acce74e` no `pull_request` (run 50546328168) e no `workflow_dispatch` (run 50547383526). Razão do p95: `send_request` 2,9x e 3,3x; `create_offer` 2,4x e 2,9x; p95 absoluto sob ataque 10 a 13 ms. Controle (a vizinha segura a linha e o `block` espera em `pg_locks`) verdadeiro nas duas. Números completos no `PENDING.md:99`.
+- **Resultado:** nenhum critério foi atingido, então **limite aceito**, com condição para reabrir escrita no item.
+- **Achado de leitura (por mim):** `ReceivedRequestsView.post` (`friends/views.py:49`) não tem throttle e `base.py:157-178` não tem escopo para o pedido de amizade, então `send_request` não tem limite de taxa. Não corrigi: texto/produto e decisão do dono.
+- **Não verificado:** o aceite de troca e a compra no mercado como vítima (usei `block`, mesma linha); o ataque por `create_offer` sem o throttle de 30/min (limite superior); carga real, cache e throttle de produção; 2 rodadas num runner compartilhado, não média.
+- **Em aberto (dono):** decidir se o pedido de amizade ganha throttle (um escopo novo em `DEFAULT_THROTTLE_RATES`); a medição não o exige.
+
 ### 2026-12-19 — Sessão 158 (item das batalhas vira limite aceito; só docs; individual)
 
 - **Pedido:** item novo do `PENDING` (`_travar_batalha`, achado do auditor na Sessão 157). O dono mandou seguir e, entre A (pré-checagem sem trava nas 3 ações), B (limite aceito) e C (só o `join`), escolheu **B**. Quem usa: ninguém (endurecimento); **não aproxima o 1º pagante do anchor**.
