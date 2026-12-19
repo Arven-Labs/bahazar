@@ -97,6 +97,17 @@ def test_recusa_o_nome_da_propria_original_sem_criar_nada(cena: SimpleNamespace)
     assert (Case.objects.count(), CaseDrop.objects.count()) == antes
 
 
+def test_recusa_o_nome_da_original_so_na_caixa_e_nao_cria_nada(cena: SimpleNamespace) -> None:
+    velha = _velha(cena)
+    antes = (Case.objects.count(), CaseDrop.objects.count())
+    assert velha.name == "Velha"  # a premissa: o nome que o teste muda só na caixa
+
+    with pytest.raises(services.InvalidName, match="Já existe uma caixa com este nome"):
+        services.clone_case(velha.pk, "velha")
+
+    assert (Case.objects.count(), CaseDrop.objects.count()) == antes
+
+
 @pytest.mark.parametrize("nome", ["", "   ", "x" * 101], ids=["vazio", "espacos", "101-letras"])
 def test_o_comando_recusa_nome_invalido_e_nao_cria_nada(cena: SimpleNamespace, nome: str) -> None:
     velha = _velha(cena)

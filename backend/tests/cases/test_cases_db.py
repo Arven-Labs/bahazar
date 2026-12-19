@@ -42,6 +42,29 @@ def test_nome_da_caixa_e_unico() -> None:
         Case.objects.create(name="Mesmo Nome", price=200)
 
 
+@pytest.mark.parametrize(
+    ("existente", "novo"),
+    [("Caixa Rara", "caixa rara"), ("caixa rara", "CAIXA RARA"), ("Árvore", "árvore")],
+    ids=["ascii-minuscula", "ascii-maiuscula", "acento"],
+)
+def test_nome_da_caixa_e_unico_sem_distinguir_maiusculas(existente: str, novo: str) -> None:
+    Case.objects.create(name=existente, price=100)
+    assert Case.objects.filter(name=existente).count() == 1  # a premissa: o primeiro entrou
+
+    with pytest.raises(IntegrityError), transaction.atomic():
+        Case.objects.create(name=novo, price=200)
+
+    assert Case.objects.count() == 1
+
+
+def test_nomes_realmente_diferentes_seguem_aceitos() -> None:
+    Case.objects.create(name="Caixa Rara", price=100)
+
+    Case.objects.create(name="Caixa Rara 2", price=100)
+
+    assert Case.objects.count() == 2
+
+
 # --- constraints de case_drops -----------------------------------------------------------------
 
 
