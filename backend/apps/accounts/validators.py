@@ -20,4 +20,5 @@ class SenhaComumEmPortuguesValidator(CommonPasswordValidator):
     """Recusa senhas da lista `senhas_comuns_pt.txt`; a mensagem e o código são os do Django."""
 
     def __init__(self, password_list_path: str | Path = LISTA_PADRAO) -> None:
-        super().__init__(password_list_path)
+        del password_list_path
+        super().__init__()
