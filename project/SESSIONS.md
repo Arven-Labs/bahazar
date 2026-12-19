@@ -2,6 +2,18 @@
 
 Mais recente no topo.
 
+### 2026-12-19 — Sessão 153 (validador de senha comum em português; PENDING L28; individual)
+
+- **Pedido:** item L28 do `PENDING` (a lista de senhas comuns do Django é em inglês). Escolha do dono: lista curta escrita à mão, somada à do Django, sem dependência nova. Quem usa: quem cria conta; **não aproxima o 1º pagante do anchor**. Toca autenticação (§4).
+- **Premissa medida:** a lista do Django 5.2.20 (o do `requirements.txt`) tem 19.640 entradas, só 1.780 com 10+ caracteres; o mínimo de 10 já recusa as menores. `senha123456`, `corinthians`, `flamengo123`, `mengaoflamengo` e `brasil123456` não estão nela. A subclasse usa o `CommonPasswordValidator` lido na fonte do 5.2.20 (abre `.gz` e cai em texto no `OSError`).
+- **O que foi feito (PR #1605):** `apps/accounts/validators.py` (`SenhaComumEmPortuguesValidator`), `senhas_comuns_pt.txt` (91 entradas, escritas à mão, **hipótese sem fonte**) e uma linha em `AUTH_PASSWORD_VALIDATORS`. Só vale para a senha inteira, em minúsculas.
+- **Rodada vermelha (`4a00bc3`, esqueleto com lista vazia):** 8 testes caíram por asserção, os 8 previstos; 4 passaram de primeira (caracterização/controle): a forma da lista (passa sobre lista vazia, coberta pela premissa de `test_a_lista_traz_as_entradas_de_referencia`), o validador aceitando senha fora da lista, o mecanismo com lista própria e o cadastro de controle.
+- **Auditor (`security-auditor`, sobre `274ca0c`):** nada médio ou maior. Achado baixo, aplicado (mudança dentro do plano: só reduz entradas, nenhuma senha deixa de ser recusada, porque o Django ou o numérico já as recusam): 41 das 133 entradas repetiam a lista do Django e 15 eram só dígitos, o que dava a mesma mensagem duas vezes no 400. Teste novo em `331c838` (caiu só ele, com os 41 repetidos no diff) e lista reduzida a 91 em `3947b8d` (CI verde, base das mutações).
+- **Mutações (base `3947b8d`, uma por patch):** M1 (#1606, sem a linha do `settings`): 3 testes previstos. M2 (#1607, `super().__init__()` sem o caminho): os 6 previstos. M3 (#1608, `validate` sem `lower()` e `strip()`): 3, previ 2; o 3º é `test_o_validador_le_a_lista_que_recebe`, que usa `EntradaFicticia1` com maiúsculas; passou no `mypy` e caiu em Tests. M4 (#1609, `Brasileiro` na lista): o 1 previsto. As quatro fechadas.
+- **Limites (auditor, lidos, não rodados):** o cadastro do allauth headless chama `clean_password` sem o usuário (`headless/account/inputs.py:41-44` no 65.22.1), então `UserAttributeSimilarityValidator` não compara a senha com usuário e e-mail no cadastro (na troca e na redefinição compara); `createsuperuser` não interativo (`DJANGO_SUPERUSER_PASSWORD`) e `create_user` não validam; sem Dockerfile no repo, o deploy (D2) não pode excluir `*.txt` da imagem (falta do arquivo dá 500 no cadastro, falha fechada).
+- **Também nesta sessão:** item do `PENDING` registrando a ideia do dono de "entrar com Arven" (gatilho: P-04 e P-05 do arven fecharem); nada decidido, `arven` é pré-projeto.
+- **Não verificado:** cobertura real da lista (sem fonte), a mensagem repetida na tela (o componente React não foi lido), `lower()` fora do `en_US.utf8`.
+
 ### 2026-12-19 — Sessão 152 (nome da caixa único sem distinguir maiúsculas; PENDING 5.1a (f); individual)
 
 - **Pedido:** item (f) do 5.1a do `PENDING`, opção A escolhida pelo dono (índice único sobre `lower(name)`). Quem usa: o dono, ao criar e clonar caixas por comando; **não aproxima o 1º pagante do anchor** (o produto da vez).

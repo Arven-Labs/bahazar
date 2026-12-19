@@ -71,14 +71,39 @@ def test_nome_de_usuario_invalido_ou_reservado_e_recusado(username: str) -> None
 
 @pytest.mark.parametrize("senha", ["12345678", "password123", "Abc1234!x"])
 def test_senha_fraca_e_recusada(senha: str) -> None:
-    # 12345678 = só números; password123 = na lista de senhas comuns do Django (que é em inglês:
-    # senhas fracas em português NÃO são barradas); Abc1234!x = 9 caracteres (mínimo é 10).
+    # 12345678 = só números; password123 = na lista de senhas comuns do Django (que é em inglês; as
+    # comuns em português têm teste próprio, abaixo); Abc1234!x = 9 caracteres (mínimo é 10).
     client = APIClient(enforce_csrf_checks=True)
 
     status = _cadastrar(client, password=senha)
 
     assert status == 400
     assert User.objects.count() == 0
+
+
+@pytest.mark.parametrize(
+    "senha",
+    ["senha123456", "flamengo123", "Senha123456"],
+    ids=["senha-com-digitos", "time-com-digitos", "maiuscula"],
+)
+def test_senha_comum_em_portugues_e_recusada(senha: str) -> None:
+    # Nenhuma está na lista do Django (medido no 5.2.20); passam no mínimo de 10 e no numérico.
+    client = APIClient(enforce_csrf_checks=True)
+
+    status = _cadastrar(client, password=senha)
+
+    assert status == 400
+    assert User.objects.count() == 0
+
+
+def test_senha_longa_fora_das_listas_cadastra() -> None:
+    # O controle do teste acima: 10+ caracteres e fora das duas listas.
+    client = APIClient(enforce_csrf_checks=True)
+
+    status = _cadastrar(client, password="cavalo-azul-7391-lua")
+
+    assert status == 200
+    assert User.objects.filter(username="ana_01").exists()
 
 
 def test_email_duplicado_e_recusado_sem_distinguir_maiusculas() -> None:
