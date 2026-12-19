@@ -207,7 +207,12 @@ def create_offer(
                 selectors.pending_count_between(proposer, recipient)
             ):
                 raise TooManyPendingForRecipient
-            travadas = SkinInstance.objects.select_for_update().filter(pk__in=todos)
+            # Só as instâncias das duas partes: um id de terceiro não entra em `instancias`, e
+            # `_conferir_itens` o trata como "não é do dono" (o mesmo erro de antes), sem que o
+            # amigo segure a linha de um item alheio enquanto isso.
+            travadas = SkinInstance.objects.select_for_update().filter(
+                pk__in=todos, owner_id__in=[proposer.pk, recipient.pk]
+            )
             instancias = {i.pk: i for i in travadas.order_by("pk")}
             _conferir_itens(instancias, esperados)
             if selectors.busy_instance_ids(todos):

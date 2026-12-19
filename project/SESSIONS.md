@@ -2,6 +2,18 @@
 
 Mais recente no topo.
 
+### 2026-12-19 — Sessão 155 (`create_offer` trava só as instâncias das duas partes; PENDING L96; individual)
+
+- **Pedido:** L96 do `PENDING`. Opção A escolhida pelo dono (de A aplicar o filtro, B riscar como limite, C outro item). Quem usa: ninguém diretamente (endurecimento de trocas); **não aproxima o 1º pagante do anchor**. Toca trocas (§4), então `security-auditor`.
+- **Premissa lida (não medida em produção):** `trades/services.py:210` travava `pk__in=todos`; id de terceiro dava `ItemNotOwned` por dono errado (`:166-172`, `rules.py:80-83`), e com o filtro dá o mesmo por ausência.
+- **Rodada vermelha (`b23f6b6`, só o teste):** 2 de 2 caíram por asserção (`test_criar_nao_espera_a_trava_de_item_de_quem_nao_e_parte_da_troca[oferecido]` e `[pedido]`, "a criação esperou a trava de item de terceiro"); 3.002 passaram. Lint e tipos passaram antes.
+- **Correção (`dc202f6`):** `owner_id__in=[proposer.pk, recipient.pk]`. CI verde (run 50529985029), incluindo `test_criar_detecta_a_troca_de_dono_ocorrida_enquanto_esperava_a_trava`.
+- **Auditor (sobre `dc202f6`):** nada médio ou maior no diff; 5 premissas sustentadas por leitura. A reavaliação do `WHERE` do Postgres é hipótese (o resultado, `ItemNotOwned`, não depende dela). Não leu `guards.py`. Dois achados fora do diff viraram itens do `PENDING` (marketplace; trava do `User` antes da amizade).
+- **Mutações (base `dc202f6`, uma por patch):** M1 (#1612, sem o filtro): caíram exatamente os 2 previstos. M2 (#1613, só `proposer.pk`): `210 failed, 2769 passed, 25 errors` (run 50531011498), ou seja, 235 testes, mais o job de jornadas (previ "muitos de criação e de aceite"; a lista exata veio do log: trades, marketplace, `test_lock_order`, jornadas; o "215" que escrevi antes era a contagem do `ci-falhas.sh`, que mistura nomes de jornada, e estava errado). As duas fechadas. **Revisor adversarial (`adversarial-reviewer`, head `7239230`):** nenhum achado crítico ou importante; 5 sugestões, 3 aplicadas ao registro (limite do item em trânsito, `guards.py` lido, contagem da M2), 2 não aplicadas (comentário de `services.py:210-212` e a mutação simétrica "só `recipient.pk`", não rodada).
+- **Limites:** item em trânsito de terceiro (ver `PENDING`); a trava que fica na linha pulada durante a corrida é hipótese de leitura do Postgres, não medida.
+- **Não verificado:** comportamento do Postgres 17 além do que o teste de corrida prova (o recheck do `WHERE` e a trava que sobra); o plano de consulta com índice ligado (o teste desliga `indexscan`); a mutação simétrica "só `recipient.pk`".
+- **Em aberto (dono):** os dois itens novos do `PENDING` (marketplace; `_travar_jogadores` antes de `can_view`). Registrados por mim sem decisão sua; se não os quer, risque.
+
 ### 2026-12-19 — Sessão 154 (PENDING L124 vira limite aceito; só docs; individual)
 
 - **Pedido:** abertura do projeto sem tarefa; o dono seguiu a recomendação de olhar o L124 ("sem teste de concorrência da visibilidade"). Quem usa: ninguém (manutenção do registro); **não aproxima o 1º pagante do anchor** (o produto da vez é o anchor).

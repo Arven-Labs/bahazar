@@ -283,6 +283,33 @@ def test_criar_detecta_a_troca_de_dono_ocorrida_enquanto_esperava_a_trava(
     assert TradeOffer.objects.count() == 0
 
 
+@pytest.mark.parametrize("lado", ["oferecido", "pedido"])
+def test_criar_nao_espera_a_trava_de_item_de_quem_nao_e_parte_da_troca(
+    cena: SimpleNamespace, lado: str
+) -> None:
+    """Uma vizinha segura c1 (da carla, que não é parte); a criação com c1 não espera por ela.
+
+    A criação trava só as instâncias de ana e bruno (`owner_id__in`). Sem o filtro, ela pedia a
+    trava de c1 e ficava na fila atrás da vizinha, o que deixa um amigo segurar linha de
+    terceiro. A recusa é a de sempre (`ItemNotOwned`) e nada é gravado. A premissa (c1 é da
+    carla, que não tem amizade com ninguém) é conferida antes.
+    """
+    assert _dono(cena.c1) == cena.carla.id
+    oferecidos = [cena.a1.id, cena.c1.id] if lado == "oferecido" else [cena.a1.id]
+    pedidos = [cena.b1.id] if lado == "oferecido" else [cena.b1.id, cena.c1.id]
+
+    esperou, resultado = _disputar(
+        trava=lambda: _travar_instancia(cena.c1),
+        depois=lambda: None,
+        operacao=lambda: services.create_offer(cena.ana, cena.bruno, oferecidos, pedidos),
+    )
+
+    assert not esperou, "a criação esperou a trava de item de terceiro"
+    assert isinstance(resultado, services.ItemNotOwned)
+    assert _dono(cena.c1) == cena.carla.id
+    assert TradeOffer.objects.count() == 0
+
+
 def test_change_owner_le_a_guarda_sob_a_trava_da_instancia(cena: SimpleNamespace) -> None:
     """Uma vizinha segura a1, cria a oferta com a1 e comita; o `change_owner` já estava na fila.
 
