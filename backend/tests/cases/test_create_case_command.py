@@ -76,11 +76,12 @@ def test_nome_repetido_e_recusado_pelo_comando(cena: SimpleNamespace) -> None:
 def test_nome_repetido_so_na_caixa_e_recusado_pelo_comando(cena: SimpleNamespace) -> None:
     _rodar(name="Repetida", price=3000, drop=["skin-a=1000000"])
     assert Case.objects.filter(name="Repetida").count() == 1  # a premissa: a 1ª entrou
+    antes = Case.objects.count()
 
     with pytest.raises(CommandError, match="Já existe uma caixa com este nome"):
         _rodar(name="repetida", price=3000, drop=["skin-a=1000000"])
 
-    assert Case.objects.count() == 1
+    assert Case.objects.count() == antes
 
 
 def test_sem_publish_grava_so_o_rascunho(cena: SimpleNamespace) -> None:
