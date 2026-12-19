@@ -7,6 +7,7 @@ mecanismo e a forma da lista, não a cobertura dela.
 from pathlib import Path
 
 import pytest
+from django.contrib.auth.password_validation import CommonPasswordValidator
 from django.core.exceptions import ValidationError
 
 from apps.accounts.validators import LISTA_PADRAO, SenhaComumEmPortuguesValidator
@@ -35,6 +36,19 @@ def test_toda_entrada_da_lista_tem_a_forma_esperada() -> None:
     ]
 
     assert erradas == []
+
+
+def test_a_lista_nao_repete_o_que_o_django_ja_recusa() -> None:
+    # Achado do auditor: entrada que já está na lista do Django (ou é só dígitos, que o validador
+    # numérico recusa) não protege nada a mais e faz o 400 trazer a mesma mensagem duas vezes.
+    do_django = CommonPasswordValidator().passwords
+    assert len(do_django) > 10_000  # a premissa: a lista do Django carregou
+
+    repetidas = sorted(set(_linhas()) & do_django)
+    so_digitos = [linha for linha in _linhas() if linha.isdigit()]
+
+    assert repetidas == []
+    assert so_digitos == []
 
 
 def test_a_lista_nao_repete_entrada() -> None:
