@@ -79,8 +79,6 @@ AUTH_PASSWORD_VALIDATORS = [
         "OPTIONS": {"min_length": 10},
     },
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
-    # A lista do Django é em inglês; esta soma uma lista nossa, em português (PENDING L28).
-    {"NAME": "apps.accounts.validators.SenhaComumEmPortuguesValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
