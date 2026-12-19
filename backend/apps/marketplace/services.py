@@ -185,8 +185,14 @@ def _gravar_anuncio(seller: User, instance_id: uuid.UUID, price: int) -> MarketL
             # conflita com o `FOR UPDATE` que `trades` segura nos jogadores; travando a instância
             # antes, as duas transações esperariam uma pela outra (deadlock, 500 para o jogador).
             list(User.objects.select_for_update().filter(pk=seller.pk))
-            instancia = SkinInstance.objects.select_for_update().filter(pk=instance_id).first()
-            if instancia is None or instancia.owner_id != seller.pk:
+            # Só a instância DO VENDEDOR: um id de outro dono não é travado e dá o mesmo
+            # `InstanceNotFound` de um id que não existe (sem esperar na trava de item alheio).
+            instancia = (
+                SkinInstance.objects.select_for_update()
+                .filter(pk=instance_id, owner_id=seller.pk)
+                .first()
+            )
+            if instancia is None:
                 raise InstanceNotFound
             if instancia.consumed_at is not None:
                 raise ItemConsumed
