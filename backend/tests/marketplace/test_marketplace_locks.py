@@ -68,6 +68,30 @@ def test_criar_anuncio_trava_o_vendedor_antes_da_instancia(cena: SimpleNamespace
     assert MarketListing.objects.filter(instance=cena.a1, status=ListingStatus.ACTIVE).count() == 1
 
 
+def test_criar_anuncio_nao_espera_a_trava_de_item_de_outro_dono(cena: SimpleNamespace) -> None:
+    """Uma vizinha segura c1 (da carla); ana tenta anunciar c1 e não espera por ela.
+
+    O anúncio trava só a instância DO VENDEDOR (`owner_id=seller.pk`). Sem o filtro, qualquer
+    jogador ficava na fila atrás da trava de um item alheio, e o tempo de espera revelava que o
+    item existe e está em uso. A recusa é a de sempre (`InstanceNotFound`, a mesma de um id que
+    não existe) e nada é gravado. A premissa (c1 é da carla) é conferida antes.
+    """
+    assert SkinInstance.objects.get(pk=cena.c1.pk).owner_id == cena.carla.pk
+
+    esperou, resultado = _disputar(
+        trava=lambda: _travar_instancia(cena.c1),
+        depois=lambda: None,
+        operacao=_tentar(
+            lambda: services.create_listing(cena.ana, cena.c1.pk, 500, idempotency_key=nova_chave())
+        ),
+    )
+
+    assert not esperou, "o anúncio esperou a trava de item de outro dono"
+    assert isinstance(resultado, services.InstanceNotFound)
+    assert MarketListing.objects.count() == 0
+    assert SkinInstance.objects.get(pk=cena.c1.pk).owner_id == cena.carla.pk
+
+
 @pytest.mark.parametrize("mudanca", ["dono", "consumo"])
 def test_criar_anuncio_confere_dono_e_consumo_sob_a_trava_da_instancia(
     cena: SimpleNamespace, mudanca: str
