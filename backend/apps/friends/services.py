@@ -108,8 +108,6 @@ def send_request(requester: User, username: str) -> Friendship:
         ).count()
         if enviados >= rules.MAX_PENDING_SENT:
             raise PendingLimit
-        if _quantos_amigos(requester) >= rules.MAX_FRIENDS:
-            raise FriendLimit
         return Friendship.objects.create(
             requester=requester, addressee=alvo, status=FriendshipStatus.PENDING
         )
