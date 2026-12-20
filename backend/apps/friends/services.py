@@ -130,7 +130,7 @@ def _pedido_pendente_para(user: User, friendship_id: uuid.UUID) -> Friendship:
     ).first()
     if previa is None:
         raise NotFound
-    _travar(previa.requester_id, user.pk)
+    _travar(user.pk, user.pk)
     pedido = Friendship.objects.filter(
         pk=friendship_id, addressee=user, status=FriendshipStatus.PENDING
     ).first()
