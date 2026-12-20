@@ -107,9 +107,11 @@ def send_request(requester: User, username: str) -> Friendship:
         # também recusa quando o pedinte está no teto).
         if _quantos_amigos(requester) >= rules.MAX_FRIENDS:
             raise FriendLimit
-        enviados = Friendship.objects.filter(
-            requester=requester, status=FriendshipStatus.PENDING
-        ).count()
+        enviados = (
+            Friendship.objects.filter(requester=requester)
+            .exclude(status=FriendshipStatus.ACCEPTED)
+            .count()
+        )
         if enviados >= rules.MAX_PENDING_SENT:
             raise PendingLimit
         return Friendship.objects.create(
