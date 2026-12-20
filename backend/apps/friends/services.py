@@ -174,7 +174,7 @@ def cancel_request(user: User, friendship_id: uuid.UUID) -> None:
             raise NotFound
         _travar(user.pk, previa.addressee_id)
         pedido = Friendship.objects.filter(
-            pk=friendship_id, requester=user, status=FriendshipStatus.PENDING
+            pk=friendship_id, addressee=user, status=FriendshipStatus.PENDING
         ).first()
         if pedido is None:
             raise NotFound
