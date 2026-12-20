@@ -109,6 +109,21 @@ class DeclineRequestView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+class CancelRequestView(APIView):
+    """Cancela um pedido que EU enviei e ninguém respondeu: apaga a linha. Quem não é o
+    remetente, e um pedido que já não está pendente (aceito, bloqueado), recebem 404."""
+
+    permission_classes = [IsAuthenticated]
+    http_method_names = ["post", "options"]
+
+    def post(self, request: Request, request_id: uuid.UUID) -> Response:
+        try:
+            services.cancel_request(_eu(request), request_id)
+        except services.NotFound:
+            raise Http404 from None
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 class FriendDetailView(APIView):
     """Perfil de um amigo (GET, via `can_view`) e remover amizade (DELETE).
 

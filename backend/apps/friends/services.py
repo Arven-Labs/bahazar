@@ -49,7 +49,7 @@ class PendingLimit(FriendshipError):
     """O pedinte já tem `rules.MAX_PENDING_SENT` pedidos enviados sem resposta."""
 
     code = "pending_limit"
-    message = "Muitos pedidos pendentes. Espere alguém responder."
+    message = "Muitos pedidos pendentes. Cancele algum ou espere alguém responder."
 
 
 class FriendLimit(FriendshipError):
@@ -153,6 +153,32 @@ def accept_request(user: User, friendship_id: uuid.UUID) -> Friendship:
 def decline_request(user: User, friendship_id: uuid.UUID) -> None:
     with transaction.atomic():
         _pedido_pendente_para(user, friendship_id).delete()
+
+
+def cancel_request(user: User, friendship_id: uuid.UUID) -> None:
+    """Apaga um pedido que `user` ENVIOU e ninguém respondeu (o contrário de `decline_request`).
+
+    Lê uma vez sem trava para descobrir o par, trava, e RELÊ com o remetente e `status=PENDING`:
+    entre as duas leituras o pedido pode ter sido aceito ou o par bloqueado, e uma linha
+    `accepted` ou `blocked` nunca é apagada por aqui. A prévia JÁ filtra `PENDING`: sem isso, uma
+    linha própria que virou `accepted` ou `blocked` (o `block` reescreve a mesma pk) passaria por
+    ela e travaria a linha do alvo antes do 404, em laço e sem throttle. Só quem tem um pedido
+    pendente seu chega à trava. Sem `notify_pair_ended`: pedido pendente não tem oferta de troca
+    (como em `decline_request`).
+    """
+    with transaction.atomic():
+        previa = Friendship.objects.filter(
+            pk=friendship_id, requester=user, status=FriendshipStatus.PENDING
+        ).first()
+        if previa is None:
+            raise NotFound
+        _travar(user.pk, previa.addressee_id)
+        pedido = Friendship.objects.filter(
+            pk=friendship_id, requester=user, status=FriendshipStatus.PENDING
+        ).first()
+        if pedido is None:
+            raise NotFound
+        pedido.delete()
 
 
 def _alvo(username: str, user: User) -> User:

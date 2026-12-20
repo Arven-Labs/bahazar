@@ -35,6 +35,10 @@ export function declineRequest(id: string): Promise<void> {
   return request<void>(`${base}requests/${encodeURIComponent(id)}/decline/`, { method: "POST" });
 }
 
+export function cancelRequest(id: string): Promise<void> {
+  return request<void>(`${base}requests/${encodeURIComponent(id)}/cancel/`, { method: "POST" });
+}
+
 export function removeFriend(username: string): Promise<void> {
   return request<void>(doJogador(username), { method: "DELETE" });
 }

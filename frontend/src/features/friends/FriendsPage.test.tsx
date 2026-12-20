@@ -23,6 +23,7 @@ import {
   SESSION_AUTENTICADA,
   acceptRoute,
   blockRoute,
+  cancelRoute,
   declineRoute,
   removeRoute,
   unblockRoute,
@@ -35,7 +36,9 @@ beforeEach(() => {
 });
 
 /** Servidor simulado com estado: cada ação muda as listas que as próximas leituras devolvem. */
-function simular(opcoes: { esperaDoAceite?: Promise<unknown> } = {}) {
+function simular(
+  opcoes: { esperaDoAceite?: Promise<unknown>; esperaDoCancelar?: Promise<unknown> } = {},
+) {
   let amigos: unknown[] = [CARLA];
   let recebidos: unknown[] = [PEDIDO_DO_BRUNO];
   let enviados: unknown[] = [PEDIDO_PARA_DIEGO];
@@ -68,6 +71,10 @@ function simular(opcoes: { esperaDoAceite?: Promise<unknown> } = {}) {
     [declineRoute("r1")]: () => {
       recebidos = [];
       return { status: 204 };
+    },
+    [cancelRoute("r2")]: () => {
+      enviados = [];
+      return { status: 204, wait: opcoes.esperaDoCancelar };
     },
     [removeRoute("carla_03")]: () => {
       amigos = amigos.filter((a) => (a as { username: string }).username !== "carla_03");
@@ -205,7 +212,7 @@ describe("FriendsPage", () => {
     [ERRO_PEDIDO_INDISPONIVEL, "Não foi possível enviar o pedido a este jogador."],
     [ERRO_JA_PENDENTE, "Já existe um pedido pendente entre vocês."],
     [ERRO_JA_AMIGOS, "Vocês já são amigos."],
-    [ERRO_LIMITE_PENDENTES, "Muitos pedidos pendentes. Espere alguém responder."],
+    [ERRO_LIMITE_PENDENTES, "Muitos pedidos pendentes. Cancele algum ou espere alguém responder."],
     [ERRO_LIMITE_AMIGOS, "Você atingiu o limite de amigos."],
   ])("409 %o mostra a mensagem do código", async (erro, mensagem) => {
     mockFetch({
@@ -311,6 +318,75 @@ describe("FriendsPage", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Isso mudou. Atualizamos a lista.");
     await waitFor(() => expect(m.callsTo(REQUESTS).length).toBeGreaterThanOrEqual(2));
     expect(within(secao("Pedidos recebidos")).queryByText("bruno_02")).not.toBeInTheDocument();
+  });
+
+  // --- cancelar um pedido enviado ----------------------------------------------------------
+
+  it("Cancelar tira o pedido de Enviados, sem mexer em Recebidos nem em Amigos", async () => {
+    const { m } = await abrir();
+    expect(within(secao("Pedidos enviados")).getByText("diego_04")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar diego_04" }));
+
+    await waitFor(() =>
+      expect(within(secao("Pedidos enviados")).queryByText("diego_04")).not.toBeInTheDocument(),
+    );
+    expect(m.callsTo(cancelRoute("r2"))).toHaveLength(1);
+    expect(m.callsTo(cancelRoute("r2"))[0]!.headers["X-CSRFToken"]).toBe("tok");
+    expect(within(secao("Pedidos recebidos")).getByText("bruno_02")).toBeInTheDocument();
+    expect(within(secao("Seus amigos")).getByText("carla_03")).toBeInTheDocument();
+    expect(within(secao("Seus amigos")).queryByText("diego_04")).not.toBeInTheDocument();
+    expect(m.callsTo(declineRoute("r1"))).toHaveLength(0);
+    expect(m.callsTo(removeRoute("carla_03"))).toHaveLength(0);
+  });
+
+  it("enquanto o cancelamento está pendente os botões ficam desabilitados e o clique extra não envia outro POST", async () => {
+    let liberar: () => void = () => {};
+    const espera = new Promise<void>((resolve) => {
+      liberar = resolve;
+    });
+    const m = simular({ esperaDoCancelar: espera });
+    renderApp("/amigos");
+    const cancelar = await screen.findByRole("button", { name: "Cancelar diego_04" });
+
+    fireEvent.click(cancelar);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Cancelar diego_04" })).toBeDisabled(),
+    );
+    expect(screen.getByRole("button", { name: "Aceitar bruno_02" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar diego_04" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar diego_04" }));
+
+    liberar();
+    await waitFor(() =>
+      expect(within(secao("Pedidos enviados")).queryByText("diego_04")).not.toBeInTheDocument(),
+    );
+    expect(m.callsTo(cancelRoute("r2"))).toHaveLength(1);
+  });
+
+  it("404 ao cancelar porque o destinatário já aceitou avisa que mudou e mostra o amigo novo", async () => {
+    let aceitou = false;
+    const m = mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [FRIENDS]: () => ({
+        status: 200,
+        body: aceitou ? [{ username: "diego_04", avatar: "default" }] : [],
+      }),
+      [REQUESTS]: { status: 200, body: [] },
+      [SENT]: () => ({ status: 200, body: aceitou ? [] : [PEDIDO_PARA_DIEGO] }),
+      [BLOCKS]: { status: 200, body: [] },
+      [cancelRoute("r2")]: () => {
+        aceitou = true;
+        return { status: 404 };
+      },
+    });
+    renderApp("/amigos");
+    fireEvent.click(await screen.findByRole("button", { name: "Cancelar diego_04" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Isso mudou. Atualizamos a lista.");
+    await waitFor(() => expect(m.callsTo(SENT).length).toBeGreaterThanOrEqual(2));
+    expect(within(secao("Pedidos enviados")).queryByText("diego_04")).not.toBeInTheDocument();
+    expect(await within(secao("Seus amigos")).findByText("diego_04")).toBeInTheDocument();
   });
 
   // --- remover e bloquear (com confirmação) ----------------------------------------------

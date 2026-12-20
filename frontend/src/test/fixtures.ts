@@ -17,6 +17,7 @@ export const BLOCKS = "GET /api/v1/blocks/";
 export const SEND_REQUEST = "POST /api/v1/friends/requests/";
 export const acceptRoute = (id: string) => `POST /api/v1/friends/requests/${id}/accept/`;
 export const declineRoute = (id: string) => `POST /api/v1/friends/requests/${id}/decline/`;
+export const cancelRoute = (id: string) => `POST /api/v1/friends/requests/${id}/cancel/`;
 export const removeRoute = (username: string) => `DELETE /api/v1/friends/${username}/`;
 export const blockRoute = (username: string) => `POST /api/v1/friends/${username}/block/`;
 export const unblockRoute = (username: string) => `DELETE /api/v1/friends/${username}/block/`;
@@ -55,7 +56,7 @@ export const ERRO_JA_PENDENTE = {
 export const ERRO_JA_AMIGOS = { code: "already_friends", message: "Vocês já são amigos." };
 export const ERRO_LIMITE_PENDENTES = {
   code: "pending_limit",
-  message: "Muitos pedidos pendentes. Espere alguém responder.",
+  message: "Muitos pedidos pendentes. Cancele algum ou espere alguém responder.",
 };
 export const ERRO_LIMITE_AMIGOS = {
   code: "friend_limit",
