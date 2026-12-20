@@ -13,10 +13,18 @@ from typing import Any
 import pytest
 
 from apps.friends import services
+from apps.friends.models import Friendship, FriendshipStatus
 
 from .conftest import aceitar_url, bloqueio_url, logado, pedir, recusar_url
 
 pytestmark = pytest.mark.django_db
+
+
+def _linha(pedido_id: str) -> tuple[Any, Any, str]:
+    """(remetente, destinatário, status) da linha, para provar a premissa de cada cenário."""
+    f = Friendship.objects.get(pk=pedido_id)
+    return f.requester_id, f.addressee_id, f.status
+
 
 ACOES: list[tuple[str, Callable[[str], str], int]] = [
     ("aceitar", aceitar_url, 200),
@@ -53,7 +61,8 @@ def test_responder_um_pedido_pendente_trava_o_par_uma_vez(
     resposta = logado(bruno).post(url(pedido["id"]))
 
     assert resposta.status_code == sucesso
-    assert chamadas == [(ana.pk, bruno.pk)]
+    # `_travar` ordena por pk: a ordem dos argumentos não importa, só o par.
+    assert [set(c) for c in chamadas] == [{ana.pk, bruno.pk}]
 
 
 def _id_inexistente(ana: Any, bruno: Any, carla: Any) -> tuple[Any, str]:
@@ -71,6 +80,7 @@ def _pedido_de_outros_como_terceiro(ana: Any, bruno: Any, carla: Any) -> tuple[A
 def _pedido_ja_aceito(ana: Any, bruno: Any, carla: Any) -> tuple[Any, str]:
     pedido = pedir(ana, bruno)
     assert logado(bruno).post(aceitar_url(pedido["id"])).status_code == 200
+    assert _linha(pedido["id"]) == (ana.pk, bruno.pk, FriendshipStatus.ACCEPTED)
     return bruno, pedido["id"]
 
 
@@ -78,6 +88,7 @@ def _linha_que_o_remetente_bloqueou(ana: Any, bruno: Any, carla: Any) -> tuple[A
     """`block` reescreve a mesma pk (`requester=ana`, `blocked`); o bruno segue destinatário."""
     pedido = pedir(ana, bruno)
     assert logado(ana).post(bloqueio_url(bruno.username)).status_code == 204
+    assert _linha(pedido["id"]) == (ana.pk, bruno.pk, FriendshipStatus.BLOCKED)
     return bruno, pedido["id"]
 
 
@@ -85,6 +96,7 @@ def _linha_que_o_destinatario_bloqueou(ana: Any, bruno: Any, carla: Any) -> tupl
     """`block` reescreve a linha com `requester=bruno`; a ana vira a destinatária de um bloqueio."""
     pedido = pedir(ana, bruno)
     assert logado(bruno).post(bloqueio_url(ana.username)).status_code == 204
+    assert _linha(pedido["id"]) == (bruno.pk, ana.pk, FriendshipStatus.BLOCKED)
     return ana, pedido["id"]
 
 
@@ -110,7 +122,11 @@ def test_sem_pedido_pendente_para_mim_responder_da_404_sem_travar_ninguem(
     carla: Any,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Sem trava, aceitar/recusar não é um jeito de segurar a linha do outro lado em laço."""
+    """Para um pedido que não está pendente, aceitar/recusar não segura a linha do outro lado.
+
+    Vale só para linha não pendente: o `FriendLimit` do aceitar (teto estourado, pedido ainda
+    pendente) trava o par e continua sem throttle (limite aberto, `PENDING.md`).
+    """
     quem, pedido_id = montar(ana, bruno, carla)
     chamadas = _espiar_travas(monkeypatch)
 
@@ -118,3 +134,33 @@ def test_sem_pedido_pendente_para_mim_responder_da_404_sem_travar_ninguem(
 
     assert resposta.status_code == 404
     assert chamadas == []
+
+
+@pytest.mark.parametrize(("nome", "url", "sucesso"), ACOES, ids=[a[0] for a in ACOES])
+def test_bloqueio_entre_a_previa_e_a_trava_vence_a_releitura(
+    nome: str,
+    url: Callable[[str], str],
+    sucesso: int,
+    ana: Any,
+    bruno: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A releitura sob a trava confere o status: um bloqueio que comitou depois da prévia vence.
+
+    O espião reescreve a linha para `blocked` (como o `block` faz, mesma pk) logo antes da
+    trava. Sem `status=PENDING` na releitura, aceitar viraria `accepted` e recusar APAGARIA o
+    bloqueio (o bloqueado desfaria o bloqueio).
+    """
+    pedido = pedir(ana, bruno)
+    original = services._travar
+
+    def bloqueia_e_trava(*ids: uuid.UUID) -> None:
+        Friendship.objects.filter(pk=pedido["id"]).update(status=FriendshipStatus.BLOCKED)
+        original(*ids)
+
+    monkeypatch.setattr(services, "_travar", bloqueia_e_trava)
+
+    resposta = logado(bruno).post(url(pedido["id"]))
+
+    assert resposta.status_code == 404
+    assert _linha(pedido["id"]) == (ana.pk, bruno.pk, FriendshipStatus.BLOCKED)
