@@ -2,9 +2,11 @@
 
 Os tetos (`rules.MAX_PENDING_SENT`, `rules.MAX_FRIENDS`) são hipóteses sem fonte. Só o pedido
 ENVIADO e sem resposta conta; o recebido não, senão um atacante encheria a caixa da vítima e a
-impediria de receber pedidos legítimos. A relação que já existe no par vence o teto (`already_*`
-e `friendship_unavailable` continuam como antes). Cada teste monta o estado do teto por
-`bulk_create` e afirma a premissa (a contagem) antes da asserção final.
+impediria de receber pedidos legítimos. A relação que já existe no par vence o teto (só
+`already_pending` tem teste no teto; os outros `already_*` seguem o mesmo caminho, sem teste
+próprio, e `friendship_unavailable` sai antes de qualquer contagem). Com os dois tetos estourados
+vale o de amigos. Cada teste monta o estado do teto por `bulk_create` e afirma a premissa (a
+contagem) antes da asserção final.
 """
 
 import threading
@@ -154,6 +156,40 @@ def test_com_200_amigos_o_pedido_leva_409_friend_limit(ana: Any, bruno: Any) -> 
     assert resposta.status_code == 409
     assert resposta.json() == {"code": "friend_limit", "message": services.FriendLimit.message}
     assert not Friendship.objects.filter(addressee=bruno).exists()
+
+
+def test_com_os_dois_tetos_estourados_vale_o_de_amigos(ana: Any, bruno: Any) -> None:
+    """Esperar não resolve o teto de amigos (aceitar também recusa), então ele vem primeiro."""
+    _amigos(ana, LIMITE_AMIGOS, "dois_a")
+    _pendentes_enviados(ana, LIMITE_PENDENTES, "dois_p")
+    assert _quantos_amigos(ana) == LIMITE_AMIGOS
+    assert _pendentes(ana) == LIMITE_PENDENTES
+
+    resposta = _enviar(ana, bruno)
+
+    assert resposta.status_code == 409
+    assert resposta.json()["code"] == "friend_limit"
+
+
+def test_bloqueios_de_quem_pede_nao_contam_como_pendentes(ana: Any, bruno: Any) -> None:
+    _pendentes_enviados(ana, LIMITE_PENDENTES - 1, "bp")
+    _ligar([(ana, o) for o in _jogadores(10, "bp_b")], FriendshipStatus.BLOCKED)
+    assert _pendentes(ana) == LIMITE_PENDENTES - 1
+    assert Friendship.objects.filter(requester=ana).count() == LIMITE_PENDENTES + 9
+
+    resposta = _enviar(ana, bruno)
+
+    assert resposta.status_code == 201, resposta.content
+
+
+def test_bloqueios_de_quem_pede_nao_contam_como_amigos(ana: Any, bruno: Any) -> None:
+    _amigos(ana, LIMITE_AMIGOS - 1, "ba")
+    _ligar([(ana, o) for o in _jogadores(10, "ba_b")], FriendshipStatus.BLOCKED)
+    assert _quantos_amigos(ana) == LIMITE_AMIGOS - 1
+
+    resposta = _enviar(ana, bruno)
+
+    assert resposta.status_code == 201, resposta.content
 
 
 def test_aceitar_com_200_amigos_leva_409_e_o_pedido_continua_pendente(ana: Any, bruno: Any) -> None:
