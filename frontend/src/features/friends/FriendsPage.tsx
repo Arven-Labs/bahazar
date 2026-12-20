@@ -8,6 +8,7 @@ import { ConfirmButton } from "../../components/ui/ConfirmButton";
 import {
   acceptRequest,
   blockUser,
+  cancelRequest,
   declineRequest,
   removeFriend,
   unblockUser,
@@ -77,6 +78,7 @@ export default function FriendsPage() {
 
   const aceitar = useAcao(acceptRequest, [FRIENDS_LIST_KEY, REQUESTS_KEY], setAviso);
   const recusar = useAcao(declineRequest, [REQUESTS_KEY], setAviso);
+  const cancelar = useAcao(cancelRequest, [SENT_KEY], setAviso);
   const remover = useAcao(removeFriend, [FRIENDS_LIST_KEY], setAviso);
   const bloquear = useAcao(
     blockUser,
@@ -86,7 +88,9 @@ export default function FriendsPage() {
   const desbloquear = useAcao(unblockUser, [BLOCKED_KEY], setAviso);
 
   // Um clique por vez: enquanto qualquer ação corre, todos os botões de ação ficam travados.
-  const ocupado = [aceitar, recusar, remover, bloquear, desbloquear].some((a) => a.isPending);
+  const ocupado = [aceitar, recusar, cancelar, remover, bloquear, desbloquear].some(
+    (a) => a.isPending,
+  );
   const falhouAoCarregar = [amigos, recebidos, enviados, bloqueados].some((q) => q.isError);
 
   return (
@@ -142,7 +146,19 @@ export default function FriendsPage() {
           <p className="text-sm text-muted-foreground">Nenhum pedido enviado.</p>
         )}
         <ul className="flex flex-col gap-3">
-          {enviados.data?.map((pedido) => <Linha key={pedido.id} username={pedido.addressee} />)}
+          {enviados.data?.map((pedido) => (
+            <Linha key={pedido.id} username={pedido.addressee}>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={ocupado}
+                aria-label={`Cancelar ${pedido.addressee}`}
+                onClick={() => cancelar.mutate(pedido.id)}
+              >
+                Cancelar
+              </Button>
+            </Linha>
+          ))}
         </ul>
       </Secao>
 

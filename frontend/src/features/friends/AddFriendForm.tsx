@@ -13,7 +13,7 @@ const MENSAGENS: Record<string, string> = {
   friendship_unavailable: "Não foi possível enviar o pedido a este jogador.",
   already_pending: "Já existe um pedido pendente entre vocês.",
   already_friends: "Vocês já são amigos.",
-  pending_limit: "Muitos pedidos pendentes. Espere alguém responder.",
+  pending_limit: "Muitos pedidos pendentes. Cancele algum ou espere alguém responder.",
   friend_limit: "Você atingiu o limite de amigos.",
 };
 const GENERICA = "Não foi possível enviar o pedido. Tente novamente.";
