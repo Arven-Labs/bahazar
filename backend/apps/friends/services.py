@@ -45,6 +45,20 @@ class AlreadyFriends(FriendshipError):
     message = "Vocês já são amigos."
 
 
+class PendingLimit(FriendshipError):
+    """O pedinte já tem `rules.MAX_PENDING_SENT` pedidos enviados sem resposta."""
+
+    code = "pending_limit"
+    message = "Muitos pedidos pendentes. Espere alguém responder."
+
+
+class FriendLimit(FriendshipError):
+    """Quem pede ou quem aceita já tem `rules.MAX_FRIENDS` amigos."""
+
+    code = "friend_limit"
+    message = "Você atingiu o limite de amigos."
+
+
 class NotFound(FriendshipError):
     """O alvo não existe ou o chamador não tem direito sobre ele: a view responde 404."""
 
@@ -69,6 +83,12 @@ def _relacao(a: uuid.UUID, b: uuid.UUID) -> Friendship | None:
     ).first()
 
 
+def _quantos_amigos(user: User) -> int:
+    return Friendship.objects.filter(
+        Q(requester=user) | Q(addressee=user), status=FriendshipStatus.ACCEPTED
+    ).count()
+
+
 def send_request(requester: User, username: str) -> Friendship:
     alvo = selectors.find_user(username)
     if alvo is None or alvo.pk == requester.pk:
@@ -81,6 +101,17 @@ def send_request(requester: User, username: str) -> Friendship:
         )
         if resultado != rules.CREATE:
             raise _FALHAS_DO_PEDIDO[resultado]
+        # Os tetos só falam do próprio pedinte e só valem se o pedido seria criado: a relação que
+        # já existe responde como antes. A trava do `User` serializa "contar e criar". O teto de
+        # amigos vem primeiro: com os dois estourados, esperar uma resposta não adianta (aceitar
+        # também recusa quando o pedinte está no teto).
+        if _quantos_amigos(requester) >= rules.MAX_FRIENDS:
+            raise FriendLimit
+        enviados = Friendship.objects.filter(
+            requester=requester, status=FriendshipStatus.PENDING
+        ).count()
+        if enviados >= rules.MAX_PENDING_SENT:
+            raise PendingLimit
         return Friendship.objects.create(
             requester=requester, addressee=alvo, status=FriendshipStatus.PENDING
         )
@@ -107,6 +138,12 @@ def _pedido_pendente_para(user: User, friendship_id: uuid.UUID) -> Friendship:
 def accept_request(user: User, friendship_id: uuid.UUID) -> Friendship:
     with transaction.atomic():
         pedido = _pedido_pendente_para(user, friendship_id)
+        # O par está travado: a contagem dos dois lados não muda até o fim da transação.
+        if (
+            _quantos_amigos(user) >= rules.MAX_FRIENDS
+            or _quantos_amigos(pedido.requester) >= rules.MAX_FRIENDS
+        ):
+            raise FriendLimit
         pedido.status = FriendshipStatus.ACCEPTED
         pedido.responded_at = timezone.now()
         pedido.save(update_fields=["status", "responded_at"])
