@@ -9,8 +9,9 @@ em série cada pedido é gasto pelo cancelar, depois de um envio limitado a 10/m
 Limite aceito, sem teste: uma rajada simultânea com o MESMO id passa pela prévia N vezes antes do
 primeiro `delete` e trava o par N vezes (N limitado pela concorrência); os N-1 seguintes levam
 404. Os testes com o espião de `_travar` fixam a garantia em série; o vizinho `accept`/`decline`
-não a tem. No caso `_pedido_que_o_destinatario_bloqueou` a linha é protegida pelos DOIS filtros
-da prévia (remetente e status): só cai se os dois saírem juntos.
+a tem em `test_friends_responder_sem_trava.py`. No caso `_pedido_que_o_destinatario_bloqueou` a
+linha é protegida pelos DOIS filtros da prévia (remetente e status): só cai se os dois saírem
+juntos.
 """
 
 import threading
