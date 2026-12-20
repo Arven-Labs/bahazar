@@ -111,7 +111,7 @@ class DeclineRequestView(APIView):
 
 class CancelRequestView(APIView):
     """Cancela um pedido que EU enviei e ninguém respondeu: apaga a linha. Quem não é o
-    remetente recebe 404."""
+    remetente, e um pedido que já não está pendente (aceito, bloqueado), recebem 404."""
 
     permission_classes = [IsAuthenticated]
     http_method_names = ["post", "options"]

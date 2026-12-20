@@ -78,7 +78,8 @@ export default function FriendsPage() {
 
   const aceitar = useAcao(acceptRequest, [FRIENDS_LIST_KEY, REQUESTS_KEY], setAviso);
   const recusar = useAcao(declineRequest, [REQUESTS_KEY], setAviso);
-  const cancelar = useAcao(cancelRequest, [SENT_KEY], setAviso);
+  // `FRIENDS_LIST_KEY` também: o 404 de um cancelar pode ser porque o destinatário já aceitou.
+  const cancelar = useAcao(cancelRequest, [SENT_KEY, FRIENDS_LIST_KEY], setAviso);
   const remover = useAcao(removeFriend, [FRIENDS_LIST_KEY], setAviso);
   const bloquear = useAcao(
     blockUser,

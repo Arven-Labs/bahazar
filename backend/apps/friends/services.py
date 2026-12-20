@@ -160,11 +160,16 @@ def cancel_request(user: User, friendship_id: uuid.UUID) -> None:
 
     Lê uma vez sem trava para descobrir o par, trava, e RELÊ com o remetente e `status=PENDING`:
     entre as duas leituras o pedido pode ter sido aceito ou o par bloqueado, e uma linha
-    `accepted` ou `blocked` nunca é apagada por aqui. Sem `notify_pair_ended`: pedido pendente
-    não tem oferta de troca (como em `decline_request`).
+    `accepted` ou `blocked` nunca é apagada por aqui. A prévia JÁ filtra `PENDING`: sem isso, uma
+    linha própria que virou `accepted` ou `blocked` (o `block` reescreve a mesma pk) passaria por
+    ela e travaria a linha do alvo antes do 404, em laço e sem throttle. Só quem tem um pedido
+    pendente seu chega à trava. Sem `notify_pair_ended`: pedido pendente não tem oferta de troca
+    (como em `decline_request`).
     """
     with transaction.atomic():
-        previa = Friendship.objects.filter(pk=friendship_id, requester=user).first()
+        previa = Friendship.objects.filter(
+            pk=friendship_id, requester=user, status=FriendshipStatus.PENDING
+        ).first()
         if previa is None:
             raise NotFound
         _travar(user.pk, previa.addressee_id)
