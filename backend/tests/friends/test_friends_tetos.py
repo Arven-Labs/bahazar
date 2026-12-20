@@ -128,8 +128,10 @@ def test_pedido_ja_aceito_nao_conta_como_pendente(ana: Any, bruno: Any) -> None:
 def test_pedidos_recebidos_nao_tem_teto(ana: Any, bruno: Any) -> None:
     _ligar([(o, ana) for o in _jogadores(60, "rec")], FriendshipStatus.PENDING)
     assert Friendship.objects.filter(addressee=ana, status=FriendshipStatus.PENDING).count() == 60
+    assert _pendentes(ana) == 0
 
-    resposta = _enviar(bruno, ana)
+    # Quem tem 60 recebidos é quem envia: contar recebidos no lugar de enviados barraria aqui.
+    resposta = _enviar(ana, bruno)
 
     assert resposta.status_code == 201, resposta.content
 
