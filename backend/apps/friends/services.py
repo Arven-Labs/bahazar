@@ -168,7 +168,7 @@ def cancel_request(user: User, friendship_id: uuid.UUID) -> None:
     """
     with transaction.atomic():
         previa = Friendship.objects.filter(
-            pk=friendship_id, requester=user, status=FriendshipStatus.PENDING
+            pk=friendship_id, status=FriendshipStatus.PENDING
         ).first()
         if previa is None:
             raise NotFound
