@@ -84,9 +84,7 @@ def _relacao(a: uuid.UUID, b: uuid.UUID) -> Friendship | None:
 
 
 def _quantos_amigos(user: User) -> int:
-    return Friendship.objects.filter(
-        Q(requester=user) | Q(addressee=user), status=FriendshipStatus.ACCEPTED
-    ).count()
+    return Friendship.objects.filter(requester=user, status=FriendshipStatus.ACCEPTED).count()
 
 
 def send_request(requester: User, username: str) -> Friendship:
