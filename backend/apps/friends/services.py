@@ -155,6 +155,11 @@ def decline_request(user: User, friendship_id: uuid.UUID) -> None:
         _pedido_pendente_para(user, friendship_id).delete()
 
 
+def cancel_request(user: User, friendship_id: uuid.UUID) -> None:
+    """ESQUELETO (rodada vermelha): ainda não cancela nada."""
+    raise NotFound
+
+
 def _alvo(username: str, user: User) -> User:
     alvo = selectors.find_user(username)
     if alvo is None or alvo.pk == user.pk:

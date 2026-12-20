@@ -23,6 +23,7 @@ import {
   SESSION_AUTENTICADA,
   acceptRoute,
   blockRoute,
+  cancelRoute,
   declineRoute,
   removeRoute,
   unblockRoute,
@@ -67,6 +68,10 @@ function simular(opcoes: { esperaDoAceite?: Promise<unknown> } = {}) {
     },
     [declineRoute("r1")]: () => {
       recebidos = [];
+      return { status: 204 };
+    },
+    [cancelRoute("r2")]: () => {
+      enviados = [];
       return { status: 204 };
     },
     [removeRoute("carla_03")]: () => {
@@ -205,7 +210,7 @@ describe("FriendsPage", () => {
     [ERRO_PEDIDO_INDISPONIVEL, "Não foi possível enviar o pedido a este jogador."],
     [ERRO_JA_PENDENTE, "Já existe um pedido pendente entre vocês."],
     [ERRO_JA_AMIGOS, "Vocês já são amigos."],
-    [ERRO_LIMITE_PENDENTES, "Muitos pedidos pendentes. Espere alguém responder."],
+    [ERRO_LIMITE_PENDENTES, "Muitos pedidos pendentes. Cancele algum ou espere alguém responder."],
     [ERRO_LIMITE_AMIGOS, "Você atingiu o limite de amigos."],
   ])("409 %o mostra a mensagem do código", async (erro, mensagem) => {
     mockFetch({
@@ -311,6 +316,44 @@ describe("FriendsPage", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Isso mudou. Atualizamos a lista.");
     await waitFor(() => expect(m.callsTo(REQUESTS).length).toBeGreaterThanOrEqual(2));
     expect(within(secao("Pedidos recebidos")).queryByText("bruno_02")).not.toBeInTheDocument();
+  });
+
+  // --- cancelar um pedido enviado ----------------------------------------------------------
+
+  it("Cancelar tira o pedido de Enviados, sem mexer em Recebidos nem em Amigos", async () => {
+    const { m } = await abrir();
+    expect(within(secao("Pedidos enviados")).getByText("diego_04")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar diego_04" }));
+
+    await waitFor(() =>
+      expect(within(secao("Pedidos enviados")).queryByText("diego_04")).not.toBeInTheDocument(),
+    );
+    expect(m.callsTo(cancelRoute("r2"))).toHaveLength(1);
+    expect(m.callsTo(cancelRoute("r2"))[0]!.headers["X-CSRFToken"]).toBe("tok");
+    expect(within(secao("Pedidos recebidos")).getByText("bruno_02")).toBeInTheDocument();
+    expect(m.callsTo(declineRoute("r1"))).toHaveLength(0);
+  });
+
+  it("404 ao cancelar (o pedido já foi respondido) avisa que mudou e recarrega Enviados", async () => {
+    let pedidoExiste = true;
+    const m = mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [FRIENDS]: { status: 200, body: [] },
+      [REQUESTS]: { status: 200, body: [] },
+      [SENT]: () => ({ status: 200, body: pedidoExiste ? [PEDIDO_PARA_DIEGO] : [] }),
+      [BLOCKS]: { status: 200, body: [] },
+      [cancelRoute("r2")]: () => {
+        pedidoExiste = false;
+        return { status: 404 };
+      },
+    });
+    renderApp("/amigos");
+    fireEvent.click(await screen.findByRole("button", { name: "Cancelar diego_04" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Isso mudou. Atualizamos a lista.");
+    await waitFor(() => expect(m.callsTo(SENT).length).toBeGreaterThanOrEqual(2));
+    expect(within(secao("Pedidos enviados")).queryByText("diego_04")).not.toBeInTheDocument();
   });
 
   // --- remover e bloquear (com confirmação) ----------------------------------------------
