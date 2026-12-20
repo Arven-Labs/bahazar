@@ -53,6 +53,14 @@ export const ERRO_JA_PENDENTE = {
   message: "Já existe um pedido pendente entre vocês.",
 };
 export const ERRO_JA_AMIGOS = { code: "already_friends", message: "Vocês já são amigos." };
+export const ERRO_LIMITE_PENDENTES = {
+  code: "pending_limit",
+  message: "Muitos pedidos pendentes. Espere alguém responder.",
+};
+export const ERRO_LIMITE_AMIGOS = {
+  code: "friend_limit",
+  message: "Você atingiu o limite de amigos.",
+};
 
 export const ROOMS = "GET /api/v1/rooms/";
 export const CREATE_ROOM = "POST /api/v1/rooms/";

@@ -7,6 +7,8 @@ import {
   CARLA,
   ERRO_JA_AMIGOS,
   ERRO_JA_PENDENTE,
+  ERRO_LIMITE_AMIGOS,
+  ERRO_LIMITE_PENDENTES,
   ERRO_PEDIDO_INDISPONIVEL,
   EVA,
   FRIENDS,
@@ -203,6 +205,8 @@ describe("FriendsPage", () => {
     [ERRO_PEDIDO_INDISPONIVEL, "Não foi possível enviar o pedido a este jogador."],
     [ERRO_JA_PENDENTE, "Já existe um pedido pendente entre vocês."],
     [ERRO_JA_AMIGOS, "Vocês já são amigos."],
+    [ERRO_LIMITE_PENDENTES, "Muitos pedidos pendentes. Espere alguém responder."],
+    [ERRO_LIMITE_AMIGOS, "Você atingiu o limite de amigos."],
   ])("409 %o mostra a mensagem do código", async (erro, mensagem) => {
     mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },

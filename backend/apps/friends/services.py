@@ -45,6 +45,20 @@ class AlreadyFriends(FriendshipError):
     message = "Vocês já são amigos."
 
 
+class PendingLimit(FriendshipError):
+    """O pedinte já tem `rules.MAX_PENDING_SENT` pedidos enviados sem resposta."""
+
+    code = "pending_limit"
+    message = "Muitos pedidos pendentes. Espere alguém responder."
+
+
+class FriendLimit(FriendshipError):
+    """Quem pede ou quem aceita já tem `rules.MAX_FRIENDS` amigos."""
+
+    code = "friend_limit"
+    message = "Você atingiu o limite de amigos."
+
+
 class NotFound(FriendshipError):
     """O alvo não existe ou o chamador não tem direito sobre ele: a view responde 404."""
 
