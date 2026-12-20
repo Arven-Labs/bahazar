@@ -125,9 +125,7 @@ def _pedido_pendente_para(user: User, friendship_id: uuid.UUID) -> Friendship:
     de uma linha que virou `accepted` ou `blocked` travaria a linha do outro lado antes do 404,
     em laço e sem throttle.
     """
-    previa = Friendship.objects.filter(
-        pk=friendship_id, addressee=user, status=FriendshipStatus.PENDING
-    ).first()
+    previa = Friendship.objects.filter(pk=friendship_id, addressee=user).first()
     if previa is None:
         raise NotFound
     _travar(previa.requester_id, user.pk)
