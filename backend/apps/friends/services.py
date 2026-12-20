@@ -95,14 +95,6 @@ def send_request(requester: User, username: str) -> Friendship:
         raise Unavailable
     with transaction.atomic():
         _travar(requester.pk, alvo.pk)
-        existente = _relacao(requester.pk, alvo.pk)
-        resultado = rules.request_outcome(
-            (existente.status, existente.requester_id == requester.pk) if existente else None
-        )
-        if resultado != rules.CREATE:
-            raise _FALHAS_DO_PEDIDO[resultado]
-        # Os tetos só falam do próprio pedinte e só valem se o pedido seria criado: a relação que
-        # já existe responde como antes. A trava do `User` serializa "contar e criar".
         enviados = Friendship.objects.filter(
             requester=requester, status=FriendshipStatus.PENDING
         ).count()
@@ -110,6 +102,12 @@ def send_request(requester: User, username: str) -> Friendship:
             raise PendingLimit
         if _quantos_amigos(requester) >= rules.MAX_FRIENDS:
             raise FriendLimit
+        existente = _relacao(requester.pk, alvo.pk)
+        resultado = rules.request_outcome(
+            (existente.status, existente.requester_id == requester.pk) if existente else None
+        )
+        if resultado != rules.CREATE:
+            raise _FALHAS_DO_PEDIDO[resultado]
         return Friendship.objects.create(
             requester=requester, addressee=alvo, status=FriendshipStatus.PENDING
         )
