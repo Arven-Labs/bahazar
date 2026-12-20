@@ -103,11 +103,6 @@ def send_request(requester: User, username: str) -> Friendship:
             raise _FALHAS_DO_PEDIDO[resultado]
         # Os tetos só falam do próprio pedinte e só valem se o pedido seria criado: a relação que
         # já existe responde como antes. A trava do `User` serializa "contar e criar".
-        enviados = Friendship.objects.filter(
-            requester=requester, status=FriendshipStatus.PENDING
-        ).count()
-        if enviados >= rules.MAX_PENDING_SENT:
-            raise PendingLimit
         if _quantos_amigos(requester) >= rules.MAX_FRIENDS:
             raise FriendLimit
         return Friendship.objects.create(
