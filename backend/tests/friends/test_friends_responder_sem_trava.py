@@ -154,13 +154,19 @@ def test_bloqueio_entre_a_previa_e_a_trava_vence_a_releitura(
     pedido = pedir(ana, bruno)
     original = services._travar
 
+    atualizadas: list[int] = []
+
     def bloqueia_e_trava(*ids: uuid.UUID) -> None:
-        Friendship.objects.filter(pk=pedido["id"]).update(status=FriendshipStatus.BLOCKED)
+        atualizadas.append(
+            Friendship.objects.filter(pk=pedido["id"]).update(status=FriendshipStatus.BLOCKED)
+        )
         original(*ids)
 
     monkeypatch.setattr(services, "_travar", bloqueia_e_trava)
 
     resposta = logado(bruno).post(url(pedido["id"]))
 
+    # O 404 desfaz a transação do pedido (e o `update` do espião junto): a prova é o 404, que o
+    # código sem o filtro não daria (200 ao aceitar, 204 ao recusar), e o `update` ter pegado 1.
+    assert atualizadas == [1]
     assert resposta.status_code == 404
-    assert _linha(pedido["id"]) == (ana.pk, bruno.pk, FriendshipStatus.BLOCKED)
