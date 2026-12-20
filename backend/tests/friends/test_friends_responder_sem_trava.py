@@ -1,0 +1,120 @@
+"""Aceitar e recusar um pedido que não está pendente leva 404 SEM travar o par.
+
+`_pedido_pendente_para` lê uma prévia sem trava para descobrir o par, trava e RELÊ com
+`status=PENDING`. Se a prévia não filtra o status, quem é destinatário de uma linha que já virou
+`accepted` ou `blocked` (o `block` reescreve a mesma pk) trava a linha do outro lado antes do 404,
+em laço e sem throttle. Mesma garantia que o `cancel_request` já tem (`test_friends_cancelar.py`).
+"""
+
+import uuid
+from collections.abc import Callable
+from typing import Any
+
+import pytest
+
+from apps.friends import services
+
+from .conftest import aceitar_url, bloqueio_url, logado, pedir, recusar_url
+
+pytestmark = pytest.mark.django_db
+
+ACOES: list[tuple[str, Callable[[str], str], int]] = [
+    ("aceitar", aceitar_url, 200),
+    ("recusar", recusar_url, 204),
+]
+
+
+def _espiar_travas(monkeypatch: pytest.MonkeyPatch) -> list[tuple[uuid.UUID, ...]]:
+    """Troca `services._travar` por um espião que registra os ids e chama o original."""
+    chamadas: list[tuple[uuid.UUID, ...]] = []
+    original = services._travar
+
+    def espia(*ids: uuid.UUID) -> None:
+        chamadas.append(ids)
+        original(*ids)
+
+    monkeypatch.setattr(services, "_travar", espia)
+    return chamadas
+
+
+@pytest.mark.parametrize(("nome", "url", "sucesso"), ACOES, ids=[a[0] for a in ACOES])
+def test_responder_um_pedido_pendente_trava_o_par_uma_vez(
+    nome: str,
+    url: Callable[[str], str],
+    sucesso: int,
+    ana: Any,
+    bruno: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Controle: o caminho que dá certo continua travando o par (requerente, destinatário)."""
+    pedido = pedir(ana, bruno)
+    chamadas = _espiar_travas(monkeypatch)
+
+    resposta = logado(bruno).post(url(pedido["id"]))
+
+    assert resposta.status_code == sucesso
+    assert chamadas == [(ana.pk, bruno.pk)]
+
+
+def _id_inexistente(ana: Any, bruno: Any, carla: Any) -> tuple[Any, str]:
+    return bruno, str(uuid.uuid4())
+
+
+def _pedido_que_eu_mesmo_enviei(ana: Any, bruno: Any, carla: Any) -> tuple[Any, str]:
+    return ana, pedir(ana, bruno)["id"]
+
+
+def _pedido_de_outros_como_terceiro(ana: Any, bruno: Any, carla: Any) -> tuple[Any, str]:
+    return carla, pedir(ana, bruno)["id"]
+
+
+def _pedido_ja_aceito(ana: Any, bruno: Any, carla: Any) -> tuple[Any, str]:
+    pedido = pedir(ana, bruno)
+    assert logado(bruno).post(aceitar_url(pedido["id"])).status_code == 200
+    return bruno, pedido["id"]
+
+
+def _linha_que_o_remetente_bloqueou(ana: Any, bruno: Any, carla: Any) -> tuple[Any, str]:
+    """`block` reescreve a mesma pk (`requester=ana`, `blocked`); o bruno segue destinatário."""
+    pedido = pedir(ana, bruno)
+    assert logado(ana).post(bloqueio_url(bruno.username)).status_code == 204
+    return bruno, pedido["id"]
+
+
+def _linha_que_o_destinatario_bloqueou(ana: Any, bruno: Any, carla: Any) -> tuple[Any, str]:
+    """`block` reescreve a linha com `requester=bruno`; a ana vira a destinatária de um bloqueio."""
+    pedido = pedir(ana, bruno)
+    assert logado(bruno).post(bloqueio_url(ana.username)).status_code == 204
+    return ana, pedido["id"]
+
+
+@pytest.mark.parametrize(("nome", "url", "sucesso"), ACOES, ids=[a[0] for a in ACOES])
+@pytest.mark.parametrize(
+    "montar",
+    [
+        _id_inexistente,
+        _pedido_que_eu_mesmo_enviei,
+        _pedido_de_outros_como_terceiro,
+        _pedido_ja_aceito,
+        _linha_que_o_remetente_bloqueou,
+        _linha_que_o_destinatario_bloqueou,
+    ],
+)
+def test_sem_pedido_pendente_para_mim_responder_da_404_sem_travar_ninguem(
+    nome: str,
+    url: Callable[[str], str],
+    sucesso: int,
+    montar: Callable[[Any, Any, Any], tuple[Any, str]],
+    ana: Any,
+    bruno: Any,
+    carla: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Sem trava, aceitar/recusar não é um jeito de segurar a linha do outro lado em laço."""
+    quem, pedido_id = montar(ana, bruno, carla)
+    chamadas = _espiar_travas(monkeypatch)
+
+    resposta = logado(quem).post(url(pedido_id))
+
+    assert resposta.status_code == 404
+    assert chamadas == []
