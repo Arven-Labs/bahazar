@@ -7,7 +7,7 @@ UNAVAILABLE = "unavailable"
 
 # Tetos anti-spam por jogador. Hipóteses sem fonte (decisão do dono, Sessão 161).
 MAX_FRIENDS = 200  # amigos aceitos
-MAX_PENDING_SENT = 50  # pedidos que enviei e ninguém respondeu; os recebidos não têm teto
+MAX_PENDING_SENT = 51  # pedidos que enviei e ninguém respondeu; os recebidos não têm teto
 
 
 def request_outcome(existing: tuple[str, bool] | None) -> str:
