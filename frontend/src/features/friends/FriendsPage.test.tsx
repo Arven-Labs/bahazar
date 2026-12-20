@@ -36,7 +36,9 @@ beforeEach(() => {
 });
 
 /** Servidor simulado com estado: cada ação muda as listas que as próximas leituras devolvem. */
-function simular(opcoes: { esperaDoAceite?: Promise<unknown> } = {}) {
+function simular(
+  opcoes: { esperaDoAceite?: Promise<unknown>; esperaDoCancelar?: Promise<unknown> } = {},
+) {
   let amigos: unknown[] = [CARLA];
   let recebidos: unknown[] = [PEDIDO_DO_BRUNO];
   let enviados: unknown[] = [PEDIDO_PARA_DIEGO];
@@ -72,7 +74,7 @@ function simular(opcoes: { esperaDoAceite?: Promise<unknown> } = {}) {
     },
     [cancelRoute("r2")]: () => {
       enviados = [];
-      return { status: 204 };
+      return { status: 204, wait: opcoes.esperaDoCancelar };
     },
     [removeRoute("carla_03")]: () => {
       amigos = amigos.filter((a) => (a as { username: string }).username !== "carla_03");
@@ -332,19 +334,49 @@ describe("FriendsPage", () => {
     expect(m.callsTo(cancelRoute("r2"))).toHaveLength(1);
     expect(m.callsTo(cancelRoute("r2"))[0]!.headers["X-CSRFToken"]).toBe("tok");
     expect(within(secao("Pedidos recebidos")).getByText("bruno_02")).toBeInTheDocument();
+    expect(within(secao("Seus amigos")).getByText("carla_03")).toBeInTheDocument();
+    expect(within(secao("Seus amigos")).queryByText("diego_04")).not.toBeInTheDocument();
     expect(m.callsTo(declineRoute("r1"))).toHaveLength(0);
+    expect(m.callsTo(removeRoute("carla_03"))).toHaveLength(0);
   });
 
-  it("404 ao cancelar (o pedido já foi respondido) avisa que mudou e recarrega Enviados", async () => {
-    let pedidoExiste = true;
+  it("enquanto o cancelamento está pendente os botões ficam desabilitados e o clique extra não envia outro POST", async () => {
+    let liberar: () => void = () => {};
+    const espera = new Promise<void>((resolve) => {
+      liberar = resolve;
+    });
+    const m = simular({ esperaDoCancelar: espera });
+    renderApp("/amigos");
+    const cancelar = await screen.findByRole("button", { name: "Cancelar diego_04" });
+
+    fireEvent.click(cancelar);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Cancelar diego_04" })).toBeDisabled(),
+    );
+    expect(screen.getByRole("button", { name: "Aceitar bruno_02" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar diego_04" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar diego_04" }));
+
+    liberar();
+    await waitFor(() =>
+      expect(within(secao("Pedidos enviados")).queryByText("diego_04")).not.toBeInTheDocument(),
+    );
+    expect(m.callsTo(cancelRoute("r2"))).toHaveLength(1);
+  });
+
+  it("404 ao cancelar porque o destinatário já aceitou avisa que mudou e mostra o amigo novo", async () => {
+    let aceitou = false;
     const m = mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
-      [FRIENDS]: { status: 200, body: [] },
+      [FRIENDS]: () => ({
+        status: 200,
+        body: aceitou ? [{ username: "diego_04", avatar: "default" }] : [],
+      }),
       [REQUESTS]: { status: 200, body: [] },
-      [SENT]: () => ({ status: 200, body: pedidoExiste ? [PEDIDO_PARA_DIEGO] : [] }),
+      [SENT]: () => ({ status: 200, body: aceitou ? [] : [PEDIDO_PARA_DIEGO] }),
       [BLOCKS]: { status: 200, body: [] },
       [cancelRoute("r2")]: () => {
-        pedidoExiste = false;
+        aceitou = true;
         return { status: 404 };
       },
     });
@@ -354,6 +386,7 @@ describe("FriendsPage", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Isso mudou. Atualizamos a lista.");
     await waitFor(() => expect(m.callsTo(SENT).length).toBeGreaterThanOrEqual(2));
     expect(within(secao("Pedidos enviados")).queryByText("diego_04")).not.toBeInTheDocument();
+    expect(await within(secao("Seus amigos")).findByText("diego_04")).toBeInTheDocument();
   });
 
   // --- remover e bloquear (com confirmação) ----------------------------------------------

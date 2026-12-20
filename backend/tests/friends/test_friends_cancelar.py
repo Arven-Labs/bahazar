@@ -2,8 +2,11 @@
 
 Só o remetente cancela, e só enquanto o pedido está `pending`: a releitura sob a trava do par
 filtra por remetente e por status, então um pedido que virou `accepted` ou uma linha `blocked`
-nunca é apagada por aqui. Como `decline`, não tem throttle próprio: id inexistente ou alheio dá 404
-antes de qualquer trava, e quem cria os pedidos já é limitado (10/min, teto de 50).
+nunca é apagada por aqui. Não tem throttle próprio, e o que o sustenta é que o 404 sai ANTES da
+trava para todo caso em que o chamador não tem um pedido pendente seu (id inexistente, alheio, ou
+linha própria que já virou `accepted` ou `blocked`): só quem tem um pedido pendente trava o par, e
+cada pedido é gasto pelo cancelar, depois de um envio limitado a 10/min e ao teto de 50. Os testes
+com o espião de `_travar` fixam essa garantia; o vizinho `accept`/`decline` não a tem.
 """
 
 import threading
@@ -137,6 +140,94 @@ def test_cancelar_exige_login(ana: Any, bruno: Any) -> None:
 
     assert resposta.status_code in (401, 403)
     assert _status(pedido["id"]) == FriendshipStatus.PENDING
+
+
+# --- a trava do par: só quem tem um pedido PENDENTE seu chega nela ---------------------------
+
+
+def _espiar_travas(monkeypatch: pytest.MonkeyPatch) -> list[tuple[uuid.UUID, ...]]:
+    """Troca `services._travar` por um espião que registra os ids e chama o original."""
+    chamadas: list[tuple[uuid.UUID, ...]] = []
+    original = services._travar
+
+    def espia(*ids: uuid.UUID) -> None:
+        chamadas.append(ids)
+        original(*ids)
+
+    monkeypatch.setattr(services, "_travar", espia)
+    return chamadas
+
+
+def test_cancelar_um_pedido_pendente_proprio_trava_o_par_uma_vez(
+    ana: Any, bruno: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pedido = pedir(ana, bruno)
+    chamadas = _espiar_travas(monkeypatch)
+
+    resposta = logado(ana).post(cancelar_url(pedido["id"]))
+
+    assert resposta.status_code == 204
+    assert chamadas == [(ana.pk, bruno.pk)]
+
+
+def _id_inexistente(ana: Any, bruno: Any, carla: Any) -> tuple[Any, str]:
+    return ana, str(uuid.uuid4())
+
+
+def _pedido_do_outro_como_destinatario(ana: Any, bruno: Any, carla: Any) -> tuple[Any, str]:
+    return bruno, pedir(ana, bruno)["id"]
+
+
+def _pedido_do_outro_como_terceiro(ana: Any, bruno: Any, carla: Any) -> tuple[Any, str]:
+    return carla, pedir(ana, bruno)["id"]
+
+
+def _proprio_pedido_ja_aceito(ana: Any, bruno: Any, carla: Any) -> tuple[Any, str]:
+    pedido = pedir(ana, bruno)
+    assert logado(bruno).post(aceitar_url(pedido["id"])).status_code == 200
+    return ana, pedido["id"]
+
+
+def _proprio_pedido_que_virou_meu_bloqueio(ana: Any, bruno: Any, carla: Any) -> tuple[Any, str]:
+    """A mesma linha (mesma pk) é reescrita por `block` com `requester=ana`, `blocked`."""
+    pedido = pedir(ana, bruno)
+    assert logado(ana).post(bloqueio_url(bruno.username)).status_code == 204
+    linha = Friendship.objects.get(pk=pedido["id"])
+    assert (linha.requester_id, linha.status) == (ana.pk, FriendshipStatus.BLOCKED)
+    return ana, pedido["id"]
+
+
+def _pedido_que_o_destinatario_bloqueou(ana: Any, bruno: Any, carla: Any) -> tuple[Any, str]:
+    """`block` reescreve a linha com `requester=bruno`: para a ana ela já não é dela."""
+    pedido = pedir(ana, bruno)
+    assert logado(bruno).post(bloqueio_url(ana.username)).status_code == 204
+    linha = Friendship.objects.get(pk=pedido["id"])
+    assert (linha.requester_id, linha.status) == (bruno.pk, FriendshipStatus.BLOCKED)
+    return ana, pedido["id"]
+
+
+@pytest.mark.parametrize(
+    "montar",
+    [
+        _id_inexistente,
+        _pedido_do_outro_como_destinatario,
+        _pedido_do_outro_como_terceiro,
+        _proprio_pedido_ja_aceito,
+        _proprio_pedido_que_virou_meu_bloqueio,
+        _pedido_que_o_destinatario_bloqueou,
+    ],
+)
+def test_sem_pedido_pendente_proprio_o_cancelar_da_404_sem_travar_ninguem(
+    montar: Any, ana: Any, bruno: Any, carla: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Sem trava, o cancelar não é um jeito de segurar a linha do alvo em laço e sem limite."""
+    quem, pedido_id = montar(ana, bruno, carla)
+    chamadas = _espiar_travas(monkeypatch)
+
+    resposta = logado(quem).post(cancelar_url(pedido_id))
+
+    assert resposta.status_code == 404
+    assert chamadas == []
 
 
 @pytest.mark.django_db(transaction=True)
