@@ -105,8 +105,6 @@ def send_request(requester: User, username: str) -> Friendship:
         # já existe responde como antes. A trava do `User` serializa "contar e criar". O teto de
         # amigos vem primeiro: com os dois estourados, esperar uma resposta não adianta (aceitar
         # também recusa quando o pedinte está no teto).
-        if _quantos_amigos(requester) >= rules.MAX_FRIENDS:
-            raise FriendLimit
         enviados = Friendship.objects.filter(
             requester=requester, status=FriendshipStatus.PENDING
         ).count()
