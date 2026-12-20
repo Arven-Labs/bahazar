@@ -5,8 +5,12 @@ filtra por remetente e por status, então um pedido que virou `accepted` ou uma 
 nunca é apagada por aqui. Não tem throttle próprio, e o que o sustenta é que o 404 sai ANTES da
 trava para todo caso em que o chamador não tem um pedido pendente seu (id inexistente, alheio, ou
 linha própria que já virou `accepted` ou `blocked`): só quem tem um pedido pendente trava o par, e
-cada pedido é gasto pelo cancelar, depois de um envio limitado a 10/min e ao teto de 50. Os testes
-com o espião de `_travar` fixam essa garantia; o vizinho `accept`/`decline` não a tem.
+em série cada pedido é gasto pelo cancelar, depois de um envio limitado a 10/min e ao teto de 50.
+Limite aceito, sem teste: uma rajada simultânea com o MESMO id passa pela prévia N vezes antes do
+primeiro `delete` e trava o par N vezes (N limitado pela concorrência); os N-1 seguintes levam
+404. Os testes com o espião de `_travar` fixam a garantia em série; o vizinho `accept`/`decline`
+não a tem. No caso `_pedido_que_o_destinatario_bloqueou` a linha é protegida pelos DOIS filtros
+da prévia (remetente e status): só cai se os dois saírem juntos.
 """
 
 import threading
