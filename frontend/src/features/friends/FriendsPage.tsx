@@ -152,7 +152,6 @@ export default function FriendsPage() {
               <Button
                 variant="outline"
                 size="sm"
-                disabled={ocupado}
                 aria-label={`Cancelar ${pedido.addressee}`}
                 onClick={() => cancelar.mutate(pedido.id)}
               >
