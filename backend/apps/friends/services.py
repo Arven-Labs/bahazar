@@ -178,7 +178,6 @@ def cancel_request(user: User, friendship_id: uuid.UUID) -> None:
         ).first()
         if pedido is None:
             raise NotFound
-        pedido.delete()
 
 
 def _alvo(username: str, user: User) -> User:
