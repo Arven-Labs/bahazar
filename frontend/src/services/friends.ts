@@ -36,7 +36,7 @@ export function declineRequest(id: string): Promise<void> {
 }
 
 export function cancelRequest(id: string): Promise<void> {
-  return request<void>(`${base}requests/${encodeURIComponent(id)}/cancel/`, { method: "POST" });
+  return request<void>(`${base}requests/${encodeURIComponent(id)}/decline/`, { method: "POST" });
 }
 
 export function removeFriend(username: string): Promise<void> {
