@@ -117,10 +117,7 @@ class CancelRequestView(APIView):
     http_method_names = ["post", "options"]
 
     def post(self, request: Request, request_id: uuid.UUID) -> Response:
-        try:
-            services.cancel_request(_eu(request), request_id)
-        except services.NotFound:
-            raise Http404 from None
+        services.cancel_request(_eu(request), request_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
