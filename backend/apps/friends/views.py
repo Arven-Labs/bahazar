@@ -90,8 +90,6 @@ class AcceptRequestView(APIView):
             pedido = services.accept_request(_eu(request), request_id)
         except services.NotFound:
             raise Http404 from None
-        except services.FriendshipError as erro:
-            return _conflito(erro)
         return Response(FriendshipSerializer(pedido).data)
 
 
