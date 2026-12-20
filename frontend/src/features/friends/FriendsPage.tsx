@@ -89,7 +89,7 @@ export default function FriendsPage() {
   const desbloquear = useAcao(unblockUser, [BLOCKED_KEY], setAviso);
 
   // Um clique por vez: enquanto qualquer ação corre, todos os botões de ação ficam travados.
-  const ocupado = [aceitar, recusar, cancelar, remover, bloquear, desbloquear].some(
+  const ocupado = [aceitar, recusar, remover, bloquear, desbloquear].some(
     (a) => a.isPending,
   );
   const falhouAoCarregar = [amigos, recebidos, enviados, bloqueados].some((q) => q.isError);
