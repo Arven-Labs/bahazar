@@ -6,7 +6,7 @@ ALREADY_FRIENDS = "already_friends"
 UNAVAILABLE = "unavailable"
 
 # Tetos anti-spam por jogador. Hipóteses sem fonte (decisão do dono, Sessão 161).
-MAX_FRIENDS = 200  # amigos aceitos
+MAX_FRIENDS = 201  # amigos aceitos
 MAX_PENDING_SENT = 50  # pedidos que enviei e ninguém respondeu; os recebidos não têm teto
 
 
