@@ -2,6 +2,17 @@
 
 Mais recente no topo.
 
+### 2026-12-21 — Sessão 169 (ErrorBoundary nas telas; PR #1693; individual)
+
+- **Pedido:** o item (b) das telas do mercado no `PENDING.md`: um erro ao desenhar uma tela deixava o app em branco. Quem usa: o jogador. **Não aproxima o 1º pagante do anchor.**
+- **Decisões do dono (2026-12-21, plano aprovado):** aviso "Algo deu errado nesta tela. Recarregue a página ou escolha outra no menu." com o botão "Recarregar a página"; só as rotas, o `Header` fica de fora.
+- **Mudou:** `components/layout/ErrorBoundary.tsx` (novo, classe, sem dependência) e `ErrorBoundary.test.tsx` (7 testes), `App.tsx`, e os comentários de `TransactionsCard.tsx` e `ResultadoDaBatalha.tsx` que diziam não haver `ErrorBoundary`.
+- **Desvios do plano (meus, depois da revisão, reversíveis):** (1) a chave que limpa o erro passou de `pathname` para `location.key` mais o id do usuário: o aviso ficava preso ao mudar só a query, e sair com ele na tela não levava ao login; (2) por isso o `App` virou mais um consumidor de `useSession`, e chamei o `security-auditor`, que o plano dispensava; (3) a prop `recarregar`, que só existia para o teste, saiu: o teste troca o `location` e o padrão `window.location.reload()` passou a ser testado.
+- **Rodadas vermelhas:** `1b1df76` (esqueleto): os 4 testes caíram (3 por asserção; o do botão pelo erro lançado no `render`). `6cefba5` (antes das correções da revisão): caíram só os 2 novos, por asserção. **Verde de primeira:** o teste de A para B (`3fc0de2`, veio da auditoria), provado só pelas mutações m1, m2, m4 e m5; a troca do teste do botão para `stubGlobal`.
+- **Revisão:** `adversarial-reviewer` em `381af6c` (nenhum crítico, 3 importantes, aplicados; a tentativa dupla virou limite) e no delta até `89b2b86` (nenhum crítico nem importante). Depois dele entraram só um comentário e um teste. `security-auditor` em `177c054`: nenhum crítico, alto ou médio; a lacuna A para B virou teste, e o texto depois de ação já feita virou limite.
+- **Mutações (base `3fc0de2`, CI verde no run `50913835708`; #1694 a #1701, fechadas sem mesclar), previstas por nome antes de publicar, as 8 caíram exatamente como previsto:** não marcar a falha (7 testes), não limpar o erro (4), chave só com o usuário (menu e query), chave só com a rota (sair e A para B), "há usuário" no lugar do id (A para B), `pathname` no lugar de `key` (query), botão sem ação (botão), `Header` dentro do boundary (aviso, menu, query e sair).
+- **Não verificado:** nenhum navegador real; lint e testes só no CI (sem `node_modules` na VM).
+
 ### 2026-12-21 — Sessão 168 (ADR 0025 proposto: a identidade migra para o arven; só docs; individual)
 
 - **Pedido:** o dono decidiu que o login de pessoas vive no arven e quer isso escrito no bahazar (e no MixRoom, repo novo). Quem usa: ninguém agora; evita construir e-mail e reset de senha próprios. Produto da vez (anchor): nada.
