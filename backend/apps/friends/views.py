@@ -123,6 +123,8 @@ class CancelRequestView(APIView):
     remetente, e um pedido que já não está pendente (aceito, bloqueado), recebem 404."""
 
     permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "friend_accept"
     http_method_names = ["post", "options"]
 
     def post(self, request: Request, request_id: uuid.UUID) -> Response:
