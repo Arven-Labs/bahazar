@@ -34,7 +34,7 @@ export default class ErrorBoundary extends Component<Props, { falhou: boolean }>
         <p role="alert" className="text-sm text-primary">
           Algo deu errado nesta tela. Recarregue a página ou escolha outra no menu.
         </p>
-        <Button onClick={() => window.location.reload()}>Recarregar a página</Button>
+        <Button onClick={() => undefined}>Recarregar a página</Button>
       </main>
     );
   }
