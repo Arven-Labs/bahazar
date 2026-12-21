@@ -2,6 +2,16 @@
 
 Mais recente no topo.
 
+### 2026-12-20 — Sessão 164 (instabilidade do teste de rajada medida e corrigida; medição #1668; individual)
+
+- **Pedido:** o item (d) do `PENDING.md:50`: `test_rajada_simultanea_aceita_exatamente_o_limite` caiu em 2 PRs de mutação que não o tocam. Quem usa: ninguém; manutenção de teste. **Não aproxima o 1º pagante do anchor.**
+- **Leitura antes de planejar:** a tentativa 1 dos runs `50635389754` (#1627) e `50650685541` (#1653) mostra `aceitas=9` e `aceitas=8` (limite 10, n=40): sempre ABAIXO do limite. O item dizia "limite igual a N", o que estava errado.
+- **Medição (#1668, rascunho "NÃO MESCLAR", fechado; run `50706315186`, `headSha d2dd126`; Postgres 17 do CI, `DatabaseCache`, 90 s por combinação, `case_open`, `market_listing_buy`, `trade_create`):** 0 rodadas acima do limite em 834; n=20: 0 perdas em 481 rodadas; n=40: 1 em 267 (`case_open`, `aceitas=2`); maior duração de pedido 2,29 s (`TRAVA_ESPERA` = 1 s). O teste original caiu no mesmo run (`case_open-40`, `aceitas=4`). O job `Python` ficou vermelho de propósito (`pytest.fail` com a tabela). Ruff e mypy (345 arquivos) rodaram limpos na VM antes do push.
+- **Hipóteses do plano:** H1 confirmada em parte (só n=40 perde); H2 confirmada; **H3 só em parte**: 429 por espera ocorre às centenas sem perda (quem esperava quando a cota encheu), e a tabela soma por combinação, então não liga a rodada com perda a um pedido preso. Causa **provável**, não provada.
+- **Escolha do dono (2026-12-20, "siga a recomendação" sobre as opções A, B e C):** opção A. O n=40 exige `aceitas <= limite` e `aceitas + 429 == n`; o n=20 segue exato. **Mudou:** `tests/core/test_throttling_trava.py` (docstring e condição), `PENDING.md:50 (d)` e este registro.
+- **Rodada vermelha:** não há (afrouxa um teste, não o endurece). **Perda assumida:** o n=40 deixa de provar "ninguém é barrado sem motivo"; só o n=20 e o teste em sequência provam isso.
+- **Não verificado:** a mutação que prova que o n=40 ainda pega o furo do teto (ver o registro da rodada de mutação, se houver); produção (o runner do CI não é produção, e não medi se a rajada de 40 do mesmo jogador existe lá).
+
 ### 2026-12-20 — Sessão 163 (aceitar e recusar não travam o par se o pedido não está pendente; PR #1663; individual)
 
 - **Pedido:** o item (a) do `PENDING.md:50` (achado da Sessão 162): `_pedido_pendente_para` lia a prévia só com `addressee=user`, então o destinatário de uma linha já `accepted` ou `blocked` travava a linha do outro lado antes do 404, em laço e sem throttle (premissa lida em `friends/services.py:126` antes de planejar). Quem usa: ninguém vê mudança; endurecimento anti-abuso. **Não aproxima o 1º pagante do anchor.**
