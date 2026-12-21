@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { ApiError } from "../../services/http";
+import { tentarDeNovo } from "../../lib/retry";
 import { getInventory, type InventoryQuery } from "../../services/inventory";
 import { fetchFacets, type CatalogFacets } from "../../services/skins";
 import { FACETS_KEY } from "../../features/skins/useSkins";
@@ -23,10 +23,6 @@ export const inventoryKey = (username: string | undefined, query: InventoryQuery
  */
 export const usernameImpossivel = (username: string | undefined) =>
   username === "." || username === "..";
-
-/** 4xx (filtro inválido, sem permissão, página inexistente) não muda ao tentar de novo. */
-const tentarDeNovo = (tentativas: number, erro: Error) =>
-  !(erro instanceof ApiError && erro.status >= 400 && erro.status < 500) && tentativas < 3;
 
 /**
  * Uma página do inventário (o meu ou o de um amigo) com os filtros dados, em cache.
