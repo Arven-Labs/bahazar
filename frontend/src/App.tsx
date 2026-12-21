@@ -24,8 +24,9 @@ import WalletPage from "./features/wallet/WalletPage";
 
 export default function App() {
   // `key` e não `pathname`: mudar só a query (página, filtro) ou clicar no link da própria rota
-  // também tem de tirar o aviso. O usuário entra na chave porque, com o aviso na tela, o
-  // `RequireAuth` está desmontado: sem isto, sair não levaria ao login.
+  // também tenta desenhar a tela de novo (com o dado ruim em cache, o aviso volta). O usuário entra
+  // na chave porque, com o aviso na tela, o `RequireAuth` está desmontado: sem isto, sair não
+  // levaria ao login.
   const { key } = useLocation();
   const { user } = useSession();
 
