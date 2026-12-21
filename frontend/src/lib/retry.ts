@@ -9,5 +9,5 @@ import { ApiError } from "../services/http";
  * `retry` (ver `lib/queryClient.ts`).
  */
 export function tentarDeNovo(tentativas: number, erro: Error): boolean {
-  return !(erro instanceof ApiError && erro.status >= 400 && erro.status < 500) && tentativas < 3;
+  return !(erro instanceof ApiError && erro.status >= 400 && erro.status < 500) && tentativas < 4;
 }
