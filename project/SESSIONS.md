@@ -4,7 +4,7 @@ Mais recente no topo.
 
 ### 2026-12-21 — Sessão 168 (ADR 0025 proposto: a identidade migra para o arven; só docs; individual)
 
-- **Pedido:** o dono decidiu que toda autenticação vive no arven e quer isso escrito no bahazar (e no MixRoom, repo novo). Quem usa: ninguém agora; evita construir e-mail e reset de senha próprios. Produto da vez (anchor): nada.
+- **Pedido:** o dono decidiu que o login de pessoas vive no arven e quer isso escrito no bahazar (e no MixRoom, repo novo). Quem usa: ninguém agora; evita construir e-mail e reset de senha próprios. Produto da vez (anchor): nada.
 - **Feito:** `project/adr/0025-identidade-migra-para-o-arven.md` (proposto), nota no ADR 0008, seção "Login" no `OVERVIEW.md` e um item em "Bloqueios de deploy" no `PENDING.md` que suspende os itens de auth sem removê-los. Nenhum código.
 - **Aberto, seu:** o `username` fica como perfil do bahazar ou vem do arven; quando migrar (depende do P-10 do arven, aberto).
 - **Não verificado:** nada executado; o arven#67 (ADR 0012) é rascunho e pode mudar.
