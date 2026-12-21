@@ -2,6 +2,16 @@
 
 Mais recente no topo.
 
+### 2026-12-21 — Sessão 165 (o cancelar espera a trava do par e relê o pedido; PR #1671; individual)
+
+- **Pedido:** item (c) do `PENDING.md:50`: a trava do par no cancelar só tinha o espião de `_travar` e o teste de 2 threads; faltava prova determinística de que ele ESPERA a trava. Premissas lidas antes: `_disputar` (`tests/trades/test_trades_concurrency.py:155`, importado por 9 módulos) e `cancel_request` (`friends/services.py:162`). Quem usa: ninguém; **não aproxima o 1º pagante do anchor.**
+- **Mudou:** `tests/friends/test_friends_cancelar_trava.py` (novo, 3 testes: a vizinha segura só a linha de quem envia ou só a do destinatário, e o cancelar tem de entrar na fila por `pg_locks`; e a vizinha aceita, por `UPDATE`, dentro da transação que segura a trava, e o cancelar relê e dá `NotFound` sem apagar a amizade) e `PENDING.md:50 (c)`. Nenhuma linha de produção.
+- **Rodada vermelha:** não há (teste de caracterização, verde de primeira em `55ea9d6`, run `50715285453`, 3 testes). A prova é a tabela de mutações.
+- **Revisão (`adversarial-reviewer` sobre `55ea9d6`, relatório literal no scratchpad): nenhum crítico; 1 importante e 5 sugestões.** Aplicado em `a094357`: o comentário de por que o aceite fica no `depois` (no `trava` seria falso verde), a premissa `pegou == 1`, o nome do teste, o docstring (o modo `FOR UPDATE` não é fixado). **Importante (M7), decisão do dono (2026-12-20, "Escrever como limite"):** se o `transaction.atomic()` cobrisse só a prévia e o `_travar`, nenhum dos 3 testes cairia; fica no `PENDING.md:50 (c)` e no docstring, sem 4º teste. Não aplicado: reler sem `requester=user` (equivalente por leitura, não provado).
+- **Mutações (base `a094357`, CI verde em `50717794407`; #1672 a #1677, fechadas sem mesclar), previstas por nome antes de publicar, as 6 caíram nos testes novos previstos:** M1 sem `_travar`: os 3 novos; M2 `_travar(user, user)`: só `[destinatario]`; M3 `_travar(addressee, addressee)`: só `[quem_envia]`; M4 `pedido = previa`: só o do aceite; M5 releitura sem `status`: só o do aceite; M6 releitura antes da trava: só o do aceite. **Não previstos, também caíram (testes antigos de `test_friends_cancelar.py`):** M1 `test_aceitar_e_cancelar_ao_mesmo_tempo_deixam_um_estado_coerente` e `test_cancelar_um_pedido_pendente_proprio_trava_o_par_uma_vez`; M2 e M3 o `..._trava_o_par_uma_vez`; M6 o `test_aceitar_e_cancelar_...`. Patches gerados por cópia no scratchpad (`git apply --check` e ruff ok antes de publicar).
+- **Verificado:** ruff e mypy do projeto inteiro (345 arquivos) na VM antes de cada push.
+- **Não verificado:** M7 (acima); que o `accept_request` real, e não um `UPDATE`, seja o que corre contra o cancelar; a versão do Postgres do CI contra a tabela de conflitos de trava (lida na doc, não na fonte); o teste não prova o modo `FOR UPDATE` do serviço.
+
 ### 2026-12-20 — Sessão 164 (instabilidade do teste de rajada medida e corrigida; medição #1668; individual)
 
 - **Pedido:** o item (d) do `PENDING.md:50`: `test_rajada_simultanea_aceita_exatamente_o_limite` caiu em 2 PRs de mutação que não o tocam. Quem usa: ninguém; manutenção de teste. **Não aproxima o 1º pagante do anchor.**
