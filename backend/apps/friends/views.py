@@ -80,9 +80,16 @@ class SentRequestsView(APIView):
 
 
 class AcceptRequestView(APIView):
-    """Aceita um pedido recebido. Quem não é o destinatário recebe 404."""
+    """Aceita um pedido recebido. Quem não é o destinatário recebe 404.
+
+    Tem escopo próprio: com o teto de amigos estourado o aceite trava o par e levanta
+    `FriendLimit` com o pedido ainda pendente, e repetir o POST seria um laço sem limite de
+    taxa. Recusar e cancelar apagam a linha, então não precisam dele.
+    """
 
     permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "friend_accept"
     http_method_names = ["post", "options"]
 
     def post(self, request: Request, request_id: uuid.UUID) -> Response:
