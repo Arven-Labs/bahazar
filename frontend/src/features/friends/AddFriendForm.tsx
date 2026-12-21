@@ -29,8 +29,11 @@ export default function AddFriendForm() {
 
   // O alerta do teto de pedidos pendentes fica falso quando a lista de Enviados encolhe (o jogador
   // cancelou um pedido, ou o destinatário respondeu): some então, e só ele. Compara com o tamanho
-  // da leitura anterior, não com o do momento do erro: a releitura que o próprio envio com erro
-  // dispara pode crescer (cache velho) e não pode apagar o alerta que acabou de aparecer.
+  // da leitura anterior, não com o do momento do erro: uma releitura pode fazer a lista CRESCER
+  // com o alerta já na tela (um pedido novo vindo de fora, ou o envio com erro cuja releitura
+  // falhou e que depois foi relida), e só uma queda depois disso mostra que abriu uma vaga. A lista
+  // só é relida quando a tela a relê (cancelar, bloquear, foco da janela): sem polling, um
+  // destinatário que responde de fora não apaga o alerta até a próxima leitura.
   const enviados = useSentRequests();
   const tamanho = enviados.data?.length;
   const tamanhoAnterior = useRef(tamanho);

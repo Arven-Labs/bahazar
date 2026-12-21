@@ -79,7 +79,7 @@ function simular(
       return { status: 204 };
     },
     [cancelRoute("r2")]: () => {
-      enviados = [];
+      enviados = enviados.filter((p) => (p as { id: string }).id !== "r2");
       return { status: 204, wait: opcoes.esperaDoCancelar };
     },
     [removeRoute("carla_03")]: () => {
@@ -101,6 +101,10 @@ function simular(
   return Object.assign(m, {
     esvaziarEnviados: () => {
       enviados = [];
+    },
+    // Um pedido novo vindo de fora (outra aba): a próxima leitura de Enviados já o traz.
+    acrescentarEnviado: () => {
+      enviados = [...enviados, { ...PEDIDO_PARA_DIEGO, id: "r8", addressee: "gil_08" }];
     },
   });
 }
@@ -303,16 +307,36 @@ describe("FriendsPage", () => {
   });
 
   it("o alerta do teto continua quando a lista de Enviados é relida sem mudar", async () => {
-    // O envio com erro também relê Enviados; a lista volta igual e o alerta que acabou de
-    // aparecer não pode sumir (uma lista velha no cache pode ter menos itens que a do servidor).
     const { m, client } = await abrir({ erroAoEnviar: ERRO_LIMITE_PENDENTES });
-    const leituras = m.callsTo(SENT).length;
     await enviarPedido("alguem_07");
     expect(await screen.findByText(TETO)).toBeInTheDocument(); // premissa: o alerta existe
-    await waitFor(() => expect(m.callsTo(SENT).length).toBeGreaterThan(leituras)); // premissa: reli
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    const leituras = m.callsTo(SENT).length;
+
+    await client.invalidateQueries({ queryKey: SENT_KEY });
+
+    expect(m.callsTo(SENT).length).toBeGreaterThan(leituras); // premissa: reli com o alerta na tela
+    expect(screen.getByText(TETO)).toBeInTheDocument();
+  });
+
+  it("o alerta do teto continua se a lista CRESCE e some só quando depois ela encolhe", async () => {
+    // Base da comparação = a leitura anterior, não o tamanho do momento do erro: com a lista em 2
+    // (cresceu com o alerta na tela), cancelar um leva a 1, que ainda é menor que 2 e abre vaga.
+    const { m, client } = await abrir({ erroAoEnviar: ERRO_LIMITE_PENDENTES });
+    await enviarPedido("alguem_07");
+    expect(await screen.findByText(TETO)).toBeInTheDocument(); // premissa: o alerta existe
     await waitFor(() => expect(client.isFetching()).toBe(0));
 
-    expect(screen.getByText(TETO)).toBeInTheDocument();
+    m.acrescentarEnviado();
+    await client.invalidateQueries({ queryKey: SENT_KEY });
+
+    expect(await within(secao("Pedidos enviados")).findByText("gil_08")).toBeInTheDocument();
+    expect(screen.getByText(TETO)).toBeInTheDocument(); // a lista cresceu: o alerta fica
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar diego_04" }));
+    await waitFor(() =>
+      expect(within(secao("Pedidos enviados")).queryByText("diego_04")).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(screen.queryByText(TETO)).not.toBeInTheDocument());
   });
 
   it("outro erro do formulário continua depois de cancelar um pedido enviado", async () => {
