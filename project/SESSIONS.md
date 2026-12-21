@@ -2,6 +2,13 @@
 
 Mais recente no topo.
 
+### 2026-12-21 — Sessão 168 (ADR 0025 proposto: a identidade migra para o arven; só docs; individual)
+
+- **Pedido:** o dono decidiu que o login de pessoas vive no arven e quer isso escrito no bahazar (e no MixRoom, repo novo). Quem usa: ninguém agora; evita construir e-mail e reset de senha próprios. Produto da vez (anchor): nada.
+- **Feito:** `project/adr/0025-identidade-migra-para-o-arven.md` (proposto), nota no ADR 0008, seção "Login" no `OVERVIEW.md` e um item em "Bloqueios de deploy" no `PENDING.md` que suspende os itens de auth sem removê-los. Nenhum código.
+- **Aberto, seu:** o `username` fica como perfil do bahazar ou vem do arven; quando migrar (depende do P-10 do arven, aberto).
+- **Não verificado:** nada executado; o arven#67 (ADR 0012) é rascunho e pode mudar.
+
 ### 2026-12-21 — Sessão 167 (o alerta do teto de pedidos some quando Enviados encolhe; PR #1686; individual)
 
 - **Pedido:** o item (b) do `PENDING.md:50`: o alerta "Muitos pedidos pendentes. Cancele algum ou espere alguém responder." (`pending_limit`, `AddFriendForm.tsx`) só zerava no próximo envio e ficava ao lado de uma lista que já tinha vaga. Quem usa: o jogador no teto de pedidos pendentes, que deixa de ver um aviso falso depois de cancelar. **Não aproxima o 1º pagante do anchor.**
