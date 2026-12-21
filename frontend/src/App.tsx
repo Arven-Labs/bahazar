@@ -33,7 +33,7 @@ export default function App() {
   return (
     <>
       <Header />
-      <ErrorBoundary resetKey={`${key}:${user?.id ?? ""}`}>
+      <ErrorBoundary resetKey={`${key}:${user ? "1" : ""}`}>
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/entrar" element={<LoginPage />} />
