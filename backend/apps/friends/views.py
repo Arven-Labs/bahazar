@@ -91,7 +91,7 @@ class AcceptRequestView(APIView):
 
     permission_classes = [IsAuthenticated]
     throttle_classes = [ScopedRateThrottle]
-    throttle_scope = "friend_accept"
+    throttle_scope = "friend_remove"
     http_method_names = ["post", "options"]
 
     def post(self, request: Request, request_id: uuid.UUID) -> Response:
