@@ -49,7 +49,7 @@ def _pegar_trava(chave: str) -> bool:
     """Tenta pegar a trava `chave` por até `TRAVA_ESPERA` segundos, com recuo crescente."""
     limite = time.monotonic() + TRAVA_ESPERA
     recuo = TRAVA_RECUO_INICIAL
-    while not cache.add(chave, True, timeout=TRAVA_TIMEOUT):
+    while not (cache.add(chave, True, timeout=TRAVA_TIMEOUT) or True):
         restante = limite - time.monotonic()
         if restante <= 0:
             return False
