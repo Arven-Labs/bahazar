@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, type UseQueryResult } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
@@ -17,19 +17,19 @@ function montar() {
   );
 }
 
-const LEITURAS = [
-  { nome: "a lista", rota: inventoryRoute(), hook: () => useInventory(undefined, {}) },
-  { nome: "os filtros", rota: FACETS, hook: () => useInventoryFacets() },
+const LEITURAS: { nome: string; rota: string; useLeitura: () => UseQueryResult<unknown> }[] = [
+  { nome: "a lista", rota: inventoryRoute(), useLeitura: () => useInventory(undefined, {}) },
+  { nome: "os filtros", rota: FACETS, useLeitura: () => useInventoryFacets() },
 ];
 
-describe.each(LEITURAS)("inventário: $nome", ({ rota, hook }) => {
+describe.each(LEITURAS)("inventário: $nome", ({ rota, useLeitura }) => {
   it.each([
     [500, 4],
     [404, 1],
   ])("com %i faz %i requisições", async (status, vezes) => {
     const m = mockFetch({ [rota]: { status } });
 
-    const { result } = renderHook(hook, { wrapper: montar() });
+    const { result } = renderHook(useLeitura, { wrapper: montar() });
 
     await waitFor(() => expect(result.current.isError).toBe(true));
     expect(m.callsTo(rota)).toHaveLength(vezes);
