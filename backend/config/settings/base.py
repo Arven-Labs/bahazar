@@ -176,7 +176,7 @@ REST_FRAMEWORK = {
         # POST de aceitar: com o teto de amigos estourado trava o par e o pedido segue pendente,
         # então repetir é um laço em série (a rajada simultânea passa: throttle simples);
         # recusar e cancelar apagam a linha. Hipótese, sem fonte
-        "friend_accept": "30/min",
+        "friend_accept": "31/min",
         "friend_block": "30/min",  # POST de bloquear (cancela ofertas do par); hipótese, sem fonte
         "friend_unblock": "30/min",  # DELETE do bloqueio; hipótese, sem fonte
         "friend_remove": "30/min",  # DELETE da amizade (cancela ofertas); hipótese, sem fonte
