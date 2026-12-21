@@ -86,8 +86,8 @@ function Linha({ transacao }: { transacao: WalletTransaction }) {
  * ser anunciada. Conhecido, não tratado.
  *
  * Também conhecido: `formatUsd` lança `RangeError` se `amount` ou `balance_after` não for inteiro
- * (o contrato do backend é `BigIntegerField`, `models.py:83-84`), e o projeto não tem
- * `ErrorBoundary`; um valor assim derrubaria a tela.
+ * (o contrato do backend é `BigIntegerField`, `models.py:83-84`); um valor assim troca a tela
+ * inteira pelo aviso do `ErrorBoundary`.
  */
 export default function TransactionsCard() {
   const [pagina, setPagina] = useState(1);

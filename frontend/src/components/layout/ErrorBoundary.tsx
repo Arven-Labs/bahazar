@@ -5,7 +5,6 @@ import { Button } from "../ui/button";
 type Props = {
   /** Quando muda, o erro guardado é descartado e os filhos são desenhados de novo. */
   resetKey: string;
-  recarregar?: () => void;
   children: ReactNode;
 };
 
@@ -30,13 +29,12 @@ export default class ErrorBoundary extends Component<Props, { falhou: boolean }>
   render() {
     if (!this.state.falhou) return this.props.children;
 
-    const { recarregar = () => window.location.reload() } = this.props;
     return (
       <main className="mx-auto flex max-w-3xl flex-col items-start gap-4 px-4 py-12">
         <p role="alert" className="text-sm text-primary">
           Algo deu errado nesta tela. Recarregue a página ou escolha outra no menu.
         </p>
-        <Button onClick={recarregar}>Recarregar a página</Button>
+        <Button onClick={() => window.location.reload()}>Recarregar a página</Button>
       </main>
     );
   }
