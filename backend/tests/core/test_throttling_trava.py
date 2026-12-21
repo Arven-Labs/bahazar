@@ -135,11 +135,13 @@ def test_pedidos_em_sequencia_sao_barrados_depois_do_limite(escopo: str) -> None
 def test_rajada_simultanea_aceita_exatamente_o_limite(escopo: str, n: int) -> None:
     """n=20: exatamente o limite. n=40: NUNCA mais que o limite (a propriedade de segurança).
 
-    Com 40 pedidos disputando a trava no `DatabaseCache`, um pedido legítimo pode passar de
-    `TRAVA_ESPERA` (1 s) esperando e levar 429 sem a cota esgotada: `aceitas < limite` é lentidão,
-    não furo (medição do #1668, CI, Sessão 164: 1 rodada em 267 de n=40 teve `aceitas=2`, 0 em 481
-    de n=20, e nenhuma passou do limite em 834). Por isso o n=40 só exige `aceitas <= limite` e que
-    todo pedido tenha levado 400 ou 429 (nenhum erro). O n=20 continua exigindo a igualdade.
+    Com 40 pedidos disputando a trava no `DatabaseCache`, pedidos legítimos podem passar de
+    `TRAVA_ESPERA` (1 s) esperando e levar 429 sem a cota esgotada, e `aceitas < limite` não é furo
+    do teto. A causa é PROVÁVEL, não provada (`PENDING.md:50 (d)`). Medição do #1668, CI, Sessão
+    164: 1 rodada em 267 de n=40 teve `aceitas=2`, 0 em 481 de n=20 (3 dos 6 escopos), e nenhuma
+    das 748 passou do limite. Por isso o n=40 só exige `aceitas <= limite` e que todo pedido tenha
+    levado 400 ou 429 (nenhum erro). O n=20 continua exigindo a igualdade; se um `-20` cair, a
+    amostra não bastava e ele recebe o mesmo tratamento.
     """
     assert type(caches["default"]).__name__ == "DatabaseCache"  # a premissa do teste
     limite = _limite(escopo)
