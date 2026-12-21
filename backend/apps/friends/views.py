@@ -108,6 +108,8 @@ class DeclineRequestView(APIView):
     """Recusa um pedido recebido: apaga a linha. Quem não é o destinatário recebe 404."""
 
     permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "friend_accept"
     http_method_names = ["post", "options"]
 
     def post(self, request: Request, request_id: uuid.UUID) -> Response:
