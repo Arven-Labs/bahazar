@@ -125,7 +125,8 @@ def test_sem_pedido_pendente_para_mim_responder_da_404_sem_travar_ninguem(
     """Para um pedido que não está pendente, aceitar/recusar não segura a linha do outro lado.
 
     Vale só para linha não pendente: o `FriendLimit` do aceitar (teto estourado, pedido ainda
-    pendente) trava o par e continua sem throttle (limite aberto, `PENDING.md`).
+    pendente) trava o par e tem throttle `friend_accept` (30/min, só em série; a rajada simultânea
+    segue passando: `test_friends_limite_aceitar.py` e `project/PENDING.md`).
     """
     quem, pedido_id = montar(ana, bruno, carla)
     chamadas = _espiar_travas(monkeypatch)
