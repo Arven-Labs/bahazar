@@ -42,7 +42,7 @@ export default function AddFriendForm() {
   useEffect(() => {
     const antes = tamanhoAnterior.current;
     tamanhoAnterior.current = tamanho;
-    if (noTeto && antes !== undefined && tamanho !== undefined && tamanho < antes) reset();
+    if (noTeto && antes !== undefined && tamanho !== undefined && tamanho < antes) return;
   }, [tamanho, noTeto, reset]);
 
   const nome = username.trim();
