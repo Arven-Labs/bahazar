@@ -1,14 +1,19 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { SESSION_KEY } from "../../features/auth/useSession";
+import { lerUsuarioEsperado } from "../../services/usuarioEsperado";
 import { mockFetch } from "../../test/fetchMock";
 import {
+  EXTRATO_PAGINA_1,
   LOGOUT,
   SESSION,
   SESSION_ANONIMA,
   SESSION_AUTENTICADA,
+  SESSION_BIA,
   WALLET,
   WALLET_PODE_RESGATAR,
+  extratoRoute,
   pagina,
 } from "../../test/fixtures";
 import { renderApp, renderComponent } from "../../test/renderApp";
@@ -118,6 +123,27 @@ describe("ErrorBoundary", () => {
 
     expect(await screen.findByRole("heading", { level: 1, name: "Entrar" })).toBeInTheDocument();
     expect(screen.queryByText(AVISO)).not.toBeInTheDocument();
+  });
+
+  it("quando outra pessoa assume a sessão, o aviso some e a tela é dela", async () => {
+    let outra = false;
+    mockFetch({
+      [SESSION]: () => ({ status: 200, body: outra ? SESSION_BIA : SESSION_AUTENTICADA }),
+      [WALLET]: () => ({
+        status: 200,
+        body: outra ? WALLET_PODE_RESGATAR : { ...WALLET_PODE_RESGATAR, balance: "abc" },
+      }),
+      [extratoRoute(1)]: { status: 200, body: EXTRATO_PAGINA_1 },
+    });
+    const { client } = renderApp("/carteira");
+    expect(await screen.findByRole("alert")).toHaveTextContent(AVISO);
+
+    outra = true;
+    await act(() => client.invalidateQueries({ queryKey: SESSION_KEY }));
+
+    expect(await screen.findByTestId("saldo")).toHaveTextContent(/US\$\s25,00/);
+    expect(screen.queryByText(AVISO)).not.toBeInTheDocument();
+    expect(lerUsuarioEsperado()).toBe("u2");
   });
 
   it("o botão do aviso recarrega a página", async () => {
