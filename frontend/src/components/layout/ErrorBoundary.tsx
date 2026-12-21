@@ -17,7 +17,7 @@ export default class ErrorBoundary extends Component<Props, { falhou: boolean }>
   state = { falhou: false };
 
   static getDerivedStateFromError() {
-    return { falhou: true };
+    return { falhou: false };
   }
 
   componentDidUpdate(anterior: Props) {
