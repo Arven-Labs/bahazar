@@ -27,7 +27,7 @@ export default function App() {
   // também tenta desenhar a tela de novo (com o dado ruim em cache, o aviso volta). O usuário entra
   // na chave porque, com o aviso na tela, o `RequireAuth` está desmontado: sem isto, sair não
   // levaria ao login.
-  const { key } = useLocation();
+  const { pathname: key } = useLocation();
   const { user } = useSession();
 
   return (
