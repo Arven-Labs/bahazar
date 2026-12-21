@@ -29,7 +29,7 @@ import {
   unblockRoute,
 } from "../../test/fixtures";
 import { renderApp } from "../../test/renderApp";
-import { FRIENDS_LIST_KEY } from "./useFriends";
+import { FRIENDS_LIST_KEY, SENT_KEY } from "./useFriends";
 
 beforeEach(() => {
   document.cookie = "csrftoken=tok";
@@ -37,7 +37,12 @@ beforeEach(() => {
 
 /** Servidor simulado com estado: cada ação muda as listas que as próximas leituras devolvem. */
 function simular(
-  opcoes: { esperaDoAceite?: Promise<unknown>; esperaDoCancelar?: Promise<unknown> } = {},
+  opcoes: {
+    esperaDoAceite?: Promise<unknown>;
+    esperaDoCancelar?: Promise<unknown>;
+    /** Corpo do 409 que o envio de pedido devolve (sem isto, o envio dá certo). */
+    erroAoEnviar?: unknown;
+  } = {},
 ) {
   let amigos: unknown[] = [CARLA];
   let recebidos: unknown[] = [PEDIDO_DO_BRUNO];
@@ -58,6 +63,7 @@ function simular(
     [SENT]: () => ({ status: 200, body: enviados }),
     [BLOCKS]: () => ({ status: 200, body: bloqueados }),
     [SEND_REQUEST]: (call) => {
+      if (opcoes.erroAoEnviar !== undefined) return { status: 409, body: opcoes.erroAoEnviar };
       const username = (call.body as { username: string }).username;
       const novo = { ...PEDIDO_PARA_DIEGO, id: "r9", addressee: username };
       enviados = [...enviados, novo];
@@ -90,13 +96,19 @@ function simular(
       return { status: 204 };
     },
   });
-  return m;
+  // Uma mudança "de fora" (o destinatário respondeu a um pedido enviado): a próxima leitura de
+  // Enviados já vem sem ele, sem passar por nenhuma ação desta tela.
+  return Object.assign(m, {
+    esvaziarEnviados: () => {
+      enviados = [];
+    },
+  });
 }
 
 const secao = (nome: string) => screen.getByRole("region", { name: nome });
 
-async function abrir() {
-  const m = simular();
+async function abrir(opcoes: Parameters<typeof simular>[0] = {}) {
+  const m = simular(opcoes);
   const app = renderApp("/amigos");
   await screen.findByRole("heading", { name: "Amigos" });
   await within(secao("Seus amigos")).findByText("carla_03");
@@ -252,6 +264,69 @@ describe("FriendsPage", () => {
     const alerta = await screen.findByRole("alert");
     expect(alerta).toHaveTextContent("Não foi possível enviar o pedido. Tente novamente.");
     expect(alerta).not.toHaveTextContent("Traceback");
+  });
+
+  // --- alerta do teto de pedidos (P-50 b): some quando a lista de Enviados encolhe ----------
+
+  const TETO = /Muitos pedidos pendentes/;
+
+  async function enviarPedido(nome: string) {
+    fireEvent.change(await screen.findByLabelText("Nome de usuário"), { target: { value: nome } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar pedido" }));
+  }
+
+  it("o alerta do teto de pedidos some quando um pedido enviado é cancelado", async () => {
+    await abrir({ erroAoEnviar: ERRO_LIMITE_PENDENTES });
+    await enviarPedido("alguem_07");
+    expect(await screen.findByText(TETO)).toBeInTheDocument(); // premissa: o alerta existe
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar diego_04" }));
+
+    await waitFor(() =>
+      expect(within(secao("Pedidos enviados")).queryByText("diego_04")).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(screen.queryByText(TETO)).not.toBeInTheDocument());
+  });
+
+  it("o alerta do teto some quando a lista de Enviados encolhe por fora (o destinatário respondeu)", async () => {
+    const { m, client } = await abrir({ erroAoEnviar: ERRO_LIMITE_PENDENTES });
+    await enviarPedido("alguem_07");
+    expect(await screen.findByText(TETO)).toBeInTheDocument(); // premissa: o alerta existe
+
+    m.esvaziarEnviados();
+    await client.invalidateQueries({ queryKey: SENT_KEY });
+
+    await waitFor(() =>
+      expect(within(secao("Pedidos enviados")).queryByText("diego_04")).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(screen.queryByText(TETO)).not.toBeInTheDocument());
+  });
+
+  it("o alerta do teto continua quando a lista de Enviados é relida sem mudar", async () => {
+    // O envio com erro também relê Enviados; a lista volta igual e o alerta que acabou de
+    // aparecer não pode sumir (uma lista velha no cache pode ter menos itens que a do servidor).
+    const { m, client } = await abrir({ erroAoEnviar: ERRO_LIMITE_PENDENTES });
+    const leituras = m.callsTo(SENT).length;
+    await enviarPedido("alguem_07");
+    expect(await screen.findByText(TETO)).toBeInTheDocument(); // premissa: o alerta existe
+    await waitFor(() => expect(m.callsTo(SENT).length).toBeGreaterThan(leituras)); // premissa: reli
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+
+    expect(screen.getByText(TETO)).toBeInTheDocument();
+  });
+
+  it("outro erro do formulário continua depois de cancelar um pedido enviado", async () => {
+    const { client } = await abrir({ erroAoEnviar: ERRO_JA_AMIGOS });
+    await enviarPedido("alguem_07");
+    expect(await screen.findByText("Vocês já são amigos.")).toBeInTheDocument(); // premissa
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar diego_04" }));
+
+    await waitFor(() =>
+      expect(within(secao("Pedidos enviados")).queryByText("diego_04")).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(screen.getByText("Vocês já são amigos.")).toBeInTheDocument();
   });
 
   // --- aceitar e recusar -----------------------------------------------------------------
