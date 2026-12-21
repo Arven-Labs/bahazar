@@ -2,6 +2,15 @@
 
 Mais recente no topo.
 
+### 2026-12-21 — Sessão 170 (uma cópia só de `tentarDeNovo`, em `lib/retry.ts`; PR #1702; individual)
+
+- **Pedido:** o item (e) das telas do mercado no `PENDING.md`. Manutenção: nada muda para o jogador. **Não aproxima o 1º pagante do anchor.**
+- **Mudou:** `lib/retry.ts` (novo) e `retry.test.ts`; os 6 hooks (`useSkins`, `useInventory`, `useTransactions`, `useCases`, `useBattles`, `useListings`) importam dele. `useInventory.test.tsx` (novo, 4 casos) é caracterização: o retry dos filtros não tinha teste (o da lista já tinha, na `InventoryPage`).
+- **Rodada vermelha:** a 1ª (`2533a07`) não valeu: o meu teste do inventário parou no lint e no `tsc`. A válida é `2c657dc` (run `50923237845`): caiu só o teste do `tentarDeNovo`, em 4 dos 10 casos; os 6 que esperam `false` só as mutações provam, e os 4 do inventário passaram sobre o código antigo. Os casos 401, 403 e 503 entraram depois (`e6ce3ff`), sem rodada vermelha própria.
+- **Revisão (`adversarial-reviewer` em `d943c53`):** nenhum crítico; 1 importante (o `PENDING.md` ficaria velho), aplicado. Sem `arquiteto`: módulo de uma função, já nomeado no `PENDING.md`. Sem `security-auditor`: não é §4.
+- **Mutações (base `e6ce3ff`, CI verde no run `50925868935`; #1703 a #1705, fechadas sem mesclar), as 3 caíram:** 400 passa a repetir (10 testes), 500 deixa de repetir (20), 4 repetições (36). A previsão era o teste do `tentarDeNovo` mais os de hook que contam requisições; os nomes dos de hook não foram previstos um a um.
+- **Não verificado:** navegador real; lint e testes só no CI.
+
 ### 2026-12-21 — Sessão 169 (ErrorBoundary nas telas; PR #1693; individual)
 
 - **Pedido:** o item (b) das telas do mercado no `PENDING.md`: um erro ao desenhar uma tela deixava o app em branco. Quem usa: o jogador. **Não aproxima o 1º pagante do anchor.**
