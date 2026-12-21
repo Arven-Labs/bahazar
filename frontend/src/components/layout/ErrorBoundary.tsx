@@ -22,7 +22,7 @@ export default class ErrorBoundary extends Component<Props, { falhou: boolean }>
 
   componentDidUpdate(anterior: Props) {
     if (this.state.falhou && anterior.resetKey !== this.props.resetKey) {
-      this.setState({ falhou: false });
+      this.setState({ falhou: true });
     }
   }
 
