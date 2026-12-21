@@ -1,5 +1,6 @@
-import { Navigate, Route, Routes } from "react-router";
+import { Navigate, Route, Routes, useLocation } from "react-router";
 
+import ErrorBoundary from "./components/layout/ErrorBoundary";
 import Header from "./components/layout/Header";
 import BatalhaPage from "./features/battles/BatalhaPage";
 import NovaBatalhaPage from "./features/battles/NovaBatalhaPage";
@@ -21,135 +22,139 @@ import TradesPage from "./features/trades/TradesPage";
 import WalletPage from "./features/wallet/WalletPage";
 
 export default function App() {
+  const { pathname } = useLocation();
+
   return (
     <>
       <Header />
-      <Routes>
-        <Route path="/" element={<HomePage />} />
-        <Route path="/entrar" element={<LoginPage />} />
-        <Route path="/cadastrar" element={<SignupPage />} />
-        <Route
-          path="/perfil"
-          element={
-            <RequireAuth>
-              <ProfilePage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/amigos"
-          element={
-            <RequireAuth>
-              <FriendsPage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/grupos"
-          element={
-            <RequireAuth>
-              <RoomsPage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/grupos/:roomId"
-          element={
-            <RequireAuth>
-              <RoomDetailPage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/grupos/:roomId/batalhas/nova"
-          element={
-            <RequireAuth>
-              <NovaBatalhaPage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/batalhas/:battleId"
-          element={
-            <RequireAuth>
-              <BatalhaPage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/skins"
-          element={
-            <RequireAuth>
-              <SkinsPage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/inventario"
-          element={
-            <RequireAuth>
-              <InventoryPage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/inventario/:username"
-          element={
-            <RequireAuth>
-              <InventoryPage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/trocas"
-          element={
-            <RequireAuth>
-              <TradesPage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/trocas/nova"
-          element={
-            <RequireAuth>
-              <NovaOfertaPage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/mercado"
-          element={
-            <RequireAuth>
-              <MercadoPage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/mercado/vender"
-          element={
-            <RequireAuth>
-              <VenderPage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/caixas"
-          element={
-            <RequireAuth>
-              <CaixasPage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/carteira"
-          element={
-            <RequireAuth>
-              <WalletPage />
-            </RequireAuth>
-          }
-        />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <ErrorBoundary resetKey={pathname}>
+        <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/entrar" element={<LoginPage />} />
+          <Route path="/cadastrar" element={<SignupPage />} />
+          <Route
+            path="/perfil"
+            element={
+              <RequireAuth>
+                <ProfilePage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/amigos"
+            element={
+              <RequireAuth>
+                <FriendsPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/grupos"
+            element={
+              <RequireAuth>
+                <RoomsPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/grupos/:roomId"
+            element={
+              <RequireAuth>
+                <RoomDetailPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/grupos/:roomId/batalhas/nova"
+            element={
+              <RequireAuth>
+                <NovaBatalhaPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/batalhas/:battleId"
+            element={
+              <RequireAuth>
+                <BatalhaPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/skins"
+            element={
+              <RequireAuth>
+                <SkinsPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/inventario"
+            element={
+              <RequireAuth>
+                <InventoryPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/inventario/:username"
+            element={
+              <RequireAuth>
+                <InventoryPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/trocas"
+            element={
+              <RequireAuth>
+                <TradesPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/trocas/nova"
+            element={
+              <RequireAuth>
+                <NovaOfertaPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/mercado"
+            element={
+              <RequireAuth>
+                <MercadoPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/mercado/vender"
+            element={
+              <RequireAuth>
+                <VenderPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/caixas"
+            element={
+              <RequireAuth>
+                <CaixasPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/carteira"
+            element={
+              <RequireAuth>
+                <WalletPage />
+              </RequireAuth>
+            }
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </ErrorBoundary>
     </>
   );
 }
