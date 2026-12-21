@@ -84,7 +84,9 @@ class AcceptRequestView(APIView):
 
     Tem escopo próprio: com o teto de amigos estourado o aceite trava o par e levanta
     `FriendLimit` com o pedido ainda pendente, e repetir o POST seria um laço sem limite de
-    taxa. Recusar e cancelar apagam a linha, então não precisam dele.
+    taxa. Recusar e cancelar apagam a linha, então não precisam dele (em série). O
+    `ScopedRateThrottle` simples só segura o laço EM SÉRIE: no cache em banco de produção uma
+    rajada simultânea passa (limite aberto, `project/PENDING.md`).
     """
 
     permission_classes = [IsAuthenticated]

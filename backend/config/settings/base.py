@@ -174,7 +174,8 @@ REST_FRAMEWORK = {
         "trade_resolve": "60/min",  # accept, decline e cancel dividem o balde; hipótese, sem fonte
         "friend_request": "10/min",  # POST de pedido de amizade (trava o alvo); hipótese, sem fonte
         # POST de aceitar: com o teto de amigos estourado trava o par e o pedido segue pendente,
-        # então repetir é um laço; recusar e cancelar apagam a linha. Hipótese, sem fonte
+        # então repetir é um laço em série (a rajada simultânea passa: throttle simples);
+        # recusar e cancelar apagam a linha. Hipótese, sem fonte
         "friend_accept": "30/min",
         "friend_block": "30/min",  # POST de bloquear (cancela ofertas do par); hipótese, sem fonte
         "friend_unblock": "30/min",  # DELETE do bloqueio; hipótese, sem fonte

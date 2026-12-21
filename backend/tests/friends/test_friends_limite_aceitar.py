@@ -2,11 +2,16 @@
 
 Com o teto de amigos estourado (`rules.MAX_FRIENDS`), `accept_request` trava o par e levanta
 `FriendLimit` com o pedido ainda `pending`: quem repete o POST trava o par em laço, sem limite de
-taxa (PENDING.md:50 (a), Sessão 163). Recusar e cancelar apagam a linha, então a 2ª tentativa já dá
-404 sem trava: só o aceitar ganha escopo. 30/min por jogador é HIPÓTESE sem fonte, como `friend_
-block` e `friend_remove` (decisão do dono, 2026-12-21). O throttle roda antes da view, então o
-pedido que não existe (404) já gasta cota: é o que torna estes testes baratos. A cota é por
-jogador.
+taxa (`project/PENDING.md`, item (a) dos achados do cancelar, Sessão 163). Recusar e cancelar
+apagam a linha, então a 2ª tentativa em SÉRIE já dá 404 sem trava: só o aceitar ganha escopo. 30/min
+por jogador é HIPÓTESE sem fonte, como `friend_block` e `friend_remove` (decisão do dono,
+2026-12-21). O throttle roda antes da view, então o pedido que não existe (404) já gasta cota: é o
+que torna estes testes baratos. A cota é por jogador.
+
+**Limite aberto (decisão do dono, 2026-12-21):** o `ScopedRateThrottle` simples só segura o laço em
+SÉRIE. No cache em banco de produção uma rajada simultânea passa inteira (medido em outro escopo,
+Sessão 114), e recusar e cancelar também travam o par N vezes numa rajada com o mesmo id. Os testes
+abaixo rodam em sequência e no `LocMemCache`: não provam a rajada.
 """
 
 from typing import Any
@@ -15,8 +20,9 @@ from uuid import uuid4
 import pytest
 from django.conf import settings
 from rest_framework.test import APIClient
+from rest_framework.throttling import ScopedRateThrottle
 
-from apps.friends import services
+from apps.friends import rules, services
 from apps.friends.models import Friendship, FriendshipStatus
 
 from .conftest import REQUESTS_URL, User, aceitar_url, logado, pedir, recusar_url
@@ -24,7 +30,7 @@ from .conftest import REQUESTS_URL, User, aceitar_url, logado, pedir, recusar_ur
 pytestmark = pytest.mark.django_db
 
 LIMITE = 30
-LIMITE_AMIGOS = 200
+LIMITE_AMIGOS = rules.MAX_FRIENDS
 
 
 def _aceitar_fantasma(cliente: APIClient) -> int:
@@ -55,6 +61,20 @@ def test_aceitar_leva_429_na_31a_tentativa_por_minuto(ana: Any) -> None:
     estados = [_aceitar_fantasma(cliente) for _ in range(LIMITE + 1)]
 
     assert estados == [404] * LIMITE + [429]
+
+
+def test_o_aceitar_le_a_taxa_do_proprio_escopo(ana: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """O escopo da view é `friend_accept`: mudar só a taxa dele muda o limite do aceitar.
+
+    Sem isto, trocar o escopo por outro de 30/min (`friend_remove`, `friend_block`) passaria nos
+    outros testes: o de configuração lê a settings, não a view.
+    """
+    monkeypatch.setitem(ScopedRateThrottle.THROTTLE_RATES, "friend_accept", "2/min")
+    cliente = logado(ana)
+
+    estados = [_aceitar_fantasma(cliente) for _ in range(3)]
+
+    assert estados == [404, 404, 429]
 
 
 def test_o_laco_do_teto_de_amigos_estourado_leva_429_na_31a_tentativa(ana: Any, bruno: Any) -> None:
