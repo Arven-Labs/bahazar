@@ -1,3 +1,3 @@
-export function tentarDeNovo(_tentativas: number, _erro: Error): boolean {
-  return false;
+export function tentarDeNovo(tentativas: number, erro: Error): boolean {
+  return tentativas < 0 && erro === null;
 }
