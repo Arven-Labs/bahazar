@@ -1,11 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { Button } from "../../components/ui/button";
 import { ApiError } from "../../services/http";
 import { sendRequest } from "../../services/friends";
 import { Field } from "../auth/Field";
-import { SENT_KEY } from "./useFriends";
+import { SENT_KEY, useSentRequests } from "./useFriends";
 
 // Mensagens por `code` do backend (apps/friends/services.py). Nunca o texto cru do servidor.
 // `friendship_unavailable` é a mesma para inexistente, auto-pedido e bloqueado (anti-enumeração).
@@ -26,6 +26,24 @@ export default function AddFriendForm() {
     onSuccess: () => setUsername(""),
     onSettled: () => queryClient.invalidateQueries({ queryKey: SENT_KEY }),
   });
+
+  // O alerta do teto de pedidos pendentes fica falso quando a lista de Enviados encolhe (o jogador
+  // cancelou um pedido, ou o destinatário respondeu): some então, e só ele. Compara com o tamanho
+  // da leitura anterior, não com o do momento do erro: uma releitura pode fazer a lista CRESCER
+  // com o alerta já na tela (um pedido novo vindo de fora, ou o envio com erro cuja releitura
+  // falhou e que depois foi relida), e só uma queda depois disso mostra que abriu uma vaga. A lista
+  // só é relida quando a tela a relê (cancelar, bloquear, foco da janela): sem polling, um
+  // destinatário que responde de fora não apaga o alerta até a próxima leitura.
+  const enviados = useSentRequests();
+  const tamanho = enviados.data?.length;
+  const tamanhoAnterior = useRef(tamanho);
+  const { error, reset } = enviar;
+  const noTeto = error instanceof ApiError && error.code === "pending_limit";
+  useEffect(() => {
+    const antes = tamanhoAnterior.current;
+    tamanhoAnterior.current = tamanho;
+    if (noTeto && antes !== undefined && tamanho !== undefined && tamanho < antes) reset();
+  }, [tamanho, noTeto, reset]);
 
   const nome = username.trim();
   const mensagem =
