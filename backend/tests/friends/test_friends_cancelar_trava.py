@@ -4,12 +4,19 @@ Teste de caracterização (o código já existe): não há rodada vermelha por a
 tabela de mutações. Disputa determinística, no molde de `tests/trades/test_trades_concurrency.py`:
 uma transação "vizinha" segura a linha de um jogador com `FOR NO KEY UPDATE`, o cancelar roda
 noutra thread, e o teste PROVA, pela fila em `pg_locks` do backend dele, que ele esperou. O
-`_travar` do serviço pede `FOR UPDATE`, que conflita com `FOR NO KEY UPDATE`.
+`_travar` do serviço pede `FOR UPDATE`, que conflita com `FOR NO KEY UPDATE` (leitura da doc do
+Postgres; o teste NÃO fixa o modo: com `no_key=True` no serviço os 3 testes também passariam).
 
 Dois casos de espera: a vizinha segura só a linha de quem envia ou só a do destinatário, porque
 uma trava no par errado (`user` duas vezes, ou só um dos lados) espera num caso e não no outro.
 Escopo: o que está provado é a espera e a releitura. O teste de 2 threads e o espião de `_travar`,
 ambos em `test_friends_cancelar.py`, continuam valendo para o resto.
+
+**Limite aberto (M7, PENDING.md:50 (c), decisão do dono de 2026-12-20):** se o
+`transaction.atomic()` de `cancel_request` cobrisse só a prévia e o `_travar`, com a releitura e o
+`delete` em autocommit, nenhum destes testes cairia; só o teste de 2 threads de
+`test_friends_cancelar.py`, por sorte de agendamento. Também não está provado o `accept_request`
+real: o "aceite" abaixo é um `UPDATE` direto da vizinha.
 """
 
 from typing import Any
@@ -57,17 +64,22 @@ def _cancelar_e_devolver_o_erro(ana: Any, pedido_id: Any) -> str:
     return "cancelou"
 
 
-def test_um_aceite_que_comita_durante_a_espera_vence_e_o_cancelar_da_404() -> None:
+def test_uma_amizade_aceita_durante_a_espera_vence_e_o_cancelar_levanta_not_found() -> None:
     ana, bruno = criar_usuario("ana_01"), criar_usuario("bruno_02")
     pedido = _pedido_pendente(ana, bruno)
     assert Friendship.objects.get(pk=pedido.pk).status == FriendshipStatus.PENDING
 
+    def aceitar_na_vizinha() -> None:
+        # O aceite fica no `depois`, não no `trava`: um UPDATE já na `trava` seguraria também a
+        # linha de `Friendship`, o DELETE do cancelar esperaria nela, e `esperou` daria True por
+        # esse motivo, mesmo sem a trava dos jogadores (falso verde). Aqui só os `User` ficam
+        # travados até a hora do aceite. É um UPDATE direto, não o `accept_request` real.
+        pegou = Friendship.objects.filter(pk=pedido.pk).update(status=FriendshipStatus.ACCEPTED)
+        assert pegou == 1  # a premissa: o aceite alcançou a linha
+
     esperou, resultado = _disputar(
         trava=lambda: _travar_usuarios(ana, bruno),
-        # a vizinha aceita ainda DENTRO da transação que segura a trava, e só então comita
-        depois=lambda: Friendship.objects.filter(pk=pedido.pk).update(
-            status=FriendshipStatus.ACCEPTED
-        ),
+        depois=aceitar_na_vizinha,
         operacao=lambda: _cancelar_e_devolver_o_erro(ana, pedido.id),
     )
 
