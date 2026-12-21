@@ -2,11 +2,30 @@ import { fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mockFetch } from "../../test/fetchMock";
-import { SESSION, SESSION_AUTENTICADA, WALLET, WALLET_PODE_RESGATAR } from "../../test/fixtures";
+import {
+  LOGOUT,
+  SESSION,
+  SESSION_ANONIMA,
+  SESSION_AUTENTICADA,
+  WALLET,
+  WALLET_PODE_RESGATAR,
+  pagina,
+} from "../../test/fixtures";
 import { renderApp, renderComponent } from "../../test/renderApp";
 import ErrorBoundary from "./ErrorBoundary";
 
 const AVISO = "Algo deu errado nesta tela. Recarregue a página ou escolha outra no menu.";
+
+const SKIN = {
+  id: "k1",
+  name: "Redline",
+  weapon: "AK-47",
+  rarity: "Classified",
+  collection: "Phoenix",
+  reference_price: 2575,
+  min_float: "0.000000000",
+  max_float: "1.000000000",
+};
 
 /** Saldo que não é inteiro faz o `formatUsd` lançar durante o desenho da carteira. */
 function carteiraQueQuebra() {
@@ -36,7 +55,7 @@ describe("ErrorBoundary", () => {
 
     renderApp("/carteira");
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(AVISO);
+    expect((await screen.findByRole("alert")).textContent).toBe(AVISO);
     expect(screen.getByRole("button", { name: "Recarregar a página" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Carteira" })).toBeInTheDocument();
     expect(screen.queryByText(/Dinheiro é inteiro/)).not.toBeInTheDocument();
@@ -53,10 +72,59 @@ describe("ErrorBoundary", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("mudar só a query pelo menu também limpa o aviso", async () => {
+    const skins = (query: string, preco: number | string) => ({
+      [`GET /api/v1/catalog/skins/${query}`]: {
+        status: 200,
+        body: pagina([{ ...SKIN, reference_price: preco }]),
+      },
+      [`GET /api/v1/catalog/skins/facets/${query}`]: {
+        status: 200,
+        body: { rarity: [], weapon: [], collection: [], wear: [] },
+      },
+    });
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      ...skins("?page=2", "abc"),
+      ...skins("", 2575),
+    });
+    renderApp("/skins?page=2");
+    expect(await screen.findByRole("alert")).toHaveTextContent(AVISO);
+
+    fireEvent.click(screen.getByRole("link", { name: "Skins" }));
+
+    expect(await screen.findByRole("list", { name: "Skins do catálogo" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("sair com o aviso na tela leva ao login", async () => {
+    document.cookie = "csrftoken=tok";
+    let logado = true;
+    mockFetch({
+      [SESSION]: () =>
+        logado
+          ? { status: 200, body: SESSION_AUTENTICADA }
+          : { status: 401, body: SESSION_ANONIMA },
+      [LOGOUT]: () => {
+        logado = false;
+        return { status: 401, body: SESSION_ANONIMA };
+      },
+      [WALLET]: { status: 200, body: { ...WALLET_PODE_RESGATAR, balance: "abc" } },
+    });
+    renderApp("/carteira");
+    expect(await screen.findByRole("alert")).toHaveTextContent(AVISO);
+
+    fireEvent.click(screen.getByRole("button", { name: "Sair" }));
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Entrar" })).toBeInTheDocument();
+    expect(screen.queryByText(AVISO)).not.toBeInTheDocument();
+  });
+
   it("o botão do aviso recarrega a página", async () => {
     const recarregar = vi.fn();
+    vi.stubGlobal("location", { reload: recarregar });
     renderComponent(
-      <ErrorBoundary resetKey="/" recarregar={recarregar}>
+      <ErrorBoundary resetKey="/">
         <Quebra />
       </ErrorBoundary>,
     );
