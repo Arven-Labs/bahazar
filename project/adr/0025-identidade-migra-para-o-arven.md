@@ -7,7 +7,7 @@ O ADR 0008 escolheu `django-allauth` headless com `accounts.User` (UUID) e senha
 
 ## Decisão
 1. **O login do bahazar é provisório.** O allauth headless e a senha no banco do bahazar valem enquanto o arven não tiver login; o bahazar **não** os endurece para virar o login definitivo.
-2. **Quando o arven tiver login (P-10), o bahazar o adota** e deixa de guardar senha, reset de senha e verificação de e-mail. A chave de usuário passa a ser o `account_id`.
+2. **Quando o arven tiver login (P-10), o bahazar o adota** e deixa de guardar senha, reset de senha e verificação de e-mail. O `account_id` é a chave **entre** projetos; dentro do bahazar fica uma linha local por conta com `account_id` único e imutável, e as 18 chaves estrangeiras para o `User` (contagem do arquiteto do arven, não reconferida) não precisam mudar (ADR 0012 do arven, itens 3 a 5). O bahazar passa a ser cliente OIDC com emissor configurável (self-host aponta para o próprio IdP). O mapa para `account_id` **nunca** é por igualdade de e-mail (o e-mail do bahazar é `optional` e não prova posse); as contas de hoje são de desenvolvimento.
 3. **O bahazar não vai a produção com usuários reais antes disso.** Já valia pelo ADR 0008 (e-mail `optional` e provedor pendentes, D3 aberto); agora a saída é o arven, não um provedor de e-mail próprio.
 4. **A migração tem ADR próprio**, escrito depois do P-10 do arven: mapa do `accounts.User` local para `account_id`, o que acontece com as contas de desenvolvimento, e a troca da autenticação da API.
 
