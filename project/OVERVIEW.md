@@ -8,6 +8,9 @@ Jogo de navegador de **economia virtual, patrimônio, colecionismo e negociaçã
 - Depois (preparado, não implementado): salas públicas, comunidades, rankings globais, temporadas, moderação, **anúncio real**.
 - Fora para sempre deste escopo: **dinheiro real, depósitos, saques, apostas**, movimentação de itens reais da Steam. "Moeda real" quer dizer **escala de preços**, não conversão para dinheiro (ADR 0011).
 
+## Login
+O login com allauth é **provisório**: toda autenticação do ecossistema vai viver no arven, e o bahazar passará a guardar só o `account_id` (ADR 0025, proposto; arven ADR 0012). Sem usuários reais antes disso.
+
 ## Stack (proposta)
 | Camada | Escolha | Observação |
 |---|---|---|

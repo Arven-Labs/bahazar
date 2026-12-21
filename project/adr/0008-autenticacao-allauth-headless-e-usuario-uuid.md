@@ -1,6 +1,6 @@
 # 0008: Autenticação com django-allauth (headless) e usuário próprio com UUID
 
-**Data:** 2026-11-18
+**Data:** 2026-11-18. **Atualizado em 2026-12-21 pelo [ADR 0025](0025-identidade-migra-para-o-arven.md) (proposto): o allauth é provisório; o login definitivo vive no arven.**
 
 ## Contexto
 O jogo precisa de cadastro, login, sessão e redefinição de senha, e de um perfil mínimo (avatar). Autenticação nunca é escrita do zero (AGENTS.md §4). Ainda não há domínio próprio, então o desenho de produção do navegador (D3) está em aberto.
