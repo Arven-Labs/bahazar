@@ -15,11 +15,16 @@ export function useFriends() {
   return useQuery({ queryKey: FRIENDS_LIST_KEY, queryFn: getFriends });
 }
 
+/** Só os pedidos que enviei, para quem precisa saber quantos há (o formulário de adicionar). */
+export function useSentRequests() {
+  return useQuery({ queryKey: SENT_KEY, queryFn: getSentRequests });
+}
+
 /** As quatro listas da tela de amigos, cada uma em cache. */
 export function useFriendLists() {
   const amigos = useFriends();
   const recebidos = useQuery({ queryKey: REQUESTS_KEY, queryFn: getReceivedRequests });
-  const enviados = useQuery({ queryKey: SENT_KEY, queryFn: getSentRequests });
+  const enviados = useSentRequests();
   const bloqueados = useQuery({ queryKey: BLOCKED_KEY, queryFn: getBlocked });
   return { amigos, recebidos, enviados, bloqueados };
 }
