@@ -10,6 +10,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
+from apps.core.throttling import LockedScopedRateThrottle
 
 from . import selectors, services
 from .serializers import FriendSerializer, FriendshipSerializer
@@ -90,7 +91,7 @@ class AcceptRequestView(APIView):
     """
 
     permission_classes = [IsAuthenticated]
-    throttle_classes = [ScopedRateThrottle]
+    throttle_classes = [LockedScopedRateThrottle]
     throttle_scope = "friend_accept"
     http_method_names = ["post", "options"]
 
