@@ -41,7 +41,7 @@ export default function AddFriendForm() {
   const noTeto = error instanceof ApiError && error.code === "pending_limit";
   useEffect(() => {
     const antes = tamanhoAnterior.current;
-    tamanhoAnterior.current = tamanho;
+    if (!noTeto) tamanhoAnterior.current = tamanho;
     if (noTeto && antes !== undefined && tamanho !== undefined && tamanho < antes) reset();
   }, [tamanho, noTeto, reset]);
 
