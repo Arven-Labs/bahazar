@@ -256,6 +256,8 @@ describe("WalletPage", () => {
       "Não foi possível carregar a carteira. Tente novamente.",
     );
     expect(screen.queryByTestId("saldo")).not.toBeInTheDocument();
+    // Sem carteira na tela não há o que reler por botão: o "Atualizar" é só da releitura.
+    expect(screen.queryByRole("button", { name: "Atualizar" })).not.toBeInTheDocument();
   });
 
   it("ao sair, o saldo de quem saiu é removido do cache (não vaza para o próximo usuário)", async () => {
@@ -268,6 +270,87 @@ describe("WalletPage", () => {
 
     await screen.findByRole("heading", { name: "Entrar" });
     expect(client.getQueryData(WALLET_KEY)).toBeUndefined();
+  });
+});
+
+// O resgate é respondido e, daí em diante, a carteira dá 500 até o teste dizer o contrário.
+describe("WalletPage: a releitura da carteira falha depois do resgate", () => {
+  const FALHOU = "Não foi possível carregar a carteira. Tente novamente.";
+  const RESGATE_VALEU = { status: 201, body: DAILY_RESGATADA };
+
+  function servidorQueCai(resgate: { status: number; body: unknown }) {
+    const servidor = { foraDoAr: false, carteira: WALLET_PODE_RESGATAR as unknown };
+    const m = mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [WALLET]: () =>
+        servidor.foraDoAr ? { status: 500 } : { status: 200, body: servidor.carteira },
+      [EXTRATO]: EXTRATO_OK,
+      [DAILY]: () => {
+        servidor.foraDoAr = true;
+        return resgate;
+      },
+    });
+    return { m, servidor };
+  }
+
+  async function resgatarEPerderACarteira(resgate: { status: number; body: unknown }) {
+    const simulado = servidorQueCai(resgate);
+    renderApp("/carteira");
+    fireEvent.click(await screen.findByRole("button", { name: RESGATAR }));
+    // Premissa: a releitura falhou e o saldo velho segue na tela.
+    await screen.findByText(FALHOU);
+    expect(screen.getByTestId("saldo")).toHaveTextContent(/25,00/);
+    return simulado;
+  }
+
+  it("resgate que valeu: o botão fica travado e o 2º clique não envia POST", async () => {
+    const { m } = await resgatarEPerderACarteira(RESGATE_VALEU);
+    await screen.findByText(/Você recebeu/);
+
+    const botao = screen.getByRole("button", { name: RESGATAR });
+    expect(botao).toBeDisabled();
+    fireEvent.click(botao);
+    expect(m.callsTo(DAILY)).toHaveLength(1);
+  });
+
+  it("409 daily_not_ready: o botão também fica travado", async () => {
+    await resgatarEPerderACarteira({ status: 409, body: ERRO_DIARIA_NAO_LIBERADA });
+    await screen.findByText(/Ainda não está disponível/);
+
+    expect(screen.getByRole("button", { name: RESGATAR })).toBeDisabled();
+  });
+
+  it("Atualizar relê a carteira: saldo novo, sem o aviso, com a hora em que libera", async () => {
+    const { servidor } = await resgatarEPerderACarteira(RESGATE_VALEU);
+    servidor.foraDoAr = false;
+    servidor.carteira = WALLET_AGUARDANDO;
+
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+
+    await waitFor(() => expect(screen.getByTestId("saldo")).toHaveTextContent(/27,50/));
+    expect(screen.queryByText(FALHOU)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Atualizar" })).not.toBeInTheDocument();
+    expect(screen.getByText(/Disponível a partir de/)).toBeInTheDocument();
+  });
+
+  it("a trava solta com a carteira nova: se o servidor libera a diária, o botão reativa", async () => {
+    const { servidor } = await resgatarEPerderACarteira(RESGATE_VALEU);
+    servidor.foraDoAr = false;
+    servidor.carteira = {
+      ...WALLET_AGUARDANDO,
+      daily: { can_claim: true, available_at: null, next_streak_day: 2, next_amount: 500 },
+    };
+
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+
+    expect(await screen.findByRole("button", { name: /Resgatar US\$\s5,00/ })).toBeEnabled();
+  });
+
+  it("resgate com erro desconhecido (500): o botão segue ativo para tentar de novo", async () => {
+    await resgatarEPerderACarteira({ status: 500, body: {} });
+    await screen.findByText(/Não foi possível resgatar a diária/);
+
+    expect(screen.getByRole("button", { name: RESGATAR })).toBeEnabled();
   });
 });
 
