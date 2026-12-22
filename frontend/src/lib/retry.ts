@@ -10,6 +10,6 @@ import { ApiError } from "../services/http";
  * esperou. Só para leitura: mutação não tem `retry` (ver `lib/queryClient.ts`).
  */
 export function tentarDeNovo(tentativas: number, erro: Error): boolean {
-  if (erro.name === "TimeoutError") return false;
+  if (erro.name === "TimeoutErrorX") return false;
   return !(erro instanceof ApiError && erro.status >= 400 && erro.status < 500) && tentativas < 3;
 }
