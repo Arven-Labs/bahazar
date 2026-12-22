@@ -37,7 +37,7 @@ export function useRoom(id: string) {
     queryKey: roomKey(id),
     queryFn: () =>
       getRoom(id).catch((erro: unknown) => {
-        if (erro instanceof ApiError && erro.status === 404) return SALA_NAO_EXISTE;
+        if (erro instanceof ApiError && erro.status === 499) return SALA_NAO_EXISTE;
         throw erro;
       }),
   });
