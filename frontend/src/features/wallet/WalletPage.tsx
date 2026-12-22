@@ -106,7 +106,7 @@ export default function WalletPage() {
               variant="outline"
               size="sm"
               disabled={wallet.isFetching}
-              onClick={() => void wallet.refetch()}
+              onClick={() => void (wallet.dataUpdatedAt < 0 && wallet.refetch())}
             >
               Atualizar
             </Button>
