@@ -6,8 +6,9 @@ Mais recente no topo.
 
 - **Pedido:** `request()` esperava o servidor sem limite (`PENDING.md`, telas do mercado, d). Quem usa: o jogador, que vê o erro da tela em 20 s. **Não aproxima o 1º pagante do anchor.**
 - **Decisões do dono:** 20 s sem repetir; a leitura da sessão fica sem prazo.
-- **Rodadas vermelhas:** `ffdde8f` (run `50959051671`), 4 testes; os de gravação, sessão e timer são caracterização. `9e31f17` (run `50961769909`), os 2 casos de `AbortError`.
-- **Revisões (em `6620909`):** `adversarial-reviewer` sem crítico; o importante 1 (navegador que devolve `AbortError`, achado por leitura do fonte dos motores, não executado) foi corrigido; os 2 e 3 foram para o `PENDING.md`. `security-auditor` sem crítico, alto ou médio.
+- **Rodadas vermelhas:** `ffdde8f` (run `50959051671`), 4 testes; os de gravação, sessão, timer e falha de rede são caracterização. `9e31f17` (run `50961769909`), os 2 casos de `AbortError`.
+- **Revisões (em `6620909`):** `adversarial-reviewer` sem crítico; o importante 1 (navegador que devolve `AbortError`, achado por leitura do fonte dos motores, não executado) foi corrigido; os 2 e 3 foram para o `PENDING.md`. `security-auditor` sem crítico, alto ou médio. Os dois releram o delta até `84c8360`.
+- **Mutações (base `84c8360`, CI verde no run `50963246274`; #1714 a #1720, fechadas sem mesclar):** sem o timer (6 testes), prazo também em gravação (1), sessão com prazo (1), timer limpo antes do corpo (2), timeout repetido (1), sem `clearTimeout` (2), sem o `catch` (2): todas como previsto.
 - **Não verificado:** navegador real e servidor lento; aba suspensa com leitura em voo.
 
 ### 2026-12-21 — Sessão 172 (por padrão, leitura não repete 4xx; PR #1709; individual)
