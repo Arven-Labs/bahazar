@@ -37,6 +37,7 @@ const AVISO_SEM_ELEGIBILIDADE =
   "O lobby continua aberto, sem cobrança. Um jogador não pode participar (conta inativa ou fora do grupo): cancele e crie outra batalha.";
 const CHEIA = "A batalha já está cheia.";
 const NAO_ATUALIZOU = "Não foi possível atualizar. Mostrando a última leitura.";
+const FALHOU_AO_CARREGAR = "Não foi possível carregar a batalha. Tente novamente.";
 
 // Falhas de `start` em que NADA foi cobrado e o lobby segue como estava (a transação do servidor
 // desfaz tudo): ganham o aviso de que o lobby continua aberto, com a saída que vale para cada uma
@@ -51,7 +52,7 @@ function SemAcesso({ erro }: { erro: unknown }) {
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-12">
       <p role="alert" className="text-sm text-primary">
-        {typeof erro === "string" ? erro : mensagemDoErro(erro)}
+        {typeof erro === "string" ? erro : mensagemDoErro(erro, FALHOU_AO_CARREGAR)}
       </p>
       <Link to="/grupos" className="text-sm hover:underline">
         Voltar aos grupos

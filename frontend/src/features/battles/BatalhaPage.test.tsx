@@ -417,6 +417,61 @@ describe("BatalhaPage: erro de leitura", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Endereço de batalha inválido.");
     expect(m.calls.filter((c) => c.url.includes("/battles/"))).toHaveLength(0);
   });
+
+  it.each([
+    { caso: "5xx", leitura: ERRO(500, "erro_do_servidor") },
+    {
+      caso: "rede fora",
+      leitura: (): never => {
+        throw new TypeError("Failed to fetch");
+      },
+    },
+    { caso: "code que o app não conhece", leitura: ERRO(409, "code_que_ninguem_conhece") },
+    {
+      caso: "prazo estourado",
+      leitura: (): never => {
+        throw new DOMException("prazo", "TimeoutError");
+      },
+    },
+  ])("1ª leitura que falha ($caso): diz que não carregou, sem falar de ação", async (c) => {
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [ME]: { status: 200, body: ME_OK },
+      [DETALHE(B1)]: c.leitura,
+    });
+
+    // 5xx e rede repetem 3 vezes (`useBattle` usa `tentarDeNovo`): sem a espera entre elas.
+    renderApp(`/batalhas/${B1}`, { retryDelay: 0 });
+
+    const alerta = await screen.findByRole("alert");
+    expect(alerta.textContent).toBe("Não foi possível carregar a batalha. Tente novamente.");
+    expect(screen.getByRole("link", { name: "Voltar aos grupos" })).toHaveAttribute("href", "/grupos");
+  });
+
+  it.each([
+    { status: 429, code: "throttled", texto: "Muitas tentativas. Espere um pouco e tente de novo." },
+    {
+      status: 401,
+      code: "not_authenticated",
+      texto: "Sua sessão expirou. Entre de novo e confira sua conta.",
+    },
+    // O que o backend devolve a um anônimo na API é 403.
+    {
+      status: 403,
+      code: "not_authenticated",
+      texto: "Sua sessão expirou. Entre de novo e confira sua conta.",
+    },
+  ])("1ª leitura com $status mantém o texto próprio", async (c) => {
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [ME]: { status: 200, body: ME_OK },
+      [DETALHE(B1)]: ERRO(c.status, c.code),
+    });
+
+    renderApp(`/batalhas/${B1}`);
+
+    expect((await screen.findByRole("alert")).textContent).toBe(c.texto);
+  });
 });
 
 // Os testes de relógio: `shouldAdvanceTime` deixa o `waitFor` do Testing Library (que usa timers

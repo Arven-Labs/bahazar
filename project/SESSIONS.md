@@ -2,6 +2,16 @@
 
 Mais recente no topo.
 
+### 2026-12-22 — Sessão 176 (1ª carga da batalha que falha diz que não carregou; PR #1739; individual)
+
+- **Pedido:** na 1ª carga de `/batalhas/<id>` o erro falava em "ação" sem ter havido nenhuma (`PENDING.md`, d-ii). Quem usa: o jogador que abre uma batalha. **Não aproxima o 1º pagante do anchor.**
+- **Decisões do dono:** "Não foi possível carregar a batalha. Tente novamente."; sem botão novo. 404, 429, 401/403 e erros das ações não mudam.
+- **Rodada vermelha:** `f23fe67` (run `51181796562`) teve 3 falhas, mas só a do código desconhecido caiu pela asserção; as de 5xx e rede caíram por defeito do teste (`useBattle` liga o próprio `retry`, 7 s até o erro, e o teste espera 1 s). Achado do `adversarial-reviewer`; `renderApp` ganhou `retryDelay`. **A versão final não teve rodada vermelha própria:** quem a mede é a M1 refeita (#1743). Os casos de 429, 401 e 403 são caracterização.
+- **CI:** `f10d07e` vermelho (os 2 testes com defeito); verde em `5a2bcf2` (run `51184229969`).
+- **Revisão:** `adversarial-reviewer` em `f10d07e`; produção sem achado. O que mudou depois é teste, `renderApp` e comentário.
+- **Mutações (base `5a2bcf2`; #1740 a #1743, fechadas sem mesclar):** sem o 2º argumento (#1743) caiu nos 4 casos de falha; texto novo para todo erro de leitura (#1741) caiu em 404, 429, 401, 403 e na jornada R19 (`jornadas.mjs:1196` espera o texto do 404); erro de ação com o texto novo (#1742) caiu no 5xx do Iniciar. A #1740 não conta (parou no lint).
+- **Não verificado:** navegador real. Os limites (offline e 200 sem JSON) estão no `PENDING.md`.
+
 ### 2026-12-22 — Sessão 175 (diária não volta a ficar ativa sobre carteira velha; PR #1729; individual)
 
 - **Pedido:** com a releitura da carteira falhando depois do resgate, "Resgatar" voltava ativo sobre o saldo velho (`PENDING.md`, d-iii). Quem usa: o jogador na tela da carteira. **Não aproxima o 1º pagante do anchor.**
