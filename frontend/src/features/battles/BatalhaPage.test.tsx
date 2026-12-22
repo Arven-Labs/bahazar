@@ -427,6 +427,7 @@ describe("BatalhaPage: erro de leitura", () => {
       },
     },
     { caso: "code que o app não conhece", leitura: ERRO(409, "code_que_ninguem_conhece") },
+    { caso: "200 que não é JSON", leitura: () => ({ status: 200, texto: "<html></html>" }) },
     {
       caso: "prazo estourado",
       leitura: (): never => {

@@ -216,13 +216,16 @@ describe("RoomDetailPage", () => {
     expect(screen.getByRole("link", { name: "Voltar aos grupos" })).toHaveAttribute("href", "/grupos");
   });
 
+  type Releitura = number | "sem rede" | "portal";
+
   /** Abre o grupo, gera um convite e passa a responder `status` na releitura da sala. */
-  async function gerarConviteERelerSala(status: number | "sem rede") {
-    let daSala: number | "sem rede" = 200;
+  async function gerarConviteERelerSala(status: Releitura) {
+    let daSala: Releitura = 200;
     mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
       [roomRoute("s1")]: () => {
         if (daSala === "sem rede") throw new TypeError("Failed to fetch");
+        if (daSala === "portal") return { status: 200, texto: "<html>Entre na rede</html>" };
         return { status: daSala, body: daSala === 200 ? SALA_DONO : undefined };
       },
       [membersRoute("s1")]: { status: 200, body: MEMBROS_DA_S1 },
@@ -235,11 +238,11 @@ describe("RoomDetailPage", () => {
     expect(await screen.findByText(CODIGO_DO_CONVITE)).toBeInTheDocument();
 
     // `servidor` só muda a resposta da sala; chamar `reler` também dispara a releitura.
-    const servidor = (proximo: number | "sem rede") => {
+    const servidor = (proximo: Releitura) => {
       daSala = proximo;
     };
     const reler = Object.assign(
-      async (proximo: number | "sem rede") => {
+      async (proximo: Releitura) => {
         servidor(proximo);
         // O TanStack avisa a tela num `setTimeout(0)`: sem esperar um depois da releitura, a
         // asserção seguinte olharia a tela velha.
@@ -255,6 +258,15 @@ describe("RoomDetailPage", () => {
   }
 
   const AVISO_DA_SALA = "Não foi possível carregar o grupo. Tente novamente.";
+
+  it("um 200 que não é JSON na releitura (portal de rede) mantém o grupo e o código", async () => {
+    const reler = await gerarConviteERelerSala("portal");
+
+    expect(await screen.findByText(AVISO_DA_SALA)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: SALA_DONO.name })).toBeInTheDocument();
+    expect(screen.getByText(CODIGO_DO_CONVITE)).toBeInTheDocument();
+    expect(reler.erroDaSala()).toBeInstanceOf(Error);
+  });
 
   it("depois de um 404, a releitura que falha não traz o grupo de volta", async () => {
     const reler = await gerarConviteERelerSala(404);

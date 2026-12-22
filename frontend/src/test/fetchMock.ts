@@ -11,6 +11,8 @@ export interface RecordedCall {
 export interface MockReply {
   status: number;
   body?: unknown;
+  /** Corpo cru, sem `JSON.stringify` (ex.: a página HTML de um portal de rede). */
+  texto?: string;
   /** Se presente, a resposta só sai quando a promessa resolver (testa o estado "pendente"). */
   wait?: Promise<unknown>;
 }
@@ -42,7 +44,8 @@ export function mockFetch(routes: Record<string, MockHandler>) {
     }
     const reply = typeof handler === "function" ? handler(call) : handler;
     if (reply.wait) await reply.wait;
-    return new Response(reply.body === undefined ? null : JSON.stringify(reply.body), {
+    const corpo = reply.body === undefined ? null : JSON.stringify(reply.body);
+    return new Response(reply.texto ?? corpo, {
       status: reply.status,
       headers: { "Content-Type": "application/json" },
     });
