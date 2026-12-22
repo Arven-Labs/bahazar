@@ -337,20 +337,7 @@ describe("WalletPage: a releitura da carteira falha depois do resgate", () => {
     expect(screen.getByRole("button", { name: RESGATAR })).toBeDisabled();
   });
 
-  it("Atualizar que falha de novo: o aviso e a trava continuam", async () => {
-    const { m } = await resgatarEPerderACarteira(RESGATE_VALEU);
-    await screen.findByText(/Você recebeu/);
-    const leituras = m.callsTo(WALLET).length;
-
-    fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
-
-    await waitFor(() => expect(m.callsTo(WALLET)).toHaveLength(leituras + 1));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Atualizar" })).toBeEnabled());
-    expect(screen.getByText(FALHOU)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: RESGATAR })).toBeDisabled();
-  });
-
-  it("Atualizar fica travado enquanto relê, e o clique extra não gera outra leitura", async () => {
+  it("Atualizar trava enquanto relê, sem 2ª leitura; se falha de novo, o aviso e a trava ficam", async () => {
     const { m, servidor } = await resgatarEPerderACarteira(RESGATE_VALEU);
     let responder: () => void = () => {};
     servidor.espera = new Promise<void>((resolve) => {
@@ -365,6 +352,8 @@ describe("WalletPage: a releitura da carteira falha depois do resgate", () => {
 
     await waitFor(() => expect(screen.getByRole("button", { name: "Atualizar" })).toBeEnabled());
     expect(m.callsTo(WALLET)).toHaveLength(leituras + 1);
+    expect(screen.getByText(FALHOU)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: RESGATAR })).toBeDisabled();
   });
 
   it("409 daily_not_ready: o botão também fica travado", async () => {

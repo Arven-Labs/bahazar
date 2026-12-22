@@ -100,7 +100,8 @@ export default function WalletPage() {
           </p>
           {wallet.data && (
             // Travado durante a releitura: cada `refetch` cancela a anterior, e quem clicasse de
-            // novo antes da resposta nunca a veria. O prazo de 20 s do GET o solta.
+            // novo antes da resposta nunca a veria. Solta sempre: cada tentativa tem prazo de 20 s,
+            // e erro de rede ou 5xx repete até 3 vezes (`lib/retry.ts`).
             <Button
               variant="outline"
               size="sm"
