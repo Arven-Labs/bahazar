@@ -1,3 +1,4 @@
+import { QueryObserver } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../services/http";
@@ -26,7 +27,13 @@ describe("criarQueryClient", () => {
     const ler = vi.fn(() => Promise.reject(new ApiError(status, null)));
     const client = criarQueryClient({ queries: { retryDelay: 0 } });
 
-    await expect(client.fetchQuery({ queryKey: ["x"], queryFn: ler })).rejects.toThrow();
+    // Um observador, como o `useQuery` das telas: o `fetchQuery` desliga o retry quando a opção
+    // não existe, e o 404 passaria sem o padrão.
+    const observador = new QueryObserver(client, { queryKey: ["x"], queryFn: ler });
+    const parar = observador.subscribe(() => {});
+
+    await vi.waitFor(() => expect(observador.getCurrentResult().isError).toBe(true));
+    parar();
 
     expect(ler).toHaveBeenCalledTimes(vezes);
   });

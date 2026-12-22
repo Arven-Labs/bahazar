@@ -28,7 +28,7 @@ export const usernameImpossivel = (username: string | undefined) =>
  * Uma página do inventário (o meu ou o de um amigo) com os filtros dados, em cache.
  *
  * Sem retry em 4xx: 404 (sem permissão ou página inexistente) e 400 (filtro inválido) são
- * resultados normais aqui e não mudam ao tentar de novo; com o padrão (3 tentativas com espera
+ * resultados normais aqui e não mudam ao tentar de novo; com o padrão do TanStack (3 tentativas com espera
  * crescente) a tela ficaria uns 7 s em "Carregando" antes de mostrar a mensagem. Erro de rede e
  * 5xx seguem com até 3 tentativas, como no resto do app.
  */
