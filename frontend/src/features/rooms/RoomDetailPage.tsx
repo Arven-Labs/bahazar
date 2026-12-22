@@ -107,7 +107,7 @@ export default function RoomDetailPage() {
   // Releitura que falha com a sala já na tela não troca a página: a troca desmontaria os convites
   // e o código recém-gerado, que só aparece uma vez. O 404 troca (`SALA_NAO_EXISTE`).
   const naoExiste = sala.data === SALA_NAO_EXISTE;
-  if (naoExiste || (sala.isError && !sala.data)) {
+  if (naoExiste || sala.isError) {
     return (
       <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-12">
         <p role={naoExiste ? undefined : "alert"} className="text-sm text-primary">
