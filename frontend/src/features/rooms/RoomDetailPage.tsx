@@ -9,12 +9,14 @@ import { ApiError } from "../../services/http";
 import { leaveRoom } from "../../services/rooms";
 import type { Room } from "../../types/api";
 import BatalhasDoGrupo from "../battles/BatalhasDoGrupo";
+import { roomBattlesKey } from "../battles/useBattles";
 import InvitesSection from "./InvitesSection";
 import RenameRoomForm from "./RenameRoomForm";
 import {
   PAPEL,
   ROOMS_LIST_KEY,
   SALA_NAO_EXISTE,
+  invitesKey,
   membersKey,
   podeGerenciar,
   roomKey,
@@ -92,6 +94,15 @@ export default function RoomDetailPage() {
   const { roomId = "" } = useParams();
   const sala = useRoom(roomId);
   const membros = useMembers(roomId);
+  const queryClient = useQueryClient();
+
+  // Os quatro, e não só a sala: quando a rede cai, todos avisam "Tente novamente" sem botão.
+  // Os convites de quem não os gerencia não têm consulta montada, e a chave não relê nada.
+  function relerPagina() {
+    for (const queryKey of [roomKey, membersKey, invitesKey, roomBattlesKey].map((k) => k(roomId))) {
+      void queryClient.refetchQueries({ queryKey });
+    }
+  }
 
   // Releitura que falha com a sala já na tela não troca a página: a troca desmontaria os convites
   // e o código recém-gerado, que só aparece uma vez. O 404 troca (`SALA_NAO_EXISTE`).
@@ -119,7 +130,7 @@ export default function RoomDetailPage() {
           <p role="alert" className="text-sm text-primary">
             {FALHOU_AO_CARREGAR}
           </p>
-          <Button variant="outline" size="sm" onClick={() => void sala.refetch()}>
+          <Button variant="outline" size="sm" onClick={relerPagina}>
             Atualizar
           </Button>
         </div>
