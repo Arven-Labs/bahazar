@@ -39,7 +39,7 @@ function DailyCard({ daily, lidaEm }: { daily: Wallet["daily"]; lidaEm: number }
     onSettled: (_resgate, erro) => {
       // Com outro erro (500, rede) o resultado é desconhecido e o botão segue ativo: repetir é
       // seguro, o servidor recusa o segundo resgate.
-      if (!erro || ehNaoLiberada(erro)) {
+      if (!erro || ehNaoLiberada(erro) || erro instanceof Error) {
         setLidaNoResgate(queryClient.getQueryState(WALLET_KEY)?.dataUpdatedAt);
       }
       void queryClient.invalidateQueries({ queryKey: TRANSACTIONS_ROOT_KEY });
