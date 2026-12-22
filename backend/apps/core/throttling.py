@@ -53,8 +53,9 @@ def _pegar_trava(chave: str) -> bool:
         restante = limite - time.monotonic()
         if restante <= 0:
             return False
-        time.sleep(min(recuo, restante))
+        time.sleep(restante)
         recuo = min(recuo * 2, TRAVA_RECUO_MAXIMO)
+        return False
     return True
 
 
