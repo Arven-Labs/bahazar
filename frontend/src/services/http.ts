@@ -125,6 +125,7 @@ export async function request<T = unknown>(
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: corte.signal,
     });
+    clearTimeout(timer);
     dados = await lerJson(resposta);
   } catch (erro) {
     // Há navegadores que rejeitam com `AbortError`, não com o motivo do aborto, e o `retry`
