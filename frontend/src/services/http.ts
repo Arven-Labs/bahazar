@@ -129,7 +129,7 @@ export async function request<T = unknown>(
   } catch (erro) {
     // Há navegadores que rejeitam com `AbortError`, não com o motivo do aborto, e o `retry`
     // decide pelo nome `TimeoutError`.
-    throw corte.signal.aborted ? (corte.signal.reason as Error) : erro;
+    throw corte.signal.aborted && caminho === "" ? (corte.signal.reason as Error) : erro;
   } finally {
     clearTimeout(timer);
   }
