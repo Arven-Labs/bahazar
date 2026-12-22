@@ -217,11 +217,14 @@ describe("RoomDetailPage", () => {
   });
 
   /** Abre o grupo, gera um convite e passa a responder `status` na releitura da sala. */
-  async function gerarConviteERelerSala(status: number) {
-    let daSala = 200;
+  async function gerarConviteERelerSala(status: number | "sem rede") {
+    let daSala: number | "sem rede" = 200;
     mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
-      [roomRoute("s1")]: () => ({ status: daSala, body: daSala === 200 ? SALA_DONO : undefined }),
+      [roomRoute("s1")]: () => {
+        if (daSala === "sem rede") throw new TypeError("Failed to fetch");
+        return { status: daSala, body: daSala === 200 ? SALA_DONO : undefined };
+      },
       [membersRoute("s1")]: { status: 200, body: MEMBROS_DA_S1 },
       [invitesRoute("s1")]: { status: 200, body: [] },
       [createInviteRoute("s1")]: { status: 201, body: CONVITE_NOVO },
@@ -230,9 +233,36 @@ describe("RoomDetailPage", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Gerar convite" }));
     expect(await screen.findByText(CODIGO_DO_CONVITE)).toBeInTheDocument();
 
-    daSala = status;
-    await act(() => client.refetchQueries({ queryKey: roomKey("s1") }));
+    const reler = async (proximo: number | "sem rede") => {
+      daSala = proximo;
+      await act(() => client.refetchQueries({ queryKey: roomKey("s1") }));
+    };
+    await reler(status);
+    return reler;
   }
+
+  const AVISO_DA_SALA = "Não foi possível carregar o grupo. Tente novamente.";
+
+  it("depois de um 404, a releitura que falha não traz o grupo de volta", async () => {
+    const reler = await gerarConviteERelerSala(404);
+    expect(await screen.findByText("Grupo não encontrado.")).toBeInTheDocument();
+
+    await reler(500);
+
+    expect(screen.getByText("Grupo não encontrado.")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 1, name: SALA_DONO.name })).toBeNull();
+  });
+
+  it("sem rede na releitura a página fica, e o aviso some quando a releitura volta", async () => {
+    const reler = await gerarConviteERelerSala("sem rede");
+    expect(await screen.findByText(AVISO_DA_SALA)).toBeInTheDocument();
+    expect(screen.getByText(CODIGO_DO_CONVITE)).toBeInTheDocument();
+
+    await reler(200);
+
+    await waitFor(() => expect(screen.queryByText(AVISO_DA_SALA)).toBeNull());
+    expect(screen.getByText(CODIGO_DO_CONVITE)).toBeInTheDocument();
+  });
 
   it("releitura da sala que falha mantém a página e o código do convite, com o aviso no topo", async () => {
     await gerarConviteERelerSala(500);
