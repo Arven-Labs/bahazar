@@ -36,11 +36,12 @@ function DailyCard({ daily, lidaEm }: { daily: Wallet["daily"]; lidaEm: number }
     // `.catch(noop)` quando não há `throwOnError` (@tanstack/query-core 5.107.0, `queryClient.ts:540-563`);
     // e o "só vira sucesso depois do `onSettled`" está em `mutation.ts:395-403` da mesma versão.
     // Os dois trechos foram lidos pelo revisor, não por mim (não li o `node_modules`).
-    onSettled: (_resgate, erro) => {
+    onMutate: () => queryClient.getQueryState(WALLET_KEY)?.dataUpdatedAt,
+    onSettled: (_resgate, erro, _variaveis, noClique) => {
       // Com outro erro (500, rede) o resultado é desconhecido e o botão segue ativo: repetir é
       // seguro, o servidor recusa o segundo resgate.
       if (!erro || ehNaoLiberada(erro)) {
-        setLidaNoResgate(queryClient.getQueryState(WALLET_KEY)?.dataUpdatedAt);
+        setLidaNoResgate(noClique);
       }
       void queryClient.invalidateQueries({ queryKey: TRANSACTIONS_ROOT_KEY });
       return queryClient.invalidateQueries({ queryKey: WALLET_KEY });
