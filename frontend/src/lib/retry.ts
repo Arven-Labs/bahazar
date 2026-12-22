@@ -1,8 +1,8 @@
 import { ApiError } from "../services/http";
 
 /**
- * `retry` para leituras, que cada hook liga por conta própria (não é o padrão do
- * `criarQueryClient`): 4xx (filtro inválido, sem permissão, página inexistente, 429 do throttle)
+ * `retry` das leituras (o padrão do `criarQueryClient`; alguns hooks também o ligam à mão, o que
+ * vale mesmo num cliente criado sem ele): 4xx (filtro inválido, sem permissão, página inexistente, 429 do throttle)
  * não muda ao tentar de novo; erro de rede e 5xx repetem até 3 vezes. Sem isto o padrão do
  * TanStack repete também o 4xx, e a tela fica uns 7 s em "Carregando" (ou presa na página
  * anterior, com `keepPreviousData`) antes de mostrar o erro. Só para leitura: mutação não tem

@@ -1,5 +1,7 @@
 import { QueryClient, type DefaultOptions } from "@tanstack/react-query";
 
+import { tentarDeNovo } from "./retry";
+
 /**
  * Quanto tempo a resposta de uma mutação fica no cache de mutações depois de a tela sair (o padrão
  * do TanStack é 5 min). 1 s, e não 0: uma mutação AINDA EM VOO e sem tela não é removida
@@ -34,12 +36,15 @@ export const GC_TIME_DAS_MUTACOES_MS = 1000;
  * pausa com a aba oculta até o foco (`canContinue` exige `focusManager.isFocused()` mesmo com
  * `"always"`). Quem ligar `retry` numa mutação reabre a janela A → B: não faça em compra, oferta
  * nem diária. `"offlineFirst"` seria equivalente hoje (a 1ª tentativa também roda offline).
- * As queries seguem o padrão (pausar leitura é seguro).
+ * As queries pausam sem rede, como no padrão do TanStack (pausar leitura é seguro).
+ *
+ * `queries.retry`: toda leitura usa `tentarDeNovo` (4xx não repete), salvo se o hook disser outro.
  */
 export function criarQueryClient(extra: DefaultOptions = {}): QueryClient {
   return new QueryClient({
     defaultOptions: {
       ...extra,
+      queries: { retry: tentarDeNovo, ...extra.queries },
       mutations: { networkMode: "always", gcTime: GC_TIME_DAS_MUTACOES_MS, ...extra.mutations },
     },
   });
