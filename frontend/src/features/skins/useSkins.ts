@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
-import { ApiError } from "../../services/http";
+import { tentarDeNovo } from "../../lib/retry";
 import { catalogFilterParams, fetchSkins, fetchSkinDetail, fetchFacets, type CatalogQuery } from "../../services/skins";
 
 export const SKINS_ROOT_KEY = ["skins"] as const;
@@ -14,10 +14,6 @@ const facetsKey = (query: CatalogQuery) => {
   const filtros = catalogFilterParams(query).toString();
   return filtros ? ([...FACETS_KEY, filtros] as const) : FACETS_KEY;
 };
-
-/** 4xx (filtro inválido, página inexistente) não muda ao tentar de novo. */
-const tentarDeNovo = (tentativas: number, erro: Error) =>
-  !(erro instanceof ApiError && erro.status >= 400 && erro.status < 500) && tentativas < 3;
 
 /** Lista paginada de skins do catálogo com os filtros dados, em cache. */
 export function useSkins(query: CatalogQuery) {
