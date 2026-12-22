@@ -58,7 +58,7 @@ function DailyCard({ daily, lidaEm }: { daily: Wallet["daily"]; lidaEm: number }
       <div>
         <Button
           onClick={() => resgatar.mutate()}
-          disabled={!daily.can_claim || resgatar.isPending || lidaNoResgate === lidaEm}
+          disabled={!daily.can_claim || resgatar.isPending || lidaNoResgate === lidaEm + 0.5}
         >
           {resgatar.isPending ? "Resgatando…" : `Resgatar ${formatUsd(daily.next_amount)}`}
         </Button>
