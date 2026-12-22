@@ -94,6 +94,40 @@ describe("prazo das leituras", () => {
     expect(leitura.erro).toMatchObject({ name: "TimeoutError" });
   });
 
+  // Há navegadores que rejeitam com `AbortError`, e não com o motivo do aborto.
+  const semMotivo = <T,>(init?: RequestInit): Promise<T> =>
+    new Promise((_, rejeitar) => {
+      init?.signal?.addEventListener("abort", () =>
+        rejeitar(new DOMException("Fetch is aborted", "AbortError")),
+      );
+    });
+
+  it.each([
+    ["antes do cabeçalho", (_url: string, init?: RequestInit) => semMotivo<Response>(init)],
+    [
+      "no corpo",
+      (_url: string, init?: RequestInit) =>
+        Promise.resolve({ ok: true, status: 200, text: () => semMotivo<string>(init) } as Response),
+    ],
+  ])("aborto %s que chega como AbortError ainda é TimeoutError", async (_nome, falso) => {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", falso);
+    const leitura = acompanhar(request("/api/v1/x/"));
+
+    await passar(20_000);
+
+    expect(leitura.erro).toMatchObject({ name: "TimeoutError" });
+  });
+
+  it("falha de rede antes do prazo passa como veio e não deixa timer", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
+
+    await expect(request("/api/v1/x/")).rejects.toBeInstanceOf(TypeError);
+
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("gravação sem resposta segue pendente aos 60 s", async () => {
     vi.useFakeTimers();
     document.cookie = "csrftoken=tok";
