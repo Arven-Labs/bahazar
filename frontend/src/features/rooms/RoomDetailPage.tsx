@@ -125,6 +125,11 @@ export default function RoomDetailPage() {
   const grupo = sala.data;
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-8 px-4 py-12">
+      <header className="flex flex-col gap-1">
+        <h1 className="text-2xl font-bold tracking-tight">{grupo.name}</h1>
+        <p className="text-sm text-muted-foreground">{`Seu papel: ${PAPEL[grupo.role]}`}</p>
+      </header>
+
       {sala.isError && (
         <div className="flex items-center gap-3">
           <p role="alert" className="text-sm text-primary">
@@ -135,11 +140,6 @@ export default function RoomDetailPage() {
           </Button>
         </div>
       )}
-
-      <header className="flex flex-col gap-1">
-        <h1 className="text-2xl font-bold tracking-tight">{grupo.name}</h1>
-        <p className="text-sm text-muted-foreground">{`Seu papel: ${PAPEL[grupo.role]}`}</p>
-      </header>
 
       <Secao id="sec-membros" titulo="Membros">
         {membros.isError && (
