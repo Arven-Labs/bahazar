@@ -166,7 +166,7 @@ describe("prazo das leituras", () => {
     await passar(100_000);
     parar();
 
-    expect(observador.getCurrentResult().isError).toBe(true);
+    expect(observador.getCurrentResult().error).toMatchObject({ name: "TimeoutError" });
     expect(fn).toHaveBeenCalledTimes(1);
   });
 

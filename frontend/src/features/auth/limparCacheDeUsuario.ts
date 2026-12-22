@@ -27,7 +27,7 @@ import { SESSION_KEY } from "./sessionKey";
  * não `clear()`, porque `clear()` apagaria também a sessão. Um fetch em voo do usuário anterior é
  * cancelado em silêncio ao remover a query (`Query.destroy` chama `cancel({ silent: true })`), então
  * a resposta tardia é descartada e não repovoa o cache; a requisição HTTP em si não é abortada
- * (`services/http.ts` não repassa `signal`). Lido no fonte do `@tanstack/query-core` 5.107.0
+ * (`services/http.ts` não repassa o `signal` do TanStack; só o prazo de 20 s corta um GET). Lido no fonte do `@tanstack/query-core` 5.107.0
  * (`queryClient.ts`, `queryCache.ts`, `query.ts`), não conferido por teste. Não protege um
  * `setQueryData` feito por mutação em voo do usuário anterior: quem grava no cache numa mutação
  * precisa conferir a sessão atual antes (ver o `onSuccess` da `ProfilePage`). Também NÃO toca o
