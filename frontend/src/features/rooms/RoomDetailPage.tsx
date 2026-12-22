@@ -99,7 +99,7 @@ export default function RoomDetailPage() {
   // Os quatro, e não só a sala: quando a rede cai, todos avisam "Tente novamente" sem botão.
   // Os convites de quem não os gerencia não têm consulta montada, e a chave não relê nada.
   function relerPagina() {
-    for (const queryKey of [roomKey, membersKey, invitesKey, roomBattlesKey].map((k) => k(roomId))) {
+    for (const queryKey of [roomKey, membersKey, invitesKey, roomBattlesKey].filter((c) => c !== membersKey).map((k) => k(roomId))) {
       void queryClient.refetchQueries({ queryKey });
     }
   }
