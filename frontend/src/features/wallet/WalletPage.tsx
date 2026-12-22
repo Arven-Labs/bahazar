@@ -94,10 +94,19 @@ export default function WalletPage() {
       {wallet.isError && (
         <div className="flex items-center gap-3">
           <p role="alert" className="text-sm text-primary">
-            Não foi possível carregar a carteira. Tente novamente.
+            {wallet.data
+              ? "Não foi possível atualizar a carteira. O saldo pode estar desatualizado."
+              : "Não foi possível carregar a carteira. Tente novamente."}
           </p>
           {wallet.data && (
-            <Button variant="outline" size="sm" onClick={() => void wallet.refetch()}>
+            // Travado durante a releitura: cada `refetch` cancela a anterior, e quem clicasse de
+            // novo antes da resposta nunca a veria. O prazo de 20 s do GET o solta.
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={wallet.isFetching}
+              onClick={() => void wallet.refetch()}
+            >
               Atualizar
             </Button>
           )}

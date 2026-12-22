@@ -275,15 +275,21 @@ describe("WalletPage", () => {
 
 // O resgate é respondido e, daí em diante, a carteira dá 500 até o teste dizer o contrário.
 describe("WalletPage: a releitura da carteira falha depois do resgate", () => {
-  const FALHOU = "Não foi possível carregar a carteira. Tente novamente.";
+  const FALHOU = "Não foi possível atualizar a carteira. O saldo pode estar desatualizado.";
   const RESGATE_VALEU = { status: 201, body: DAILY_RESGATADA };
 
   function servidorQueCai(resgate: { status: number; body: unknown }) {
-    const servidor = { foraDoAr: false, carteira: WALLET_PODE_RESGATAR as unknown };
+    const servidor = {
+      foraDoAr: false,
+      carteira: WALLET_PODE_RESGATAR as unknown,
+      espera: undefined as Promise<unknown> | undefined,
+    };
     const m = mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
-      [WALLET]: () =>
-        servidor.foraDoAr ? { status: 500 } : { status: 200, body: servidor.carteira },
+      [WALLET]: () => ({
+        ...(servidor.foraDoAr ? { status: 500 } : { status: 200, body: servidor.carteira }),
+        wait: servidor.espera,
+      }),
       [EXTRATO]: EXTRATO_OK,
       [DAILY]: () => {
         servidor.foraDoAr = true;
@@ -303,14 +309,62 @@ describe("WalletPage: a releitura da carteira falha depois do resgate", () => {
     return simulado;
   }
 
-  it("resgate que valeu: o botão fica travado e o 2º clique não envia POST", async () => {
-    const { m } = await resgatarEPerderACarteira(RESGATE_VALEU);
+  it("resgate que valeu: o botão fica travado", async () => {
+    await resgatarEPerderACarteira(RESGATE_VALEU);
     await screen.findByText(/Você recebeu/);
 
-    const botao = screen.getByRole("button", { name: RESGATAR });
-    expect(botao).toBeDisabled();
-    fireEvent.click(botao);
-    expect(m.callsTo(DAILY)).toHaveLength(1);
+    expect(screen.getByRole("button", { name: RESGATAR })).toBeDisabled();
+  });
+
+  it("leitura que chega entre o clique e a resposta é anterior ao resgate: a trava vale", async () => {
+    let responder: () => void = () => {};
+    const espera = new Promise<void>((resolve) => {
+      responder = resolve;
+    });
+    const { m, servidor } = servidorQueCai({ ...RESGATE_VALEU, wait: espera });
+    const { client } = renderApp("/carteira");
+    fireEvent.click(await screen.findByRole("button", { name: RESGATAR }));
+    await waitFor(() => expect(m.callsTo(DAILY)).toHaveLength(1));
+
+    servidor.foraDoAr = false;
+    await client.invalidateQueries({ queryKey: WALLET_KEY });
+    expect(m.callsTo(WALLET)).toHaveLength(2); // premissa: houve uma leitura com o POST em voo
+    servidor.foraDoAr = true;
+    responder();
+
+    await screen.findByText(FALHOU);
+    await screen.findByText(/Você recebeu/);
+    expect(screen.getByRole("button", { name: RESGATAR })).toBeDisabled();
+  });
+
+  it("Atualizar que falha de novo: o aviso e a trava continuam", async () => {
+    const { m } = await resgatarEPerderACarteira(RESGATE_VALEU);
+    await screen.findByText(/Você recebeu/);
+    const leituras = m.callsTo(WALLET).length;
+
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+
+    await waitFor(() => expect(m.callsTo(WALLET)).toHaveLength(leituras + 1));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Atualizar" })).toBeEnabled());
+    expect(screen.getByText(FALHOU)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: RESGATAR })).toBeDisabled();
+  });
+
+  it("Atualizar fica travado enquanto relê, e o clique extra não gera outra leitura", async () => {
+    const { m, servidor } = await resgatarEPerderACarteira(RESGATE_VALEU);
+    let responder: () => void = () => {};
+    servidor.espera = new Promise<void>((resolve) => {
+      responder = resolve;
+    });
+    const leituras = m.callsTo(WALLET).length;
+
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Atualizar" })).toBeDisabled());
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+    responder();
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Atualizar" })).toBeEnabled());
+    expect(m.callsTo(WALLET)).toHaveLength(leituras + 1);
   });
 
   it("409 daily_not_ready: o botão também fica travado", async () => {
