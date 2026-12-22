@@ -30,7 +30,7 @@ export function useRooms() {
  * guardaria a sala antiga, e a releitura seguinte que falhasse a traria de volta à tela. Não é
  * `null` porque um 200 que não é JSON também vira `null` em `request()`.
  */
-export const SALA_NAO_EXISTE = "nao-existe";
+export const SALA_NAO_EXISTE = "nao-existe" as const;
 
 export function useRoom(id: string) {
   return useQuery({
