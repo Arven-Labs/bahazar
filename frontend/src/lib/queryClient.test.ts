@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import { ApiError } from "../services/http";
 import { criarQueryClient } from "./queryClient";
 
 describe("criarQueryClient", () => {
@@ -16,6 +17,22 @@ describe("criarQueryClient", () => {
     const opcoes = criarQueryClient().getDefaultOptions();
 
     expect(opcoes.mutations?.networkMode).toBe("always");
+  });
+
+  it.each([
+    [500, 4],
+    [404, 1],
+  ])("por padrão, uma leitura que dá %i faz %i requisições", async (status, vezes) => {
+    const ler = vi.fn(() => Promise.reject(new ApiError(status, null)));
+    const client = criarQueryClient({ queries: { retryDelay: 0 } });
+
+    await expect(client.fetchQuery({ queryKey: ["x"], queryFn: ler })).rejects.toThrow();
+
+    expect(ler).toHaveBeenCalledTimes(vezes);
+  });
+
+  it("o padrão de repetir é só das leituras: a mutação segue sem retry", () => {
+    expect(criarQueryClient().getDefaultOptions().mutations?.retry).toBeUndefined();
   });
 
   it("mescla as opções do chamador sem perder o gcTime da mutação", () => {
