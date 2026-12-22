@@ -427,6 +427,12 @@ describe("BatalhaPage: erro de leitura", () => {
       },
     },
     { caso: "code que o app não conhece", leitura: ERRO(409, "code_que_ninguem_conhece") },
+    {
+      caso: "prazo estourado",
+      leitura: (): never => {
+        throw new DOMException("prazo", "TimeoutError");
+      },
+    },
   ])("1ª leitura que falha ($caso): diz que não carregou, sem falar de ação", async (c) => {
     mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
@@ -434,7 +440,8 @@ describe("BatalhaPage: erro de leitura", () => {
       [DETALHE(B1)]: c.leitura,
     });
 
-    renderApp(`/batalhas/${B1}`);
+    // 5xx e rede repetem 3 vezes (`useBattle` usa `tentarDeNovo`): sem a espera entre elas.
+    renderApp(`/batalhas/${B1}`, { retryDelay: 0 });
 
     const alerta = await screen.findByRole("alert");
     expect(alerta.textContent).toBe("Não foi possível carregar a batalha. Tente novamente.");
@@ -445,6 +452,12 @@ describe("BatalhaPage: erro de leitura", () => {
     { status: 429, code: "throttled", texto: "Muitas tentativas. Espere um pouco e tente de novo." },
     {
       status: 401,
+      code: "not_authenticated",
+      texto: "Sua sessão expirou. Entre de novo e confira sua conta.",
+    },
+    // O que o backend devolve a um anônimo na API é 403.
+    {
+      status: 403,
       code: "not_authenticated",
       texto: "Sua sessão expirou. Entre de novo e confira sua conta.",
     },

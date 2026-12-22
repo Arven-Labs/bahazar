@@ -6,8 +6,9 @@ import App from "../App";
 import { criarQueryClient } from "../lib/queryClient";
 
 /** Renderiza o app inteiro numa rota, com um cache novo (sem retry, para o teste não demorar). */
-export function renderApp(path = "/") {
-  const client = criarQueryClient({ queries: { retry: false } });
+export function renderApp(path = "/", { retryDelay }: { retryDelay?: number } = {}) {
+  // Um hook que liga o próprio `retry` vence o `retry: false`: aí o teste zera a espera.
+  const client = criarQueryClient({ queries: { retry: false, retryDelay } });
   const resultado = render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
