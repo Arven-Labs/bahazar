@@ -82,8 +82,10 @@ export default function RoomDetailPage() {
   const sala = useRoom(roomId);
   const membros = useMembers(roomId);
 
-  if (sala.isError) {
-    const naoExiste = sala.error instanceof ApiError && sala.error.status === 404;
+  // Releitura que falha com a sala já na tela não troca a página: a troca desmontaria os convites
+  // e o código recém-gerado, que só aparece uma vez. O 404 troca (a pessoa saiu ou foi tirada).
+  const naoExiste = sala.error instanceof ApiError && sala.error.status === 404;
+  if (sala.isError && (naoExiste || !sala.data)) {
     return (
       <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-12">
         <p role={naoExiste ? undefined : "alert"} className="text-sm text-primary">
@@ -100,6 +102,12 @@ export default function RoomDetailPage() {
   const grupo = sala.data;
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-8 px-4 py-12">
+      {sala.isError && (
+        <p role="alert" className="text-sm text-primary">
+          Não foi possível carregar o grupo. Tente novamente.
+        </p>
+      )}
+
       <header className="flex flex-col gap-1">
         <h1 className="text-2xl font-bold tracking-tight">{grupo.name}</h1>
         <p className="text-sm text-muted-foreground">{`Seu papel: ${PAPEL[grupo.role]}`}</p>

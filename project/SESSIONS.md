@@ -2,6 +2,12 @@
 
 Mais recente no topo.
 
+### 2026-12-22 — Sessão 174 (releitura que falha não derruba a página do grupo; PR #1721; individual)
+
+- **Pedido:** a releitura da sala que falhava trocava a página pelo erro e apagava o código de convite, mostrado uma só vez (`PENDING.md`, d-i). Quem usa: dono e administrador do grupo. **Não aproxima o 1º pagante do anchor.**
+- **Decisão do dono:** com a sala na tela, o aviso que já existe aparece no topo. 404 segue trocando a página.
+- **Rodada vermelha:** `68bd90e` (run `51068206755`), 1 teste; o do 404 e o da 1ª carga são caracterização.
+
 ### 2026-12-22 — Sessão 173 (leitura desiste em 20 s; PR #1713; individual)
 
 - **Pedido:** `request()` esperava o servidor sem limite (`PENDING.md`, telas do mercado, d). Quem usa: o jogador, que vê o erro da tela em 20 s. **Não aproxima o 1º pagante do anchor.**
