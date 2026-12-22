@@ -280,6 +280,33 @@ describe("RoomDetailPage", () => {
     expect(screen.getByText(CODIGO_DO_CONVITE)).toBeInTheDocument();
   });
 
+  it("'Atualizar' relê a página inteira: somem os avisos de grupo, membros, convites e batalhas", async () => {
+    let fora = false;
+    const rota = (status: number, body: unknown) => () =>
+      fora ? { status: 500 } : { status, body };
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [roomRoute("s1")]: rota(200, SALA_DONO),
+      [membersRoute("s1")]: rota(200, MEMBROS_DA_S1),
+      [invitesRoute("s1")]: rota(200, []),
+      [createInviteRoute("s1")]: { status: 201, body: CONVITE_NOVO },
+      [LISTA("s1")]: rota(200, []),
+    });
+    const { client } = renderApp("/grupos/s1");
+    fireEvent.click(await screen.findByRole("button", { name: "Gerar convite" }));
+    expect(await screen.findByText(CODIGO_DO_CONVITE)).toBeInTheDocument();
+
+    fora = true;
+    await act(() => client.refetchQueries());
+    await waitFor(() => expect(screen.getAllByText(/Não foi possível carregar/)).toHaveLength(4));
+
+    fora = false;
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+
+    await waitFor(() => expect(screen.queryByText(/Não foi possível carregar/)).toBeNull());
+    expect(screen.getByText(CODIGO_DO_CONVITE)).toBeInTheDocument();
+  });
+
   it("releitura da sala que falha mantém a página e o código do convite, com o aviso no topo", async () => {
     await gerarConviteERelerSala(500);
 
