@@ -74,7 +74,7 @@ export function useOpenCase() {
     onSettled: () => {
       // De propósito SEM esperar as leituras (diferente de `useBuyListing`): os callbacks do
       // `mutate` da tela só rodam depois do `onSettled`, e o jogador já pagou; o item que saiu não
-      // pode ficar escondido atrás de uma leitura lenta ou presa (`http.ts` não tem timeout). Provado
+      // pode ficar escondido atrás de uma leitura lenta ou presa (em `http.ts` ela só desiste em 20 s). Provado
       // por teste (CaixasPage.test.tsx, "o painel do item aparece mesmo com a releitura da vitrine
       // presa": falhou com o `Promise.all` devolvido e passou sem ele).
       void Promise.all([
