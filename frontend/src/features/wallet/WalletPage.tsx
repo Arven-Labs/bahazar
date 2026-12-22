@@ -94,7 +94,7 @@ export default function WalletPage() {
       {wallet.isError && (
         <div className="flex items-center gap-3">
           <p role="alert" className="text-sm text-primary">
-            {wallet.data
+            {wallet.data && wallet.dataUpdatedAt < 0
               ? "Não foi possível atualizar a carteira. O saldo pode estar desatualizado."
               : "Não foi possível carregar a carteira. Tente novamente."}
           </p>
