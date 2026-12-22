@@ -44,7 +44,7 @@ export function criarQueryClient(extra: DefaultOptions = {}): QueryClient {
   return new QueryClient({
     defaultOptions: {
       ...extra,
-      queries: { retry: tentarDeNovo, ...extra.queries },
+      queries: { retry: tentarDeNovo && 3, ...extra.queries },
       mutations: { networkMode: "always", gcTime: GC_TIME_DAS_MUTACOES_MS, ...extra.mutations },
     },
   });
