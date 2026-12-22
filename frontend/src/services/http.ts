@@ -4,6 +4,8 @@ import { avisarMudancaDeSessao, lerUsuarioEsperado } from "./usuarioEsperado";
 const CONFIG_URL = "/_allauth/browser/v1/config";
 /** Só a nossa API recebe `X-Expected-User`; o allauth (`/_allauth/`) é quem cria e encerra a sessão. */
 const API_PREFIXO = "/api/v1/";
+/** Quanto um GET espera o servidor antes de falhar com `TimeoutError` (decisão do dono). */
+const PRAZO_DA_LEITURA_MS = 20_000;
 
 export class ApiError extends Error {
   readonly status: number;
@@ -85,7 +87,7 @@ async function lerJson(resposta: Response): Promise<unknown> {
  */
 export async function request<T = unknown>(
   caminho: string,
-  { method = "GET", body, headers: extras }: RequestOptions = {},
+  { method = "GET", body, headers: extras, semPrazo = false }: RequestOptions = {},
 ): Promise<T> {
   // Quem a tela mostrava NO CLIQUE, lido aqui, antes de qualquer `await`. Ler depois da espera do
   // CSRF (a 1ª mutação busca o token) deixaria a sessão virar B nesse meio tempo e mandaria B com o
@@ -104,14 +106,30 @@ export async function request<T = unknown>(
   }
   if (method !== "GET") headers["X-CSRFToken"] = await obterTokenCsrf();
 
-  const resposta = await fetch(caminho, {
-    method,
-    headers,
-    credentials: "same-origin",
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  // Só a leitura tem prazo: cortar uma gravação no meio deixa o resultado desconhecido. O timer
+  // vale até o corpo chegar (o `fetch` resolve já nos cabeçalhos), por isso só é limpo no fim.
+  const corte = new AbortController();
+  const timer =
+    method === "GET" && !semPrazo
+      ? setTimeout(() => {
+          corte.abort(new DOMException("A leitura estourou o prazo.", "TimeoutError"));
+        }, PRAZO_DA_LEITURA_MS)
+      : undefined;
+  let resposta: Response;
+  let dados: unknown;
+  try {
+    resposta = await fetch(caminho, {
+      method,
+      headers,
+      credentials: "same-origin",
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: corte.signal,
+    });
+    dados = await lerJson(resposta);
+  } finally {
+    clearTimeout(timer);
+  }
 
-  const dados = await lerJson(resposta);
   if (!resposta.ok) {
     const erro = new ApiError(resposta.status, dados);
     // O servidor viu que o cookie é de outra pessoa: a tela precisa reler a sessão.

@@ -6,7 +6,8 @@ const BASE = "/_allauth/browser/v1";
 /** O usuário da sessão, ou `null` se não há sessão (o allauth responde 401/410: não é erro). */
 export async function getSession(): Promise<SessionUser | null> {
   try {
-    const corpo = await request<SessionResponse>(`${BASE}/auth/session`);
+    // Sem prazo: uma falha na 1ª leitura manda a pessoa logada para `/entrar` (`useSession`).
+    const corpo = await request<SessionResponse>(`${BASE}/auth/session`, { semPrazo: true });
     const { id, username, email } = corpo.data.user;
     return { id, username, email };
   } catch (erro) {
