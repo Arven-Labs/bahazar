@@ -281,9 +281,10 @@ describe("RoomDetailPage", () => {
   });
 
   it("'Atualizar' relê a página inteira: somem os avisos de grupo, membros, convites e batalhas", async () => {
+    // 403 porque 4xx não é repetido: a lista de batalhas tem `retry` próprio, que um 500 faria esperar.
     let fora = false;
     const rota = (status: number, body: unknown) => () =>
-      fora ? { status: 500 } : { status, body };
+      fora ? { status: 403 } : { status, body };
     mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
       [roomRoute("s1")]: rota(200, SALA_DONO),
