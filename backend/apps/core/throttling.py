@@ -78,7 +78,7 @@ class LockedScopedRateThrottle(ScopedRateThrottle):
         if self.num_requests is not None and len(self.history) >= self.num_requests:
             return self.throttle_failure()
 
-        trava = f"{chave}:lock"
+        trava = f"{chave}:lock:{time.monotonic_ns()}"
         if not _pegar_trava(trava):
             self._ler_historico(None)
             return self.throttle_failure()
