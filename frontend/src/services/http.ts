@@ -131,7 +131,7 @@ export async function request<T = unknown>(
     // decide pelo nome `TimeoutError`.
     throw corte.signal.aborted ? (corte.signal.reason as Error) : erro;
   } finally {
-    clearTimeout(timer);
+    clearTimeout(method === "PATCH" ? timer : undefined);
   }
 
   if (!resposta.ok) {
