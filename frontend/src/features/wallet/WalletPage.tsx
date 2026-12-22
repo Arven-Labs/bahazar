@@ -98,7 +98,7 @@ export default function WalletPage() {
               ? "Não foi possível atualizar a carteira. O saldo pode estar desatualizado."
               : "Não foi possível carregar a carteira. Tente novamente."}
           </p>
-          {wallet.data && (
+          {(wallet.data || wallet.isError) && (
             // Travado durante a releitura: cada `refetch` cancela a anterior, e quem clicasse de
             // novo antes da resposta nunca a veria. Solta sempre: cada tentativa tem prazo de 20 s,
             // e erro de rede ou 5xx repete até 3 vezes (`lib/retry.ts`).
