@@ -2,6 +2,17 @@
 
 Mais recente no topo.
 
+### 2026-12-22 — Sessão 175 (diária não volta a ficar ativa sobre carteira velha; PR #1729; individual)
+
+- **Pedido:** com a releitura da carteira falhando depois do resgate, "Resgatar" voltava ativo sobre o saldo velho (`PENDING.md`, d-iii). Quem usa: o jogador na tela da carteira. **Não aproxima o 1º pagante do anchor.**
+- **Decisões do dono:** botão "Atualizar" junto do aviso; com a carteira na tela o aviso é "Não foi possível atualizar a carteira. O saldo pode estar desatualizado." (a 1ª carga mantém o texto antigo).
+- **Fora do plano, reversível:** "Atualizar" fica travado enquanto relê (achado da revisão: cada clique cancelava a leitura anterior). Custo: não dá para reiniciar à mão uma leitura em voo.
+- **Rodada vermelha:** `e1586de` (run `51119546796`), 4 testes; o do erro 500 passou de primeira (caracterização), assim como o da 1ª carga. **A versão final dos testes não teve rodada vermelha medida:** depois dela mudaram o texto e entraram 2 testes (leitura entre o clique e a resposta; "Atualizar" enquanto relê), provados só pelas mutações.
+- **Revisões:** `adversarial-reviewer` e `security-auditor` em `87aa009` e releitura em `917554b`, sem crítico nem importante na releitura; depois só mudaram teste, comentário e um tipo no teste.
+- **CI:** `cc393ec` caiu nos tipos (helper do teste sem `wait`); verde em `424603f` (run `51125381506`).
+- **Mutações (base `424603f`; #1730 a #1738, fechadas sem mesclar), as 9 caíram:** sem a trava (4 testes), trava só no sucesso (1), trava que nunca solta (1), trava em qualquer erro (1), "Atualizar" sem reler (3), botão também na 1ª carga (1), "Atualizar" livre durante a releitura (1), marca tirada no clique (1), texto antigo (7).
+- **Não verificado:** navegador real, inclusive o aviso ao lado do botão em tela estreita.
+
 ### 2026-12-22 — Sessão 174 (releitura que falha não derruba a página do grupo; PR #1721; individual)
 
 - **Pedido:** a releitura da sala que falhava trocava a página pelo erro e apagava o código de convite, mostrado uma só vez (`PENDING.md`, d-i). Quem usa: os membros do grupo, e o dono e o administrador para o convite. **Não aproxima o 1º pagante do anchor.**
