@@ -9,6 +9,9 @@ Mais recente no topo.
 - **Rodadas vermelhas:** `68bd90e` (run `51068206755`), 1 teste. `352a539` (run `51073324476`), 2: o 404 seguido de falha e o botão. Os do 404 simples e da 1ª carga são caracterização.
 - **Revisão:** o `adversarial-reviewer` achou que a 1ª correção trazia o grupo de volta depois de um 404 (o TanStack mantém o dado no erro); o 404 virou dado próprio (`SALA_NAO_EXISTE`). O 1º teste desse caso passava com o defeito, por olhar a tela antes do redesenho (run `51071094932`, verde).
 
+- **CI e mutações:** implementação verde em `b5e6f51` (run `51087667573`). 7 mutações (#1722 a #1728, fechadas), todas nos testes previstos: cada uma das 4 chaves relidas, o 404 relançado, a condição sem `!sala.data` e o aviso abaixo do título.
+- **Não verificado:** navegador real.
+
 ### 2026-12-22 — Sessão 173 (leitura desiste em 20 s; PR #1713; individual)
 
 - **Pedido:** `request()` esperava o servidor sem limite (`PENDING.md`, telas do mercado, d). Quem usa: o jogador, que vê o erro da tela em 20 s. **Não aproxima o 1º pagante do anchor.**
