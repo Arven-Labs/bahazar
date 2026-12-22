@@ -3,7 +3,7 @@ import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
 
 const MENSAGEM_NEW_QUERY_CLIENT =
-  'Crie o client por `criarQueryClient()` de `lib/queryClient.ts`: ele carrega `networkMode: "always"` (a mutação não pausa offline nem sai na sessão de outra pessoa) e o `gcTime` das mutações (a resposta não fica 5 min no cache).';
+  'Crie o client por `criarQueryClient()` de `lib/queryClient.ts`: ele carrega `networkMode: "always"` (a mutação não pausa offline nem sai na sessão de outra pessoa), o `gcTime` das mutações (a resposta não fica 5 min no cache) e o `retry` das leituras (4xx não repete).';
 
 const MENSAGEM_RETRY_EM_MUTACAO =
   "Mutação não pode ter `retry`: a retentativa relê cookie e CSRF depois do backoff e pode sair como outra pessoa. Só `false` ou `0`.";

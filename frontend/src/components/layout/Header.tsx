@@ -105,7 +105,7 @@ export default function Header() {
     // `logout()` só trata o 401 como sucesso: rede, 5xx e 403 sobem como erro. Um 403 de CSRF é
     // rejeitado antes da view (a sessão não é encerrada), e o aviso pede para atualizar a página em
     // vez do genérico "Tente de novo"; a releitura decide se ele fica. O aviso liga já, sem esperar
-    // a releitura, que com a rede caída pode demorar (retry padrão do TanStack). Erros que não são
+    // a releitura, que com a rede caída pode demorar (até 3 retentativas, `lib/retry.ts`). Erros que não são
     // de rede (falha do `fetch` vira `TypeError`; limite: um `TypeError` de bug também não é
     // registrado) ficam no console, sem token/cookie (só status/code quando é `ApiError`).
     let saiu = true;
