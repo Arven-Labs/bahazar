@@ -278,7 +278,7 @@ describe("WalletPage: a releitura da carteira falha depois do resgate", () => {
   const FALHOU = "Não foi possível atualizar a carteira. O saldo pode estar desatualizado.";
   const RESGATE_VALEU = { status: 201, body: DAILY_RESGATADA };
 
-  function servidorQueCai(resgate: { status: number; body: unknown }) {
+  function servidorQueCai(resgate: { status: number; body: unknown; wait?: Promise<unknown> }) {
     const servidor = {
       foraDoAr: false,
       carteira: WALLET_PODE_RESGATAR as unknown,
