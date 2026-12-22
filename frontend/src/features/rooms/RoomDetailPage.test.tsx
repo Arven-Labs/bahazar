@@ -281,19 +281,19 @@ describe("RoomDetailPage", () => {
   });
 
   it("'Atualizar' relê a página inteira: somem os avisos de grupo, membros, convites e batalhas", async () => {
-    // 403 porque 4xx não é repetido: a lista de batalhas tem `retry` próprio, que um 500 faria esperar.
+    // 403 porque 4xx não é repetido: a lista de batalhas tem `retry` próprio, que um 500 faria
+    // esperar. O id é um UUID porque o serviço de batalhas recusa outro antes de pedir.
     let fora = false;
-    const rota = (status: number, body: unknown) => () =>
-      fora ? { status: 403 } : { status, body };
+    const rota = (body: unknown) => () => (fora ? { status: 403 } : { status: 200, body });
     mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
-      [roomRoute("s1")]: rota(200, SALA_DONO),
-      [membersRoute("s1")]: rota(200, MEMBROS_DA_S1),
-      [invitesRoute("s1")]: rota(200, []),
-      [createInviteRoute("s1")]: { status: 201, body: CONVITE_NOVO },
-      [LISTA("s1")]: rota(200, []),
+      [roomRoute(SALA1)]: rota({ ...SALA_DONO, id: SALA1 }),
+      [membersRoute(SALA1)]: rota(MEMBROS_DA_S1),
+      [invitesRoute(SALA1)]: rota([]),
+      [createInviteRoute(SALA1)]: { status: 201, body: CONVITE_NOVO },
+      [LISTA(SALA1)]: rota([]),
     });
-    const { client } = renderApp("/grupos/s1");
+    const { client } = renderApp(`/grupos/${SALA1}`);
     fireEvent.click(await screen.findByRole("button", { name: "Gerar convite" }));
     expect(await screen.findByText(CODIGO_DO_CONVITE)).toBeInTheDocument();
 
