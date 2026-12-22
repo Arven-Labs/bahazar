@@ -45,6 +45,8 @@ export interface RequestOptions {
   body?: unknown;
   /** Cabeçalhos extras (ex.: `Idempotency-Key`). Não trocam `Accept`, `Content-Type` nem o CSRF. */
   headers?: Record<string, string>;
+  /** Leitura que espera o servidor sem limite (ver `PRAZO_DA_LEITURA_MS`). */
+  semPrazo?: boolean;
 }
 
 function lerTokenCsrf(): string | null {
