@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 
 import { Button } from "../../components/ui/button";
 import { formatDateTime } from "../../lib/datetime";
@@ -12,8 +13,17 @@ import { WALLET_KEY, useWallet } from "./useWallet";
 
 const DAILY_NOT_READY = "daily_not_ready";
 
-function DailyCard({ daily }: { daily: Wallet["daily"] }) {
+/** O servidor já contou um resgate: 409 `daily_not_ready` (por exemplo, feito em outra aba). */
+const ehNaoLiberada = (erro: Error | null) =>
+  erro instanceof ApiError && erro.code === DAILY_NOT_READY;
+
+function DailyCard({ daily, lidaEm }: { daily: Wallet["daily"]; lidaEm: number }) {
   const queryClient = useQueryClient();
+  // `dataUpdatedAt` da carteira que estava na tela quando o servidor respondeu ao resgate. Enquanto
+  // for o mesmo, `daily.can_claim` é anterior ao resgate (a releitura falhou ou não chegou) e o
+  // botão fica travado. Só uma leitura que dá certo muda o `dataUpdatedAt`. Mora aqui: sair da tela
+  // esquece.
+  const [lidaNoResgate, setLidaNoResgate] = useState<number>();
   const resgatar = useMutation({
     mutationFn: claimDaily,
     // O estado novo (saldo, quando libera) vem do servidor, não de conta feita aqui. A mutação só
@@ -26,13 +36,18 @@ function DailyCard({ daily }: { daily: Wallet["daily"] }) {
     // `.catch(noop)` quando não há `throwOnError` (@tanstack/query-core 5.107.0, `queryClient.ts:540-563`);
     // e o "só vira sucesso depois do `onSettled`" está em `mutation.ts:395-403` da mesma versão.
     // Os dois trechos foram lidos pelo revisor, não por mim (não li o `node_modules`).
-    onSettled: () => {
+    onSettled: (_resgate, erro) => {
+      // Com outro erro (500, rede) o resultado é desconhecido e o botão segue ativo: repetir é
+      // seguro, o servidor recusa o segundo resgate.
+      if (!erro || ehNaoLiberada(erro)) {
+        setLidaNoResgate(queryClient.getQueryState(WALLET_KEY)?.dataUpdatedAt);
+      }
       void queryClient.invalidateQueries({ queryKey: TRANSACTIONS_ROOT_KEY });
       return queryClient.invalidateQueries({ queryKey: WALLET_KEY });
     },
   });
 
-  const naoLiberada = resgatar.error instanceof ApiError && resgatar.error.code === DAILY_NOT_READY;
+  const naoLiberada = ehNaoLiberada(resgatar.error);
 
   return (
     <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-6">
@@ -43,7 +58,7 @@ function DailyCard({ daily }: { daily: Wallet["daily"] }) {
       <div>
         <Button
           onClick={() => resgatar.mutate()}
-          disabled={!daily.can_claim || resgatar.isPending}
+          disabled={!daily.can_claim || resgatar.isPending || lidaNoResgate === lidaEm}
         >
           {resgatar.isPending ? "Resgatando…" : `Resgatar ${formatUsd(daily.next_amount)}`}
         </Button>
@@ -77,9 +92,26 @@ export default function WalletPage() {
       <h1 className="text-2xl font-bold tracking-tight">Sua carteira</h1>
 
       {wallet.isError && (
-        <p role="alert" className="text-sm text-primary">
-          Não foi possível carregar a carteira. Tente novamente.
-        </p>
+        <div className="flex items-center gap-3">
+          <p role="alert" className="text-sm text-primary">
+            {wallet.data
+              ? "Não foi possível atualizar a carteira. O saldo pode estar desatualizado."
+              : "Não foi possível carregar a carteira. Tente novamente."}
+          </p>
+          {wallet.data && (
+            // Travado durante a releitura: cada `refetch` cancela a anterior, e quem clicasse de
+            // novo antes da resposta nunca a veria. Solta sempre: cada tentativa tem prazo de 20 s,
+            // e erro de rede ou 5xx repete até 3 vezes (`lib/retry.ts`).
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={wallet.isFetching}
+              onClick={() => void wallet.refetch()}
+            >
+              Atualizar
+            </Button>
+          )}
+        </div>
       )}
 
       {wallet.data && (
@@ -92,7 +124,7 @@ export default function WalletPage() {
               {formatUsd(wallet.data.balance)}
             </p>
           </section>
-          <DailyCard daily={wallet.data.daily} />
+          <DailyCard daily={wallet.data.daily} lidaEm={wallet.dataUpdatedAt} />
           <TransactionsCard />
         </>
       )}
