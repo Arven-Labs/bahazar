@@ -52,7 +52,7 @@ function SemAcesso({ erro }: { erro: unknown }) {
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-12">
       <p role="alert" className="text-sm text-primary">
-        {typeof erro === "string" ? erro : mensagemDoErro(erro, FALHOU_AO_CARREGAR)}
+        {typeof erro === "string" ? erro : mensagemDoErro(erro)}
       </p>
       <Link to="/grupos" className="text-sm hover:underline">
         Voltar aos grupos
