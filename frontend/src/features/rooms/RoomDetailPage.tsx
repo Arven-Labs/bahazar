@@ -3,16 +3,29 @@ import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
 import { Avatar } from "../../components/ui/avatar";
+import { Button } from "../../components/ui/button";
 import { ConfirmButton } from "../../components/ui/ConfirmButton";
 import { ApiError } from "../../services/http";
 import { leaveRoom } from "../../services/rooms";
 import type { Room } from "../../types/api";
 import BatalhasDoGrupo from "../battles/BatalhasDoGrupo";
+import { roomBattlesKey } from "../battles/useBattles";
 import InvitesSection from "./InvitesSection";
 import RenameRoomForm from "./RenameRoomForm";
-import { PAPEL, ROOMS_LIST_KEY, membersKey, podeGerenciar, roomKey, useMembers, useRoom } from "./useRooms";
+import {
+  PAPEL,
+  ROOMS_LIST_KEY,
+  SALA_NAO_EXISTE,
+  invitesKey,
+  membersKey,
+  podeGerenciar,
+  roomKey,
+  useMembers,
+  useRoom,
+} from "./useRooms";
 
 const FALHOU_AO_SAIR = "Não foi possível sair do grupo. Tente novamente.";
+const FALHOU_AO_CARREGAR = "Não foi possível carregar o grupo. Tente novamente.";
 
 function Secao({ id, titulo, children }: { id: string; titulo: string; children: ReactNode }) {
   return (
@@ -81,13 +94,24 @@ export default function RoomDetailPage() {
   const { roomId = "" } = useParams();
   const sala = useRoom(roomId);
   const membros = useMembers(roomId);
+  const queryClient = useQueryClient();
 
-  if (sala.isError) {
-    const naoExiste = sala.error instanceof ApiError && sala.error.status === 404;
+  // Os quatro, e não só a sala: quando a rede cai, todos avisam "Tente novamente" sem botão.
+  // Os convites de quem não os gerencia não têm consulta montada, e a chave não relê nada.
+  function relerPagina() {
+    for (const queryKey of [roomKey, membersKey, invitesKey, roomBattlesKey].map((k) => k(roomId))) {
+      void queryClient.refetchQueries({ queryKey });
+    }
+  }
+
+  // Releitura que falha com a sala já na tela não troca a página: a troca desmontaria os convites
+  // e o código recém-gerado, que só aparece uma vez. O 404 troca (`SALA_NAO_EXISTE`).
+  const naoExiste = sala.data === SALA_NAO_EXISTE;
+  if (naoExiste || (sala.isError && !sala.data)) {
     return (
       <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-12">
         <p role={naoExiste ? undefined : "alert"} className="text-sm text-primary">
-          {naoExiste ? "Grupo não encontrado." : "Não foi possível carregar o grupo. Tente novamente."}
+          {naoExiste ? "Grupo não encontrado." : FALHOU_AO_CARREGAR}
         </p>
         <Link to="/grupos" className="text-sm hover:underline">
           Voltar aos grupos
@@ -95,11 +119,23 @@ export default function RoomDetailPage() {
       </main>
     );
   }
-  if (!sala.data) return null;
+  // O teste do sentinela repete o de cima para o TypeScript estreitar o tipo de `sala.data`.
+  if (!sala.data || sala.data === SALA_NAO_EXISTE) return null;
 
   const grupo = sala.data;
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-8 px-4 py-12">
+      {sala.isError && (
+        <div className="flex items-center gap-3">
+          <p role="alert" className="text-sm text-primary">
+            {FALHOU_AO_CARREGAR}
+          </p>
+          <Button variant="outline" size="sm" onClick={relerPagina}>
+            Atualizar
+          </Button>
+        </div>
+      )}
+
       <header className="flex flex-col gap-1">
         <h1 className="text-2xl font-bold tracking-tight">{grupo.name}</h1>
         <p className="text-sm text-muted-foreground">{`Seu papel: ${PAPEL[grupo.role]}`}</p>

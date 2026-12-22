@@ -1,9 +1,12 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { B1, LISTA, RESUMO, SALA1 } from "../../test/batalhas";
 import { mockFetch } from "../../test/fetchMock";
 import {
+  CODIGO_DO_CONVITE,
+  CONVITE_NOVO,
+  createInviteRoute,
   invitesRoute,
   MEMBROS_DA_S1,
   ROOMS,
@@ -18,6 +21,7 @@ import {
   roomRoute,
 } from "../../test/fixtures";
 import { renderApp } from "../../test/renderApp";
+import { roomKey } from "./useRooms";
 
 beforeEach(() => {
   document.cookie = "csrftoken=tok";
@@ -210,6 +214,133 @@ describe("RoomDetailPage", () => {
 
     expect(await screen.findByText("Grupo não encontrado.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Voltar aos grupos" })).toHaveAttribute("href", "/grupos");
+  });
+
+  /** Abre o grupo, gera um convite e passa a responder `status` na releitura da sala. */
+  async function gerarConviteERelerSala(status: number | "sem rede") {
+    let daSala: number | "sem rede" = 200;
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [roomRoute("s1")]: () => {
+        if (daSala === "sem rede") throw new TypeError("Failed to fetch");
+        return { status: daSala, body: daSala === 200 ? SALA_DONO : undefined };
+      },
+      [membersRoute("s1")]: { status: 200, body: MEMBROS_DA_S1 },
+      [invitesRoute("s1")]: { status: 200, body: [] },
+      [createInviteRoute("s1")]: { status: 201, body: CONVITE_NOVO },
+    });
+    const { client } = renderApp("/grupos/s1");
+    const erroDaSala = () => client.getQueryState(roomKey("s1"))?.error;
+    fireEvent.click(await screen.findByRole("button", { name: "Gerar convite" }));
+    expect(await screen.findByText(CODIGO_DO_CONVITE)).toBeInTheDocument();
+
+    // `servidor` só muda a resposta da sala; chamar `reler` também dispara a releitura.
+    const servidor = (proximo: number | "sem rede") => {
+      daSala = proximo;
+    };
+    const reler = Object.assign(
+      async (proximo: number | "sem rede") => {
+        servidor(proximo);
+        // O TanStack avisa a tela num `setTimeout(0)`: sem esperar um depois da releitura, a
+        // asserção seguinte olharia a tela velha.
+        await act(async () => {
+          await client.refetchQueries({ queryKey: roomKey("s1") });
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        });
+      },
+      { servidor, erroDaSala },
+    );
+    await reler(status);
+    return reler;
+  }
+
+  const AVISO_DA_SALA = "Não foi possível carregar o grupo. Tente novamente.";
+
+  it("depois de um 404, a releitura que falha não traz o grupo de volta", async () => {
+    const reler = await gerarConviteERelerSala(404);
+    expect(await screen.findByText("Grupo não encontrado.")).toBeInTheDocument();
+
+    await reler(500);
+
+    expect(reler.erroDaSala()).toMatchObject({ status: 500 });
+    expect(screen.getByText("Grupo não encontrado.")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 1, name: SALA_DONO.name })).toBeNull();
+  });
+
+  it("sem rede na releitura a página fica, e 'Atualizar' relê sem perder o código", async () => {
+    const reler = await gerarConviteERelerSala("sem rede");
+    expect(await screen.findByText(AVISO_DA_SALA)).toBeInTheDocument();
+    expect(screen.getByText(CODIGO_DO_CONVITE)).toBeInTheDocument();
+
+    reler.servidor(200);
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+
+    await waitFor(() => expect(screen.queryByText(AVISO_DA_SALA)).toBeNull());
+    expect(screen.queryByRole("button", { name: "Atualizar" })).toBeNull();
+    expect(screen.getByText(CODIGO_DO_CONVITE)).toBeInTheDocument();
+  });
+
+  it("'Atualizar' relê a página inteira: somem os avisos de grupo, membros, convites e batalhas", async () => {
+    // 403 porque 4xx não é repetido: a lista de batalhas tem `retry` próprio, que um 500 faria
+    // esperar. O id é um UUID porque o serviço de batalhas recusa outro antes de pedir.
+    let fora = false;
+    const rota = (body: unknown) => () => (fora ? { status: 403 } : { status: 200, body });
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [roomRoute(SALA1)]: rota({ ...SALA_DONO, id: SALA1 }),
+      [membersRoute(SALA1)]: rota(MEMBROS_DA_S1),
+      [invitesRoute(SALA1)]: rota([]),
+      [createInviteRoute(SALA1)]: { status: 201, body: CONVITE_NOVO },
+      [LISTA(SALA1)]: rota([]),
+    });
+    const { client } = renderApp(`/grupos/${SALA1}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Gerar convite" }));
+    expect(await screen.findByText(CODIGO_DO_CONVITE)).toBeInTheDocument();
+
+    fora = true;
+    await act(() => client.refetchQueries());
+    await waitFor(() => expect(screen.getAllByText(/Não foi possível carregar/)).toHaveLength(4));
+
+    fora = false;
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+
+    await waitFor(() => expect(screen.queryByText(/Não foi possível carregar/)).toBeNull());
+    expect(screen.getByText(CODIGO_DO_CONVITE)).toBeInTheDocument();
+  });
+
+  it("releitura da sala que falha mantém a página e o código do convite, com o aviso no topo", async () => {
+    await gerarConviteERelerSala(500);
+
+    const aviso = await screen.findByText("Não foi possível carregar o grupo. Tente novamente.");
+    expect(aviso).toHaveAttribute("role", "alert");
+    expect(screen.getByText(CODIGO_DO_CONVITE)).toBeInTheDocument();
+    const nome = screen.getByRole("heading", { level: 1, name: SALA_DONO.name });
+    expect(aviso.compareDocumentPosition(nome) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("releitura que dá 404 (a pessoa saiu do grupo) troca a página, mesmo com a sala em cache", async () => {
+    await gerarConviteERelerSala(404);
+
+    expect(await screen.findByText("Grupo não encontrado.")).toBeInTheDocument();
+    expect(screen.queryByText(CODIGO_DO_CONVITE)).toBeNull();
+    expect(screen.queryByRole("heading", { level: 1, name: SALA_DONO.name })).toBeNull();
+  });
+
+  it("falha na primeira carga da sala mostra só o aviso e o caminho de volta", async () => {
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [roomRoute("s1")]: { status: 500 },
+      [membersRoute("s1")]: { status: 200, body: MEMBROS_DA_S1 },
+    });
+
+    renderApp("/grupos/s1");
+
+    expect(
+      await screen.findByText("Não foi possível carregar o grupo. Tente novamente."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Voltar aos grupos" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Membros" })).toBeNull();
   });
 
   it("falha ao carregar só os membros avisa, e o nome do grupo continua na tela", async () => {
