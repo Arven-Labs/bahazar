@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
+import { ApiError } from "../../services/http";
 import { getInvites, getMembers, getRoom, getRooms } from "../../services/rooms";
 import type { RoomRole } from "../../types/api";
 
@@ -24,8 +25,22 @@ export function useRooms() {
   return useQuery({ queryKey: ROOMS_LIST_KEY, queryFn: getRooms });
 }
 
+/**
+ * O 404 da sala (a pessoa saiu, ou o grupo não existe) é um DADO, não um erro: como erro, o cache
+ * guardaria a sala antiga, e a releitura seguinte que falhasse a traria de volta à tela. Não é
+ * `null` porque um 200 que não é JSON também vira `null` em `request()`.
+ */
+export const SALA_NAO_EXISTE = "nao-existe";
+
 export function useRoom(id: string) {
-  return useQuery({ queryKey: roomKey(id), queryFn: () => getRoom(id) });
+  return useQuery({
+    queryKey: roomKey(id),
+    queryFn: () =>
+      getRoom(id).catch((erro: unknown) => {
+        if (erro instanceof ApiError && erro.status === 404) return SALA_NAO_EXISTE;
+        throw erro;
+      }),
+  });
 }
 
 /** Convites da sala (sem o código). Só dono e administrador: quem chama decide se monta isto. */

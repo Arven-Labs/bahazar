@@ -4,9 +4,10 @@ Mais recente no topo.
 
 ### 2026-12-22 — Sessão 174 (releitura que falha não derruba a página do grupo; PR #1721; individual)
 
-- **Pedido:** a releitura da sala que falhava trocava a página pelo erro e apagava o código de convite, mostrado uma só vez (`PENDING.md`, d-i). Quem usa: dono e administrador do grupo. **Não aproxima o 1º pagante do anchor.**
-- **Decisão do dono:** com a sala na tela, o aviso que já existe aparece no topo. 404 segue trocando a página.
-- **Rodada vermelha:** `68bd90e` (run `51068206755`), 1 teste; o do 404 e o da 1ª carga são caracterização.
+- **Pedido:** a releitura da sala que falhava trocava a página pelo erro e apagava o código de convite, mostrado uma só vez (`PENDING.md`, d-i). Quem usa: os membros do grupo, e o dono e o administrador para o convite. **Não aproxima o 1º pagante do anchor.**
+- **Decisões do dono:** com a sala na tela, o aviso que já existe aparece no topo, com o botão "Atualizar". 404 segue trocando a página.
+- **Rodadas vermelhas:** `68bd90e` (run `51068206755`), 1 teste. `352a539` (run `51073324476`), 2: o 404 seguido de falha e o botão. Os do 404 simples e da 1ª carga são caracterização.
+- **Revisão:** o `adversarial-reviewer` achou que a 1ª correção trazia o grupo de volta depois de um 404 (o TanStack mantém o dado no erro); o 404 virou dado próprio (`SALA_NAO_EXISTE`). O 1º teste desse caso passava com o defeito, por olhar a tela antes do redesenho (run `51071094932`, verde).
 
 ### 2026-12-22 — Sessão 173 (leitura desiste em 20 s; PR #1713; individual)
 
