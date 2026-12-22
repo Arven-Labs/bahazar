@@ -2,6 +2,15 @@
 
 Mais recente no topo.
 
+### 2026-12-21 — Sessão 171 (a rajada de 20 no throttle exige no máximo o limite; PR #1706; individual)
+
+- **Pedido:** destravar o #1702 (Sessão 170), cujo CI caiu 2 vezes neste teste sem tocar o backend. Decisão do dono. Só teste: o teto continua exigido; perde-se a prova de que ninguém é barrado sob disputa.
+- **Mudou:** `test_throttling_trava.py`: o n=20 usa a regra do n=40, o teste virou `..._nao_passa_do_limite` e há um teste novo (quem acha a trava ocupada tenta de novo).
+- **Sem rodada vermelha:** é afrouxamento, e o teste novo é caracterização.
+- **Revisões (em `74bf340`):** `security-auditor` sem crítico, alto ou médio (3 baixos); `adversarial-reviewer` sem crítico, 4 importantes (2 frases falsas no docstring, registro, cobertura do retry), aplicados. Os dois releram `74bf340..675fbb2`, sem crítico nem importante de código; depois disso só mudaram registro e uma palavra do docstring.
+- **Mutações (base `675fbb2`, CI verde no run `50936532854`; #1707 e #1708, fechadas sem mesclar), as 2 caíram:** sem a trava, 25 testes (os 12 de rajada entre eles); trava que espera e nega sem tentar de novo, só o teste novo.
+- **Não verificado:** por que o runner do CI fica lento; produção (não há deploy).
+
 ### 2026-12-21 — Sessão 170 (uma cópia só de `tentarDeNovo`, em `lib/retry.ts`; PR #1702; individual)
 
 - **Pedido:** o item (e) das telas do mercado no `PENDING.md`. Manutenção: nada muda para o jogador. **Não aproxima o 1º pagante do anchor.**
@@ -9,6 +18,7 @@ Mais recente no topo.
 - **Rodada vermelha:** a 1ª (`2533a07`) não valeu: o meu teste do inventário parou no lint e no `tsc`. A válida é `2c657dc` (run `50923237845`): caiu só o teste do `tentarDeNovo`, em 4 dos 10 casos; os 6 que esperam `false` só as mutações provam, e os 4 do inventário passaram sobre o código antigo. Os casos 401, 403 e 503 entraram depois (`e6ce3ff`), sem rodada vermelha própria.
 - **Revisão (`adversarial-reviewer` em `d943c53`):** nenhum crítico; 1 importante (o `PENDING.md` ficaria velho), aplicado. Sem `arquiteto`: módulo de uma função, já nomeado no `PENDING.md`. Sem `security-auditor`: não é §4.
 - **Mutações (base `e6ce3ff`, CI verde no run `50925868935`; #1703 a #1705, fechadas sem mesclar), as 3 caíram:** 400 passa a repetir (10 testes), 500 deixa de repetir (20), 4 repetições (36). A previsão era o teste do `tentarDeNovo` mais os de hook que contam requisições; os nomes dos de hook não foram previstos um a um.
+- **CI:** o head `6a227a4` caiu 2 vezes num teste de throttle do backend, fora do diff; destravado pelo #1706 (Sessão 171), mesclado antes deste PR.
 - **Não verificado:** navegador real; lint e testes só no CI.
 
 ### 2026-12-21 — Sessão 169 (ErrorBoundary nas telas; PR #1693; individual)

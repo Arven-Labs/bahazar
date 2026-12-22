@@ -132,31 +132,27 @@ def test_pedidos_em_sequencia_sao_barrados_depois_do_limite(escopo: str) -> None
 
 @pytest.mark.parametrize("n", [20, 40])
 @pytest.mark.parametrize("escopo", sorted(URLS))
-def test_rajada_simultanea_aceita_exatamente_o_limite(escopo: str, n: int) -> None:
-    """n=20: exatamente o limite. n=40: NUNCA mais que o limite (a propriedade de segurança).
+def test_rajada_simultanea_nao_passa_do_limite(escopo: str, n: int) -> None:
+    """NUNCA mais que o limite (a propriedade de segurança) e todo pedido leva 400 ou 429.
 
-    Com 40 pedidos disputando a trava no `DatabaseCache`, pedidos legítimos podem passar de
+    Com 20 ou 40 pedidos disputando a trava no `DatabaseCache`, pedidos legítimos podem passar de
     `TRAVA_ESPERA` (1 s) esperando e levar 429 sem a cota esgotada, e `aceitas < limite` não é furo
-    do teto. A causa é PROVÁVEL, não provada (`PENDING.md:50 (d)`). Medição do #1668, CI, Sessão
-    164: 1 rodada em 267 de n=40 teve `aceitas=2`, 0 em 481 de n=20 (3 dos 6 escopos), e nenhuma
-    das 748 passou do limite. Por isso o n=40 só exige `aceitas <= limite` e que todo pedido tenha
-    levado 400 ou 429 (nenhum erro). O n=20 continua exigindo a igualdade; se um `-20` cair, a
-    amostra não bastava e ele recebe o mesmo tratamento.
+    do teto. A causa é a espera estourada: nas 8 rodadas de n=20 que caíram, o log do Postgres do
+    job bate com os 429 (contagem do `security-auditor`, Sessão 171; o porquê do CI ficar lento não
+    se sabe). Os dois tamanhos já perderam aceitas no CI: o n=20 nos runs 49307395601,
+    50879760051 e 50929148357, apesar de a medição do #1668 (Sessão 164) não ter visto perda nele.
+    Este teste não prova que ninguém é barrado sem motivo. Em sequência, o teste acima prova; sob
+    rajada, nenhum prova, e sabemos que acontece.
     """
     assert type(caches["default"]).__name__ == "DatabaseCache"  # a premissa do teste
     limite = _limite(escopo)
-    exato = n < 40
     errados: list[str] = []
     for rodada in range(RODADAS):
         cache.clear()
         status = _rajada(escopo, n)
         aceitas = status.count(400)
         barradas = status.count(429)
-        if exato:
-            ruim = aceitas != limite or barradas != n - limite
-        else:
-            ruim = aceitas > limite or aceitas + barradas != n
-        if ruim:
+        if aceitas > limite or aceitas + barradas != n:
             errados.append(f"rodada {rodada}: aceitas={aceitas} 429={barradas} {status}")
     assert errados == []
 
@@ -250,6 +246,27 @@ def test_trava_presa_por_outro_nega_com_429_sem_apagar_a_trava(escopo: str) -> N
     assert resposta.headers.get("Retry-After") is not None
     assert espera >= 0.5  # esperou a trava antes de negar
     assert cache.get(chave) is True  # a trava era dele: não é apagada
+
+
+def test_trava_solta_durante_a_espera_deixa_o_pedido_passar(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Quem encontra a trava ocupada tenta de novo, em vez de só esperar e negar."""
+    usuario = _usuario()
+    chave = _chave_da_trava("battle_start", usuario)
+    assert cache.add(chave, True, 30) is True  # outro processo a segura
+    esperas: list[float] = []
+
+    def soltar_na_espera(segundos: float) -> None:
+        esperas.append(segundos)
+        cache.delete(chave)
+
+    monkeypatch.setattr(throttling.time, "sleep", soltar_na_espera)
+
+    resposta = _pedir("battle_start", usuario)
+
+    assert esperas  # a premissa: o pedido achou a trava ocupada e esperou
+    assert resposta.status_code == 400
 
 
 @pytest.mark.parametrize("escopo", sorted(URLS))
