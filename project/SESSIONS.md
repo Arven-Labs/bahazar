@@ -2,6 +2,13 @@
 
 Mais recente no topo.
 
+### 2026-12-21 — Sessão 171 (a rajada de 20 no throttle exige no máximo o limite; PR #1706; individual)
+
+- **Pedido:** destravar o #1702 (Sessão 170), cujo CI caiu 2 vezes neste teste sem tocar o backend. Decisão do dono. Só teste: o teto continua exigido; perde-se a prova de que ninguém é barrado sob disputa.
+- **Mudou:** `test_throttling_trava.py`: o n=20 usa a regra do n=40, o teste virou `..._nao_passa_do_limite` e há um teste novo (quem acha a trava ocupada tenta de novo).
+- **Sem rodada vermelha:** é afrouxamento, e o teste novo é caracterização.
+- **Revisões (em `74bf340`):** `security-auditor` sem crítico, alto ou médio (3 baixos); `adversarial-reviewer` sem crítico, 4 importantes (2 frases falsas no docstring, registro, cobertura do retry), aplicados.
+
 ### 2026-12-21 — Sessão 169 (ErrorBoundary nas telas; PR #1693; individual)
 
 - **Pedido:** o item (b) das telas do mercado no `PENDING.md`: um erro ao desenhar uma tela deixava o app em branco. Quem usa: o jogador. **Não aproxima o 1º pagante do anchor.**

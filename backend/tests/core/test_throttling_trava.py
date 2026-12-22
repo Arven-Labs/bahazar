@@ -137,10 +137,12 @@ def test_rajada_simultanea_nao_passa_do_limite(escopo: str, n: int) -> None:
 
     Com 20 ou 40 pedidos disputando a trava no `DatabaseCache`, pedidos legítimos podem passar de
     `TRAVA_ESPERA` (1 s) esperando e levar 429 sem a cota esgotada, e `aceitas < limite` não é furo
-    do teto. A causa é PROVÁVEL, não provada (`PENDING.md`, item (d) de `friends`). O n=40 perdeu
-    aceitas na medição do #1668 (Sessão 164); o n=20 exigia a igualdade até cair 2 vezes seguidas
-    no run 50929148357 (`aceitas=7` e `8`, limite 10). Este teste não prova que ninguém é barrado
-    sem motivo: isso só o teste em sequência, acima, prova.
+    do teto. A causa é a espera estourada: nas 8 rodadas de n=20 que caíram, o log do Postgres do
+    job bate com os 429 (contagem do `security-auditor`, Sessão 171; o porquê do CI ficar lento não
+    se sabe). Os dois tamanhos já perderam aceitas no CI: o n=20 nos runs 49307395601,
+    50879760051 e 50929148357, apesar de a medição do #1668 (Sessão 164) não ter visto perda nele.
+    Este teste não prova que ninguém é barrado sem motivo. Em sequência, o teste acima prova; sob
+    disputa, nenhum prova, e sabemos que acontece.
     """
     assert type(caches["default"]).__name__ == "DatabaseCache"  # a premissa do teste
     limite = _limite(escopo)
@@ -244,6 +246,27 @@ def test_trava_presa_por_outro_nega_com_429_sem_apagar_a_trava(escopo: str) -> N
     assert resposta.headers.get("Retry-After") is not None
     assert espera >= 0.5  # esperou a trava antes de negar
     assert cache.get(chave) is True  # a trava era dele: não é apagada
+
+
+def test_trava_solta_durante_a_espera_deixa_o_pedido_passar(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Quem encontra a trava ocupada tenta de novo, em vez de só esperar e negar."""
+    usuario = _usuario()
+    chave = _chave_da_trava("battle_start", usuario)
+    assert cache.add(chave, True, 30) is True  # outro processo a segura
+    esperas: list[float] = []
+
+    def soltar_na_espera(segundos: float) -> None:
+        esperas.append(segundos)
+        cache.delete(chave)
+
+    monkeypatch.setattr(throttling.time, "sleep", soltar_na_espera)
+
+    resposta = _pedir("battle_start", usuario)
+
+    assert esperas  # a premissa: o pedido achou a trava ocupada e esperou
+    assert resposta.status_code == 400
 
 
 @pytest.mark.parametrize("escopo", sorted(URLS))
