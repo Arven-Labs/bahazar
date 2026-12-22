@@ -2,6 +2,15 @@
 
 Mais recente no topo.
 
+### 2026-12-21 — Sessão 172 (por padrão, leitura não repete 4xx; PR #1709; individual)
+
+- **Pedido:** as telas fora dos 6 hooks esperavam ~7 s antes de um erro 4xx (`PENDING.md`, inventário). Quem usa: o jogador, em amigos, grupos, perfil, carteira e trocas. **Não aproxima o 1º pagante do anchor.**
+- **Mudou:** `criarQueryClient` usa `tentarDeNovo` como `queries.retry`; comentários velhos. Alcança a leitura da sessão: 401 e 410 seguem "anônimo"; outro 4xx aparece na hora.
+- **Rodada vermelha:** `990501b` (run `50946346905`) derrubou só o caso do 500, porque o teste usava `fetchQuery`, que não repete por padrão: o caso do 404 nunca caiu. O teste passou a usar um observador (`fa33397`); a prova do 404 na versão final é a mutação.
+- **Revisões (em `6919fc7`):** `security-auditor` sem crítico, alto ou médio (1 baixo, no `PENDING.md`); `adversarial-reviewer` sem crítico, 2 importantes (o teste e o registro), aplicados. Depois delas só mudaram o teste, comentários e o registro.
+- **Mutações (base `fa33397`, CI verde no run `50948859612`; #1710 a #1712, fechadas sem mesclar):** padrão que passa por cima do chamador, 10 testes (o de mescla e telas de erro); padrão igual a 3 tentativas, só o caso do 404. A #1710 não contou: quebrou no `tsc`.
+- **Não verificado:** navegador real; proxy de produção (não existe).
+
 ### 2026-12-21 — Sessão 171 (a rajada de 20 no throttle exige no máximo o limite; PR #1706; individual)
 
 - **Pedido:** destravar o #1702 (Sessão 170), cujo CI caiu 2 vezes neste teste sem tocar o backend. Decisão do dono. Só teste: o teto continua exigido; perde-se a prova de que ninguém é barrado sob disputa.
