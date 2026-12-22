@@ -7,7 +7,7 @@ const BASE = "/_allauth/browser/v1";
 export async function getSession(): Promise<SessionUser | null> {
   try {
     // Sem prazo: uma falha na 1ª leitura manda a pessoa logada para `/entrar` (`useSession`).
-    const corpo = await request<SessionResponse>(`${BASE}/auth/session`, { semPrazo: true });
+    const corpo = await request<SessionResponse>(`${BASE}/auth/session`, { semPrazo: false });
     const { id, username, email } = corpo.data.user;
     return { id, username, email };
   } catch (erro) {
