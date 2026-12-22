@@ -230,13 +230,26 @@ describe("RoomDetailPage", () => {
       [createInviteRoute("s1")]: { status: 201, body: CONVITE_NOVO },
     });
     const { client } = renderApp("/grupos/s1");
+    const erroDaSala = () => client.getQueryState(roomKey("s1"))?.error;
     fireEvent.click(await screen.findByRole("button", { name: "Gerar convite" }));
     expect(await screen.findByText(CODIGO_DO_CONVITE)).toBeInTheDocument();
 
-    const reler = async (proximo: number | "sem rede") => {
+    // `servidor` só muda a resposta da sala; chamar `reler` também dispara a releitura.
+    const servidor = (proximo: number | "sem rede") => {
       daSala = proximo;
-      await act(() => client.refetchQueries({ queryKey: roomKey("s1") }));
     };
+    const reler = Object.assign(
+      async (proximo: number | "sem rede") => {
+        servidor(proximo);
+        // O TanStack avisa a tela num `setTimeout(0)`: sem esperar um depois da releitura, a
+        // asserção seguinte olharia a tela velha.
+        await act(async () => {
+          await client.refetchQueries({ queryKey: roomKey("s1") });
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        });
+      },
+      { servidor, erroDaSala },
+    );
     await reler(status);
     return reler;
   }
@@ -249,18 +262,21 @@ describe("RoomDetailPage", () => {
 
     await reler(500);
 
+    expect(reler.erroDaSala()).toMatchObject({ status: 500 });
     expect(screen.getByText("Grupo não encontrado.")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 1, name: SALA_DONO.name })).toBeNull();
   });
 
-  it("sem rede na releitura a página fica, e o aviso some quando a releitura volta", async () => {
+  it("sem rede na releitura a página fica, e 'Atualizar' relê sem perder o código", async () => {
     const reler = await gerarConviteERelerSala("sem rede");
     expect(await screen.findByText(AVISO_DA_SALA)).toBeInTheDocument();
     expect(screen.getByText(CODIGO_DO_CONVITE)).toBeInTheDocument();
 
-    await reler(200);
+    reler.servidor(200);
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
 
     await waitFor(() => expect(screen.queryByText(AVISO_DA_SALA)).toBeNull());
+    expect(screen.queryByRole("button", { name: "Atualizar" })).toBeNull();
     expect(screen.getByText(CODIGO_DO_CONVITE)).toBeInTheDocument();
   });
 
