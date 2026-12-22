@@ -7,7 +7,9 @@ Mais recente no topo.
 - **Pedido:** destravar o #1702 (Sessão 170), cujo CI caiu 2 vezes neste teste sem tocar o backend. Decisão do dono. Só teste: o teto continua exigido; perde-se a prova de que ninguém é barrado sob disputa.
 - **Mudou:** `test_throttling_trava.py`: o n=20 usa a regra do n=40, o teste virou `..._nao_passa_do_limite` e há um teste novo (quem acha a trava ocupada tenta de novo).
 - **Sem rodada vermelha:** é afrouxamento, e o teste novo é caracterização.
-- **Revisões (em `74bf340`):** `security-auditor` sem crítico, alto ou médio (3 baixos); `adversarial-reviewer` sem crítico, 4 importantes (2 frases falsas no docstring, registro, cobertura do retry), aplicados.
+- **Revisões (em `74bf340`):** `security-auditor` sem crítico, alto ou médio (3 baixos); `adversarial-reviewer` sem crítico, 4 importantes (2 frases falsas no docstring, registro, cobertura do retry), aplicados. Os dois releram `74bf340..675fbb2`, sem crítico nem importante de código; depois disso só mudaram registro e uma palavra do docstring.
+- **Mutações (base `675fbb2`, CI verde no run `50936532854`; #1707 e #1708, fechadas sem mesclar), as 2 caíram:** sem a trava, 25 testes (os 12 de rajada entre eles); trava que espera e nega sem tentar de novo, só o teste novo.
+- **Não verificado:** por que o runner do CI fica lento; produção (não há deploy).
 
 ### 2026-12-21 — Sessão 169 (ErrorBoundary nas telas; PR #1693; individual)
 

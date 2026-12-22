@@ -142,7 +142,7 @@ def test_rajada_simultanea_nao_passa_do_limite(escopo: str, n: int) -> None:
     se sabe). Os dois tamanhos já perderam aceitas no CI: o n=20 nos runs 49307395601,
     50879760051 e 50929148357, apesar de a medição do #1668 (Sessão 164) não ter visto perda nele.
     Este teste não prova que ninguém é barrado sem motivo. Em sequência, o teste acima prova; sob
-    disputa, nenhum prova, e sabemos que acontece.
+    rajada, nenhum prova, e sabemos que acontece.
     """
     assert type(caches["default"]).__name__ == "DatabaseCache"  # a premissa do teste
     limite = _limite(escopo)
