@@ -110,7 +110,7 @@ export async function request<T = unknown>(
   // vale até o corpo chegar (o `fetch` resolve já nos cabeçalhos), por isso só é limpo no fim.
   const corte = new AbortController();
   const timer =
-    method === "GET" && !semPrazo
+    !semPrazo
       ? setTimeout(() => {
           corte.abort(new DOMException("A leitura estourou o prazo.", "TimeoutError"));
         }, PRAZO_DA_LEITURA_MS)
