@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import {
@@ -7,7 +7,7 @@ import {
   chavesComDadoDeOutroUsuario,
   semearDepoisDaSessaoLida,
 } from "../../test/cacheDeOutroUsuario";
-import { mockFetch } from "../../test/fetchMock";
+import { mockFetch, type MockReply } from "../../test/fetchMock";
 import {
   ERRO_LIMITE_GERAL,
   ERRO_LOGIN,
@@ -19,9 +19,12 @@ import {
   SESSION,
   SESSION_ANONIMA,
   SESSION_AUTENTICADA,
+  SESSION_BIA,
 } from "../../test/fixtures";
 import { renderApp } from "../../test/renderApp";
 import { SESSION_KEY } from "./useSession";
+
+const SESSION_BIA_200 = { status: 200, body: SESSION_BIA };
 
 beforeEach(() => {
   document.cookie = "csrftoken=tok";
@@ -187,6 +190,10 @@ describe("LoginPage: o cache de quem estava antes", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Algo deu errado. Tente novamente.");
     expect(screen.getByRole("button", { name: "Entrar" })).toBeEnabled();
+    // Só vale depois de a releitura terminar: antes disso nada teria navegado.
+    await waitFor(() => expect(m.callsTo(SESSION)).toHaveLength(2));
+    await assentar();
+    expect(screen.getByRole("alert")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Seu perfil" })).not.toBeInTheDocument();
   });
 
@@ -197,14 +204,154 @@ describe("LoginPage: o cache de quem estava antes", () => {
   ])(
     "login recusado (%s) NÃO apaga o cache: ninguém novo entrou",
     async (_nome, status, erro) => {
-      simular(status, erro);
+      const m = simular(status, erro);
       const { client } = renderApp("/entrar");
       await semearDepoisDaSessaoLida(client);
 
       preencherEEnviar("ana_01");
 
       expect(await screen.findByRole("alert")).toBeInTheDocument();
+      await assentar();
+      expect(m.callsTo(SESSION)).toHaveLength(1);
       expect(chavesComDadoDeOutroUsuario(client)).toHaveLength(CHAVES_DE_OUTRO_USUARIO.length);
     },
   );
+});
+
+function assentar() {
+  return act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+}
+
+describe("LoginPage: tentativa de resultado incerto", () => {
+  const PAGINA = { status: 200, texto: "<html></html>" };
+
+  /** A sessão lida é `antes` até o 1º POST de login e `depois` a partir dele. */
+  function servidor(
+    respostaDoLogin: (tentativa: number) => MockReply,
+    depois: () => MockReply = () => ({ status: 200, body: SESSION_AUTENTICADA }),
+    antes: MockReply = { status: 401, body: SESSION_ANONIMA },
+  ) {
+    let tentativas = 0;
+    return mockFetch({
+      [SESSION]: () => (tentativas === 0 ? antes : depois()),
+      [LOGIN]: () => respostaDoLogin(++tentativas),
+      [ME]: { status: 200, body: ME_OK },
+    });
+  }
+
+  async function abrir(m: ReturnType<typeof mockFetch>) {
+    const app = renderApp("/entrar");
+    await waitFor(() => expect(app.client.getQueryState(SESSION_KEY)?.status).toBe("success"));
+    expect(m.callsTo(SESSION)).toHaveLength(1);
+    return app;
+  }
+
+  async function releituraTerminou(m: ReturnType<typeof mockFetch>, client: QueryClient) {
+    await waitFor(() => expect(m.callsTo(SESSION)).toHaveLength(2));
+    await waitFor(() => expect(client.getQueryState(SESSION_KEY)?.fetchStatus).toBe("idle"));
+    await assentar();
+  }
+
+  it.each([409, 400])(
+    "a releitura falhou e a tentativa seguinte leva %i: relê de novo e entra",
+    async (status) => {
+      let quebrada = true;
+      const m = servidor(
+        (n) => (n === 1 ? PAGINA : { status, body: ERRO_LOGIN }),
+        () =>
+          quebrada ? { status: 500, body: {} } : { status: 200, body: SESSION_AUTENTICADA },
+      );
+      const { client } = await abrir(m);
+      preencherEEnviar("ana_01");
+      await releituraTerminou(m, client);
+      quebrada = false;
+
+      preencherEEnviar("ana_01");
+
+      expect(await screen.findByRole("heading", { name: "Seu perfil" })).toBeInTheDocument();
+    },
+  );
+
+  it.each([409, 504])("%i com a sessão já aberta no servidor entra", async (status) => {
+    const m = servidor(() => ({ status, body: {} }));
+    await abrir(m);
+
+    preencherEEnviar("ana_01");
+
+    expect(await screen.findByRole("heading", { name: "Seu perfil" })).toBeInTheDocument();
+  });
+
+  it.each(["Ana_01", "ANA@Exemplo.com"])(
+    "quem digitou %s é reconhecido sem diferenciar caixa",
+    async (digitado) => {
+      const m = servidor(() => PAGINA);
+      await abrir(m);
+
+      preencherEEnviar(digitado);
+
+      expect(await screen.findByRole("heading", { name: "Seu perfil" })).toBeInTheDocument();
+    },
+  );
+
+  it("a sessão que aparece é de outra pessoa: fica no formulário", async () => {
+    const m = servidor(
+      () => PAGINA,
+      () => SESSION_BIA_200,
+    );
+    const { client } = await abrir(m);
+
+    preencherEEnviar("ana_01");
+
+    await releituraTerminou(m, client);
+    expect(client.getQueryData(SESSION_KEY)).toMatchObject({ username: "bia_02" });
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Seu perfil" })).not.toBeInTheDocument();
+  });
+
+  it("quem digitou já era a sessão de antes: não é prova de que entrou, e o cache fica", async () => {
+    const autenticada = { status: 200, body: SESSION_AUTENTICADA };
+    const m = servidor(
+      () => PAGINA,
+      () => autenticada,
+      autenticada,
+    );
+    const { client } = await abrir(m);
+    await semearDepoisDaSessaoLida(client);
+
+    preencherEEnviar("ana_01");
+
+    await releituraTerminou(m, client);
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Seu perfil" })).not.toBeInTheDocument();
+    expect(chavesComDadoDeOutroUsuario(client)).toHaveLength(CHAVES_DE_OUTRO_USUARIO.length);
+  });
+
+  it("com a sessão de outra pessoa no cache, entra quem foi digitado, sem o cache dela", async () => {
+    const m = servidor(
+      () => PAGINA,
+      () => SESSION_BIA_200,
+      { status: 200, body: SESSION_AUTENTICADA },
+    );
+    const { client } = await abrir(m);
+    await semearDepoisDaSessaoLida(client);
+
+    preencherEEnviar("bia_02");
+
+    expect(await screen.findByRole("heading", { name: "Seu perfil" })).toBeInTheDocument();
+    expect(chavesComDadoDeOutroUsuario(client)).toEqual([]);
+  });
+
+  it("o botão é liberado sem esperar a releitura", async () => {
+    const m = servidor(
+      () => PAGINA,
+      () => ({ status: 200, body: SESSION_AUTENTICADA, wait: new Promise(() => {}) }),
+    );
+    await abrir(m);
+
+    preencherEEnviar("ana_01");
+
+    await waitFor(() => expect(m.callsTo(SESSION)).toHaveLength(2));
+    await assentar();
+    expect(screen.getByRole("button", { name: "Entrar" })).toBeEnabled();
+  });
 });

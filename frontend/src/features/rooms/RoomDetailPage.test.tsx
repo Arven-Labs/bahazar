@@ -160,13 +160,23 @@ describe("RoomDetailPage", () => {
 
   it("renomear com resposta ilegível avisa e relê o grupo, que mostra o nome novo", async () => {
     let atual = SALA_DONO;
+    let renomeou = false;
+    let soltarReleitura = () => {};
+    const releitura = new Promise<void>((resolve) => {
+      soltarReleitura = resolve;
+    });
     mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
-      [roomRoute("s1")]: () => ({ status: 200, body: atual }),
+      [roomRoute("s1")]: () => ({
+        status: 200,
+        body: atual,
+        wait: renomeou ? releitura : undefined,
+      }),
       [membersRoute("s1")]: { status: 200, body: MEMBROS_DA_S1 },
       [invitesRoute("s1")]: { status: 200, body: [] },
       [renameRoute("s1")]: () => {
         atual = { ...atual, name: "Outro" };
+        renomeou = true;
         return { status: 200, texto: "<html></html>" };
       },
     });
@@ -175,10 +185,14 @@ describe("RoomDetailPage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Renomear" }));
 
+    // O aviso não espera a releitura, que aqui ainda está presa.
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Não foi possível renomear. Tente novamente.",
     );
+    soltarReleitura();
     expect(await screen.findByRole("heading", { name: "Outro" })).toBeInTheDocument();
+    // Com o nome novo na tela, o aviso de que não renomeou sai.
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
   });
 
   // --- sair ------------------------------------------------------------------------------------
