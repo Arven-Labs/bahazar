@@ -15,6 +15,7 @@ Mais recente no topo.
 - **Releitura até `e7e8e8f`:** sem crítico. A comparação de id deixava o erro repetir para sempre quando a sessão era relida sozinha entre as tentativas; agora o id só decide a limpeza do cache. Conta sem e-mail fazia a comparação lançar (o allauth omite o campo vazio).
 - **Rodada vermelha 4:** `f0c217f` (run `51230933505`), os 5 previstos caíram e 1406 passaram. Os casos com 500 e a sessão em maiúsculas são caracterização.
 - **Última releitura, até `63a7556`:** sem crítico nem importante. Entrou um teste (outra pessoa já no cache e no servidor, no login e no cadastro), caracterização. Limites no `PENDING.md`.
+- **Mutações sobre `c491e22` (CI verde):** 22, #1750 a #1771, todas com pelo menos 1 teste caindo (`m01` 23 testes, `m02` 12, `m17` 28, `m15` 9; as outras de 1 a 4). Previsões que erraram: em `m01` caíram também os casos de recuperação do login e do cadastro e o de "criar avisa sem esperar"; em `m02` caiu também a jornada R14 e não caíram `InvitesSection` nem `FriendsPage` (causa não lida). `m22` misturou duas mudanças (devolver a promise do grupo e tirar a releitura da lista) e prova só a primeira. Não mutado: um dos dois valores de `SignupPage.tsx:50`.
 
 ### 2026-12-22 — Sessão 177 (leitura "ok" sem JSON vira erro; PR #1744; individual)
 
