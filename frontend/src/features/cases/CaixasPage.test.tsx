@@ -641,6 +641,21 @@ describe("CaixasPage: abrir uma caixa", () => {
     expect(k3).not.toBe(k1);
   });
 
+  it("resposta que não é JSON é falha incerta: avisa e a nova tentativa reutiliza a Idempotency-Key", async () => {
+    const m = servidor(sequencia(() => ({ status: 201, texto: "<html></html>" }), OK));
+    renderizar(<CaixasPage />);
+    await card("Caixa Fênix");
+
+    abrir("Caixa Fênix");
+    expect(await screen.findByRole("alert")).toHaveTextContent(FALHOU);
+    abrir("Caixa Fênix");
+    await screen.findByRole("status", PAINEL);
+
+    const [k1, k2] = m.callsTo(ABRIR(C1)).map((c) => c.headers["Idempotency-Key"]);
+    expect(k1).toMatch(UUID);
+    expect(k2).toBe(k1);
+  });
+
   it("recarregar a página depois de um timeout reenvia a MESMA chave e mostra a abertura que já tinha acontecido", async () => {
     const m = servidor(
       sequencia(

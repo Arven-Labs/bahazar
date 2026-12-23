@@ -385,6 +385,32 @@ describe("BatalhaPage: entrar, sair e cancelar (sem custo)", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Esta batalha não está mais aberta.");
     expect(screen.queryByText("Batalha cancelada.")).not.toBeInTheDocument();
   });
+
+  const PORTAL = () => ({ status: 200, texto: "<html>Entre na rede</html>" });
+
+  it("sair que recebe a página de um portal não diz que saiu: mostra o erro de ação", async () => {
+    servidor(SESSION_BIA, { valor: DETALHE_LOBBY }, { [SAIR(B1)]: PORTAL });
+
+    renderApp(`/batalhas/${B1}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Sair Caixa Fênix" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar Sair Caixa Fênix" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(GENERICO);
+    expect(screen.queryByText("Você saiu da batalha.")).not.toBeInTheDocument();
+    expect(botao("Sair Caixa Fênix")).toBeInTheDocument();
+  });
+
+  it("iniciar que recebe a página de um portal não diz que iniciou e o botão volta a funcionar", async () => {
+    servidor(SESSION_AUTENTICADA, { valor: DETALHE_LOBBY }, { [INICIAR(B1)]: PORTAL });
+
+    renderApp(`/batalhas/${B1}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Iniciar Caixa Fênix" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar Iniciar Caixa Fênix" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(GENERICO);
+    expect(screen.queryByText("Batalha iniciada. Atualizando…")).not.toBeInTheDocument();
+    await waitFor(() => expect(botao("Iniciar Caixa Fênix")).toBeEnabled());
+  });
 });
 
 describe("BatalhaPage: erro de leitura", () => {

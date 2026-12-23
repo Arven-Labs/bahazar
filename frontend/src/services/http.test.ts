@@ -76,12 +76,28 @@ describe("request: resposta 2xx que não é JSON", () => {
 
   it.each([
     { method: "POST" as const, status: 200, texto: HTML },
-    { method: "DELETE" as const, status: 204, texto: undefined },
-  ])("numa gravação ($method $status) segue devolvendo `null`", async ({ method, status, texto }) => {
+    { method: "POST" as const, status: 201, texto: "" },
+  ])("numa gravação ($method $status) também é erro: o resultado é desconhecido", async (c) => {
     document.cookie = "csrftoken=abc";
-    mockFetch({ [`${method} /x`]: { status, texto } });
+    mockFetch({ [`${c.method} /x`]: { status: c.status, texto: c.texto } });
 
-    await expect(request("/x", { method })).resolves.toBeNull();
+    const erro = await request("/x", { method: c.method }).catch((e: unknown) => e);
+
+    expect(erro).toBeInstanceOf(Error);
+    expect(erro).not.toBeInstanceOf(ApiError);
+  });
+
+  it("o 204 de uma gravação é sucesso sem corpo", async () => {
+    document.cookie = "csrftoken=abc";
+    mockFetch({ "DELETE /x": { status: 204 } });
+
+    await expect(request("/x", { method: "DELETE" })).resolves.toBeNull();
+  });
+
+  it("um 204 numa leitura é erro: leitura tem de trazer dado", async () => {
+    mockFetch({ "GET /x": { status: 204 } });
+
+    await expect(request("/x")).rejects.toThrow("A resposta do servidor não é JSON.");
   });
 
   it("num erro HTTP o corpo ilegível continua `null` no `ApiError`", async () => {
