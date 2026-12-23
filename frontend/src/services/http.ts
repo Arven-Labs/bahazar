@@ -144,7 +144,7 @@ export async function request<T = unknown>(
   // Uma leitura "ok" sem JSON não traz dado nenhum: entregá-la como sucesso apagava o que a tela
   // tinha ou a deixava carregando. Numa gravação segue `null`, que as telas leem como sucesso
   // (limite registrado no `PENDING.md`).
-  if (method === "GET" && dados === undefined) {
+  if (method === "GET" && (dados ?? null) === null) {
     throw new Error("A resposta do servidor não é JSON.");
   }
   return (dados ?? null) as T;
