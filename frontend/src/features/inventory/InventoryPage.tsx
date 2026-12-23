@@ -190,7 +190,7 @@ export default function InventoryPage() {
   // A consulta mora na URL: voltar do navegador desfaz um filtro, e o link é compartilhável.
   const ir = (nova: InventoryQuery) => setSearchParams(inventoryParams(normalizar(nova)));
   const status = inventario.error instanceof ApiError ? inventario.error.status : null;
-  const naoEncontrado = usernameImpossivel(username) || status === 404;
+  const naoEncontrado = usernameImpossivel(username) || status === 404 || status === 401 || status === 403;
   // Só um sucesso mostra itens. Um refetch que falha (ex.: o amigo me desfez e agora é 404) MANTÉM
   // `data` no TanStack Query; usar `inventario.data` aqui exibiria o inventário antigo dele junto
   // com a mensagem de erro.
