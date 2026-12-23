@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 
+import { ApiError } from "../../services/http";
 import { buyListing, idNoCaminho } from "../../services/marketplace";
 import { INVENTORY_ROOT_KEY } from "../inventory/useInventory";
 import { TRANSACTIONS_ROOT_KEY } from "../wallet/useTransactions";
@@ -60,7 +61,7 @@ export function useBuyListing() {
         return compra;
       } catch (erro) {
         // Mesma guarda do sucesso: uma recusa atrasada não apaga a chave de uma tentativa mais nova.
-        if (chaveRecusada(erro) && chaves.current.get(id) === chave) chaves.current.delete(id);
+        if ((chaveRecusada(erro) || !(erro instanceof ApiError)) && chaves.current.get(id) === chave) chaves.current.delete(id);
         throw erro;
       }
     },
