@@ -135,6 +135,26 @@ describe("useBuyListing: a chave por anúncio", () => {
     expect(chaves[1]).toBe(chaves[0]);
   });
 
+  it("resposta 2xx sem JSON é falha incerta: dá erro e a nova tentativa reutiliza a Idempotency-Key", async () => {
+    const m = mockFetch({
+      [COMPRAR(L1)]: sequencia(() => ({ status: 201, texto: "<html></html>" }), OK),
+    });
+    const { comprar, result } = montar();
+
+    await comprar(L1);
+    await waitFor(() => expect(result.current.error).toBeInstanceOf(Error));
+    // Não é recusa da chave nem erro do servidor: a compra pode ter acontecido (portal de rede).
+    expect(result.current.error).not.toBeInstanceOf(ApiError);
+    expect(result.current.data).toBeUndefined();
+
+    await comprar(L1);
+    const chaves = chavesDe(m, L1);
+    expect(chaves).toHaveLength(2);
+    expect(chaves[0]).toMatch(UUID);
+    expect(chaves[1]).toBe(chaves[0]);
+    await waitFor(() => expect(result.current.data).toEqual(COMPRA));
+  });
+
   it("depois de um sucesso, comprar o mesmo anúncio de novo é uma tentativa nova: chave nova", async () => {
     const m = mockFetch({ [COMPRAR(L1)]: sequencia(OK, OK) });
     const { comprar } = montar();
