@@ -24,9 +24,9 @@ const LEITURAS: { nome: string; rota: string; useLeitura: () => UseQueryResult<u
 
 describe.each(LEITURAS)("catálogo: $nome", ({ rota, useLeitura }) => {
   it.each([
-    [500, 4],
-    [404, 1],
-  ])("com %i faz %i requisições", async (status, vezes) => {
+    { status: 500, vezes: 4, texto: "4 requisições" },
+    { status: 404, vezes: 1, texto: "1 requisição" },
+  ])("com $status faz $texto", async ({ status, vezes }) => {
     const m = mockFetch({ [rota]: { status } });
 
     const { result } = renderHook(useLeitura, { wrapper: montar() });
