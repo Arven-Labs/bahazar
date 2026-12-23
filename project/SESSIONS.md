@@ -9,8 +9,10 @@ Mais recente no topo.
 - **Fora do plano, decidido pelo dono depois das revisões:** login e cadastro releem a sessão e entram se ela apareceu; criar e renomear grupo releem também no erro. Sem isso o PR tirava a recuperação que essas telas tinham.
 - **Rodada vermelha 1:** `6ff58f4` (run `51215621809`), os 5 previstos; correção verde em `e8f0d59` (run `51217285227`).
 - **Rodada vermelha 2:** `c953de0` (run `51219299486`), os 4 previstos caíram (login, cadastro, criar e renomear grupo). As linhas novas de `http.test.ts` (PATCH, DELETE, mensagem), a chave mantida na batalha e o login sem sessão são caracterização, verdes de primeira.
-- **Revisões:** `security-auditor` (sem achado crítico, alto ou médio; 1 baixo, o login) e `adversarial-reviewer` (sem crítico; login e grupos) em `e8f0d59`. O delta posterior (os dois consertos) ainda não foi relido; as mutações vêm depois.
-- **Sem teste com resposta ilegível (apontado pelo revisor):** sair da conta, diária, cancelar batalha e cancelar anúncio.
+- **Revisões:** `security-auditor` (sem achado crítico, alto ou médio; 1 baixo, o login) e `adversarial-reviewer` (sem crítico; login e grupos) em `e8f0d59`. Os dois releram o delta até `0a37973`: sem crítico.
+- **Mudança após revisão (fora do plano, sem texto novo):** reler também no 5xx, no 409 e nas tentativas seguintes a uma incerta; só entrar se a sessão for nova e de quem foi digitado (antes, qualquer sessão que aparecesse); renomear esconde o aviso quando o nome já é o enviado.
+- **Rodada vermelha 3:** `b8940a9` (run `51226316719`), 12 caíram e 1391 passaram. 11 previstos; o 12º ("quem digitou já era a sessão de antes") caiu na premissa de que há releitura, que o código antigo não fazia, e não no comportamento. Os demais testes novos são caracterização.
+- **Falta:** releitura do delta `0a37973..` pelos dois revisores, depois as mutações. Limites no `PENDING.md`.
 
 ### 2026-12-22 — Sessão 177 (leitura "ok" sem JSON vira erro; PR #1744; individual)
 

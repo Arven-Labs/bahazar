@@ -1,19 +1,34 @@
 import type { QueryClient } from "@tanstack/react-query";
 
+import { ApiError } from "../../services/http";
 import type { SessionUser } from "../../types/api";
 import { limparCacheDeUsuario } from "./limparCacheDeUsuario";
 import { SESSION_KEY } from "./sessionKey";
 
 /**
- * Login ou cadastro que falhou sem resposta do servidor que se entenda (não é `ApiError`): ele pode
- * ter aberto a sessão e só a resposta se perdido, e repetir daria 409 para sempre. Relê a sessão e
- * diz se ela APARECEU. Quem já tinha sessão antes da tentativa recebe `false`: o que se releria
- * seria a sessão antiga, não a prova de que esta tentativa entrou.
+ * O servidor pode ter feito o que se pediu: a resposta não veio, não é JSON ou é um 5xx. A tentativa
+ * pode ter aberto a sessão.
  */
-export async function entrouApesarDoErro(queryClient: QueryClient): Promise<boolean> {
-  if (queryClient.getQueryData<SessionUser | null>(SESSION_KEY)) return false;
-  // Antes de reler: o cache pode ser de quem estava aqui antes.
-  limparCacheDeUsuario(queryClient);
+export function resultadoIncerto(erro: unknown): boolean {
+  return !(erro instanceof ApiError) || erro.status >= 500;
+}
+
+/**
+ * Login ou cadastro que falhou, mas pode ter aberto a sessão (resultado incerto, agora ou numa
+ * tentativa anterior, ou o 409 de "já há sessão"): repetir daria erro para sempre. Relê a sessão e
+ * só diz que entrou se ela for NOVA (outro id que o do cache) e de quem foi digitado (nome de
+ * usuário ou e-mail, sem diferenciar caixa); nesse caso limpa o cache do usuário anterior.
+ */
+export async function entrouApesarDoErro(
+  queryClient: QueryClient,
+  ...digitados: string[]
+): Promise<boolean> {
+  const antes = queryClient.getQueryData<SessionUser | null>(SESSION_KEY)?.id;
   await queryClient.invalidateQueries({ queryKey: SESSION_KEY });
-  return Boolean(queryClient.getQueryData<SessionUser | null>(SESSION_KEY));
+  const sessao = queryClient.getQueryData<SessionUser | null>(SESSION_KEY);
+  if (!sessao || sessao.id === antes) return false;
+  const dela = [sessao.username.toLowerCase(), sessao.email.toLowerCase()];
+  if (!digitados.some((digitado) => dela.includes(digitado.toLowerCase()))) return false;
+  limparCacheDeUsuario(queryClient);
+  return true;
 }

@@ -7,7 +7,9 @@ import { SESSION_KEY } from "./sessionKey";
  * anúncios, perfil... Só a sessão fica (o app acabou de invalidá-la e precisa dela para saber quem
  * entrou, ou que ninguém está logado).
  *
- * Quem chama: o login e o cadastro com sucesso (outra pessoa entra) e o logout (`Header.sair()`),
+ * Quem chama: o login e o cadastro com sucesso (outra pessoa entra), inclusive o que falhou e a
+ * sessão relida mostra que entrou (`entrouApesarDoErro`, que limpa DEPOIS de reler, com a tela ainda
+ * no formulário), e o logout (`Header.sair()`),
  * quando o `logout()` deu certo ou a sessão relida veio anônima (com o logout falho e a sessão
  * ainda aberta, o cache é do mesmo usuário e fica) e a releitura da sessão (`useSession`), quando
  * ela vem de OUTRA pessoa sem login, cadastro nem logout nesta aba (refetch por foco) e quando
