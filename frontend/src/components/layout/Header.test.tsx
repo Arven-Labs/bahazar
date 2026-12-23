@@ -239,6 +239,8 @@ describe("Header: sair quando o logout falha", () => {
     expect(chamadas[0]?.[0]).toBe("Falha ao sair:");
     expect(chamadas[0]?.[1]).toBeInstanceOf(Error);
     expect((chamadas[0]?.[1] as Error).message).toBe("A resposta do servidor não é JSON.");
+    expect(JSON.stringify(chamadas[0])).not.toContain("tok");
+    expect(JSON.stringify(chamadas[0])).not.toContain("csrftoken");
   });
 
   it("o aviso de falha ao sair some ao navegar para outra página", async () => {
