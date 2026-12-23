@@ -29,7 +29,6 @@ export function useSkinDetail(id: string) {
   return useQuery({
     queryKey: skinDetailKey(id),
     queryFn: () => fetchSkinDetail(id),
-    retry: tentarDeNovo,
     enabled: id !== "",
   });
 }
