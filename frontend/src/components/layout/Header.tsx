@@ -102,7 +102,7 @@ export default function Header() {
     // de a pessoa navegar fica marcado com ela e não aparece na página (ver o filtro no render).
     const versaoDaRotaDoClique = versaoDaRota;
     const sessaoNoCache = () => queryClient.getQueryData<SessionUser | null>(SESSION_KEY);
-    // `logout()` só trata o 401 como sucesso: rede, 5xx e 403 sobem como erro. Um 403 de CSRF é
+    // `logout()` só trata o 401 como sucesso: rede, 5xx, 403 e 2xx sem JSON sobem como erro. Um 403 de CSRF é
     // rejeitado antes da view (a sessão não é encerrada), e o aviso pede para atualizar a página em
     // vez do genérico "Tente de novo"; a releitura decide se ele fica. O aviso liga já, sem esperar
     // a releitura, que com a rede caída pode demorar (até 3 retentativas, `lib/retry.ts`). Erros que não são

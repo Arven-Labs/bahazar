@@ -2,6 +2,16 @@
 
 Mais recente no topo.
 
+### 2026-12-22 — Sessão 178 (gravação "ok" sem JSON é resultado desconhecido; PR #1749; individual)
+
+- **Pedido:** uma gravação que voltava 200 sem JSON contava como sucesso: "Você saiu da batalha." sem ter saído, e a `Idempotency-Key` apagada. Quem usa: o jogador em rede ruim. **Não aproxima o 1º pagante do anchor.**
+- **Feito:** resposta `ok` sem JSON é erro também na gravação; só o 204 é sucesso sem corpo. Textos de tela atuais (decisão do dono).
+- **Fora do plano, decidido pelo dono depois das revisões:** login e cadastro releem a sessão e entram se ela apareceu; criar e renomear grupo releem também no erro. Sem isso o PR tirava a recuperação que essas telas tinham.
+- **Rodada vermelha 1:** `6ff58f4` (run `51215621809`), os 5 previstos; correção verde em `e8f0d59` (run `51217285227`).
+- **Rodada vermelha 2:** `c953de0` (run `51219299486`), os 4 previstos caíram (login, cadastro, criar e renomear grupo). As linhas novas de `http.test.ts` (PATCH, DELETE, mensagem), a chave mantida na batalha e o login sem sessão são caracterização, verdes de primeira.
+- **Revisões:** `security-auditor` (sem achado crítico, alto ou médio; 1 baixo, o login) e `adversarial-reviewer` (sem crítico; login e grupos) em `e8f0d59`. O delta posterior (os dois consertos) ainda não foi relido; as mutações vêm depois.
+- **Sem teste com resposta ilegível (apontado pelo revisor):** sair da conta, diária, cancelar batalha e cancelar anúncio.
+
 ### 2026-12-22 — Sessão 177 (leitura "ok" sem JSON vira erro; PR #1744; individual)
 
 - **Pedido:** um 200 que não é JSON (portal de rede, proxy) virava `null` com sucesso: batalha em "Carregando batalha." e página do grupo vazia, sem o código de convite. Quem usa: o jogador em rede ruim. **Não aproxima o 1º pagante do anchor.**

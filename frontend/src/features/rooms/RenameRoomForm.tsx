@@ -16,7 +16,12 @@ export default function RenameRoomForm({ sala }: { sala: Room }) {
   const [nomeDigitado, setNomeDigitado] = useState(sala.name);
   const renomear = useMutation({
     mutationFn: (nome: string) => renameRoom(sala.id, nome),
-    // Só no sucesso: o servidor é a fonte da verdade, então recarrega o detalhe e a lista.
+    // O servidor é a fonte da verdade: recarrega o detalhe e a lista, também no erro (pode ser só a
+    // resposta perdida, com o nome já trocado). No erro, `void`: o aviso não espera a leitura.
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: roomKey(sala.id) });
+      void queryClient.invalidateQueries({ queryKey: ROOMS_LIST_KEY });
+    },
     onSuccess: async (_, nome) => {
       setNomeDigitado(nome);
       await Promise.all([

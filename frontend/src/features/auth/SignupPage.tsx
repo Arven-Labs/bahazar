@@ -5,6 +5,7 @@ import { Link, useNavigate } from "react-router";
 import { Button } from "../../components/ui/button";
 import { signup } from "../../services/auth";
 import { ApiError } from "../../services/http";
+import { entrouApesarDoErro } from "./entrouApesarDoErro";
 import { Field } from "./Field";
 import { limparCacheDeUsuario } from "./limparCacheDeUsuario";
 import { MSG } from "./messages";
@@ -39,6 +40,8 @@ export default function SignupPage() {
         setErroGeral(MSG.erroGenerico);
       }
       setEnviando(false);
+      // Sem `await` antes de liberar o botão: a leitura da sessão não tem prazo.
+      if (!(e instanceof ApiError) && (await entrouApesarDoErro(queryClient))) navigate("/perfil");
     }
   }
 

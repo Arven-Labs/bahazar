@@ -29,7 +29,7 @@ interface Tentativa {
 
 /**
  * Anunciar um item. A `Idempotency-Key` é por TENTATIVA LÓGICA, não por clique: reenviar o mesmo
- * pedido depois de timeout, 5xx ou erro de rede reutiliza a chave, e o servidor devolve o anúncio
+ * pedido depois de timeout, 5xx, erro de rede ou 2xx sem JSON reutiliza a chave, e o servidor devolve o anúncio
  * já criado em vez de criar outro. A chave só renova depois de um sucesso ou quando o corpo
  * (normalizado) muda. Uma chave que o servidor recusou (`chaveRecusada`, pelo `code`) é descartada.
  *

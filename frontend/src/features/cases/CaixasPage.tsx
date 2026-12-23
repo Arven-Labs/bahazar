@@ -14,7 +14,7 @@ import { useOpenCase } from "./useOpenCase";
 const CARGA = "Não foi possível carregar as caixas. Tente novamente.";
 const PAGINA_SUMIU = "Essa página não existe mais.";
 const MUITAS = "Muitas ações seguidas. Espere um pouco.";
-// Falha sem causa conhecida (rede, 5xx, 503): a abertura pode ter acontecido no servidor, então o
+// Falha sem causa conhecida (rede, 5xx, 503, 2xx sem JSON): a abertura pode ter acontecido no servidor, então o
 // texto manda conferir saldo e inventário (ver o JSDoc de `useOpenCase`).
 const FALHOU =
   "Não foi possível concluir a ação. Confira seu saldo e seu inventário antes de tentar de novo.";

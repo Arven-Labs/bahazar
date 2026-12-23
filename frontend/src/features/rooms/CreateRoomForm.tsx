@@ -28,6 +28,11 @@ export default function CreateRoomForm() {
   const [nomeDigitado, setNomeDigitado] = useState("");
   const criar = useMutation({
     mutationFn: createRoom,
+    // Erro pode ser só a resposta perdida, com o grupo criado: relê a lista. `void`: o aviso não
+    // espera a leitura.
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: ROOMS_LIST_KEY });
+    },
     onSuccess: async (sala) => {
       await queryClient.invalidateQueries({ queryKey: ROOMS_LIST_KEY });
       setNomeDigitado("");

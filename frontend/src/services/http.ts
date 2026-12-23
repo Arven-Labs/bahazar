@@ -84,7 +84,8 @@ async function lerJson(resposta: Response): Promise<unknown> {
 
 /**
  * Chamada à API do próprio site (mesma origem; em dev, o proxy do Vite).
- * Requisições que mudam estado levam `X-CSRFToken`; erros HTTP viram `ApiError`.
+ * Requisições que mudam estado levam `X-CSRFToken`; erros HTTP viram `ApiError`. Um 2xx sem JSON é
+ * um `Error` comum, salvo o 204 de uma gravação (devolve `null`).
  */
 export async function request<T = unknown>(
   caminho: string,
@@ -142,7 +143,7 @@ export async function request<T = unknown>(
     throw erro;
   }
   // Um "ok" sem JSON não diz o que o servidor fez. Numa leitura, entregá-lo como sucesso apagava o
-  // que a tela tinha; numa gravação, ela afirmava que a ação tinha acontecido e apagava a
+  // que a tela tinha; numa gravação, a tela afirmava que a ação tinha acontecido e apagava a
   // `Idempotency-Key`. É resultado desconhecido, como a queda de rede. A exceção é o 204 de uma
   // gravação, o único sucesso sem corpo que o backend devolve.
   if (dados === undefined && (method === "GET" || resposta.status !== 204)) {

@@ -57,7 +57,7 @@ const POR_CODIGO = new Map([
 ]);
 
 /**
- * `falhou` é só o texto de FALLBACK (erro de rede, 5xx e `code` desconhecido). O padrão manda
+ * `falhou` é só o texto de FALLBACK (erro de rede, 5xx, 2xx sem JSON e `code` desconhecido). O padrão manda
  * "conferir o estado da batalha", conselho certo em entrar, sair, cancelar e iniciar (uma resposta
  * perdida pode ter mudado a batalha); ao criar e na 1ª leitura da página não houve ação sobre uma
  * batalha, e a tela passa o seu.
