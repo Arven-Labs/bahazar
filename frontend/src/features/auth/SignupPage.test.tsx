@@ -26,9 +26,9 @@ beforeEach(() => {
   document.cookie = "csrftoken=tok";
 });
 
-function preencherEEnviar() {
-  fireEvent.change(screen.getByLabelText("Nome de usuário"), { target: { value: "ana_01" } });
-  fireEvent.change(screen.getByLabelText("E-mail"), { target: { value: "ana@exemplo.com" } });
+function preencherEEnviar(username = "ana_01", email = "ana@exemplo.com") {
+  fireEvent.change(screen.getByLabelText("Nome de usuário"), { target: { value: username } });
+  fireEvent.change(screen.getByLabelText("E-mail"), { target: { value: email } });
   fireEvent.change(screen.getByLabelText("Senha"), { target: { value: SENHA } });
   fireEvent.click(screen.getByRole("button", { name: "Criar conta" }));
 }
@@ -147,6 +147,25 @@ describe("SignupPage", () => {
     expect(client.getQueryData(SESSION_KEY)).toMatchObject({ username: "bia_02" });
     expect(screen.getByRole("alert")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Seu perfil" })).not.toBeInTheDocument();
+  });
+
+  // `entrouApesarDoErro` recebe os dois campos do cadastro: cada um, sozinho, tem de reconhecer a sessão.
+  it("a sessão é de quem digitou o e-mail, mesmo com outro nome de usuário: entra", async () => {
+    const m = incerto(() => ({ status: 200, texto: "<html></html>" }));
+    await abrir(m);
+
+    preencherEEnviar("outro_01", "ana@exemplo.com");
+
+    expect(await screen.findByRole("heading", { name: "Seu perfil" })).toBeInTheDocument();
+  });
+
+  it("a sessão é de quem digitou o nome de usuário, mesmo com outro e-mail: entra", async () => {
+    const m = incerto(() => ({ status: 200, texto: "<html></html>" }));
+    await abrir(m);
+
+    preencherEEnviar("ana_01", "outro@exemplo.com");
+
+    expect(await screen.findByRole("heading", { name: "Seu perfil" })).toBeInTheDocument();
   });
 
   it("outra pessoa já no cache e no servidor: fica no formulário", async () => {
