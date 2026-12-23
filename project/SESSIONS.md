@@ -2,6 +2,20 @@
 
 Mais recente no topo.
 
+### 2026-12-23 — Sessão 183 (teste: retry de `useFacets` e `useSkinDetail` no catálogo; PR #1789; individual)
+
+- **Pedido:** fechar a sobra (e) do item das telas do mercado (d) do `PENDING.md`: o `retry` de `useFacets` e de `useSkinDetail` (`useSkins.ts:43` e `:32`) não tinha teste. Quem usa: o jogador em rede ruim no catálogo. **Não aproxima o 1º pagante do anchor.** Plano aprovado pelo dono ("segue a recomendação"): sessão individual, PR só de teste (caracterização) e 2 mutações descartáveis.
+- **Feito (só teste, nenhuma linha de produção):** `frontend/src/features/skins/__tests__/useSkins.test.tsx` (novo, 4 casos): `describe.each` sobre `useFacets` (`GET /api/v1/catalog/skins/facets/`) e `useSkinDetail("k1")` (`GET /api/v1/catalog/skins/k1/`), com `it.each` 500 → 4 requisições (1 + 3 retentativas, termina em erro) e 404 → 1 requisição; cliente de teste com `retry: false` e `retryDelay: 0` (o `retry` do hook vence o default do cliente, como em `useInventory.test.tsx`).
+- **Decisão:** `useSkinDetail` não tem chamador hoje (o detalhe da skin ainda não existe, `PENDING.md:136`); testado por ser exportado por `features/skins/index.ts` e listado no item (e); o `enabled: id !== ""` segue sem teste.
+- **Caracterização:** passa sobre o código atual; **não há rodada vermelha por asserção**; a prova são as mutações abaixo.
+- **CI no head de código `1e97869`:** verde (runs `51444546264` do `CI` e `51444546248` do `CI Private Files`); no log do `CI`, `useSkins.test.tsx` com 4 testes passou (245 ms), `Test Files 63 passed (63)` e `Tests 1428 passed (1428)`. O head `444631b` também tinha CI verde (runs `51441966136` e `51441966294`).
+- **Revisão (`adversarial-reviewer` em `444631b`):** sem crítico nem importante de diff (1 importante de processo do rascunho: corpo com "(a preencher)" e registro ausente, ambos feitos antes de tirar de rascunho); 3 sugestões: (S1) mutar por contexto, já feito nos patches (as três linhas `retry: tentarDeNovo,` de `useSkins.ts:23/32/43` são idênticas); (S2) usar `criarQueryClient`, não aplicado (mantém o `new QueryClient` do vizinho `useInventory.test.tsx`); (S3) plural do título, aplicado em `1e97869` (casos por objeto: "1 requisição"/"4 requisições"). Sem `security-auditor` (não é §4; só teste). Relatório literal em `/tmp/opencode/bahazar-s183/review-adversarial.md`.
+- **Mutações (base `1e97869`, CI verde; #1790 e #1791, fechados sem mesclar; tabela em `/tmp/opencode/bahazar-s183/mutacoes.md`), tirando `retry: tentarDeNovo,` por contexto:**
+  - **m1** (`useSkins.ts:43`, `useFacets`): **1 caiu, o previsto** — `catálogo: as facets > com 500 faz 4 requisições` (run `51446147212`, job `Frontend (lint, types, tests and build) / Tests`); o 404 das facets e os 2 do detalhe ficaram verdes.
+  - **m2** (`useSkins.ts:32`, `useSkinDetail`): **1 caiu, o previsto** — `catálogo: o detalhe da skin > com 500 faz 4 requisições` (run `51446179510`, job `Frontend (lint, types, tests and build) / Tests`); o 404 do detalhe e os 2 das facets ficaram verdes.
+- **Limites que ficam:** o caso 404 de cada hook não distingue sozinho o `retry` (passaria sem ele; o `tentarDeNovo` para 4xx é provado em `lib/retry.test.ts`); o 500 com 4 chamadas é a prova; `useSkinDetail` sem chamador e `enabled: id !== ""` sem teste; nada visto em navegador real; testes/lint/tsc só no CI (a VM não tem `node_modules`).
+- **Próximo:** nada decidido. Restam no `PENDING.md` a validação no navegador (a) e as sobras (h)/(i) do mercado, os limites de 124 do inventário, além das decisões do dono/deploy.
+
 ### 2026-12-23 — Sessão 182 (teste: usuário e e-mail separados no `entrouApesarDoErro` do cadastro; PR #1786; individual)
 
 - **Pedido:** fechar a sobra do item das telas do mercado (d) do `PENDING.md`: no cadastro, nenhum teste separava usuário e e-mail na chamada de `entrouApesarDoErro` (tirar um dos dois passava). Quem usa: o jogador que se cadastra em rede ruim. **Não aproxima o 1º pagante do anchor.** Plano aprovado pelo dono ("sim"): sessão individual, PR só de teste (caracterização) e 2 mutações descartáveis.
