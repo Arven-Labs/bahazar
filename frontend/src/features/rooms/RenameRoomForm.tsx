@@ -20,7 +20,6 @@ export default function RenameRoomForm({ sala }: { sala: Room }) {
     // resposta perdida, com o nome já trocado). No erro, `void`: o aviso não espera a leitura.
     onError: () => {
       void queryClient.invalidateQueries({ queryKey: roomKey(sala.id) });
-      void queryClient.invalidateQueries({ queryKey: ROOMS_LIST_KEY });
     },
     onSuccess: async (_, nome) => {
       setNomeDigitado(nome);
