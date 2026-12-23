@@ -211,6 +211,36 @@ describe("Header: sair quando o logout falha", () => {
     expect(screen.getByRole("alert")).not.toHaveTextContent(AVISO);
   });
 
+  it("2xx sem JSON no logout avisa que a sessão pode continuar aberta e relê a sessão", async () => {
+    const m = mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [LOGOUT]: { status: 200, texto: "<html></html>" },
+    });
+    const { client } = renderComponent(<Header />);
+    const sair = await screen.findByRole("button", { name: "Sair" });
+    semearCacheDeOutroUsuario(client);
+    // A premissa: o cache de usuário está cheio e a sessão foi lida uma vez.
+    expect(chavesComDadoDeOutroUsuario(client)).toHaveLength(CHAVES_DE_OUTRO_USUARIO.length);
+    expect(m.callsTo(SESSION)).toHaveLength(1);
+
+    fireEvent.click(sair);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(AVISO);
+    // Continua logada: o botão fica e não aparece "Entrar".
+    expect(screen.getByRole("button", { name: "Sair" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Entrar" })).not.toBeInTheDocument();
+    await waitFor(() => expect(m.callsTo(SESSION)).toHaveLength(2));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    // A sessão relida é a MESMA pessoa: o cache é dela e não se limpa.
+    expect(chavesComDadoDeOutroUsuario(client)).toHaveLength(CHAVES_DE_OUTRO_USUARIO.length);
+    // O Error comum (portal de rede) é registrado no console, sem token nem cookie.
+    const chamadas = vi.mocked(console.error).mock.calls;
+    expect(chamadas).toHaveLength(1);
+    expect(chamadas[0]?.[0]).toBe("Falha ao sair:");
+    expect(chamadas[0]?.[1]).toBeInstanceOf(Error);
+    expect((chamadas[0]?.[1] as Error).message).toBe("A resposta do servidor não é JSON.");
+  });
+
   it("o aviso de falha ao sair some ao navegar para outra página", async () => {
     mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },

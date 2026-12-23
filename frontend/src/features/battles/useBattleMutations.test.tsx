@@ -166,6 +166,25 @@ describe("useCreateBattle: a chave vale para o corpo inteiro", () => {
     expect(k2).toBe(k1);
   });
 
+  it("resposta 2xx sem JSON é falha incerta: dá erro e a nova tentativa reutiliza a Idempotency-Key", async () => {
+    const m = mockFetch({
+      [CRIAR]: sequencia(() => ({ status: 201, texto: "<html></html>" }), OK()),
+    });
+    const { disparar, result } = montar(() => useCreateBattle());
+
+    await disparar(CORPO);
+    await waitFor(() => expect(result.current.error).toBeInstanceOf(Error));
+    // Não é recusa da chave nem erro do servidor: a batalha pode ter sido criada (portal de rede).
+    expect(result.current.error).not.toBeInstanceOf(ApiError);
+    expect(result.current.data).toBeUndefined();
+
+    await disparar(CORPO);
+    const [k1, k2] = chavesDe(m, CRIAR);
+    expect(k1).toMatch(UUID);
+    expect(k2).toBe(k1);
+    await waitFor(() => expect(result.current.data).toEqual({ id: B1 }));
+  });
+
   it("a chave sobrevive à recarga da página: remontar o hook reenvia a MESMA chave", async () => {
     const m = mockFetch({ [CRIAR]: sequencia(REDE, OK()) });
     const primeira = montar(() => useCreateBattle());

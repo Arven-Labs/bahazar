@@ -411,6 +411,18 @@ describe("BatalhaPage: entrar, sair e cancelar (sem custo)", () => {
     expect(screen.queryByText("Batalha iniciada. Atualizando…")).not.toBeInTheDocument();
     await waitFor(() => expect(botao("Iniciar Caixa Fênix")).toBeEnabled());
   });
+
+  it("cancelar que recebe a página de um portal não diz que cancelou: mostra o erro de ação", async () => {
+    servidor(SESSION_AUTENTICADA, { valor: DETALHE_LOBBY }, { [CANCELAR(B1)]: PORTAL });
+
+    renderApp(`/batalhas/${B1}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Cancelar lobby Caixa Fênix" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar Cancelar lobby Caixa Fênix" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(GENERICO);
+    expect(screen.queryByText("Batalha cancelada.")).not.toBeInTheDocument();
+    await waitFor(() => expect(botao("Cancelar lobby Caixa Fênix")).toBeEnabled());
+  });
 });
 
 describe("BatalhaPage: erro de leitura", () => {
