@@ -136,7 +136,7 @@ export async function request<T = unknown>(
   }
 
   if (!resposta.ok) {
-    const erro = new ApiError(resposta.status, dados ?? null);
+    const erro = new ApiError(resposta.status, dados);
     // O servidor viu que o cookie é de outra pessoa: a tela precisa reler a sessão.
     if (erro.status === 409 && erro.code === "session_changed") avisarMudancaDeSessao();
     throw erro;
