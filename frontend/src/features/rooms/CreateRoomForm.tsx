@@ -31,7 +31,7 @@ export default function CreateRoomForm() {
     // Erro pode ser só a resposta perdida, com o grupo criado: relê a lista. `void`: o aviso não
     // espera a leitura.
     onError: () => {
-      void queryClient.invalidateQueries({ queryKey: ROOMS_LIST_KEY });
+      return queryClient.invalidateQueries({ queryKey: ROOMS_LIST_KEY });
     },
     onSuccess: async (sala) => {
       await queryClient.invalidateQueries({ queryKey: ROOMS_LIST_KEY });
