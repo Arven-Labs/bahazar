@@ -47,7 +47,7 @@ export default function SignupPage() {
       // Sem `await` antes de liberar o botão: a leitura da sessão não tem prazo.
       if (
         (incerta.current || jaHaSessao) &&
-        (await entrouApesarDoErro(queryClient, username.trim(), email.trim()))
+        (await entrouApesarDoErro(queryClient, email.trim()))
       ) {
         navigate("/perfil");
       }
