@@ -52,6 +52,48 @@ describe("ApiError com o corpo do nosso DRF ({code, message})", () => {
   });
 });
 
+const HTML = "<html><body>Entre na rede</body></html>";
+
+describe("request: resposta 2xx que não é JSON", () => {
+  it.each([
+    { caso: "HTML", texto: HTML },
+    { caso: "corpo vazio", texto: "" },
+  ])("numa leitura ($caso) é erro, e não `ApiError`", async ({ texto }) => {
+    mockFetch({ "GET /x": { status: 200, texto } });
+
+    const erro = await request("/x").catch((e: unknown) => e);
+
+    expect(erro).toBeInstanceOf(Error);
+    expect(erro).not.toBeInstanceOf(ApiError);
+    expect((erro as Error).message).toBe("A resposta do servidor não é JSON.");
+  });
+
+  it("um `null` JSON de verdade continua sendo um dado", async () => {
+    mockFetch({ "GET /x": { status: 200, texto: "null" } });
+
+    await expect(request("/x")).resolves.toBeNull();
+  });
+
+  it.each([
+    { method: "POST" as const, status: 200, texto: HTML },
+    { method: "DELETE" as const, status: 204, texto: undefined },
+  ])("numa gravação ($method $status) segue devolvendo `null`", async ({ method, status, texto }) => {
+    document.cookie = "csrftoken=abc";
+    mockFetch({ [`${method} /x`]: { status, texto } });
+
+    await expect(request("/x", { method })).resolves.toBeNull();
+  });
+
+  it("num erro HTTP o corpo ilegível continua `null` no `ApiError`", async () => {
+    mockFetch({ "GET /x": { status: 500, texto: HTML } });
+
+    const erro = (await request("/x").catch((e: unknown) => e)) as ApiError;
+
+    expect(erro).toBeInstanceOf(ApiError);
+    expect(erro.body).toBeNull();
+  });
+});
+
 describe("request", () => {
   it("GET não envia X-CSRFToken e usa credentials same-origin", async () => {
     document.cookie = "csrftoken=abc";

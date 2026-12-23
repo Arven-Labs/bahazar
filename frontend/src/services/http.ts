@@ -71,13 +71,14 @@ async function obterTokenCsrf(): Promise<string> {
   return novo;
 }
 
+/** `undefined` é "não há JSON para ler" (vazio, página de erro, portal de rede); `null` é um dado. */
 async function lerJson(resposta: Response): Promise<unknown> {
   const texto = await resposta.text();
-  if (!texto) return null;
+  if (!texto) return undefined;
   try {
     return JSON.parse(texto);
   } catch {
-    return null; // corpo que não é JSON (ex.: página de erro 500)
+    return undefined;
   }
 }
 
@@ -135,10 +136,16 @@ export async function request<T = unknown>(
   }
 
   if (!resposta.ok) {
-    const erro = new ApiError(resposta.status, dados);
+    const erro = new ApiError(resposta.status, dados ?? null);
     // O servidor viu que o cookie é de outra pessoa: a tela precisa reler a sessão.
     if (erro.status === 409 && erro.code === "session_changed") avisarMudancaDeSessao();
     throw erro;
   }
-  return dados as T;
+  // Uma leitura "ok" sem JSON não traz dado nenhum: entregá-la como sucesso apagava o que a tela
+  // tinha ou a deixava carregando. Numa gravação segue `null`, que as telas leem como sucesso
+  // (limite registrado no `PENDING.md`).
+  if (method === "GET" && dados === undefined) {
+    throw new Error("A resposta do servidor não é JSON.");
+  }
+  return (dados ?? null) as T;
 }

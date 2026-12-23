@@ -27,8 +27,8 @@ export function useRooms() {
 
 /**
  * O 404 da sala (a pessoa saiu, ou o grupo não existe) é um DADO, não um erro: como erro, o cache
- * guardaria a sala antiga, e a releitura seguinte que falhasse a traria de volta à tela. Não é
- * `null` porque um 200 que não é JSON também vira `null` em `request()`.
+ * guardaria a sala antiga, e a releitura seguinte que falhasse a traria de volta à tela. É um
+ * texto próprio, e não `null`, para não se confundir com um corpo `null`.
  */
 export const SALA_NAO_EXISTE = "nao-existe" as const;
 
