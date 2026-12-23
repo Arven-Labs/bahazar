@@ -233,7 +233,7 @@ export default function InventoryPage() {
           {FILTRO_INVALIDO}
         </p>
       )}
-      {inventario.isError && !naoEncontrado && status !== 400 && (
+      {inventario.isError && !naoEncontrado && status !== null && status !== 400 && (
         <p role="alert" className="text-sm text-primary">
           {FALHOU}
         </p>
