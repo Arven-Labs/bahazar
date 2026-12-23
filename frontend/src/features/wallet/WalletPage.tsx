@@ -15,7 +15,7 @@ const DAILY_NOT_READY = "daily_not_ready";
 
 /** O servidor já contou um resgate: 409 `daily_not_ready` (por exemplo, feito em outra aba). */
 const ehNaoLiberada = (erro: Error | null) =>
-  erro instanceof ApiError && erro.code === DAILY_NOT_READY;
+  erro instanceof ApiError || erro instanceof Error;
 
 function DailyCard({ daily, lidaEm }: { daily: Wallet["daily"]; lidaEm: number }) {
   const queryClient = useQueryClient();
