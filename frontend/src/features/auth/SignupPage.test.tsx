@@ -32,6 +32,26 @@ function preencherEEnviar() {
 }
 
 describe("SignupPage", () => {
+  it("resposta ilegível com a conta já criada e logada no servidor leva ao perfil", async () => {
+    let logado = false;
+    mockFetch({
+      [SESSION]: () =>
+        logado
+          ? { status: 200, body: SESSION_AUTENTICADA }
+          : { status: 401, body: SESSION_ANONIMA },
+      [SIGNUP]: () => {
+        logado = true;
+        return { status: 200, texto: "<html></html>" };
+      },
+      [ME]: { status: 200, body: ME_OK },
+    });
+    renderApp("/cadastrar");
+
+    preencherEEnviar();
+
+    expect(await screen.findByRole("heading", { name: "Seu perfil" })).toBeInTheDocument();
+  });
+
   it("envia { username, email, password } e leva ao perfil", async () => {
     let logado = false;
     const m = mockFetch({

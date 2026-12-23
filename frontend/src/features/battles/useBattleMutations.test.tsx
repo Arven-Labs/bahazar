@@ -315,6 +315,19 @@ describe("useJoinBattle e useStartBattle: a chave é por jogador, batalha e oper
     expect(k2).toBe(k1);
   });
 
+  it.each(CASOS)("%s: resposta que não é JSON mantém a chave para a nova tentativa", async (_n, hook, rota, status) => {
+    const portal = () => ({ status: 200, texto: "<html></html>" });
+    const m = mockFetch({ [rota(B1)]: sequencia(portal, OK(B1, status)) });
+    const { disparar } = montar(hook);
+
+    await disparar(B1);
+    await disparar(B1);
+
+    const [k1, k2] = chavesDe(m, rota(B1));
+    expect(k1).toMatch(UUID);
+    expect(k2).toBe(k1);
+  });
+
   it.each(CASOS)("%s: 422 insufficient_funds NÃO renova a chave", async (_n, hook, rota, status) => {
     const m = mockFetch({ [rota(B1)]: sequencia(ERRO_SALDO, OK(B1, status)) });
     const { disparar } = montar(hook);

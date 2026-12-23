@@ -77,6 +77,8 @@ describe("request: resposta 2xx que não é JSON", () => {
   it.each([
     { method: "POST" as const, status: 200, texto: HTML },
     { method: "POST" as const, status: 201, texto: "" },
+    { method: "PATCH" as const, status: 200, texto: HTML },
+    { method: "DELETE" as const, status: 200, texto: HTML },
   ])("numa gravação ($method $status) também é erro: o resultado é desconhecido", async (c) => {
     document.cookie = "csrftoken=abc";
     mockFetch({ [`${c.method} /x`]: { status: c.status, texto: c.texto } });
@@ -85,6 +87,7 @@ describe("request: resposta 2xx que não é JSON", () => {
 
     expect(erro).toBeInstanceOf(Error);
     expect(erro).not.toBeInstanceOf(ApiError);
+    expect((erro as Error).message).toBe("A resposta do servidor não é JSON.");
   });
 
   it("o 204 de uma gravação é sucesso sem corpo", async () => {

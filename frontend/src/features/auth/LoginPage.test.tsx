@@ -153,6 +153,43 @@ describe("LoginPage: o cache de quem estava antes", () => {
     expect(client.getQueryData(SESSION_KEY)).toMatchObject({ username: "ana_01" });
   });
 
+  it("resposta ilegível com a sessão já aberta no servidor entra mesmo assim, sem o cache de outro", async () => {
+    let logado = false;
+    mockFetch({
+      [SESSION]: () =>
+        logado
+          ? { status: 200, body: SESSION_AUTENTICADA }
+          : { status: 401, body: SESSION_ANONIMA },
+      [LOGIN]: () => {
+        logado = true;
+        return { status: 200, texto: "<html></html>" };
+      },
+      [ME]: { status: 200, body: ME_OK },
+    });
+    const { client } = renderApp("/entrar");
+    await semearDepoisDaSessaoLida(client);
+
+    preencherEEnviar("ana_01");
+
+    expect(await screen.findByRole("heading", { name: "Seu perfil" })).toBeInTheDocument();
+    expect(chavesComDadoDeOutroUsuario(client)).toEqual([]);
+  });
+
+  it("resposta ilegível sem sessão no servidor avisa e fica no formulário, pronto para tentar", async () => {
+    const m = mockFetch({
+      [SESSION]: { status: 401, body: SESSION_ANONIMA },
+      [LOGIN]: { status: 200, texto: "<html></html>" },
+    });
+    renderApp("/entrar");
+    await waitFor(() => expect(m.callsTo(SESSION).length).toBeGreaterThan(0));
+
+    preencherEEnviar("ana_01");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Algo deu errado. Tente novamente.");
+    expect(screen.getByRole("button", { name: "Entrar" })).toBeEnabled();
+    expect(screen.queryByRole("heading", { name: "Seu perfil" })).not.toBeInTheDocument();
+  });
+
   it.each([
     ["400 usuário ou senha incorretos", 400, ERRO_LOGIN],
     ["400 too_many_login_attempts", 400, ERRO_LOGIN_MUITAS_TENTATIVAS],

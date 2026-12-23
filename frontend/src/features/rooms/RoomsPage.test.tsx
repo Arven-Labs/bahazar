@@ -170,6 +170,27 @@ describe("RoomsPage", () => {
     expect(alerta).not.toHaveTextContent("Traceback");
   });
 
+  it("criar com resposta ilegível avisa e relê a lista, que mostra o grupo criado", async () => {
+    let criado = false;
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [ROOMS]: () => ({ status: 200, body: criado ? [NOVA] : [] }),
+      [CREATE_ROOM]: () => {
+        criado = true;
+        return { status: 201, texto: "<html></html>" };
+      },
+    });
+    renderApp("/grupos");
+    fireEvent.change(await screen.findByLabelText("Nome do grupo"), { target: { value: "Novo" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Criar grupo" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Não foi possível criar o grupo. Tente novamente.",
+    );
+    expect(await within(secao("Seus grupos")).findByText("Novo")).toBeInTheDocument();
+  });
+
   // --- entrar por código -----------------------------------------------------------------------
 
   it("Entrar no grupo fica desabilitado com o código vazio", async () => {

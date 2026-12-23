@@ -158,6 +158,29 @@ describe("RoomDetailPage", () => {
     expect(alerta).not.toHaveTextContent("Ensure");
   });
 
+  it("renomear com resposta ilegível avisa e relê o grupo, que mostra o nome novo", async () => {
+    let atual = SALA_DONO;
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [roomRoute("s1")]: () => ({ status: 200, body: atual }),
+      [membersRoute("s1")]: { status: 200, body: MEMBROS_DA_S1 },
+      [invitesRoute("s1")]: { status: 200, body: [] },
+      [renameRoute("s1")]: () => {
+        atual = { ...atual, name: "Outro" };
+        return { status: 200, texto: "<html></html>" };
+      },
+    });
+    renderApp("/grupos/s1");
+    fireEvent.change(await screen.findByLabelText("Nome do grupo"), { target: { value: "Outro" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Renomear" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Não foi possível renomear. Tente novamente.",
+    );
+    expect(await screen.findByRole("heading", { name: "Outro" })).toBeInTheDocument();
+  });
+
   // --- sair ------------------------------------------------------------------------------------
 
   it("Sair pede confirmação: o 1º clique não faz POST, o segundo faz e volta para /grupos", async () => {
