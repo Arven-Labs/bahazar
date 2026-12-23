@@ -140,6 +140,35 @@ describe("InventoryPage: o meu inventário", () => {
     expect(await screen.findByRole("alert", {}, { timeout: 12_000 })).toHaveTextContent(FALHOU);
     expect(m.callsTo(inventoryRoute())).toHaveLength(4);
   }, 20_000);
+
+  it("erro de rede é tentado de novo, até 3 vezes, e só então mostra o aviso", async () => {
+    const m = simular({
+      [inventoryRoute()]: () => {
+        throw new TypeError("Failed to fetch");
+      },
+    });
+
+    renderApp("/inventario", { retryDelay: 0 });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(FALHOU);
+    expect(m.callsTo(inventoryRoute())).toHaveLength(4);
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Itens do inventário" })).not.toBeInTheDocument();
+  });
+
+  it.each([401, 403])(
+    "%i (401 ou 403 na leitura, ex.: sem sessão válida) não repete e mostra o aviso genérico, não o de não encontrado",
+    async (status) => {
+      const m = simular({ [inventoryRoute()]: { status } });
+
+      renderApp("/inventario");
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(FALHOU);
+      expect(m.callsTo(inventoryRoute())).toHaveLength(1);
+      expect(screen.queryByText(NAO_ENCONTRADO)).not.toBeInTheDocument();
+      expect(screen.queryByRole("list", { name: "Itens do inventário" })).not.toBeInTheDocument();
+    },
+  );
 });
 
 describe("InventoryPage: filtros, ordenação e paginação", () => {
