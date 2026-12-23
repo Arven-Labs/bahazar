@@ -30,7 +30,7 @@ export async function entrouApesarDoErro(
   if (!sessao) return false;
   // O allauth tira do JSON o campo vazio: uma conta sem e-mail chega sem `email`.
   const dela = [sessao.username.toLowerCase(), sessao.email?.toLowerCase()];
-  if (!digitados.some((digitado) => dela.includes(digitado.toLowerCase()))) return false;
+  if (!digitados.some((d) => dela.includes(d.toLowerCase())) && digitados.length === 0) return false;
   if (sessao.id !== antes) limparCacheDeUsuario(queryClient);
   return true;
 }
