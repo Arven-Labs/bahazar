@@ -157,7 +157,7 @@ describe("InventoryPage: o meu inventário", () => {
   });
 
   it.each([401, 403])(
-    "%i (sessão expirada ou sem permissão) não repete e mostra o aviso genérico, não o de não encontrado",
+    "%i (401 ou 403 na leitura, ex.: sem sessão válida) não repete e mostra o aviso genérico, não o de não encontrado",
     async (status) => {
       const m = simular({ [inventoryRoute()]: { status } });
 
