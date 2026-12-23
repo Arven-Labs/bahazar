@@ -14,7 +14,7 @@ Mais recente no topo.
   - **m1** (`useSkins.ts:43`, `useFacets`): **1 caiu, o previsto** — `catálogo: as facets > com 500 faz 4 requisições` (run `51446147212`, job `Frontend (lint, types, tests and build) / Tests`); o 404 das facets e os 2 do detalhe ficaram verdes.
   - **m2** (`useSkins.ts:32`, `useSkinDetail`): **1 caiu, o previsto** — `catálogo: o detalhe da skin > com 500 faz 4 requisições` (run `51446179510`, job `Frontend (lint, types, tests and build) / Tests`); o 404 do detalhe e os 2 das facets ficaram verdes.
 - **Limites que ficam:** o caso 404 de cada hook não distingue sozinho o `retry` (passaria sem ele; o `tentarDeNovo` para 4xx é provado em `lib/retry.test.ts`); o 500 com 4 chamadas é a prova; `useSkinDetail` sem chamador e `enabled: id !== ""` sem teste; nada visto em navegador real; testes/lint/tsc só no CI (a VM não tem `node_modules`).
-- **Próximo:** nada decidido. Restam no `PENDING.md` as sobras (h)/(i) do mercado e os limites de 124 do inventário, além das decisões do dono/deploy.
+- **Próximo:** nada decidido. Restam no `PENDING.md` a validação no navegador (a) e as sobras (h)/(i) do mercado, os limites de 124 do inventário, além das decisões do dono/deploy.
 
 ### 2026-12-23 — Sessão 182 (teste: usuário e e-mail separados no `entrouApesarDoErro` do cadastro; PR #1786; individual)
 
