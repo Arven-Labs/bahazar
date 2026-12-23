@@ -142,6 +142,26 @@ describe("useCreateListing: o corpo e a chave", () => {
     expect(chaves[1]).toBe(chaves[0]);
   });
 
+  it("resposta 2xx sem JSON é falha incerta: dá erro e a nova tentativa reutiliza a Idempotency-Key", async () => {
+    const m = mockFetch({
+      [CRIAR]: sequencia(() => ({ status: 201, texto: "<html></html>" }), OK),
+    });
+    const { enviar, result } = montar();
+
+    await enviar(CORPO);
+    await waitFor(() => expect(result.current.error).toBeInstanceOf(Error));
+    // Não é recusa da chave nem erro do servidor: o anúncio pode ter sido criado (portal de rede).
+    expect(result.current.error).not.toBeInstanceOf(ApiError);
+    expect(result.current.data).toBeUndefined();
+
+    await enviar(CORPO);
+    const chaves = chavesEnviadas(m);
+    expect(chaves).toHaveLength(2);
+    expect(chaves[0]).toMatch(UUID);
+    expect(chaves[1]).toBe(chaves[0]);
+    await waitFor(() => expect(result.current.data).toEqual(ANUNCIO_CRIADO));
+  });
+
   it("depois de um sucesso, o mesmo corpo de novo é uma tentativa nova: chave nova", async () => {
     const m = mockFetch({ [CRIAR]: sequencia(OK, OK) });
     const { enviar } = montar();
