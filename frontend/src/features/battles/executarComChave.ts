@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 
+import { ApiError } from "../../services/http";
 import type { SessionUser } from "../../types/api";
 import { SESSION_KEY } from "../auth/sessionKey";
 import { chaveRecusada } from "../marketplace/idempotencia";
@@ -74,7 +75,7 @@ export async function executarComChave<T>(
     if (chaves.ler(usuario, escopo) === chave) chaves.apagar(usuario, escopo);
     return resultado;
   } catch (erro) {
-    if (chaveRecusada(erro) && chaves.ler(usuario, escopo) === chave) chaves.apagar(usuario, escopo);
+    if ((chaveRecusada(erro) || !(erro instanceof ApiError)) && chaves.ler(usuario, escopo) === chave) chaves.apagar(usuario, escopo);
     throw erro;
   }
 }
