@@ -1266,4 +1266,23 @@ describe("MercadoPage: cancelar", () => {
     expect(aviso).toHaveTextContent(FALHOU);
     expect(aviso).not.toHaveTextContent("detalhe interno");
   });
+
+  it("resposta 2xx sem JSON ao cancelar é falha incerta: mostra a genérica, não diz 'cancelado' e relê a lista", async () => {
+    const { m } = await abrir(TRES, {
+      [CANCELAR(L_AWP)]: { status: 200, texto: "<html>Entre na rede</html>" },
+    });
+    const card = await screen.findByRole("article", { name: CARD_AWP });
+    await within(card).findByRole("button", { name: `Cancelar anúncio ${D_AWP}` });
+
+    cancelar(card, D_AWP);
+
+    const aviso = await screen.findByRole("alert");
+    expect(aviso).toHaveTextContent(FALHOU);
+    expect(aviso).not.toHaveTextContent("cancelad");
+    expect(m.callsTo(CANCELAR(L_AWP))).toHaveLength(1); // premissa: a falha veio do POST
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    await waitFor(() => expect(m.callsTo(LISTAGEM(1)).length).toBeGreaterThanOrEqual(2));
+    // A lista relida ainda traz o anúncio (nada foi cancelado).
+    expect(screen.getByRole("article", { name: CARD_AWP })).toBeInTheDocument();
+  });
 });

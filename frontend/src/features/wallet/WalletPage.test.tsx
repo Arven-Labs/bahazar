@@ -244,6 +244,28 @@ describe("WalletPage", () => {
     await waitFor(() => expect(m.callsTo(EXTRATO)).toHaveLength(2));
   });
 
+  it("resposta 2xx sem JSON no resgate é falha incerta: avisa, o botão segue ativo e a carteira é relida", async () => {
+    const m = mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [WALLET]: { status: 200, body: WALLET_PODE_RESGATAR },
+      [EXTRATO]: EXTRATO_OK,
+      [DAILY]: { status: 201, texto: "<html></html>" },
+    });
+    renderApp("/carteira");
+    await screen.findByRole("list", { name: "Lançamentos" });
+    expect(m.callsTo(WALLET)).toHaveLength(1); // premissa: a leitura da montagem
+    fireEvent.click(await screen.findByRole("button", { name: RESGATAR }));
+
+    const alerta = await screen.findByRole("alert");
+    expect(alerta).toHaveTextContent("Não foi possível resgatar a diária. Tente novamente.");
+    expect(alerta).not.toHaveTextContent("Ainda não está disponível");
+    // Nada de "Você recebeu": o resgate pode não ter acontecido.
+    expect(screen.queryByText(/Você recebeu/)).not.toBeInTheDocument();
+    // O botão segue ativo: o resultado é desconhecido, repetir é seguro (o servidor recusa o 2º).
+    expect(screen.getByRole("button", { name: RESGATAR })).toBeEnabled();
+    await waitFor(() => expect(m.callsTo(WALLET)).toHaveLength(2));
+  });
+
   it("falha ao carregar a carteira mostra erro e nenhum saldo", async () => {
     mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
