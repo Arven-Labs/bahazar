@@ -46,7 +46,7 @@ export function normalizarCorpo(corpo: CreateTradeBody): CreateTradeBody {
  */
 function chaveRecusada(erro: unknown): boolean {
   return (
-    erro instanceof ApiError && (erro.status === 422 || erro.code === "invalid_idempotency_key")
+    !(erro instanceof ApiError) || (erro.status === 422 || erro.code === "invalid_idempotency_key")
   );
 }
 
