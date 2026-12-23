@@ -10,7 +10,7 @@ import { SESSION_KEY } from "./sessionKey";
  * pode ter aberto a sessão.
  */
 export function resultadoIncerto(erro: unknown): boolean {
-  return !(erro instanceof ApiError) || erro.status >= 500;
+  return !(erro instanceof ApiError);
 }
 
 /**
