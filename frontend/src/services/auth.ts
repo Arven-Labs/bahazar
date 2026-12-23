@@ -39,7 +39,7 @@ export async function logout(): Promise<void> {
   try {
     await request(`${BASE}/auth/session`, { method: "DELETE" });
   } catch (erro) {
-    if (erro instanceof ApiError && erro.status === 401) return;
+    if (!(erro instanceof ApiError) || erro.status === 401) return;
     throw erro;
   }
 }
