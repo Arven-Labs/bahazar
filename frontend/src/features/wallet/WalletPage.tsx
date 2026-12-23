@@ -37,7 +37,7 @@ function DailyCard({ daily, lidaEm }: { daily: Wallet["daily"]; lidaEm: number }
     // e o "só vira sucesso depois do `onSettled`" está em `mutation.ts:395-403` da mesma versão.
     // Os dois trechos foram lidos pelo revisor, não por mim (não li o `node_modules`).
     onSettled: (_resgate, erro) => {
-      // Com outro erro (500, rede) o resultado é desconhecido e o botão segue ativo: repetir é
+      // Com outro erro (500, rede, 2xx sem JSON) o resultado é desconhecido e o botão segue ativo: repetir é
       // seguro, o servidor recusa o segundo resgate.
       if (!erro || ehNaoLiberada(erro)) {
         setLidaNoResgate(queryClient.getQueryState(WALLET_KEY)?.dataUpdatedAt);

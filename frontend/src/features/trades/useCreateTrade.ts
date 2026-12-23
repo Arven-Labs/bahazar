@@ -58,7 +58,7 @@ interface Tentativa {
 
 /**
  * Propor uma troca. A `Idempotency-Key` é por TENTATIVA LÓGICA do formulário, não por clique:
- * reenviar o mesmo pedido depois de timeout, 5xx ou erro de rede reutiliza a chave, e o servidor
+ * reenviar o mesmo pedido depois de timeout, 5xx, erro de rede ou 2xx sem JSON reutiliza a chave, e o servidor
  * devolve a oferta já criada em vez de criar outra. A chave só renova depois de um sucesso ou
  * quando o corpo (normalizado) muda. Uma chave que o servidor recusou (422 `idempotency_key_reused`
  * ou 400 `invalid_idempotency_key`) é descartada: reenviá-la daria a mesma recusa para sempre.

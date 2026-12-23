@@ -12,7 +12,7 @@ import { LISTINGS_ROOT_KEY } from "./useListings";
  * Comprar um anúncio: move saldo e troca o dono do item. A `Idempotency-Key` é por ANÚNCIO: o
  * pedido do servidor é (comprador, anúncio) (`request_fingerprint("market_buy", ...)` em
  * `buy_listing`, apps/marketplace/services.py, lido em 2026-11-28), então reenviar a compra do
- * mesmo anúncio depois de timeout, 5xx, erro de rede ou "saldo insuficiente" reutiliza a chave, e
+ * mesmo anúncio depois de timeout, 5xx, erro de rede, 2xx sem JSON ou "saldo insuficiente" reutiliza a chave, e
  * o servidor devolve a venda original em vez de cobrar de novo. A chave de um anúncio é zerada
  * depois de um sucesso e quando o servidor recusa a CHAVE (`chaveRecusada`, conferida pelo `code`
  * e não pelo status: `insufficient_funds` também é 422 e NÃO renova a chave).

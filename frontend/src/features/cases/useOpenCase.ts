@@ -15,7 +15,7 @@ import { CASES_ROOT_KEY } from "./useCases";
  * Abrir uma caixa: move saldo e cria o item. A `Idempotency-Key` é por CAIXA: o pedido do servidor
  * é (jogador, caixa) (a impressão digital leva o `case_id`, `open_case` em apps/cases/services.py,
  * lido em 2026-12-01), então reenviar a abertura da mesma caixa depois de timeout, 5xx, erro de
- * rede ou "saldo insuficiente" reutiliza a chave, e o servidor devolve a abertura original em vez
+ * rede, resposta que não é JSON ou "saldo insuficiente" reutiliza a chave, e o servidor devolve a abertura original em vez
  * de cobrar de novo. A chave de uma caixa é zerada depois de um sucesso (a próxima abertura é um
  * pedido novo, de propósito) e quando o servidor recusa a CHAVE (`chaveRecusada`, conferida pelo
  * `code` e não pelo status: `insufficient_funds` também é 422 e NÃO renova a chave; o registro

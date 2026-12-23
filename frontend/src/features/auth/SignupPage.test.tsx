@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import {
@@ -7,7 +7,7 @@ import {
   chavesComDadoDeOutroUsuario,
   semearDepoisDaSessaoLida,
 } from "../../test/cacheDeOutroUsuario";
-import { mockFetch } from "../../test/fetchMock";
+import { mockFetch, type MockReply } from "../../test/fetchMock";
 import {
   ERRO_USERNAME_EXISTE,
   ME,
@@ -16,9 +16,11 @@ import {
   SESSION,
   SESSION_ANONIMA,
   SESSION_AUTENTICADA,
+  SESSION_BIA,
   SIGNUP,
 } from "../../test/fixtures";
 import { renderApp } from "../../test/renderApp";
+import { SESSION_KEY } from "./useSession";
 
 beforeEach(() => {
   document.cookie = "csrftoken=tok";
@@ -32,6 +34,152 @@ function preencherEEnviar() {
 }
 
 describe("SignupPage", () => {
+  it("resposta ilegível com a conta já criada e logada no servidor leva ao perfil", async () => {
+    let logado = false;
+    mockFetch({
+      [SESSION]: () =>
+        logado
+          ? { status: 200, body: SESSION_AUTENTICADA }
+          : { status: 401, body: SESSION_ANONIMA },
+      [SIGNUP]: () => {
+        logado = true;
+        return { status: 200, texto: "<html></html>" };
+      },
+      [ME]: { status: 200, body: ME_OK },
+    });
+    renderApp("/cadastrar");
+
+    preencherEEnviar();
+
+    expect(await screen.findByRole("heading", { name: "Seu perfil" })).toBeInTheDocument();
+  });
+
+  /** A sessão lida é anônima até o 1º POST de cadastro e `depois` a partir dele. */
+  function incerto(
+    respostaDoCadastro: (tentativa: number) => MockReply,
+    depois: () => MockReply = () => ({ status: 200, body: SESSION_AUTENTICADA }),
+    antes: MockReply = { status: 401, body: SESSION_ANONIMA },
+  ) {
+    let tentativas = 0;
+    return mockFetch({
+      [SESSION]: () => (tentativas === 0 ? antes : depois()),
+      [SIGNUP]: () => respostaDoCadastro(++tentativas),
+      [ME]: { status: 200, body: ME_OK },
+    });
+  }
+
+  async function abrir(m: ReturnType<typeof mockFetch>) {
+    const app = renderApp("/cadastrar");
+    await waitFor(() => expect(app.client.getQueryState(SESSION_KEY)?.status).toBe("success"));
+    expect(m.callsTo(SESSION)).toHaveLength(1);
+    return app;
+  }
+
+  function assentar() {
+    return act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+  }
+
+  async function releituraTerminou(m: ReturnType<typeof mockFetch>, client: QueryClient) {
+    await waitFor(() => expect(m.callsTo(SESSION)).toHaveLength(2));
+    await waitFor(() => expect(client.getQueryState(SESSION_KEY)?.fetchStatus).toBe("idle"));
+    await assentar();
+  }
+
+  it("a sessão foi relida sozinha antes da 2ª tentativa, que diz que o nome já existe: entra", async () => {
+    let quebrada = true;
+    const m = incerto(
+      (n) =>
+        n === 1
+          ? { status: 200, texto: "<html></html>" }
+          : { status: 400, body: ERRO_USERNAME_EXISTE },
+      () => (quebrada ? { status: 500, body: {} } : { status: 200, body: SESSION_AUTENTICADA }),
+    );
+    const { client } = await abrir(m);
+    preencherEEnviar();
+    await releituraTerminou(m, client);
+    quebrada = false;
+    await act(() => client.refetchQueries({ queryKey: SESSION_KEY }));
+    expect(client.getQueryData(SESSION_KEY)).toMatchObject({ username: "ana_01" });
+
+    preencherEEnviar();
+
+    expect(await screen.findByRole("heading", { name: "Seu perfil" })).toBeInTheDocument();
+  });
+
+  it.each([409, 500, 504])("%i com a conta já logada no servidor leva ao perfil", async (status) => {
+    const m = incerto(() => ({ status, body: {} }));
+    await abrir(m);
+
+    preencherEEnviar();
+
+    expect(await screen.findByRole("heading", { name: "Seu perfil" })).toBeInTheDocument();
+  });
+
+  it("a releitura falhou e a tentativa seguinte diz que o nome já existe: relê e entra", async () => {
+    let quebrada = true;
+    const m = incerto(
+      (n) =>
+        n === 1
+          ? { status: 200, texto: "<html></html>" }
+          : { status: 400, body: ERRO_USERNAME_EXISTE },
+      () => (quebrada ? { status: 500, body: {} } : { status: 200, body: SESSION_AUTENTICADA }),
+    );
+    const { client } = await abrir(m);
+    preencherEEnviar();
+    await releituraTerminou(m, client);
+    quebrada = false;
+
+    preencherEEnviar();
+
+    expect(await screen.findByRole("heading", { name: "Seu perfil" })).toBeInTheDocument();
+  });
+
+  it("a sessão que aparece é de outra pessoa: fica no formulário", async () => {
+    const m = incerto(
+      () => ({ status: 200, texto: "<html></html>" }),
+      () => ({ status: 200, body: SESSION_BIA }),
+    );
+    const { client } = await abrir(m);
+
+    preencherEEnviar();
+
+    await releituraTerminou(m, client);
+    expect(client.getQueryData(SESSION_KEY)).toMatchObject({ username: "bia_02" });
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Seu perfil" })).not.toBeInTheDocument();
+  });
+
+  it("outra pessoa já no cache e no servidor: fica no formulário", async () => {
+    const bia = { status: 200, body: SESSION_BIA };
+    const m = incerto(
+      () => ({ status: 200, texto: "<html></html>" }),
+      () => bia,
+      bia,
+    );
+    const { client } = await abrir(m);
+    expect(client.getQueryData(SESSION_KEY)).toMatchObject({ username: "bia_02" });
+
+    preencherEEnviar();
+
+    await releituraTerminou(m, client);
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Seu perfil" })).not.toBeInTheDocument();
+  });
+
+  it("o botão é liberado sem esperar a releitura", async () => {
+    const m = incerto(
+      () => ({ status: 200, texto: "<html></html>" }),
+      () => ({ status: 200, body: SESSION_AUTENTICADA, wait: new Promise(() => {}) }),
+    );
+    await abrir(m);
+
+    preencherEEnviar();
+
+    await waitFor(() => expect(m.callsTo(SESSION)).toHaveLength(2));
+    await assentar();
+    expect(screen.getByRole("button", { name: "Criar conta" })).toBeEnabled();
+  });
+
   it("envia { username, email, password } e leva ao perfil", async () => {
     let logado = false;
     const m = mockFetch({

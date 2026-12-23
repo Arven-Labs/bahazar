@@ -1,10 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { Button } from "../../components/ui/button";
 import { login } from "../../services/auth";
 import { ApiError } from "../../services/http";
+import { entrouApesarDoErro, resultadoIncerto } from "./entrouApesarDoErro";
 import { Field } from "./Field";
 import { limparCacheDeUsuario } from "./limparCacheDeUsuario";
 import { MSG } from "./messages";
@@ -26,6 +27,8 @@ export default function LoginPage() {
   const [senha, setSenha] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  // Alguma tentativa desta tela terminou sem se saber o que o servidor fez.
+  const incerta = useRef(false);
 
   async function enviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
@@ -40,6 +43,15 @@ export default function LoginPage() {
     } catch (e) {
       setErro(mensagemDeErroDeLogin(e));
       setEnviando(false);
+      if (resultadoIncerto(e)) incerta.current = true;
+      const jaHaSessao = e instanceof ApiError && e.status === 409;
+      // Sem `await` antes de liberar o botão: a leitura da sessão não tem prazo.
+      if (
+        (incerta.current || jaHaSessao) &&
+        (await entrouApesarDoErro(queryClient, identificador.trim()))
+      ) {
+        navigate("/perfil");
+      }
     }
   }
 
