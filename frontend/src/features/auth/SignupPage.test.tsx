@@ -58,11 +58,11 @@ describe("SignupPage", () => {
   function incerto(
     respostaDoCadastro: (tentativa: number) => MockReply,
     depois: () => MockReply = () => ({ status: 200, body: SESSION_AUTENTICADA }),
+    antes: MockReply = { status: 401, body: SESSION_ANONIMA },
   ) {
     let tentativas = 0;
     return mockFetch({
-      [SESSION]: () =>
-        tentativas === 0 ? { status: 401, body: SESSION_ANONIMA } : depois(),
+      [SESSION]: () => (tentativas === 0 ? antes : depois()),
       [SIGNUP]: () => respostaDoCadastro(++tentativas),
       [ME]: { status: 200, body: ME_OK },
     });
@@ -145,6 +145,23 @@ describe("SignupPage", () => {
 
     await releituraTerminou(m, client);
     expect(client.getQueryData(SESSION_KEY)).toMatchObject({ username: "bia_02" });
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Seu perfil" })).not.toBeInTheDocument();
+  });
+
+  it("outra pessoa já no cache e no servidor: fica no formulário", async () => {
+    const bia = { status: 200, body: SESSION_BIA };
+    const m = incerto(
+      () => ({ status: 200, texto: "<html></html>" }),
+      () => bia,
+      bia,
+    );
+    const { client } = await abrir(m);
+    expect(client.getQueryData(SESSION_KEY)).toMatchObject({ username: "bia_02" });
+
+    preencherEEnviar();
+
+    await releituraTerminou(m, client);
     expect(screen.getByRole("alert")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Seu perfil" })).not.toBeInTheDocument();
   });

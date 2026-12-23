@@ -386,6 +386,22 @@ describe("LoginPage: tentativa de resultado incerto", () => {
     expect(chavesComDadoDeOutroUsuario(client)).toHaveLength(CHAVES_DE_OUTRO_USUARIO.length - 1);
   });
 
+  it("outra pessoa já no cache e no servidor, digitado o meu nome: fica no formulário", async () => {
+    const m = servidor(
+      () => PAGINA,
+      () => SESSION_BIA_200,
+      SESSION_BIA_200,
+    );
+    const { client } = await abrir(m);
+    expect(client.getQueryData(SESSION_KEY)).toMatchObject({ username: "bia_02" });
+
+    preencherEEnviar("ana_01");
+
+    await releituraTerminou(m, client);
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Seu perfil" })).not.toBeInTheDocument();
+  });
+
   it("com a sessão de outra pessoa no cache, entra quem foi digitado, sem o cache dela", async () => {
     const m = servidor(
       () => PAGINA,
