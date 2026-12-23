@@ -146,7 +146,7 @@ export async function request<T = unknown>(
   // que a tela tinha; numa gravação, a tela afirmava que a ação tinha acontecido e apagava a
   // `Idempotency-Key`. É resultado desconhecido, como a queda de rede. A exceção é o 204 de uma
   // gravação, o único sucesso sem corpo que o backend devolve.
-  if (dados === undefined && (method === "GET" || resposta.status !== 204)) {
+  if (dados === undefined && resposta.status !== 204) {
     throw new Error("A resposta do servidor não é JSON.");
   }
   return (dados ?? null) as T;
