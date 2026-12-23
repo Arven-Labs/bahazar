@@ -21,7 +21,7 @@ import {
   roomRoute,
 } from "../../test/fixtures";
 import { renderApp } from "../../test/renderApp";
-import { roomKey } from "./useRooms";
+import { ROOMS_LIST_KEY, roomKey } from "./useRooms";
 
 beforeEach(() => {
   document.cookie = "csrftoken=tok";
@@ -193,6 +193,31 @@ describe("RoomDetailPage", () => {
     expect(await screen.findByRole("heading", { name: "Outro" })).toBeInTheDocument();
     // Com o nome novo na tela, o aviso de que não renomeou sai.
     await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+  });
+
+  it("erro ao renomear (resposta perdida) marca a lista de grupos como desatualizada", async () => {
+    let atual = SALA_DONO;
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [ROOMS]: () => ({ status: 200, body: [atual] }),
+      [roomRoute("s1")]: () => ({ status: 200, body: atual }),
+      [membersRoute("s1")]: { status: 200, body: MEMBROS_DA_S1 },
+      [invitesRoute("s1")]: { status: 200, body: [] },
+      [renameRoute("s1")]: () => {
+        // O servidor trocou o nome; a resposta se perdeu. A lista em cache ainda diz o nome antigo.
+        atual = { ...atual, name: "Outro" };
+        throw new TypeError("Failed to fetch");
+      },
+    });
+    const { client } = renderApp("/grupos");
+    fireEvent.click(await within(secao("Seus grupos")).findByRole("link", { name: "Amigos" }));
+    fireEvent.change(await screen.findByLabelText("Nome do grupo"), { target: { value: "Outro" } });
+    expect(client.getQueryData(ROOMS_LIST_KEY)).toEqual([SALA_DONO]); // premissa: lista em cache
+    expect(client.getQueryState(ROOMS_LIST_KEY)?.isInvalidated).toBe(false); // premissa
+
+    fireEvent.click(screen.getByRole("button", { name: "Renomear" }));
+
+    await waitFor(() => expect(client.getQueryState(ROOMS_LIST_KEY)?.isInvalidated).toBe(true));
   });
 
   // --- sair ------------------------------------------------------------------------------------
