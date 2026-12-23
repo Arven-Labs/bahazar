@@ -58,7 +58,7 @@ export default function RenameRoomForm({ sala }: { sala: Room }) {
         </Button>
       </div>
       {/* Se o nome enviado já é o do grupo (a resposta é que se perdeu), o aviso seria falso. */}
-      {renomear.isError && renomear.variables !== sala.name && (
+      {renomear.isError && (
         <p role="alert" className="text-sm text-primary">
           {mensagem}
         </p>
