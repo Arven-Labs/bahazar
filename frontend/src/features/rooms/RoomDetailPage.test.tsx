@@ -210,7 +210,8 @@ describe("RoomDetailPage", () => {
       },
     });
     const { client } = renderApp("/grupos");
-    fireEvent.click(await within(secao("Seus grupos")).findByRole("link", { name: "Amigos" }));
+    const lista = await screen.findByRole("region", { name: "Seus grupos" });
+    fireEvent.click(await within(lista).findByRole("link", { name: "Amigos" }));
     fireEvent.change(await screen.findByLabelText("Nome do grupo"), { target: { value: "Outro" } });
     expect(client.getQueryData(ROOMS_LIST_KEY)).toEqual([SALA_DONO]); // premissa: lista em cache
     expect(client.getQueryState(ROOMS_LIST_KEY)?.isInvalidated).toBe(false); // premissa
