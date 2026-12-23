@@ -13,6 +13,7 @@ describe("tentarDeNovo", () => {
       ["500, esgotado", 3, api(500), false],
       ["rede", 0, new TypeError("Failed to fetch"), true],
       ["rede, esgotado", 3, new TypeError("Failed to fetch"), false],
+      ["200 sem JSON", 0, new Error("A resposta do servidor não é JSON."), true],
       ["399", 0, api(399), true],
       ["503", 0, api(503), true],
       ["400", 0, api(400), false],
