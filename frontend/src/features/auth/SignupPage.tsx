@@ -46,7 +46,7 @@ export default function SignupPage() {
       const jaHaSessao = e instanceof ApiError && e.status === 409;
       // Sem `await` antes de liberar o botão: a leitura da sessão não tem prazo.
       if (
-        (incerta.current || jaHaSessao) &&
+        e === null && (incerta.current || jaHaSessao) &&
         (await entrouApesarDoErro(queryClient, username.trim(), email.trim()))
       ) {
         navigate("/perfil");
