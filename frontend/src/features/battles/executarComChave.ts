@@ -45,8 +45,8 @@ export function jogadorDaSessao(queryClient: QueryClient): string | null {
  * sorteia uma nova, guarda ANTES de enviar e a apaga depois de um sucesso ou de uma recusa da
  * própria chave (`chaveRecusada`, conferida pelo `code`, não pelo status: `insufficient_funds`
  * também é 422 e NÃO renova a chave, porque o registro dela foi desfeito junto com a operação,
- * `run_once` em apps/economy/idempotency.py). Em timeout, 5xx e erro de rede a chave fica, e a
- * próxima tentativa reenvia a MESMA: o servidor devolve a operação original em vez de repeti-la.
+ * `run_once` em apps/economy/idempotency.py). Em timeout, 5xx, erro de rede e resposta que não é
+ * JSON a chave fica, e a próxima tentativa reenvia a MESMA: o servidor devolve a operação original em vez de repeti-la.
  * Mesmo padrão de `useOpenCase` (cases), tirado para cá porque criar, entrar e iniciar o repetem.
  *
  * `escopo` é o que o servidor usa para reconhecer o pedido (`request_fingerprint`,

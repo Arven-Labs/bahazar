@@ -141,10 +141,11 @@ export async function request<T = unknown>(
     if (erro.status === 409 && erro.code === "session_changed") avisarMudancaDeSessao();
     throw erro;
   }
-  // Uma leitura "ok" sem JSON não traz dado nenhum: entregá-la como sucesso apagava o que a tela
-  // tinha ou a deixava carregando. Numa gravação segue `null`, que as telas leem como sucesso
-  // (limite registrado no `PENDING.md`).
-  if (method === "GET" && dados === undefined) {
+  // Um "ok" sem JSON não diz o que o servidor fez. Numa leitura, entregá-lo como sucesso apagava o
+  // que a tela tinha; numa gravação, ela afirmava que a ação tinha acontecido e apagava a
+  // `Idempotency-Key`. É resultado desconhecido, como a queda de rede. A exceção é o 204 de uma
+  // gravação, o único sucesso sem corpo que o backend devolve.
+  if (dados === undefined && (method === "GET" || resposta.status !== 204)) {
     throw new Error("A resposta do servidor não é JSON.");
   }
   return (dados ?? null) as T;
