@@ -2,6 +2,17 @@
 
 Mais recente no topo.
 
+### 2026-12-22 — Sessão 177 (leitura "ok" sem JSON vira erro; PR #1744; individual)
+
+- **Pedido:** um 200 que não é JSON (portal de rede, proxy) virava `null` com sucesso: batalha em "Carregando batalha." e página do grupo vazia, sem o código de convite. Quem usa: o jogador em rede ruim. **Não aproxima o 1º pagante do anchor.**
+- **Feito:** GET com resposta `ok` sem JSON lança erro (as telas mostram o erro de carga que já tinham, sem texto novo); `null` JSON válido continua dado; gravações como antes.
+- **Rodada vermelha:** `a96833b` (run `51203161561`), as 4 falhas previstas.
+- **CI:** verde em `5c9095a` (run `51205084656`) e `e104ef5` (run `51207681594`).
+- **Revisões:** `security-auditor` (sem achado crítico, alto ou médio) e `adversarial-reviewer` em `5c9095a`. Depois só mudaram comentários e um caso em `retry.test.ts`.
+- **Decisão do dono:** gravações 2xx sem JSON (achado dos dois) ficam para PR próprio; o limite está no `PENDING.md`.
+- **Mutações (base `e104ef5`; #1745 a #1748, fechadas sem mesclar):** nunca lançar (4 testes); lançar também em gravação (13, com a jornada R14); lançar para `null` JSON (2); `ApiError.body` sem o `?? null` (1).
+- **Não verificado:** portal de rede ou proxy real, navegador real.
+
 ### 2026-12-22 — Sessão 176 (1ª carga da batalha que falha diz que não carregou; PR #1739; individual)
 
 - **Pedido:** na 1ª carga de `/batalhas/<id>` o erro falava em "ação" sem ter havido nenhuma (`PENDING.md`, d-ii). Quem usa: o jogador que abre uma batalha. **Não aproxima o 1º pagante do anchor.**
