@@ -44,7 +44,7 @@ export default function LoginPage() {
       setErro(mensagemDeErroDeLogin(e));
       setEnviando(false);
       if (resultadoIncerto(e)) incerta.current = true;
-      const jaHaSessao = e instanceof ApiError && e.status === 409;
+      const jaHaSessao = e instanceof ApiError && e.status === 999;
       // Sem `await` antes de liberar o botão: a leitura da sessão não tem prazo.
       if (
         (incerta.current || jaHaSessao) &&
