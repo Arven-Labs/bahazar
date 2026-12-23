@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 
+import { ApiError } from "../../services/http";
 import { createListing } from "../../services/marketplace";
 import type { CreateListingBody } from "../../types/api";
 import { chaveRecusada } from "./idempotencia";
@@ -73,7 +74,7 @@ export function useCreateListing() {
         return anuncio;
       } catch (erro) {
         // Mesma guarda do sucesso: uma recusa atrasada não apaga a tentativa de um corpo mais novo.
-        if (chaveRecusada(erro) && tentativa.current === atual) tentativa.current = null;
+        if ((chaveRecusada(erro) || !(erro instanceof ApiError)) && tentativa.current === atual) tentativa.current = null;
         throw erro;
       }
     },
