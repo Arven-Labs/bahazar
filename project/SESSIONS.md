@@ -12,7 +12,9 @@ Mais recente no topo.
 - **Revisões:** `security-auditor` (sem achado crítico, alto ou médio; 1 baixo, o login) e `adversarial-reviewer` (sem crítico; login e grupos) em `e8f0d59`. Os dois releram o delta até `0a37973`: sem crítico.
 - **Mudança após revisão (fora do plano, sem texto novo):** reler também no 5xx, no 409 e nas tentativas seguintes a uma incerta; só entrar se a sessão for nova e de quem foi digitado (antes, qualquer sessão que aparecesse); renomear esconde o aviso quando o nome já é o enviado.
 - **Rodada vermelha 3:** `b8940a9` (run `51226316719`), 12 caíram e 1391 passaram. 11 previstos; o 12º ("quem digitou já era a sessão de antes") caiu na premissa de que há releitura, que o código antigo não fazia, e não no comportamento. Os demais testes novos são caracterização.
-- **Falta:** releitura do delta `0a37973..` pelos dois revisores, depois as mutações. Limites no `PENDING.md`.
+- **Releitura até `e7e8e8f`:** sem crítico. A comparação de id deixava o erro repetir para sempre quando a sessão era relida sozinha entre as tentativas; agora o id só decide a limpeza do cache. Conta sem e-mail fazia a comparação lançar (o allauth omite o campo vazio).
+- **Rodada vermelha 4:** `f0c217f` (run `51230933505`), os 5 previstos caíram e 1406 passaram. Os casos com 500 e a sessão em maiúsculas são caracterização.
+- **Falta:** última releitura do delta `e7e8e8f..` pelos dois revisores, depois as mutações. Limites no `PENDING.md`.
 
 ### 2026-12-22 — Sessão 177 (leitura "ok" sem JSON vira erro; PR #1744; individual)
 

@@ -16,8 +16,9 @@ export function resultadoIncerto(erro: unknown): boolean {
 /**
  * Login ou cadastro que falhou, mas pode ter aberto a sessão (resultado incerto, agora ou numa
  * tentativa anterior, ou o 409 de "já há sessão"): repetir daria erro para sempre. Relê a sessão e
- * só diz que entrou se ela for NOVA (outro id que o do cache) e de quem foi digitado (nome de
- * usuário ou e-mail, sem diferenciar caixa); nesse caso limpa o cache do usuário anterior.
+ * diz que entrou se ela for de quem foi digitado (nome de usuário ou e-mail, sem diferenciar
+ * caixa), mesmo que o cache já a tivesse (relida sozinha, por foco ou volta da rede). O cache só é
+ * limpo se o id mudou: aí ele era de outro usuário.
  */
 export async function entrouApesarDoErro(
   queryClient: QueryClient,
@@ -26,9 +27,10 @@ export async function entrouApesarDoErro(
   const antes = queryClient.getQueryData<SessionUser | null>(SESSION_KEY)?.id;
   await queryClient.invalidateQueries({ queryKey: SESSION_KEY });
   const sessao = queryClient.getQueryData<SessionUser | null>(SESSION_KEY);
-  if (!sessao || sessao.id === antes) return false;
-  const dela = [sessao.username.toLowerCase(), sessao.email.toLowerCase()];
+  if (!sessao) return false;
+  // O allauth tira do JSON o campo vazio: uma conta sem e-mail chega sem `email`.
+  const dela = [sessao.username.toLowerCase(), sessao.email?.toLowerCase()];
   if (!digitados.some((digitado) => dela.includes(digitado.toLowerCase()))) return false;
-  limparCacheDeUsuario(queryClient);
+  if (sessao.id !== antes) limparCacheDeUsuario(queryClient);
   return true;
 }
