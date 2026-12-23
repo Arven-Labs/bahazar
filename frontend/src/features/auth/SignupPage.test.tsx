@@ -85,7 +85,28 @@ describe("SignupPage", () => {
     await assentar();
   }
 
-  it.each([409, 504])("%i com a conta já logada no servidor leva ao perfil", async (status) => {
+  it("a sessão foi relida sozinha antes da 2ª tentativa, que diz que o nome já existe: entra", async () => {
+    let quebrada = true;
+    const m = incerto(
+      (n) =>
+        n === 1
+          ? { status: 200, texto: "<html></html>" }
+          : { status: 400, body: ERRO_USERNAME_EXISTE },
+      () => (quebrada ? { status: 500, body: {} } : { status: 200, body: SESSION_AUTENTICADA }),
+    );
+    const { client } = await abrir(m);
+    preencherEEnviar();
+    await releituraTerminou(m, client);
+    quebrada = false;
+    await act(() => client.refetchQueries({ queryKey: SESSION_KEY }));
+    expect(client.getQueryData(SESSION_KEY)).toMatchObject({ username: "ana_01" });
+
+    preencherEEnviar();
+
+    expect(await screen.findByRole("heading", { name: "Seu perfil" })).toBeInTheDocument();
+  });
+
+  it.each([409, 500, 504])("%i com a conta já logada no servidor leva ao perfil", async (status) => {
     const m = incerto(() => ({ status, body: {} }));
     await abrir(m);
 

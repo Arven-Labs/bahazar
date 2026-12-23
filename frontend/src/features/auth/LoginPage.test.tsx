@@ -22,6 +22,7 @@ import {
   SESSION_BIA,
 } from "../../test/fixtures";
 import { renderApp } from "../../test/renderApp";
+import { ME_KEY } from "../profile/useMe";
 import { SESSION_KEY } from "./useSession";
 
 const SESSION_BIA_200 = { status: 200, body: SESSION_BIA };
@@ -183,7 +184,7 @@ describe("LoginPage: o cache de quem estava antes", () => {
       [SESSION]: { status: 401, body: SESSION_ANONIMA },
       [LOGIN]: { status: 200, texto: "<html></html>" },
     });
-    renderApp("/entrar");
+    const { client } = renderApp("/entrar");
     await waitFor(() => expect(m.callsTo(SESSION).length).toBeGreaterThan(0));
 
     preencherEEnviar("ana_01");
@@ -192,6 +193,7 @@ describe("LoginPage: o cache de quem estava antes", () => {
     expect(screen.getByRole("button", { name: "Entrar" })).toBeEnabled();
     // Só vale depois de a releitura terminar: antes disso nada teria navegado.
     await waitFor(() => expect(m.callsTo(SESSION)).toHaveLength(2));
+    await waitFor(() => expect(client.getQueryState(SESSION_KEY)?.fetchStatus).toBe("idle"));
     await assentar();
     expect(screen.getByRole("alert")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Seu perfil" })).not.toBeInTheDocument();
@@ -272,7 +274,29 @@ describe("LoginPage: tentativa de resultado incerto", () => {
     },
   );
 
-  it.each([409, 504])("%i com a sessão já aberta no servidor entra", async (status) => {
+  it.each([409, 400])(
+    "a sessão foi relida sozinha entre as tentativas e a seguinte leva %i: entra",
+    async (status) => {
+      let quebrada = true;
+      const m = servidor(
+        (n) => (n === 1 ? PAGINA : { status, body: ERRO_LOGIN }),
+        () =>
+          quebrada ? { status: 500, body: {} } : { status: 200, body: SESSION_AUTENTICADA },
+      );
+      const { client } = await abrir(m);
+      preencherEEnviar("ana_01");
+      await releituraTerminou(m, client);
+      quebrada = false;
+      await act(() => client.refetchQueries({ queryKey: SESSION_KEY }));
+      expect(client.getQueryData(SESSION_KEY)).toMatchObject({ username: "ana_01" });
+
+      preencherEEnviar("ana_01");
+
+      expect(await screen.findByRole("heading", { name: "Seu perfil" })).toBeInTheDocument();
+    },
+  );
+
+  it.each([409, 500, 504])("%i com a sessão já aberta no servidor entra", async (status) => {
     const m = servidor(() => ({ status, body: {} }));
     await abrir(m);
 
@@ -293,6 +317,42 @@ describe("LoginPage: tentativa de resultado incerto", () => {
     },
   );
 
+  /** A sessão da Ana com os campos de `usuario` trocados. */
+  function sessaoCom(usuario: Record<string, unknown>): MockReply {
+    const { data } = SESSION_AUTENTICADA;
+    return {
+      status: 200,
+      body: { ...SESSION_AUTENTICADA, data: { ...data, user: { ...data.user, ...usuario } } },
+    };
+  }
+
+  it.each(["ana_01", "ana@exemplo.com"])(
+    "a sessão em maiúsculas é reconhecida por quem digitou %s",
+    async (digitado) => {
+      const m = servidor(
+        () => PAGINA,
+        () => sessaoCom({ username: "Ana_01", email: "ANA@Exemplo.com" }),
+      );
+      await abrir(m);
+
+      preencherEEnviar(digitado);
+
+      expect(await screen.findByRole("heading", { name: "Seu perfil" })).toBeInTheDocument();
+    },
+  );
+
+  it("conta sem e-mail: a sessão relida vem sem o campo e quem digitou o usuário entra", async () => {
+    const m = servidor(
+      () => PAGINA,
+      () => sessaoCom({ email: undefined }),
+    );
+    await abrir(m);
+
+    preencherEEnviar("ana_01");
+
+    expect(await screen.findByRole("heading", { name: "Seu perfil" })).toBeInTheDocument();
+  });
+
   it("a sessão que aparece é de outra pessoa: fica no formulário", async () => {
     const m = servidor(
       () => PAGINA,
@@ -308,7 +368,7 @@ describe("LoginPage: tentativa de resultado incerto", () => {
     expect(screen.queryByRole("heading", { name: "Seu perfil" })).not.toBeInTheDocument();
   });
 
-  it("quem digitou já era a sessão de antes: não é prova de que entrou, e o cache fica", async () => {
+  it("quem digitou já era a sessão de antes: vai ao perfil e o cache dela fica", async () => {
     const autenticada = { status: 200, body: SESSION_AUTENTICADA };
     const m = servidor(
       () => PAGINA,
@@ -317,13 +377,13 @@ describe("LoginPage: tentativa de resultado incerto", () => {
     );
     const { client } = await abrir(m);
     await semearDepoisDaSessaoLida(client);
+    // A tela de perfil lê `ME_KEY`: o dado semeado nela não é um perfil.
+    client.removeQueries({ queryKey: ME_KEY });
 
     preencherEEnviar("ana_01");
 
-    await releituraTerminou(m, client);
-    expect(screen.getByRole("alert")).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Seu perfil" })).not.toBeInTheDocument();
-    expect(chavesComDadoDeOutroUsuario(client)).toHaveLength(CHAVES_DE_OUTRO_USUARIO.length);
+    expect(await screen.findByRole("heading", { name: "Seu perfil" })).toBeInTheDocument();
+    expect(chavesComDadoDeOutroUsuario(client)).toHaveLength(CHAVES_DE_OUTRO_USUARIO.length - 1);
   });
 
   it("com a sessão de outra pessoa no cache, entra quem foi digitado, sem o cache dela", async () => {
