@@ -40,7 +40,6 @@ export function useFacets(query: CatalogQuery = {}) {
   return useQuery({
     queryKey: facetsKey(query),
     queryFn: () => fetchFacets(query),
-    retry: tentarDeNovo,
     placeholderData: keepPreviousData,
   });
 }
