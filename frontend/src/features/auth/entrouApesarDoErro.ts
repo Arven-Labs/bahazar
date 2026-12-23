@@ -29,7 +29,7 @@ export async function entrouApesarDoErro(
   const sessao = queryClient.getQueryData<SessionUser | null>(SESSION_KEY);
   if (!sessao) return false;
   // O allauth tira do JSON o campo vazio: uma conta sem e-mail chega sem `email`.
-  const dela = [sessao.username.toLowerCase(), sessao.email?.toLowerCase()];
+  const dela = [sessao.username, sessao.email?.toLowerCase()];
   if (!digitados.some((digitado) => dela.includes(digitado.toLowerCase()))) return false;
   if (sessao.id !== antes) limparCacheDeUsuario(queryClient);
   return true;
