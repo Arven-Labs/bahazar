@@ -2,6 +2,20 @@
 
 Mais recente no topo.
 
+### 2026-12-24 — Sessão 198 (teste: retry do extrato cobre 401, 403, 409 e 422; `tentarDeNovo` cobre 409 e 422; PR #1834; individual)
+
+- **Pedido:** continuação ("bora continaur") da Sessão 197; fechar a lacuna do retry do extrato do item "Extrato da carteira" do `PENDING.md` (L54(g)): casos 401, 403, 409 e 422 no hook e 409/422 no predicado comum. Quem usa: o jogador que pagina o extrato e recebe 401/403/409/422 — o erro aparece logo, sem retentar. **Não aproxima o 1º pagante do anchor** (produto da vez). Sessão individual, PR só de teste (caracterização), 2 mutações descartáveis.
+- **Feito (só teste, nenhuma linha de produção):** `frontend/src/lib/retry.test.ts:23-24` ganhou os casos `409` e `422` na tabela de `tentarDeNovo` (4xx não repete); `frontend/src/features/wallet/useTransactions.test.tsx:91` passou o `it.each` de 4xx não repetido de `[[400],[404],[429]]` para `[[400],[401],[403],[404],[409],[422],[429]]` (o cliente do teste mantém o retry do hook; `retryDelay: 0` só zera o intervalo).
+- **Registro corrigido no mesmo PR:** `PENDING.md:54(g)` risca a lacuna do retry e a frase defasada sobre `isPlaceholderData` (já fechada na Sessão 65, ver (h), PR #499 / mutação M9b).
+- **Caracterização:** passa sobre o código atual; **não há rodada vermelha por asserção**; a prova são as mutações abaixo.
+- **CI no head `5e1c343`:** verde (runs `51664299428` do `CI` e `51664299402` do `CI Private Files`; `useTransactions.test.tsx` 20 testes, `retry.test.ts` 1 teste, `Tests 1451 passed (1451)` e `Test Files 63 passed (63)`).
+- **Revisão (`adversarial-reviewer` em `5e1c343`):** sem crítico; 2 importantes de registro/tabela: a m2 sem o teto de 3 repetições poderia estourar o `waitFor` (tabela ajustada para `tentativas < 3`) e a célula "quem mais pega" de m1/m2 estava incompleta (corrigida no `/tmp/opencode/bahazar-s198/mutacoes.md`); PENDING/SESSIONS a atualizar (feito neste commit). Testes do diff: caracterização válida, sem falso verde; nenhum caso citado pelo PENDING falta no escopo. Sem `security-auditor` (não é §4; só teste). Relatório literal em `/tmp/opencode/bahazar-s198/review-adversarial.md`.
+- **Mutações (base `5e1c343`, CI verde; #1835 e #1836, fechados sem mesclar; tabela em `/tmp/opencode/bahazar-s198/mutacoes.md`):**
+  - **m1** (`frontend/src/lib/retry.ts:14`: 409 e 422 isentos do "4xx não repete"): **3 caíram, os previstos** — `retry.test.ts > tentarDeNovo > repete erro de rede e de servidor até a 3ª falha; 4xx nunca` (`expected [ '409', '422' ] to deeply equal []`) e os casos `409 não é repetido...` e `422 não é repetido...` de `useTransactions.test.tsx` (`toHaveLength(1)` recebeu 4) (run `51666334727`, job `Frontend (lint, types, tests and build) / Tests`); os demais testes ficaram verdes.
+  - **m2** (`frontend/src/features/wallet/useTransactions.ts:18`: hook repete 401/403 até 3 vezes): **2 caíram, os previstos** — `401 não é repetido...` e `403 não é repetido...` de `useTransactions.test.tsx` (`toHaveLength(1)` recebeu 4; run `51666354859`, mesmo job); os demais testes ficaram verdes.
+- **Limites que ficam:** só os 4xx citados; nada visto em navegador real; testes/lint/tsc só no CI (a VM não tem `node_modules`). No `PENDING.md:54` seguem (a) validação visual do dono, (c) `EXPLAIN`, (d) `Cache-Control`, (e) fluxo real do marketplace, (f) concorrência do `ensure_wallet` na rota, (g) o resto do frontend (rótulos `toString`/`__proto__`, pós-resgate na página 3, `formatUsd`).
+- **Próximo:** nada decidido. Restam ainda L54 (demais itens), L57 (demais limites), L124 e L95 (decisões/validações).
+
 ### 2026-12-24 — Sessão 197 (teste: o `dono` inicial da assinatura do `useSession` vem do cache; PR #1832; individual)
 
 - **Pedido:** continuação da abertura (`/projeto bahazar`, recomendação aceita pelo dono: "segue a recomendação"): fechar a parte "o `dono` inicial lido do cache nunca é testado" do item "Cache de A sob a sessão de B" do `PENDING.md` (L57(c)). Quem usa: cobertura de manutenção (o jogador não vê este teste). **Não aproxima o 1º pagante do anchor** (produto da vez). Sessão individual, PR só de teste (caracterização), 1 mutação descartável.
