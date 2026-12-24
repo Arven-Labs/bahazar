@@ -89,7 +89,7 @@ describe("useListings", () => {
   // Sem ele o padrão do TanStack repete até 3 vezes, também em 4xx, e a tela fica segurando a
   // página velha (`keepPreviousData`) por vários segundos até o erro aparecer.
 
-  it.each([[400], [404], [429]])(
+  it.each([[400], [401], [403], [404], [429], [499]])(
     "%i não é repetido: uma requisição e o erro aparece logo",
     async (status) => {
       const m = mockFetch({ [PAG(2)]: { status, body: { code: "not_found", message: "x" } } });
