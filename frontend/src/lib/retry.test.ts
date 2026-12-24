@@ -20,6 +20,8 @@ describe("tentarDeNovo", () => {
       ["401", 0, api(401), false],
       ["403", 0, api(403), false],
       ["404", 0, api(404), false],
+      ["409", 0, api(409), false],
+      ["422", 0, api(422), false],
       ["429", 0, api(429), false],
       ["499", 0, api(499), false],
     ];
