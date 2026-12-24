@@ -164,7 +164,7 @@ export default function VenderPage() {
           autoComplete="off"
           value={preco}
           onChange={trocarPreco}
-          aria-invalid={precoRecusado}
+          aria-invalid={true}
           aria-describedby={precoRecusado ? idAviso : undefined}
           className={`${CLASSE_CAMPO} self-start`}
         />
