@@ -160,7 +160,6 @@ export default function VenderPage() {
         <input
           id={idPreco}
           type="text"
-          inputMode="decimal"
           autoComplete="off"
           value={preco}
           onChange={trocarPreco}
