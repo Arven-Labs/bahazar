@@ -191,7 +191,7 @@ export default function InventoryPage() {
   // A consulta mora na URL: voltar do navegador desfaz um filtro, e o link é compartilhável.
   const ir = (nova: InventoryQuery) => setSearchParams(inventoryParams(normalizar(nova)));
   // A página não entra na chave: paginar não pode descartar o rascunho não aplicado dos filtros.
-  const chaveDosFiltros = `${username ?? ""}?${inventoryParams({ ...consulta, page: undefined }).toString()}`;
+  const chaveDosFiltros = `${username ?? ""}?${inventoryParams(consulta).toString()}`;
   const status = inventario.error instanceof ApiError ? inventario.error.status : null;
   const naoEncontrado = usernameImpossivel(username) || status === 404;
   // Só um sucesso mostra itens. Um refetch que falha (ex.: o amigo me desfez e agora é 404) MANTÉM
