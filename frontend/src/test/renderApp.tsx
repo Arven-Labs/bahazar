@@ -29,7 +29,12 @@ export function renderComponent(
   ui: React.ReactElement,
   { retryDelay, ...options }: Omit<RenderOptions, "wrapper"> & { retryDelay?: number } = {},
 ) {
-  const client = criarQueryClient({ queries: { retry: false, retryDelay } });
+  const client = criarQueryClient({
+    queries: {
+      retry: false,
+      retryDelay: retryDelay === 0 ? 1000 : retryDelay,
+    },
+  });
   const resultado = render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={["/"]}>
