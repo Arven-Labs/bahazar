@@ -2,6 +2,19 @@
 
 Mais recente no topo.
 
+### 2026-12-24 — Sessão 195 (teste: 401/403/499 na página 2 e `callsTo` do 403 em rotas; PR #1826; individual)
+
+- **Pedido:** continuação ("bora continuar ent") da Sessão 194; fechar os limites da Sessão 192 no item "Telas do mercado" do `PENDING.md` (L95): `rotas.test.tsx:217` declarava "403 não repete a leitura" sem `callsTo`, e 401/499 na página 2 não estavam medidos individualmente. Quem usa: o jogador que pagina a vitrine e recebe um 4xx (401/403/499) — o erro aparece na hora, sem retentar, e não vira "página que sumiu". **Não aproxima o 1º pagante do anchor.** Sessão individual, PR só de teste (caracterização), 2 mutações descartáveis.
+- **Feito (só teste, nenhuma linha de produção):** `frontend/src/features/marketplace/rotas.test.tsx:217-227` captura `const m = logada(...)`, renderiza `renderApp("/mercado", { retryDelay: 0 })` e assere `expect(m.callsTo(LISTAGEM)).toHaveLength(1)` (o alerta antes; o link depois); `MercadoPage.test.tsx:350-374` troca o caso único de 403 por `it.each([401, 403, 499])` com as mesmas asserções (`CARGA`, não `PAGINA_SUMIU`, sem `SERVIDOR`, 1 chamada, botões "Tentar novamente" e "Voltar à primeira página").
+- **Caracterização:** passa sobre o código atual; **não há rodada vermelha por asserção**; a prova são as mutações abaixo.
+- **CI no head `f8a9ae3`:** verde (runs `51637261894` do `CI` e `51637261830` do `CI Private Files`; `MercadoPage.test.tsx` 67 testes, `rotas.test.tsx` 13 testes, `Test Files 63 passed (63)`).
+- **Revisão (`adversarial-reviewer` em `f8a9ae3`):** sem crítico; 1 importante porque o registro/corpo ainda eram os de rascunho (PENDING/SESSIONS não atualizados), resolvido no commit de docs; sugestão de listar os nomes completos na previsão da m2 (aplicada na tabela do scratchpad). Sem `security-auditor` (não é §4; só teste). Relatório literal em `/tmp/opencode/bahazar-s195/review-adversarial.md`.
+- **Mutações (base `f8a9ae3`, CI verde; #1827 e #1828, fechados sem mesclar; tabela em `/tmp/opencode/bahazar-s195/mutacoes.md`):**
+  - **m1** (`MercadoPage.tsx:151`: `paginaSumiu = status !== null && status >= 400 && status < 500 && pagina > 1`): **3 caíram, os previstos** — os 3 casos do `it.each([401, 403, 499])` de `MercadoPage.test.tsx`, na asserção `toHaveTextContent(CARGA)` (o alerta vira `PAGINA_SUMIU`; run `51639157235`, job `Frontend (lint, types, tests and build) / Tests`); os outros testes ficaram verdes.
+  - **m2** (`useListings.ts:16`: `retry` repete 401/403/499, como na Sessão 192): **7 caíram, os previstos** — os 3 casos do it.each da página 2 (`callsTo(LISTAGEM(2))`: esperado 1, recebido 4), o `rotas.test.tsx` 403 (`callsTo(LISTAGEM)`: esperado 1, recebido 4; agora por asserção, não por timeout) e os 3 casos `401`/`403`/`499` de `useListings.test.tsx:92` (`callsTo(PAG(2))`: esperado 1, recebido 4) (run `51639178626`, mesmo job); os demais ficaram verdes.
+- **Limites que ficam:** 402 e 405–428/430–498 não têm caso próprio (por leitura, `MercadoPage.tsx:151` e `lib/retry.ts:14` tratam todos os 4xx igual); nada visto em navegador real; testes/lint/tsc só no CI (a VM não tem `node_modules`).
+- **Próximo:** nada decidido. Restam no `PENDING.md:95` (j)/(k)/(l), a validação no navegador (a) e o restante do `PENDING.md` (validações e decisões do dono `:6-14`, bloqueios de deploy `:24-31`).
+
 ### 2026-12-24 — Sessão 194 (teste: CaixasPage usa `renderComponent` com `retryDelay`; helper local sai; PR #1824; individual)
 
 - **Pedido:** continuação ("bora continuar") da Sessão 193; fechar o follow-up do limite (h) do item "Telas do mercado" do `PENDING.md` (L95): o helper local `renderizar` de `CaixasPage.test.tsx` duplicava `renderComponent` (sugestão do `adversarial-reviewer`). Quem usa: quem mantém os testes de tela (um só helper de render para componentes). **Não aproxima o 1º pagante do anchor.** Sessão individual, PR só de teste (refatoração de helper), 1 mutação descartável.
