@@ -35,3 +35,27 @@ describe.each(LEITURAS)("catálogo: $nome", ({ rota, useLeitura }) => {
     expect(m.callsTo(rota)).toHaveLength(vezes);
   });
 });
+
+describe("useSkinDetail: o id vazio não busca", () => {
+  const VAZIO = "GET /api/v1/catalog/skins//";
+
+  it("com id vazio fica idle e não faz requisição; ao receber o id, busca uma vez", async () => {
+    const m = mockFetch({
+      [VAZIO]: { status: 200, body: {} },
+      [DETALHE]: { status: 200, body: {} },
+    });
+    const { result, rerender } = renderHook(({ id }: { id: string }) => useSkinDetail(id), {
+      initialProps: { id: "" },
+      wrapper: montar(),
+    });
+
+    await waitFor(() => expect(result.current.fetchStatus).toBe("idle"));
+    expect(result.current.isPending).toBe(true);
+    expect(m.callsTo(VAZIO)).toHaveLength(0);
+
+    rerender({ id: "k1" });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(m.callsTo(DETALHE)).toHaveLength(1);
+    expect(m.callsTo(VAZIO)).toHaveLength(0);
+  });
+});
