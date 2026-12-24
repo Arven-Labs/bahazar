@@ -165,7 +165,7 @@ export default function VenderPage() {
           value={preco}
           onChange={trocarPreco}
           aria-invalid={precoRecusado}
-          aria-describedby={precoRecusado ? idAviso : undefined}
+          aria-describedby={idAviso}
           className={`${CLASSE_CAMPO} self-start`}
         />
         {precoRecusado && (
