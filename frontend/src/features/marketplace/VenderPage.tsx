@@ -161,7 +161,6 @@ export default function VenderPage() {
           id={idPreco}
           type="text"
           inputMode="decimal"
-          autoComplete="off"
           value={preco}
           onChange={trocarPreco}
           aria-invalid={precoRecusado}
