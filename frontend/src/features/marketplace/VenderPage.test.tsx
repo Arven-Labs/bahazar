@@ -230,6 +230,27 @@ describe("VenderPage: o botão 'Anunciar'", () => {
     expect(screen.queryByText(PRECO_INVALIDO)).toBeNull();
   });
 
+  it("o campo de preço usa teclado decimal, não autocompleta e, em erro, descreve o aviso", async () => {
+    await abrir();
+
+    expect(campoPreco()).toHaveAttribute("inputmode", "decimal");
+    expect(campoPreco()).toHaveAttribute("autocomplete", "off");
+
+    digitar("12,50");
+    expect(campoPreco()).not.toHaveAttribute("aria-describedby");
+
+    digitar("12,505");
+    const aviso = screen.getByText(PRECO_INVALIDO);
+    expect(aviso.id).not.toBe("");
+    expect(campoPreco()).toHaveAttribute("aria-invalid", "true");
+    expect(campoPreco()).toHaveAttribute("aria-describedby", aviso.id);
+
+    digitar("12,50");
+    expect(campoPreco()).not.toHaveAttribute("aria-invalid", "true");
+    expect(campoPreco()).not.toHaveAttribute("aria-describedby");
+    expect(screen.queryByText(PRECO_INVALIDO)).toBeNull();
+  });
+
   it("preço só com espaços conta como vazio: botão desabilitado, nada é enviado e não há aviso nem marca de erro", async () => {
     const { m } = await abrir({ [CRIAR]: OK() });
     await escolher("Asiimov");
