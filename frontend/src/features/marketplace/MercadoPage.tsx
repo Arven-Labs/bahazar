@@ -177,9 +177,11 @@ export default function MercadoPage() {
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-12">
       <header className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-bold tracking-tight">Mercado</h1>
-        <Link to="/mercado/vender" className={buttonVariants({ size: "sm" })}>
-          Vender um item
-        </Link>
+        {dados && (
+          <Link to="/mercado/vender" className={buttonVariants({ size: "sm" })}>
+            Vender um item
+          </Link>
+        )}
       </header>
       {me.isError && me.data === undefined && (
         <p role="alert" className="text-sm text-primary">
