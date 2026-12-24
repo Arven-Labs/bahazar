@@ -2,6 +2,21 @@
 
 Mais recente no topo.
 
+### 2026-12-23 — Sessão 186 (teste: atributos de acessibilidade do campo de preço da VenderPage; PR #1798; individual)
+
+- **Pedido:** continuação ("bora continuar ent") da Sessão 185; fechar a parte "`aria-describedby`/`autoComplete`/`inputMode` sem asserção" do item "Telas do mercado" do `PENDING.md` (L95, sobra (i)). Quem usa: o jogador que vende um item, com teclado móvel ou leitor de tela. **Não aproxima o 1º pagante do anchor.** Sessão individual, PR só de teste (caracterização), 4 mutações descartáveis.
+- **Feito (só teste, nenhuma linha de produção):** 1 caso novo em `VenderPage.test.tsx`: o campo `Preço (US$)` tem `inputmode="decimal"` e `autocomplete="off"`; com preço válido (`12,50`) não tem `aria-describedby`; com preço inválido (`12,505`) tem `aria-invalid="true"` e `aria-describedby` igual ao `id` do aviso achado por texto (`VenderPage.tsx:163-171`); ao voltar a `12,50`, `aria-describedby` some e `aria-invalid` deixa de ser `"true"` (o teste não fixa o literal `"false"`; React o renderiza `"false"`, lido na revisão).
+- **Caracterização:** passa sobre o código atual; **não há rodada vermelha por asserção**; a prova são as mutações abaixo.
+- **CI no head `e820f49`:** verde (runs `51479831758` do `CI` e `51479831735` do `CI Private Files`); no log do `CI`, `VenderPage.test.tsx` com 68 testes passou (2490 ms), `Test Files 63 passed (63)` e `Tests 1433 passed (1433)`.
+- **Revisão (`adversarial-reviewer` em `e820f49`):** sem crítico nem importante de código; 3 sugestões: (1) registro e commits de docs ausentes no diff do rascunho (feitos antes de tirar de rascunho); (2) previsão de mutações não cobria a volta ao válido — acrescentada a m4 (`aria-describedby` sempre presente); (3) texto: `aria-invalid` vira `"false"`, não some (corrigido no corpo e aqui). Sem `security-auditor` (não é §4; só teste). Relatório literal em `/tmp/opencode/bahazar-s186/review-adversarial.md`.
+- **Mutações (base `e820f49`, CI verde; #1799 a #1802, fechados sem mesclar; tabela em `/tmp/opencode/bahazar-s186/mutacoes.md`):**
+  - **m1** (`VenderPage.tsx:168`: tira `aria-describedby`): **1 caiu, o previsto** — `VenderPage: o botão 'Anunciar' > o campo de preço usa teclado decimal, não autocompleta e, em erro, descreve o aviso` (run `51481640945`, job `Frontend (lint, types, tests and build) / Tests`); os demais ficaram verdes.
+  - **m2** (`:163`: tira `inputMode="decimal"`): **1 caiu, o previsto** — o mesmo teste (run `51481658138`).
+  - **m3** (`:164`: tira `autoComplete="off"`): **1 caiu, o previsto** — o mesmo teste (run `51481672398`).
+  - **m4** (`:168`: `aria-describedby={idAviso}` sempre): **1 caiu, o previsto** — o mesmo teste, na asserção de preço válido sem `aria-describedby` (run `51481689508`).
+- **Limites que ficam:** o teste fixa só os atributos do DOM; leitor de tela e teclado reais não foram medidos; `aria-invalid` já era coberto pelo vizinho (`preço digitado e inválido...`) e a "prova independente do aviso" segue como o vizinho o faz; nada visto em navegador real; testes/lint/tsc só no CI (a VM não tem `node_modules`).
+- **Próximo:** nada decidido. Restam no `PENDING.md:95` as outras sobras de (i) (`12,500`/4+ casas, `aria-invalid` sem prova independente do aviso, troca item+preço durante o POST, link "Vender um item" durante o carregamento, 4xx fora de 400/404/429 na lista, contagem à página 3), (h)/(j)/(k)/(l), e no resto do `PENDING.md` as validações do dono, decisões e deploy.
+
 ### 2026-12-23 — Sessão 185 (teste: username codificado no link Inventário de /amigos; PR #1795; individual)
 
 - **Pedido:** continuação da abertura da sessão (`/projeto bahazar`, recomendação aceita pelo dono: "pode seguir com a recomendação"): fechar a parte "sem teste do link de amigos em `FriendsPage.test.tsx`" do item "Inventário (frontend), limites conhecidos" do `PENDING.md` (L124). Quem usa: o jogador que abre o inventário de um amigo a partir de `/amigos`. **Não aproxima o 1º pagante do anchor.** Sessão individual, PR só de teste (caracterização), 2 mutações descartáveis.
