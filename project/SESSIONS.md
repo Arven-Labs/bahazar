@@ -2,6 +2,22 @@
 
 Mais recente no topo.
 
+### 2026-12-24 — Sessão 201 (teste: link do mercado independe do perfil e offline ainda mostra "Carregando anúncios."; PR #1843; individual)
+
+- **Pedido:** continuação ("bora continuar") da Sessão 200; fechar os dois limites anotados em `PENDING.md:95(i)` (Sessão 190, PR #1813): o link condicionado a `me.data` e `isPending`→`isLoading` em `MercadoPage.tsx:220`. Quem usa: o jogador na vitrine com o perfil lento/falhando ainda vê o link "Vender um item"; offline, a leitura pausada ainda mostra "Carregando anúncios.". **Não aproxima o 1º pagante do anchor** (produto da vez). Sessão individual, PR só de teste (caracterização), 2 mutações descartáveis.
+- **Feito (só teste, nenhuma linha de produção):**
+  - `frontend/src/features/marketplace/rotas.test.tsx:217-238`: 2 testes novos no `describe("o link 'Vender um item' da vitrine")` — com `/me/` ainda pendente (promessa `porta()`, premissa `callsTo(ME) = 1`) o link já está na tela e aponta para `/mercado/vender`; com `/me/` em 500 o alerta PERFIL aparece e o link continua na tela.
+  - `frontend/src/features/marketplace/MercadoPage.test.tsx:16-21,273-285`: `afterEach` restaura `onlineManager.setOnline(true)` (singleton, como em `ProfilePage.offline.test.tsx`) e 1 teste novo: com `onlineManager.setOnline(false)` a query pausa, 0 chamadas a `LISTAGEM(1)` e `ME`, e "Carregando anúncios." aparece (`isPending` true, `isLoading` false); desmonta e volta online.
+- **Registro corrigido no mesmo PR:** `PENDING.md:95(i)` risca os limites e a frase errada ("por leitura sobreviveriam (nele SESSION/ME resolvem antes)") — a m1 mostrou o contrário.
+- **Caracterização:** passa sobre o código atual; **não há rodada vermelha por asserção**; a prova são as mutações abaixo.
+- **CI no head `6a5b5f7`:** verde (runs `51685003076` do `CI` e `51685002989` do `CI Private Files`; `rotas.test.tsx` 15 testes, `MercadoPage.test.tsx` 68 testes, `Test Files 63 passed (63)`).
+- **Revisão (`adversarial-reviewer` em `6a5b5f7`):** sem crítico; 1 importante na previsão (a m1 provavelmente derrubaria também o teste antigo `enquanto a lista carrega...`, 3 e não 2) — confirmado no CI. m2 prevista em 1 confirmada pela fonte do TanStack. Sem `security-auditor` (não é §4; só teste). Relatório literal em `/tmp/opencode/bahazar-s201/review-adversarial.md`.
+- **Mutações (base `6a5b5f7`, CI verde; #1844 e #1845, fechadas sem mesclar; tabela em `/tmp/opencode/bahazar-s201/mutacoes.md`):**
+  - **m1** (`MercadoPage.tsx:180-182`: `<Link>` embrulhado em `{me.data && (...)}`): **3 caíram** — os 2 testes novos de `rotas.test.tsx` (`com o perfil ainda carregando...`, `se o perfil falha...`) e o antigo `enquanto a lista carrega, o link já está na tela e aponta para /mercado/vender` (`TestingLibraryElementError: Unable to find an accessible element with the role "link" and name "Vender um item"`; run `51686955852`, job `Frontend (lint, types, tests and build) / Tests`); os demais verdes.
+  - **m2** (`MercadoPage.tsx:220`: `anuncios.isPending` → `anuncios.isLoading`): **1 caiu, o previsto** — o teste offline novo (`Unable to find an element with the text: Carregando anúncios.`; run `51687001101`, mesmo job); os demais verdes.
+- **Limites que ficam:** os demais itens de L95/L124 e L54/L57 seguem (decisões/validações do dono, S-1, 401/403 do inventário, mutações não rodadas de L95(l)). Nada visto em navegador real; testes/lint/tsc só no CI (a VM não tem `node_modules`).
+- **Próximo:** nada decidido. Restam L54 (demais itens), L57 (b3 e demais limites), L124 e L95.
+
 ### 2026-12-24 — Sessão 200 (teste: `useSkinDetail` com id vazio não busca; PR #1840; individual)
 
 - **Pedido:** continuação ("bora continuar") da Sessão 199; fechar a lacuna do `enabled: id !== ""` de `useSkinDetail` citada em `PENDING.md:95(e)`. Quem usa: o jogador que abre uma skin sem id (o detalhe ainda não tem tela, L136) — o hook não dispara requisição com id vazio; com id, lê uma vez. **Não aproxima o 1º pagante do anchor** (produto da vez). Sessão individual, PR só de teste (caracterização), 2 mutações descartáveis.
