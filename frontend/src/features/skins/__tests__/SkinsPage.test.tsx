@@ -353,6 +353,32 @@ describe("SkinsPage: catálogo /skins", () => {
       expect(screen.getByText("Página 1")).toBeInTheDocument();
     });
 
+    it("o rascunho dos filtros sobrevive à paginação (a página não está no key do formulário)", async () => {
+      const m = simular({
+        [catalogRoute()]: {
+          status: 200,
+          body: pagina([SKIN_AK], { count: 30, next: "http://localhost/api/v1/catalog/skins/?page=2" }),
+        },
+        [catalogRoute({ page: "2" })]: {
+          status: 200,
+          body: pagina([SKIN_AWP], { count: 30, previous: "http://localhost/api/v1/catalog/skins/" }),
+        },
+      });
+
+      renderApp("/skins");
+      await screen.findByText("Redline");
+      const busca = await screen.findByLabelText("Buscar por nome");
+
+      fireEvent.change(busca, { target: { value: "redline" } });
+      fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+
+      expect(await screen.findByText("Asiimov")).toBeInTheDocument();
+      expect(screen.getByText("Página 2")).toBeInTheDocument();
+      expect(screen.getByLabelText("Buscar por nome")).toHaveValue("redline");
+      expect(m.callsTo(catalogRoute({ page: "2" }))).toHaveLength(1);
+      expect(m.callsTo(catalogRoute({ q: "redline", page: "2" }))).toHaveLength(0);
+    });
+
     it("mudar um filtro volta para a primeira página (a query não leva `page`)", async () => {
       const m = simular({
         [catalogRoute({ page: "2" })]: {

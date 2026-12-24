@@ -22,6 +22,8 @@ export default function SkinsPage() {
   const facets = useFacets(consulta);
 
   const ir = (nova: CatalogQuery) => setSearchParams(catalogParams(normalizar(nova)));
+  // A página não entra na chave: paginar não pode descartar o rascunho não aplicado dos filtros.
+  const chaveDosFiltros = catalogParams({ ...consulta, page: undefined }).toString();
   const status = skins.error instanceof ApiError ? skins.error.status : null;
 
   return (
@@ -32,7 +34,7 @@ export default function SkinsPage() {
           mostrando as facets da consulta anterior enquanto as novas carregam. */}
       {facets.data && (
         <Filtros
-          key={`${searchParams.toString()}`}
+          key={chaveDosFiltros}
           consulta={consulta}
           facets={facets.data}
           onAplicar={ir}
