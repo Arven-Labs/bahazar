@@ -184,9 +184,10 @@ describe("TransactionsCard: o rótulo de cada tipo", () => {
     expect(falhas).toEqual([]);
   });
 
-  // "constructor" existe em todo objeto: um mapa de rótulos lido sem checar a chave devolveria
-  // `Object` em vez de cair no genérico.
-  it.each(["refund", "constructor"])(
+  // "constructor", "toString" e "__proto__" existem em todo objeto (herdados de `Object.prototype`):
+  // um mapa de rótulos lido sem checar a chave própria devolveria `Object`, a função ou o protótipo
+  // em vez de cair no genérico.
+  it.each(["refund", "constructor", "toString", "__proto__"])(
     "um tipo desconhecido do servidor ('%s') mostra 'Outro lançamento' e não derruba a tela",
     async (kind) => {
       const desconhecida = linhaDoExtrato("k-novo", kind, 3_333, 9_999, "2026-11-28T12:00:00Z");
