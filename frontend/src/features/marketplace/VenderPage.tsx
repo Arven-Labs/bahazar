@@ -64,7 +64,9 @@ const VAZIO: Formulario = { selecionado: SEM_ITENS, preco: "" };
  *   409 `item_already_listed`), e o preço digitado fica.
  */
 function aposAnunciar(atual: Formulario, instanceId: string, centavos: number): Formulario {
-  if (!atual.selecionado.has(instanceId)) return atual;
+  if (!atual.selecionado.has(instanceId)) {
+    return precoEmCentavos(atual.preco) === centavos ? atual : { ...atual, preco: "" };
+  }
   if (precoEmCentavos(atual.preco) === centavos) return VAZIO;
   // `max={1}`: o único item da seleção é o anunciado, então tirá-lo deixa a seleção vazia.
   return { ...atual, selecionado: SEM_ITENS };
