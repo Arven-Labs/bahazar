@@ -1,5 +1,6 @@
+import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { mockFetch, type MockHandler } from "../../test/fetchMock";
 import { ME, ME_OK, pagina } from "../../test/fixtures";
@@ -10,6 +11,12 @@ import { LISTINGS_ROOT_KEY } from "./useListings";
 
 beforeEach(() => {
   document.cookie = "csrftoken=tok";
+});
+
+// O `onlineManager` é um singleton do TanStack: deixá-lo offline contaminaria os outros arquivos do
+// mesmo worker (mesmo cuidado de `ProfilePage.offline.test.tsx`).
+afterEach(() => {
+  onlineManager.setOnline(true);
 });
 
 /**
@@ -261,6 +268,20 @@ describe("MercadoPage: leitura", () => {
     liberar();
     expect(await screen.findByRole("article", { name: CARD_AK })).toBeInTheDocument();
     expect(screen.queryByText("Carregando anúncios.")).not.toBeInTheDocument();
+  });
+
+  it("offline a leitura pausa e 'Carregando anúncios.' aparece (isPending, não isLoading)", async () => {
+    const m = simular(TRES);
+    onlineManager.setOnline(false);
+    const { unmount } = renderComponent(<MercadoPage />, { retryDelay: 0 });
+
+    expect(await screen.findByText("Carregando anúncios.")).toBeInTheDocument();
+    expect(m.callsTo(LISTAGEM(1))).toHaveLength(0);
+    expect(m.callsTo(ME)).toHaveLength(0);
+    expect(screen.queryByRole("article")).not.toBeInTheDocument();
+
+    unmount();
+    onlineManager.setOnline(true);
   });
 
   it("lista vazia mostra 'Nenhum anúncio à venda.', sem atribuição e sem paginação", async () => {

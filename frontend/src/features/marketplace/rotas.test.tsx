@@ -214,6 +214,29 @@ describe("o link 'Vender um item' da vitrine", () => {
     expect(await screen.findByRole("article", { name: CARTAO_DA_CARLA })).toBeInTheDocument();
   });
 
+  it("com o perfil ainda carregando, o link já está na tela", async () => {
+    const { espera, liberar } = porta();
+    const m = logada([DA_CARLA], { [ME]: { status: 200, body: ME_OK, wait: espera } });
+    renderApp("/mercado");
+
+    expect(await screen.findByRole("heading", { name: "Mercado" })).toBeInTheDocument();
+    await waitFor(() => expect(m.callsTo(ME)).toHaveLength(1));
+    expect(link("Vender um item")).toHaveAttribute("href", "/mercado/vender");
+
+    liberar();
+    expect(await screen.findByRole("button", { name: /^Comprar / })).toBeInTheDocument();
+  });
+
+  it("se o perfil falha, o aviso aparece e o link continua na tela", async () => {
+    logada([DA_CARLA], { [ME]: { status: 500, body: { code: "x", message: "x" } } });
+    renderApp("/mercado");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Não foi possível carregar seu perfil. Recarregue a página para comprar ou cancelar.",
+    );
+    expect(link("Vender um item")).toHaveAttribute("href", "/mercado/vender");
+  });
+
   it("se a vitrine falha ao carregar, o link continua lá (403 não repete a leitura)", async () => {
     const m = logada([], { [LISTAGEM]: { status: 403, body: { code: "forbidden", message: "x" } } });
     renderApp("/mercado", { retryDelay: 0 });
