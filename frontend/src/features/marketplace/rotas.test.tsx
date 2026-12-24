@@ -89,6 +89,15 @@ function visitante() {
   return mockFetch({ [SESSION]: { status: 401, body: SESSION_ANONIMA } });
 }
 
+/** Uma promessa que o teste libera quando quiser (testa o estado "pendente"). */
+function porta() {
+  let liberar: () => void = () => undefined;
+  const espera = new Promise<void>((resolve) => {
+    liberar = resolve;
+  });
+  return { espera, liberar: () => liberar() };
+}
+
 const link = (nome: string) => screen.getByRole("link", { name: nome });
 const titulo = (nome: string) => screen.findByRole("heading", { level: 1, name: nome });
 
@@ -188,6 +197,21 @@ describe("o link 'Vender um item' da vitrine", () => {
 
     expect(screen.getAllByRole("link", { name: "Vender um item" })).toHaveLength(1);
     expect(link("Vender um item")).toHaveAttribute("href", "/mercado/vender");
+  });
+
+  it("enquanto a lista carrega, o link já está na tela e aponta para /mercado/vender", async () => {
+    const { espera, liberar } = porta();
+    logada([DA_CARLA], {
+      [LISTAGEM]: { status: 200, body: pagina([DA_CARLA]), wait: espera },
+    });
+    renderApp("/mercado");
+
+    expect(await screen.findByText("Carregando anúncios.")).toBeInTheDocument();
+    expect(screen.queryByRole("article", { name: CARTAO_DA_CARLA })).toBeNull();
+    expect(link("Vender um item")).toHaveAttribute("href", "/mercado/vender");
+
+    liberar();
+    expect(await screen.findByRole("article", { name: CARTAO_DA_CARLA })).toBeInTheDocument();
   });
 
   it("se a vitrine falha ao carregar, o link continua lá (403 não repete a leitura)", async () => {
