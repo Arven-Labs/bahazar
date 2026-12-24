@@ -192,6 +192,8 @@ describe("VenderPage: o botão 'Anunciar'", () => {
     ["zero com casas", "0,00"],
     ["negativo", "-1"],
     ["3 casas decimais", "12,505"],
+    ["milhar ambíguo (12,500: 3 casas)", "12,500"],
+    ["4 casas decimais", "12,5055"],
     ["notação científica", "1e3"],
     ["letras", "abc"],
     ["milhar com ponto e vírgula", "1.000,00"],
