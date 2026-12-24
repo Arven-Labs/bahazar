@@ -109,9 +109,11 @@ describe("useSession: a sessão relida é de outra pessoa", () => {
     expect(chavesComDadoDeOutroUsuario(client)).toHaveLength(CHAVES_DE_OUTRO_USUARIO.length);
   });
 
-  it("com a sessão de A já no cache antes de o hook montar, a releitura de B limpa o cache dela", async () => {
+  it("com a sessão de A já no cache antes de o hook montar, a troca para B limpa o cache dela", async () => {
     // O `dono` inicial da assinatura vem do cache (`useSession.ts:46`): um consumidor que monta
-    // com a sessão de A já gravada e só depois vê B tem de limpar o dado de A.
+    // com a sessão de A já gravada e só depois vê B tem de limpar o dado de A. A troca é direta
+    // (`setQueryData`): `invalidateQueries` notificaria com o dado velho de A antes de buscar B e
+    // gravaria o `dono` por esse evento intermediário, escondendo a leitura inicial.
     const m = mockFetch({ [SESSION]: { status: 200, body: SESSION_BIA } });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     client.setQueryData(SESSION_KEY, {
@@ -130,12 +132,16 @@ describe("useSession: a sessão relida é de outra pessoa", () => {
     expect(m.callsTo(SESSION)).toHaveLength(0);
     expect(chavesComDadoDeOutroUsuario(client)).toHaveLength(CHAVES_DE_OUTRO_USUARIO.length);
 
-    await act(async () => {
-      await client.invalidateQueries({ queryKey: SESSION_KEY });
+    act(() => {
+      client.setQueryData(SESSION_KEY, {
+        id: "u2",
+        username: "bia_02",
+        email: "bia@exemplo.com",
+      });
     });
 
     await waitFor(() => expect(hook.result.current.user?.username).toBe("bia_02"));
-    expect(m.callsTo(SESSION)).toHaveLength(1);
+    expect(m.callsTo(SESSION)).toHaveLength(0);
     expect(chavesComDadoDeOutroUsuario(client)).toEqual([]);
   });
 
