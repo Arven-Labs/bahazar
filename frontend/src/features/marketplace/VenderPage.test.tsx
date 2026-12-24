@@ -267,7 +267,7 @@ describe("VenderPage: o botão 'Anunciar'", () => {
     expect(campoPreco()).not.toHaveAttribute("aria-invalid", "true");
   });
 
-  it("aria-invalid marca só o preço recusado, sem o aviso: inválido marca; espaços, vazio e válido não", async () => {
+  it("aria-invalid marca só o preço recusado, sem consultar o aviso: inválido marca; espaços, vazio e válido não", async () => {
     await abrir();
 
     digitar("12,505");
