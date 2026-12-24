@@ -176,7 +176,7 @@ export default function FriendsPage() {
               </span>
               <span className="flex gap-2">
                 <Link
-                  to={`/inventario/${encodeURIComponent(amigo.username)}`}
+                  to={`/inventario/${amigo.username}`}
                   aria-label={`Inventário de ${amigo.username}`}
                   className={buttonVariants({ variant: "outline", size: "sm" })}
                 >
