@@ -2,6 +2,17 @@
 
 Mais recente no topo.
 
+### 2026-12-24 — Sessão 191 (teste: contagem da página 3 antes do disabled no duplo clique em Próxima; PR #1817; individual)
+
+- **Pedido:** continuação ("bora continuar") da Sessão 190; fechar a sobra "contagem de chamadas à página 3" do item "Telas do mercado" do `PENDING.md` (L95, sobra (i)), conhecida da mutação R do PR #407 (o teste caía em `toBeDisabled` antes de alcançar as contagens). Quem usa: o jogador que clica "Próxima" duas vezes com a rede lenta (não pode pular uma página). **Não aproxima o 1º pagante do anchor.** Sessão individual, PR só de teste (caracterização), 1 mutação descartável.
+- **Feito (só teste, nenhuma linha de produção):** em `MercadoPage.test.tsx:756-760`, no teste "dois cliques em Próxima com a página 2 ainda carregando pedem só a página 2", `expect(m.callsTo(LISTAGEM(3))).toHaveLength(0)` passou para antes de `expect(proxima).toBeDisabled()`, com comentário citando `MercadoPage.tsx:257` (`disabled={!dados.next || anuncios.isPlaceholderData}`).
+- **Caracterização:** passa sobre o código atual; **não há rodada vermelha por asserção**; a prova é a mutação abaixo.
+- **CI no head `105548a`:** verde (runs `51607527812` do `CI` e `51607527750` do `CI Private Files`; `MercadoPage.test.tsx` 64 testes, `Test Files 63 passed (63)` e `Tests 1438 passed (1438)`).
+- **Revisão (`adversarial-reviewer` em `105548a`):** sem crítico nem importante; a asserção movida é alcançada sob a mutação (o 2º clique pede a página 3; o mock registra antes de qualquer espera) e nenhum outro teste cai. Sem `security-auditor` (não é §4; só teste). Relatório literal em `/tmp/opencode/bahazar-s191/review-adversarial.md`.
+- **Mutação (base `105548a`, CI verde; #1818, fechado sem mesclar; tabela em `/tmp/opencode/bahazar-s191/mutacoes.md`):** **m1** (mutação R do #407: `MercadoPage.tsx:257` tira `|| anuncios.isPlaceholderData` do `disabled` da "Próxima", `disabled={!dados.next}`): **1 caiu, o previsto** — o teste acima, agora em `MercadoPage.test.tsx:759`, `expected … to have a length of +0 but got 1` (run `51609344800`, job `Frontend (lint, types, tests and build) / Tests`); os outros testes ficaram verdes.
+- **Limites que ficam:** a contagem segue no mesmo teste que confere o `disabled` (não há mutação só de contagem); nada visto em navegador real; testes/lint/tsc só no CI (a VM não tem `node_modules`).
+- **Próximo:** nada decidido. Resta no `PENDING.md:95` a sobra (i) `4xx fora de 400/404/429 na lista`, além de (h)/(j)/(k)/(l); no resto do `PENDING.md`, as validações e decisões do dono (`:6-14`) e os bloqueios de deploy (`:24-31`).
+
 ### 2026-12-24 — Sessão 190 (teste: link 'Vender um item' durante o carregamento da vitrine; PR #1813; individual)
 
 - **Pedido:** abertura `/projeto bahazar` e recomendação aceita pelo dono ("segue a recomendação"): fechar a parte "link 'Vender um item' durante o carregamento" do item "Telas do mercado" do `PENDING.md` (L95, sobra (i)). Quem usa: o jogador que abre o mercado em rede lenta e quer anunciar um item sem esperar a vitrine carregar. **Não aproxima o 1º pagante do anchor.** Sessão individual, PR só de teste (caracterização), 3 mutações descartáveis.
