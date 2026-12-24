@@ -43,7 +43,7 @@ export function useSession(): SessionState {
   // limpeza NÃO avisa o `useQuery` de uma página já montada: quem a remonta é o `RequireAuth`
   // (`key` = id do usuário).
   useEffect(() => {
-    let dono = queryClient.getQueryData<SessionUser | null>(SESSION_KEY)?.id ?? null;
+    let dono: string | null = null;
     // b1a1: o servidor recusa a ação se o cookie for de outra pessoa; o gancho pede a releitura e,
     // DEPOIS dela, avisa na tela que a ação não foi feita (o `Header` mostra; a página remonta como
     // a outra pessoa). Antes da releitura o cache ainda é o de A, e o aviso diria o nome dela. Se a
