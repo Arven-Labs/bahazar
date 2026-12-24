@@ -215,14 +215,15 @@ describe("o link 'Vender um item' da vitrine", () => {
   });
 
   it("se a vitrine falha ao carregar, o link continua lá (403 não repete a leitura)", async () => {
-    logada([], { [LISTAGEM]: { status: 403, body: { code: "forbidden", message: "x" } } });
-    renderApp("/mercado");
+    const m = logada([], { [LISTAGEM]: { status: 403, body: { code: "forbidden", message: "x" } } });
+    renderApp("/mercado", { retryDelay: 0 });
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Não foi possível carregar os anúncios. Tente novamente.",
     );
 
     expect(link("Vender um item")).toHaveAttribute("href", "/mercado/vender");
+    expect(m.callsTo(LISTAGEM)).toHaveLength(1);
   });
 
   it("clicar nele abre a tela de vender", async () => {
