@@ -109,6 +109,42 @@ describe("useSession: a sessão relida é de outra pessoa", () => {
     expect(chavesComDadoDeOutroUsuario(client)).toHaveLength(CHAVES_DE_OUTRO_USUARIO.length);
   });
 
+  it("com a sessão de A já no cache antes de o hook montar, a troca para B limpa o cache dela", async () => {
+    // O `dono` inicial da assinatura vem do cache (`useSession.ts:46`): um consumidor que monta
+    // com a sessão de A já gravada e só depois vê B tem de limpar o dado de A. A troca é direta
+    // (`setQueryData`): `invalidateQueries` notificaria com o dado velho de A antes de buscar B e
+    // gravaria o `dono` por esse evento intermediário, escondendo a leitura inicial.
+    const m = mockFetch({ [SESSION]: { status: 200, body: SESSION_BIA } });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(SESSION_KEY, {
+      id: "u1",
+      username: "ana_01",
+      email: "ana@exemplo.com",
+    });
+    semearCacheDeOutroUsuario(client);
+    const wrapperDoTeste = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    const hook = renderHook(() => useSession(), { wrapper: wrapperDoTeste });
+
+    // Premissa: o hook montou com a sessão de A em cache, sem reler nem limpar o cache.
+    expect(hook.result.current.user?.username).toBe("ana_01");
+    expect(m.callsTo(SESSION)).toHaveLength(0);
+    expect(chavesComDadoDeOutroUsuario(client)).toHaveLength(CHAVES_DE_OUTRO_USUARIO.length);
+
+    act(() => {
+      client.setQueryData(SESSION_KEY, {
+        id: "u2",
+        username: "bia_02",
+        email: "bia@exemplo.com",
+      });
+    });
+
+    await waitFor(() => expect(hook.result.current.user?.username).toBe("bia_02"));
+    expect(m.callsTo(SESSION)).toHaveLength(0);
+    expect(chavesComDadoDeOutroUsuario(client)).toEqual([]);
+  });
+
   it("a mesma pessoa com outro e-mail e nome (mesmo id), o cache dela fica: a chave é o id", async () => {
     const { client, hook, reler } = await comAnaLogadaEDadoDela();
     const anaComOutroEmail = {
