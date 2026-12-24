@@ -20,9 +20,16 @@ export function renderApp(path = "/", { retryDelay }: { retryDelay?: number } = 
   return { ...resultado, client };
 }
 
-/** Renderiza um componente isolado com QueryClientProvider e MemoryRouter (para testes de unidade). */
-export function renderComponent(ui: React.ReactElement, options?: Omit<RenderOptions, "wrapper">) {
-  const client = criarQueryClient({ queries: { retry: false } });
+/**
+ * Renderiza um componente isolado com QueryClientProvider e MemoryRouter (para testes de unidade).
+ * `retryDelay` (como em `renderApp`) zera a espera das retentativas dos hooks que ligam o próprio
+ * `retry`, que vence o `retry: false` do cliente.
+ */
+export function renderComponent(
+  ui: React.ReactElement,
+  { retryDelay, ...options }: Omit<RenderOptions, "wrapper"> & { retryDelay?: number } = {},
+) {
+  const client = criarQueryClient({ queries: { retry: false, retryDelay } });
   const resultado = render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={["/"]}>
