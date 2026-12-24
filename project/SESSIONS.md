@@ -2,6 +2,19 @@
 
 Mais recente no topo.
 
+### 2026-12-23 — Sessão 187 (teste: trocar item e preço durante o POST na VenderPage; PR #1803; individual)
+
+- **Pedido:** continuação ("bora continuar") da Sessão 186; fechar a parte "trocar de item com o preço também mudado durante o POST" do item "Telas do mercado" do `PENDING.md` (L95, sobra (i)). Quem usa: o jogador que vende um item e mexe no formulário enquanto o envio está na rede. **Não aproxima o 1º pagante do anchor.** Sessão individual, PR só de teste (caracterização), 2 mutações descartáveis.
+- **Feito (só teste, nenhuma linha de produção):** 1 caso novo em `VenderPage.test.tsx`: envia Asiimov por `12,5` (`enviarEsperandoARede`), e durante o POST desmarca Asiimov, escolhe Redline e digita `99`; ao soltar a resposta, o aviso mostra o que o servidor devolveu (`CRIADO_DO_SERVIDOR`), Redline fica marcado, o resumo diz `1 selecionado,`, o preço continua `99`, o botão fica habilitado e só houve 1 POST (`VenderPage.tsx:66-71`, `aposAnunciar`).
+- **Caracterização:** passa sobre o código atual; **não há rodada vermelha por asserção**; a prova são as mutações abaixo.
+- **CI no head `53c6bc3`:** verde (runs `51486208945` do `CI` e `51486209209` do `CI Private Files`); no log do `CI`, `VenderPage.test.tsx` com 69 testes passou (2318 ms), `Test Files 63 passed (63)` e `Tests 1434 passed (1434)`.
+- **Revisão (`adversarial-reviewer` em `53c6bc3`):** sem crítico nem importante de código; sugestões: o corpo citava `VenderPage.tsx:74-81` (corrigido para `66-71` no corpo) e campos "a preencher"/docs ausentes do rascunho (feitos antes de tirar de rascunho). Sem `security-auditor` (não é §4; só teste). Relatório literal em `/tmp/opencode/bahazar-s187/review-adversarial.md`.
+- **Mutações (base `53c6bc3`, CI verde; #1804 e #1805, fechados sem mesclar; tabela em `/tmp/opencode/bahazar-s187/mutacoes.md`):**
+  - **m1** (`VenderPage.tsx:67`: a 1ª condição passa a exigir também `precoEmCentavos(atual.preco) === centavos`): **1 caiu, o previsto** — `VenderPage: depois do sucesso > trocar o ITEM e o PREÇO durante o envio: a escolha e o preço novos ficam, nada é limpo` (run `51487730417`, job `Frontend (lint, types, tests and build) / Tests`); os vizinhos de só-item, só-preço e desmarcar ficaram verdes.
+  - **m2** (`VenderPage.tsx:67`: no ramo de item trocado, zera o preço quando ele mudou): **1 caiu, o previsto** — o mesmo teste (run `51487745630`).
+- **Limites que ficam:** o cenário usa `enviarEsperandoARede()` (POST segurado por promessa, jsdom com `fetch` mockado); nada visto em navegador real; testes/lint/tsc só no CI (a VM não tem `node_modules`).
+- **Próximo:** nada decidido. Restam no `PENDING.md:95` as outras sobras de (i) (`12,500`/4+ casas, `aria-invalid` sem prova independente do aviso, link "Vender um item" durante o carregamento, 4xx fora de 400/404/429 na lista, contagem de chamadas à página 3), (h)/(j)/(k)/(l), e no resto do `PENDING.md` as validações do dono, decisões e deploy.
+
 ### 2026-12-23 — Sessão 186 (teste: atributos de acessibilidade do campo de preço da VenderPage; PR #1798; individual)
 
 - **Pedido:** continuação ("bora continuar ent") da Sessão 185; fechar a parte "`aria-describedby`/`autoComplete`/`inputMode` sem asserção" do item "Telas do mercado" do `PENDING.md` (L95, sobra (i)). Quem usa: o jogador que vende um item, com teclado móvel ou leitor de tela. **Não aproxima o 1º pagante do anchor.** Sessão individual, PR só de teste (caracterização), 4 mutações descartáveis.
