@@ -533,6 +533,22 @@ describe("VenderPage: depois do sucesso", () => {
     expect(m.callsTo(CRIAR)).toHaveLength(1);
   });
 
+  it("trocar o ITEM e o PREÇO durante o envio: a escolha e o preço novos ficam, nada é limpo", async () => {
+    const { m, soltar } = await enviarEsperandoARede();
+
+    await alternar("Asiimov", false);
+    await escolher("Redline"); // trocou de item durante o POST do Asiimov
+    digitar("99"); // e mudou o preço
+    await soltar();
+
+    expect((await screen.findByText(CRIADO)).textContent).toBe(CRIADO_DO_SERVIDOR);
+    expect(await caixa("Redline")).toBeChecked();
+    expect(resumo()).toHaveTextContent(/^1 selecionado,/);
+    expect(campoPreco()).toHaveValue("99");
+    expect(anunciar()).toBeEnabled();
+    expect(m.callsTo(CRIAR)).toHaveLength(1);
+  });
+
   it("outro TEXTO com os mesmos centavos durante o envio ('12,50' no lugar de '12,5') ainda é o pedido: o sucesso limpa", async () => {
     const { soltar } = await enviarEsperandoARede();
 
