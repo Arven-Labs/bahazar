@@ -1,12 +1,10 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { ReactElement } from "react";
-import { MemoryRouter } from "react-router";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { ABERTURA, ABRIR, C1, C2, CAIXA_FENIX, CAIXA_GELO, CASES, UUID } from "../../test/caixas";
 import { mockFetch, type MockHandler, type MockReply } from "../../test/fetchMock";
 import { pagina } from "../../test/fixtures";
+import { renderComponent } from "../../test/renderApp";
 import { SESSION_KEY } from "../auth/sessionKey";
 import CaixasPage from "./CaixasPage";
 import { CASES_ROOT_KEY } from "./useCases";
@@ -17,20 +15,12 @@ beforeEach(() => {
 });
 
 /**
- * Como `renderComponent` (test/renderApp.tsx), mas com `retryDelay: 0`: `useCases` tem `retry`
- * próprio (4xx não repete, 5xx repete até 3 vezes). Uma leitura da lista que dá 5xx faz, portanto,
- * 4 requisições antes de virar erro.
+ * Requisições de uma leitura da lista que dá 5xx: a 1ª e as 3 repetições (`tentarDeNovo`).
+ *
+ * `useCases` tem `retry` próprio (4xx não repete, 5xx repete até 3 vezes), que vale em vez do
+ * `retry: false` do cliente dos testes; por isso todo render daqui usa `renderComponent` com
+ * `retryDelay: 0`.
  */
-function renderizar(ui: ReactElement) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } });
-  const resultado = render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={["/"]}>{ui}</MemoryRouter>
-    </QueryClientProvider>,
-  );
-  return { ...resultado, client };
-}
-
 const FALHAS_DA_LISTA = 4;
 
 const MENSAGEM_DO_SERVIDOR = "MENSAGEM CRUA DO SERVIDOR";
@@ -78,7 +68,7 @@ describe("CaixasPage: a vitrine", () => {
   it("mostra cada caixa, na ordem da API, com nome e preço em dólares", async () => {
     mockFetch({ [CASES(1)]: { status: 200, body: pagina([CAIXA_FENIX, CAIXA_GELO]) } });
 
-    renderizar(<CaixasPage />);
+    renderComponent(<CaixasPage />, { retryDelay: 0 });
 
     expect(await screen.findByRole("heading", { level: 1, name: "Caixas" })).toBeInTheDocument();
     const lista = within(await screen.findByRole("region", { name: "Lista de caixas" }));
@@ -94,7 +84,7 @@ describe("CaixasPage: a vitrine", () => {
   it("mostra a chance de cada skin (peso em ppm → porcentagem exata), do mais ao menos provável", async () => {
     mockFetch({ [CASES(1)]: { status: 200, body: pagina([CAIXA_FENIX, CAIXA_GELO]) } });
 
-    renderizar(<CaixasPage />);
+    renderComponent(<CaixasPage />, { retryDelay: 0 });
 
     const fenix = within(await card("Caixa Fênix"));
     expect(fenix.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
@@ -114,7 +104,7 @@ describe("CaixasPage: a vitrine", () => {
     const comInternos = { ...CAIXA_FENIX, ev_at_publish: 7777, ev_override: true };
     mockFetch({ [CASES(1)]: { status: 200, body: pagina([comInternos]) } });
 
-    renderizar(<CaixasPage />);
+    renderComponent(<CaixasPage />, { retryDelay: 0 });
 
     await card("Caixa Fênix");
     expect(screen.queryByText(/77,77|7777|7\.777|override/i)).toBeNull();
@@ -128,7 +118,7 @@ describe("CaixasPage: a vitrine", () => {
     });
     mockFetch({ [CASES(1)]: { status: 200, body: pagina([]), wait: segurada } });
 
-    renderizar(<CaixasPage />);
+    renderComponent(<CaixasPage />, { retryDelay: 0 });
 
     expect(screen.getByText("Carregando caixas.")).toBeInTheDocument();
     liberar();
@@ -141,7 +131,7 @@ describe("CaixasPage: a vitrine", () => {
       [CASES(1)]: sequencia(ERRO(403, "forbidden"), () => ({ status: 200, body: pagina([CAIXA_GELO]) })),
     });
 
-    renderizar(<CaixasPage />);
+    renderComponent(<CaixasPage />, { retryDelay: 0 });
 
     const alerta = await screen.findByRole("alert");
     expect(alerta).toHaveTextContent(CARGA);
@@ -159,7 +149,7 @@ describe("CaixasPage: a vitrine", () => {
   it("404 na PÁGINA 1 não é 'a página sumiu': dá o erro de carga e deixa tentar de novo", async () => {
     mockFetch({ [CASES(1)]: ERRO(404, "not_found") });
 
-    renderizar(<CaixasPage />);
+    renderComponent(<CaixasPage />, { retryDelay: 0 });
 
     const alerta = await screen.findByRole("alert");
     expect(alerta).toHaveTextContent(CARGA);
@@ -170,7 +160,7 @@ describe("CaixasPage: a vitrine", () => {
   it("5xx repete a leitura e depois mostra o erro", async () => {
     const m = mockFetch({ [CASES(1)]: { status: 500 } });
 
-    renderizar(<CaixasPage />);
+    renderComponent(<CaixasPage />, { retryDelay: 0 });
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Não foi possível carregar as caixas. Tente novamente.",
@@ -186,7 +176,7 @@ describe("CaixasPage: as páginas", () => {
   it("com uma página só, não há navegação", async () => {
     mockFetch({ [CASES(1)]: { status: 200, body: pagina([CAIXA_FENIX]) } });
 
-    renderizar(<CaixasPage />);
+    renderComponent(<CaixasPage />, { retryDelay: 0 });
 
     await card("Caixa Fênix");
     expect(screen.queryByRole("navigation", { name: "Páginas" })).toBeNull();
@@ -198,7 +188,7 @@ describe("CaixasPage: as páginas", () => {
       [CASES(2)]: { status: 200, body: P2 },
     });
 
-    renderizar(<CaixasPage />);
+    renderComponent(<CaixasPage />, { retryDelay: 0 });
     await card("Caixa Fênix");
     expect(screen.getByRole("button", { name: "Anterior" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Próxima" })).toBeEnabled();
@@ -221,7 +211,7 @@ describe("CaixasPage: as páginas", () => {
       [CASES(2)]: { status: 200, body: P2 },
       [ABRIR(C1)]: OK,
     });
-    renderizar(<CaixasPage />);
+    renderComponent(<CaixasPage />, { retryDelay: 0 });
     await card("Caixa Fênix");
     abrir("Caixa Fênix");
     expect(await screen.findByRole("status", PAINEL)).toBeInTheDocument();
@@ -238,7 +228,7 @@ describe("CaixasPage: as páginas", () => {
       [CASES(2)]: { status: 200, body: P2 },
       [ABRIR(C1)]: ERRO(500, "server_error"),
     });
-    renderizar(<CaixasPage />);
+    renderComponent(<CaixasPage />, { retryDelay: 0 });
     await card("Caixa Fênix");
     abrir("Caixa Fênix");
     expect(await screen.findByRole("alert")).toHaveTextContent(FALHOU);
@@ -264,7 +254,7 @@ describe("CaixasPage: as páginas", () => {
       [CASES(2)]: { status: 200, body: meio, wait: segurada },
     });
 
-    renderizar(<CaixasPage />);
+    renderComponent(<CaixasPage />, { retryDelay: 0 });
     await card("Caixa Fênix");
     fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
 
@@ -297,7 +287,7 @@ describe("CaixasPage: as páginas", () => {
       },
     });
 
-    renderizar(<CaixasPage />);
+    renderComponent(<CaixasPage />, { retryDelay: 0 });
     await card("Caixa Fênix");
     fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
     await card("Caixa Gelo");
@@ -326,7 +316,7 @@ describe("CaixasPage: as páginas", () => {
         return { status: 200, body: pagina([CAIXA_GELO]), wait: segurada };
       },
     });
-    renderizar(<CaixasPage />);
+    renderComponent(<CaixasPage />, { retryDelay: 0 });
     await card("Caixa Fênix");
 
     abrir("Caixa Fênix");
@@ -353,7 +343,7 @@ describe("CaixasPage: as páginas", () => {
       [CASES(2)]: { status: 404, body: { code: "not_found", message: MENSAGEM_DO_SERVIDOR } },
     });
 
-    renderizar(<CaixasPage />);
+    renderComponent(<CaixasPage />, { retryDelay: 0 });
     await card("Caixa Fênix");
     fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
 
@@ -381,7 +371,7 @@ describe("CaixasPage: abrir uma caixa", () => {
 
   it("o 1º clique só pede confirmação: nada sai pela rede; Cancelar desiste", async () => {
     const m = servidor(OK);
-    renderizar(<CaixasPage />);
+    renderComponent(<CaixasPage />, { retryDelay: 0 });
     await card("Caixa Fênix");
 
     fireEvent.click(botaoAbrir("Caixa Fênix"));
@@ -395,7 +385,7 @@ describe("CaixasPage: abrir uma caixa", () => {
 
   it("confirmar manda POST /cases/<id>/open/ sem corpo, com Idempotency-Key UUID, e mostra o item que saiu", async () => {
     const m = servidor(OK);
-    renderizar(<CaixasPage />);
+    renderComponent(<CaixasPage />, { retryDelay: 0 });
     await card("Caixa Fênix");
 
     abrir("Caixa Fênix");
@@ -432,7 +422,7 @@ describe("CaixasPage: abrir uma caixa", () => {
         roll: 7,
       },
     }));
-    renderizar(<CaixasPage />);
+    renderComponent(<CaixasPage />, { retryDelay: 0 });
     await card("Caixa Fênix");
 
     abrir("Caixa Fênix");
@@ -446,7 +436,7 @@ describe("CaixasPage: abrir uma caixa", () => {
 
   it("depois de abrir, relê a vitrine", async () => {
     const m = servidor(OK);
-    renderizar(<CaixasPage />);
+    renderComponent(<CaixasPage />, { retryDelay: 0 });
     await card("Caixa Fênix");
     expect(m.callsTo(CASES(1))).toHaveLength(1);
 
@@ -470,7 +460,7 @@ describe("CaixasPage: abrir uma caixa", () => {
         return leituras === 1 ? { status: 200, body: corpo } : { status: 200, body: corpo, wait: segurada };
       },
     });
-    renderizar(<CaixasPage />);
+    renderComponent(<CaixasPage />, { retryDelay: 0 });
     await card("Caixa Fênix");
 
     abrir("Caixa Fênix");
@@ -488,7 +478,7 @@ describe("CaixasPage: abrir uma caixa", () => {
       liberar = resolve;
     });
     const m = servidor(() => ({ status: 201, body: ABERTURA, wait: segurada }));
-    renderizar(<CaixasPage />);
+    renderComponent(<CaixasPage />, { retryDelay: 0 });
     await card("Caixa Fênix");
     await card("Caixa Gelo");
 
@@ -516,7 +506,7 @@ describe("CaixasPage: abrir uma caixa", () => {
       roll: 900_000,
     };
     servidor(OK, { [ABRIR(C2)]: { status: 201, body: outra } });
-    renderizar(<CaixasPage />);
+    renderComponent(<CaixasPage />, { retryDelay: 0 });
     await card("Caixa Fênix");
     abrir("Caixa Fênix");
     await screen.findByText("Você abriu a Caixa Fênix");
@@ -546,7 +536,7 @@ describe("CaixasPage: abrir uma caixa", () => {
     ["erro qualquer (500)", 500, "server_error", "Não foi possível concluir a ação. Confira seu saldo e seu inventário antes de tentar de novo."],
   ])("%s: mostra o texto fixo do app e nunca o do servidor", async (_nome, status, code, texto) => {
     servidor(ERRO(status, code));
-    renderizar(<CaixasPage />);
+    renderComponent(<CaixasPage />, { retryDelay: 0 });
     await card("Caixa Fênix");
 
     abrir("Caixa Fênix");
@@ -560,7 +550,7 @@ describe("CaixasPage: abrir uma caixa", () => {
     "%i sem corpo (proxy ou middleware, sem code): só o status decide e o texto é o da sessão",
     async (status) => {
       servidor(() => ({ status }));
-      renderizar(<CaixasPage />);
+      renderComponent(<CaixasPage />, { retryDelay: 0 });
       await card("Caixa Fênix");
 
       abrir("Caixa Fênix");
@@ -573,7 +563,7 @@ describe("CaixasPage: abrir uma caixa", () => {
     "o code '%s' vindo do servidor cai no aviso fixo (não é chave do mapa)",
     async (code) => {
       servidor(ERRO(400, code));
-      renderizar(<CaixasPage />);
+      renderComponent(<CaixasPage />, { retryDelay: 0 });
       await card("Caixa Fênix");
 
       abrir("Caixa Fênix");
@@ -586,7 +576,7 @@ describe("CaixasPage: abrir uma caixa", () => {
     servidor(() => {
       throw new TypeError("Failed to fetch");
     });
-    renderizar(<CaixasPage />);
+    renderComponent(<CaixasPage />, { retryDelay: 0 });
     await card("Caixa Fênix");
 
     abrir("Caixa Fênix");
@@ -598,7 +588,7 @@ describe("CaixasPage: abrir uma caixa", () => {
 
   it("um erro depois de um sucesso tira o painel antigo e mostra só o aviso", async () => {
     servidor(sequencia(OK, ERRO(422, "insufficient_funds")));
-    renderizar(<CaixasPage />);
+    renderComponent(<CaixasPage />, { retryDelay: 0 });
     await card("Caixa Fênix");
     abrir("Caixa Fênix");
     await screen.findByRole("status", PAINEL);
@@ -611,7 +601,7 @@ describe("CaixasPage: abrir uma caixa", () => {
 
   it("um sucesso depois de um erro tira o aviso", async () => {
     servidor(sequencia(ERRO(503, "idempotency_unavailable"), OK));
-    renderizar(<CaixasPage />);
+    renderComponent(<CaixasPage />, { retryDelay: 0 });
     await card("Caixa Fênix");
     abrir("Caixa Fênix");
     await screen.findByRole("alert");
@@ -624,7 +614,7 @@ describe("CaixasPage: abrir uma caixa", () => {
 
   it("se a falha foi incerta (503), abrir de novo reutiliza a Idempotency-Key; depois do sucesso, a próxima é nova", async () => {
     const m = servidor(sequencia(ERRO(503, "idempotency_unavailable"), OK, OK));
-    renderizar(<CaixasPage />);
+    renderComponent(<CaixasPage />, { retryDelay: 0 });
     await card("Caixa Fênix");
 
     abrir("Caixa Fênix");
@@ -643,7 +633,7 @@ describe("CaixasPage: abrir uma caixa", () => {
 
   it("resposta que não é JSON é falha incerta: avisa e a nova tentativa reutiliza a Idempotency-Key", async () => {
     const m = servidor(sequencia(() => ({ status: 201, texto: "<html></html>" }), OK));
-    renderizar(<CaixasPage />);
+    renderComponent(<CaixasPage />, { retryDelay: 0 });
     await card("Caixa Fênix");
 
     abrir("Caixa Fênix");
@@ -666,14 +656,14 @@ describe("CaixasPage: abrir uma caixa", () => {
       ),
     );
     const sessao = { id: "u1", username: "ana_01", email: "ana@exemplo.com" };
-    const antes = renderizar(<CaixasPage />);
+    const antes = renderComponent(<CaixasPage />, { retryDelay: 0 });
     antes.client.setQueryData(SESSION_KEY, sessao);
     await card("Caixa Fênix");
     abrir("Caixa Fênix");
     await screen.findByRole("alert");
     antes.unmount(); // recarregar: a tela e o cliente somem, o sessionStorage da aba fica
 
-    const depois = renderizar(<CaixasPage />);
+    const depois = renderComponent(<CaixasPage />, { retryDelay: 0 });
     depois.client.setQueryData(SESSION_KEY, sessao);
     await card("Caixa Fênix");
     abrir("Caixa Fênix");
@@ -687,7 +677,7 @@ describe("CaixasPage: abrir uma caixa", () => {
 
   it("saldo insuficiente não renova a chave: depois de recarregar, a mesma chave vai de novo", async () => {
     const m = servidor(sequencia(ERRO(422, "insufficient_funds"), OK));
-    renderizar(<CaixasPage />);
+    renderComponent(<CaixasPage />, { retryDelay: 0 });
     await card("Caixa Fênix");
 
     abrir("Caixa Fênix");
@@ -707,7 +697,7 @@ describe("CaixasPage: abrir uma caixa", () => {
         () => ({ status: 200, body: pagina([CAIXA_GELO]) }),
       ),
     });
-    renderizar(<CaixasPage />);
+    renderComponent(<CaixasPage />, { retryDelay: 0 });
     await card("Caixa Fênix");
 
     abrir("Caixa Fênix");
@@ -722,7 +712,7 @@ describe("CaixasPage: o cache", () => {
   it("a vitrine fica sob a raiz que a limpeza de logout apaga", async () => {
     mockFetch({ [CASES(1)]: { status: 200, body: pagina([CAIXA_FENIX]) } });
 
-    const { client } = renderizar(<CaixasPage />);
+    const { client } = renderComponent(<CaixasPage />, { retryDelay: 0 });
     await card("Caixa Fênix");
 
     expect(client.getQueryCache().find({ queryKey: [...CASES_ROOT_KEY, "list", 1] })).toBeDefined();
