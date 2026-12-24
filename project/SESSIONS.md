@@ -2,6 +2,20 @@
 
 Mais recente no topo.
 
+### 2026-12-24 — Sessão 200 (teste: `useSkinDetail` com id vazio não busca; PR #1840; individual)
+
+- **Pedido:** continuação ("bora continuar") da Sessão 199; fechar a lacuna do `enabled: id !== ""` de `useSkinDetail` citada em `PENDING.md:95(e)`. Quem usa: o jogador que abre uma skin sem id (o detalhe ainda não tem tela, L136) — o hook não dispara requisição com id vazio; com id, lê uma vez. **Não aproxima o 1º pagante do anchor** (produto da vez). Sessão individual, PR só de teste (caracterização), 2 mutações descartáveis.
+- **Feito (só teste, nenhuma linha de produção):** `frontend/src/features/skins/__tests__/useSkins.test.tsx:39-61` ganhou `describe("useSkinDetail: o id vazio não busca")` com 1 teste: renderiza `useSkinDetail("")`, confere `fetchStatus === "idle"`, `isPending === true` e 0 chamadas a `GET /api/v1/catalog/skins//`; faz `rerender({ id: "k1" })` e confere `isSuccess`, 1 chamada a `GET /api/v1/catalog/skins/k1/` e 0 à rota vazia. A rota vazia está no `mockFetch` com 200 e `body: {}` para a mutação que tira o `enabled` falhar de forma limpa.
+- **Registro corrigido no mesmo PR:** `PENDING.md:95(e)` risca a cláusula do `enabled` (preserva "`useSkinDetail` não tem chamador hoje").
+- **Caracterização:** passa sobre o código atual (`useSkins.ts:33`); **não há rodada vermelha por asserção**; a prova são as mutações abaixo.
+- **CI no head `1fa80d3`:** verde (runs `51679363308` do `CI` e `51679363302` do `CI Private Files`; `useSkins.test.tsx` 5 testes, `Test Files 63 passed (63)`).
+- **Revisão (`adversarial-reviewer` em `1fa80d3`):** sem crítico nem importante; sugestão de fechamento (rodar as mutações, preencher registro/corpo antes do ready — feito). Sem `security-auditor` (não é §4; só teste). Relatório literal em `/tmp/opencode/bahazar-s200/review-adversarial.md`.
+- **Mutações (base `1fa80d3`, CI verde; #1841 e #1842, fechadas sem mesclar; tabela em `/tmp/opencode/bahazar-s200/mutacoes.md`):**
+  - **m1** (`useSkins.ts:32-33`: tira a linha `enabled: id !== ""`): **1 caiu, o previsto** — o teste novo, em `expect(result.current.isPending).toBe(true)` (`expected false to be true`; run `51681138054`, job `Frontend (lint, types, tests and build) / Tests`); os demais testes verdes.
+  - **m2** (`useSkins.ts:33`: `enabled: id !== ""` → `enabled: id === ""`): **3 caíram, os previstos** — o teste novo (mesma asserção) e os 2 de `catálogo: o detalhe da skin` (`com 500 faz 4 requisições` e `com 404 faz 1 requisição`, que ficam desabilitados e falham no `waitFor(isError)`, ~1 s cada; run `51681157283`, mesmo job); os demais verdes.
+- **Limites que ficam:** `useSkinDetail` segue sem chamador hoje (o detalhe da skin não existe, L136); os demais itens de L95 e L124 seguem (decisões/validações do dono, S-1, 401/403 do inventário, mutações não rodadas de L95(l)). Nada visto em navegador real; testes/lint/tsc só no CI (a VM não tem `node_modules`).
+- **Próximo:** nada decidido. Restam L54 (demais itens), L57 (b3 e demais limites), L124 e L95.
+
 ### 2026-12-24 — Sessão 199 (teste: `it.each` do rótulo do extrato cobre `toString` e `__proto__`; PR #1837; individual)
 
 - **Pedido:** continuação da abertura (`/projeto bahazar`, recomendação aceita pelo dono: "segue a recomendação"): fechar a lacuna do `it.each` do rótulo do extrato do item "Extrato da carteira" (`PENDING.md:54(g)`): `toString` e `__proto__` além de `refund` e `constructor`. Quem usa: o jogador que recebe no extrato um tipo desconhecido do servidor, inclusive um nome herdado de `Object.prototype` — continua vendo "Outro lançamento" sem a tela cair. **Não aproxima o 1º pagante do anchor** (produto da vez). Sessão individual, PR só de teste (caracterização), 2 mutações descartáveis.
