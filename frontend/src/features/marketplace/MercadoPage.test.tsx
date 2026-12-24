@@ -1,11 +1,9 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { ReactElement } from "react";
-import { MemoryRouter } from "react-router";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { mockFetch, type MockHandler } from "../../test/fetchMock";
 import { ME, ME_OK, pagina } from "../../test/fixtures";
+import { renderComponent } from "../../test/renderApp";
 import { ME_KEY } from "../profile/useMe";
 import MercadoPage from "./MercadoPage";
 import { LISTINGS_ROOT_KEY } from "./useListings";
@@ -15,23 +13,13 @@ beforeEach(() => {
 });
 
 /**
- * Como `renderComponent` (test/renderApp.tsx), mas com `retryDelay: 0`. `useListings` tem `retry`
- * próprio (4xx não repete, 5xx repete até 3 vezes), que vale em vez do `retry: false` do cliente
- * dos testes; sem intervalo zero cada falha de 5xx esperaria 1 s + 2 s + 4 s. O `/me/` não tem
- * `retry` próprio e segue sem retry (o `retry: false` do cliente). Uma leitura da lista que dá
- * 5xx faz, portanto, 4 requisições antes de virar erro: `FALHAS_DA_LISTA`.
+ * Requisições de uma leitura da lista que dá 5xx: a 1ª e as 3 repetições (`tentarDeNovo`).
+ *
+ * `useListings` tem `retry` próprio (4xx não repete, 5xx repete até 3 vezes), que vale em vez do
+ * `retry: false` do cliente dos testes; por isso todo render daqui usa `renderComponent` com
+ * `retryDelay: 0` (sem intervalo zero, cada falha de 5xx esperaria 1 s + 2 s + 4 s). O `/me/` não
+ * tem `retry` próprio e segue sem retry (o `retry: false` do cliente).
  */
-function renderizar(ui: ReactElement) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } });
-  const resultado = render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={["/"]}>{ui}</MemoryRouter>
-    </QueryClientProvider>,
-  );
-  return { ...resultado, client };
-}
-
-/** Requisições de uma leitura da lista que dá 5xx: a 1ª e as 3 repetições (`tentarDeNovo`). */
 const FALHAS_DA_LISTA = 4;
 
 // --- Fixtures: formato de `ListingSerializer` (apps/marketplace/serializers.py, lido em 2026-11-28,
@@ -194,7 +182,7 @@ function simular(anuncios: Anuncio[], extras: Record<string, MockHandler> = {}) 
 
 async function abrir(anuncios: Anuncio[], extras: Record<string, MockHandler> = {}) {
   const m = simular(anuncios, extras);
-  const app = renderizar(<MercadoPage />);
+  const app = renderComponent(<MercadoPage />, { retryDelay: 0 });
   await screen.findByRole("heading", { name: "Mercado" });
   return { m, ...app };
 }
@@ -265,7 +253,7 @@ describe("MercadoPage: leitura", () => {
       [ME]: { status: 200, body: EU },
       [LISTAGEM(1)]: { status: 200, body: pagina([A_AK]), wait: espera },
     });
-    renderizar(<MercadoPage />);
+    renderComponent(<MercadoPage />, { retryDelay: 0 });
 
     expect(await screen.findByText("Carregando anúncios.")).toBeInTheDocument();
     expect(screen.queryByRole("article")).not.toBeInTheDocument();
@@ -295,7 +283,7 @@ describe("MercadoPage: leitura", () => {
       [ME]: { status: 200, body: EU },
       [LISTAGEM(1)]: { status: 500, body: { code: "x", message: SERVIDOR } },
     });
-    renderizar(<MercadoPage />);
+    renderComponent(<MercadoPage />, { retryDelay: 0 });
 
     const aviso = await screen.findByRole("alert");
     expect(aviso).toHaveTextContent(CARGA);
@@ -315,7 +303,7 @@ describe("MercadoPage: leitura", () => {
         body: pagina([A_GLOCK], { count: 21, previous: "http://localhost/api/v1/listings/" }),
       },
     });
-    renderizar(<MercadoPage />);
+    renderComponent(<MercadoPage />, { retryDelay: 0 });
     await screen.findByRole("article", { name: CARD_AK });
     expect(screen.getByRole("button", { name: "Anterior" })).toBeDisabled();
 
@@ -344,7 +332,7 @@ describe("MercadoPage: leitura", () => {
       },
       [LISTAGEM(2)]: { status, body: { code: "not_found", message: SERVIDOR } },
     });
-    renderizar(<MercadoPage />);
+    renderComponent(<MercadoPage />, { retryDelay: 0 });
     await screen.findByRole("article", { name: CARD_AK });
 
     fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
@@ -368,7 +356,7 @@ describe("MercadoPage: leitura", () => {
       },
       [LISTAGEM(2)]: { status: 403, body: { code: "forbidden", message: SERVIDOR } },
     });
-    renderizar(<MercadoPage />);
+    renderComponent(<MercadoPage />, { retryDelay: 0 });
     await screen.findByRole("article", { name: CARD_AK });
 
     fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
@@ -402,7 +390,7 @@ describe("MercadoPage: leitura", () => {
         return { status: 201, body: COMPRA_GLOCK };
       },
     });
-    renderizar(<MercadoPage />);
+    renderComponent(<MercadoPage />, { retryDelay: 0 });
     await screen.findByRole("article", { name: CARD_AK });
     fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
     const card = await screen.findByRole("article", { name: CARD_GLOCK });
@@ -599,7 +587,7 @@ describe("MercadoPage: comprar", () => {
           ? { status: 500, body: { code: "x", message: SERVIDOR } }
           : { status: 201, body: COMPRA_GLOCK },
     });
-    renderizar(<MercadoPage />);
+    renderComponent(<MercadoPage />, { retryDelay: 0 });
     const card = await screen.findByRole("article", { name: CARD_GLOCK });
     await within(card).findByRole("button", { name: `Comprar ${D_GLOCK}` });
     comprar(card, D_GLOCK);
@@ -769,7 +757,7 @@ describe("MercadoPage: paginação enquanto a outra página carrega", () => {
         body: pagina([A_P250], { count: 41, previous: PAGINA_URL(2) }),
       },
     });
-    renderizar(<MercadoPage />);
+    renderComponent(<MercadoPage />, { retryDelay: 0 });
     await screen.findByRole("article", { name: CARD_AK });
     const proxima = screen.getByRole("button", { name: "Próxima" });
 
@@ -805,7 +793,7 @@ describe("MercadoPage: paginação enquanto a outra página carrega", () => {
       },
       [COMPRAR(L_GLOCK)]: { status: 201, body: COMPRA_GLOCK },
     });
-    renderizar(<MercadoPage />);
+    renderComponent(<MercadoPage />, { retryDelay: 0 });
     const card = await screen.findByRole("article", { name: CARD_GLOCK });
     await within(card).findByRole("button", { name: `Comprar ${D_GLOCK}` });
 
@@ -841,7 +829,7 @@ describe("MercadoPage: paginação enquanto a outra página carrega", () => {
         body: pagina([A_P250], { count: 41, previous: PAGINA_URL(2) }),
       },
     });
-    const { client } = renderizar(<MercadoPage />);
+    const { client } = renderComponent(<MercadoPage />, { retryDelay: 0 });
     await screen.findByRole("article", { name: CARD_AK });
     fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
     await screen.findByRole("article", { name: CARD_GLOCK });
@@ -877,7 +865,7 @@ describe("MercadoPage: falha ao carregar a lista", () => {
           ? { status: 500, body: { code: "x", message: SERVIDOR } }
           : { status: 200, body: pagina([A_AK]) },
     });
-    renderizar(<MercadoPage />);
+    renderComponent(<MercadoPage />, { retryDelay: 0 });
     expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
     expect(m.callsTo(LISTAGEM(1))).toHaveLength(FALHAS_DA_LISTA);
 
@@ -899,7 +887,7 @@ describe("MercadoPage: falha ao carregar a lista", () => {
           ? { status: 500, body: { code: "x", message: SERVIDOR } }
           : { status: 200, body: pagina([A_GLOCK], { count: 21, previous: PAGINA_URL(1) }) },
     });
-    renderizar(<MercadoPage />);
+    renderComponent(<MercadoPage />, { retryDelay: 0 });
     await screen.findByRole("article", { name: CARD_AK });
     fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
@@ -928,7 +916,7 @@ describe("MercadoPage: falha ao carregar a lista", () => {
         return { status: 200, body: pagina([A_GLOCK]), wait: espera };
       },
     });
-    const { client } = renderizar(<MercadoPage />);
+    const { client } = renderComponent(<MercadoPage />, { retryDelay: 0 });
     await screen.findByRole("article", { name: CARD_AK });
     await act(async () => {
       await client.invalidateQueries({ queryKey: LISTINGS_ROOT_KEY });
@@ -959,7 +947,7 @@ describe("MercadoPage: falha ao carregar a lista", () => {
       [LISTAGEM(1)]: { status: 200, body: pagina([A_AK], { count: 21, next: PAGINA_URL(2) }) },
       [LISTAGEM(2)]: { status: 404, body: { code: "not_found", message: SERVIDOR } },
     });
-    renderizar(<MercadoPage />);
+    renderComponent(<MercadoPage />, { retryDelay: 0 });
     await screen.findByRole("article", { name: CARD_AK });
 
     fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
@@ -974,7 +962,7 @@ describe("MercadoPage: falha ao carregar a lista", () => {
       [ME]: { status: 200, body: EU },
       [LISTAGEM(1)]: { status: 404, body: { code: "not_found", message: SERVIDOR } },
     });
-    renderizar(<MercadoPage />);
+    renderComponent(<MercadoPage />, { retryDelay: 0 });
 
     expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
     expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeEnabled();
@@ -986,7 +974,7 @@ describe("MercadoPage: falha ao carregar a lista", () => {
       [ME]: { status: 200, body: EU },
       [LISTAGEM(1)]: { status: 500, body: { code: "x", message: SERVIDOR } },
     });
-    renderizar(<MercadoPage />);
+    renderComponent(<MercadoPage />, { retryDelay: 0 });
 
     expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
     expect(screen.queryByRole("button", { name: "Voltar à primeira página" })).toBeNull();
