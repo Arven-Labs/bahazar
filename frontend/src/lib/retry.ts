@@ -11,5 +11,5 @@ import { ApiError } from "../services/http";
  */
 export function tentarDeNovo(tentativas: number, erro: Error): boolean {
   if (erro.name === "TimeoutError") return false;
-  return !(erro instanceof ApiError && erro.status >= 400 && erro.status < 500) && tentativas < 3;
+  return !(erro instanceof ApiError && erro.status >= 400 && erro.status < 500 && erro.status !== 409 && erro.status !== 422) && tentativas < 3;
 }
