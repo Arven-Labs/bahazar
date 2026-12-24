@@ -33,7 +33,8 @@ function opcoes(valores: string[], atual: string | undefined): string[] {
 }
 
 /** Os filtros ficam num rascunho local e só valem ao clicar em Aplicar (uma requisição por vez,
- * não uma por tecla). O `key` do chamador recria o rascunho quando a URL muda. */
+ * não uma por tecla). O `key` do chamador recria o rascunho quando os filtros da URL mudam; a
+ * página fica de fora do `key`, então o rascunho sobrevive à paginação. */
 export function Filtros({ consulta, facets, onAplicar, onLimpar }: FiltrosProps) {
   const [rarity, setRarity] = useState(consulta.rarity ?? "");
   const [weapon, setWeapon] = useState(consulta.weapon ?? "");

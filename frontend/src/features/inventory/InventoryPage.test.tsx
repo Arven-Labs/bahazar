@@ -354,6 +354,30 @@ describe("InventoryPage: filtros, ordenação e paginação", () => {
     expect(screen.getByText("Página 1")).toBeInTheDocument();
   });
 
+  it("o rascunho dos filtros sobrevive à paginação (a página não está no key do formulário)", async () => {
+    const m = simular({
+      [inventoryRoute()]: {
+        status: 200,
+        body: pagina([ITEM_AK], { count: 30, next: "http://localhost/api/v1/inventory/?page=2" }),
+      },
+      [inventoryRoute({ page: "2" })]: {
+        status: 200,
+        body: pagina([ITEM_AWP], { count: 30, previous: "http://localhost/api/v1/inventory/" }),
+      },
+    });
+    renderApp("/inventario");
+    await screen.findByText("Redline");
+
+    fireEvent.change(screen.getByLabelText("Buscar por nome"), { target: { value: "redline" } });
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+
+    expect(await screen.findByText("Asiimov")).toBeInTheDocument();
+    expect(screen.getByText("Página 2")).toBeInTheDocument();
+    expect(screen.getByLabelText("Buscar por nome")).toHaveValue("redline");
+    expect(m.callsTo(inventoryRoute({ page: "2" }))).toHaveLength(1);
+    expect(m.callsTo(inventoryRoute({ q: "redline", page: "2" }))).toHaveLength(0);
+  });
+
   it("mudar um filtro volta para a primeira página (a query não leva `page`)", async () => {
     const m = simular({
       [inventoryRoute({ page: "2" })]: {
