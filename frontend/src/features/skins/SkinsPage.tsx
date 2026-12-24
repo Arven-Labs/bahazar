@@ -23,7 +23,7 @@ export default function SkinsPage() {
 
   const ir = (nova: CatalogQuery) => setSearchParams(catalogParams(normalizar(nova)));
   // A página não entra na chave: paginar não pode descartar o rascunho não aplicado dos filtros.
-  const chaveDosFiltros = catalogParams({ ...consulta, page: undefined }).toString();
+  const chaveDosFiltros = catalogParams(consulta).toString();
   const status = skins.error instanceof ApiError ? skins.error.status : null;
 
   return (
