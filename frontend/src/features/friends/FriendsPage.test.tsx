@@ -165,6 +165,23 @@ describe("FriendsPage", () => {
     );
   });
 
+  it("o username vai codificado no link 'Inventário' (encodeURIComponent)", async () => {
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [FRIENDS]: { status: 200, body: [{ username: "a b&c/d", avatar: "default" }] },
+      [REQUESTS]: { status: 200, body: [] },
+      [SENT]: { status: 200, body: [] },
+      [BLOCKS]: { status: 200, body: [] },
+    });
+
+    renderApp("/amigos");
+
+    expect(await screen.findByRole("link", { name: "Inventário de a b&c/d" })).toHaveAttribute(
+      "href",
+      "/inventario/a%20b%26c%2Fd",
+    );
+  });
+
   it("listas vazias mostram uma mensagem em vez de ficar em branco", async () => {
     mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
