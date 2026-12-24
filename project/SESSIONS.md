@@ -2,6 +2,20 @@
 
 Mais recente no topo.
 
+### 2026-12-24 — Sessão 190 (teste: link 'Vender um item' durante o carregamento da vitrine; PR #1813; individual)
+
+- **Pedido:** abertura `/projeto bahazar` e recomendação aceita pelo dono ("segue a recomendação"): fechar a parte "link 'Vender um item' durante o carregamento" do item "Telas do mercado" do `PENDING.md` (L95, sobra (i)). Quem usa: o jogador que abre o mercado em rede lenta e quer anunciar um item sem esperar a vitrine carregar. **Não aproxima o 1º pagante do anchor.** Sessão individual, PR só de teste (caracterização), 3 mutações descartáveis.
+- **Feito (só teste, nenhuma linha de produção):** helper `porta()` em `rotas.test.tsx` (`:92-99`, cópia de `MercadoPage.test.tsx:218-225`) e 1 caso novo no `describe("o link 'Vender um item' da vitrine")` (`:202-215`): com a leitura da página 1 presa (`LISTAGEM` com `wait: espera`), a tela mostra "Carregando anúncios." e nenhum cartão e o link "Vender um item" já está com `href="/mercado/vender"` (`MercadoPage.tsx:180-182`, link no cabeçalho fora dos estados da query); ao liberar, o cartão da Carla aparece.
+- **Caracterização:** passa sobre o código atual; **não há rodada vermelha por asserção**; a prova são as mutações abaixo.
+- **CI no head `55be612`:** verde (runs `51596907638` do `CI` e `51596907424` do `CI Private Files`; `rotas.test.tsx` 13 testes, `Test Files 63 passed (63)` e `Tests 1438 passed (1438)`; eram 1437 no total na Sessão 189).
+- **Revisão (`adversarial-reviewer` em `55be612`):** sem crítico nem importante; sugestões: mutações fora do cenário (`isPending`→`isLoading` em `MercadoPage.tsx:220`, link condicionado a `me.data`) não foram rodadas (sobreviveriam por leitura do cenário, onde `SESSION`/`ME` resolvem antes); registro ainda fora do diff (commit só de docs). Sem `security-auditor` (não é §4; só teste). Relatório literal em `/tmp/opencode/bahazar-s190/review-adversarial.md`.
+- **Mutações (base `55be612`, CI verde; #1814 a #1816, fechados sem mesclar; tabela em `/tmp/opencode/bahazar-s190/mutacoes.md`):**
+  - **m1** (`MercadoPage.tsx:180`: esconde o link com `{!anuncios.isPending && (...)}`): **1 caiu, o previsto** — `rotas.test.tsx > o link 'Vender um item' da vitrine > enquanto a lista carrega, o link já está na tela e aponta para /mercado/vender` (run `51600104155`, job `Frontend (lint, types, tests and build) / Tests`); os outros testes do link ficaram verdes.
+  - **m2** (`MercadoPage.tsx:180`: `to={anuncios.isPending ? "/mercado" : "/mercado/vender"}`): **1 caiu, o previsto** — o mesmo teste, na asserção de `href` (run `51600134670`, mesmo job).
+  - **m3** (`MercadoPage.tsx:180`: `{dados && (<Link ...>)}`): **2 caíram, os previstos** — o novo e `se a vitrine falha ao carregar, o link continua lá (403 não repete a leitura)` (run `51600152284`, mesmo job); o 403 também tem `dados` nulo.
+- **Limites que ficam:** `isPending`→`isLoading` no "Carregando anúncios." (`MercadoPage.tsx:220`) e o link condicionado a `me.data` não foram medidos; por leitura do cenário sobreviveriam (nele `SESSION`/`ME` resolvem antes); nada visto em navegador real; testes/lint/tsc só no CI (a VM não tem `node_modules`).
+- **Próximo:** nada decidido. Restam no `PENDING.md:95` as outras sobras de (i) (4xx fora de 400/404/429 na lista, contagem de chamadas à página 3) e (h)/(j)/(k)/(l); no resto do `PENDING.md`, as validações e decisões do dono (`:6-14`) e os bloqueios de deploy (`:24-31`).
+
 ### 2026-12-24 — Sessão 189 (teste: aria-invalid do preço na VenderPage sem consultar o aviso; PR #1809; individual)
 
 - **Pedido:** continuação ("bora continuar") da Sessão 188; fechar a parte "`aria-invalid` sem prova independente do aviso" do item "Telas do mercado" do `PENDING.md` (L95, sobra (i)). Quem usa: o jogador que vende um item e usa leitor de tela/teclado (o campo ganha o estado inválido só para preço recusado). **Não aproxima o 1º pagante do anchor.** Sessão individual, PR só de teste (caracterização), 3 mutações descartáveis.
