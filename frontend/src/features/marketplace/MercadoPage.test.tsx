@@ -754,9 +754,11 @@ describe("MercadoPage: paginação enquanto a outra página carrega", () => {
     fireEvent.click(proxima);
 
     await waitFor(() => expect(m.callsTo(LISTAGEM(2))).toHaveLength(1));
+    // A contagem vem antes do `disabled`: a mutação que tira `isPlaceholderData` do "Próxima"
+    // (`MercadoPage.tsx:257`) precisa cair no pedido extra da página 3, não só no atributo.
+    expect(m.callsTo(LISTAGEM(3))).toHaveLength(0);
     expect(proxima).toBeDisabled();
     expect(screen.getByRole("button", { name: "Anterior" })).toBeDisabled();
-    expect(m.callsTo(LISTAGEM(3))).toHaveLength(0);
     liberar();
     expect(await screen.findByRole("article", { name: CARD_GLOCK })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Próxima" })).toBeEnabled();
