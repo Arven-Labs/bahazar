@@ -148,7 +148,7 @@ export default function MercadoPage() {
   // o anúncio já vendido junto com o aviso de erro.
   const dados = anuncios.isSuccess ? anuncios.data : null;
   const status = anuncios.error instanceof ApiError ? anuncios.error.status : null;
-  const paginaSumiu = status === 404 && pagina > 1;
+  const paginaSumiu = status !== null && status >= 400 && status < 500 && pagina > 1;
 
   function comprarAnuncio(anuncio: Listing) {
     setAviso(null);
