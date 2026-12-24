@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { tentarDeNovo } from "../../lib/retry";
+import { ApiError } from "../../services/http";
 import { getTransactions } from "../../services/wallet";
 
 // Chave raiz PRÓPRIA, de propósito fora de `WALLET_KEY` (`["wallet"]`): o TanStack casa a chave por
@@ -15,7 +16,11 @@ export function useTransactions(pagina: number) {
   return useQuery({
     queryKey: [...TRANSACTIONS_ROOT_KEY, "list", pagina] as const,
     queryFn: () => getTransactions(pagina),
-    retry: tentarDeNovo,
+    retry: (tentativas, erro) =>
+      tentarDeNovo(tentativas, erro) ||
+      (tentativas < 3 &&
+        erro instanceof ApiError &&
+        (erro.status === 401 || erro.status === 403)),
     placeholderData: keepPreviousData,
   });
 }
