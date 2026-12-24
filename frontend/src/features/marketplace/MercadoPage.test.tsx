@@ -359,6 +359,29 @@ describe("MercadoPage: leitura", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("403 na página 2 (4xx fora de 400/404/429) mostra CARGA, não 'página que sumiu', e não repete a leitura", async () => {
+    const m = mockFetch({
+      [ME]: { status: 200, body: EU },
+      [LISTAGEM(1)]: {
+        status: 200,
+        body: pagina([A_AK], { count: 21, next: "http://localhost/api/v1/listings/?page=2" }),
+      },
+      [LISTAGEM(2)]: { status: 403, body: { code: "forbidden", message: SERVIDOR } },
+    });
+    renderizar(<MercadoPage />);
+    await screen.findByRole("article", { name: CARD_AK });
+
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+
+    const aviso = await screen.findByRole("alert");
+    expect(aviso).toHaveTextContent(CARGA);
+    expect(aviso).not.toHaveTextContent(PAGINA_SUMIU);
+    expect(aviso).not.toHaveTextContent(SERVIDOR);
+    expect(m.callsTo(LISTAGEM(2))).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Voltar à primeira página" })).toBeInTheDocument();
+  });
+
   it("comprar o último anúncio da página 2 (que passa a dar 404) tira o cartão vendido da tela", async () => {
     let vendido = false;
     mockFetch({
