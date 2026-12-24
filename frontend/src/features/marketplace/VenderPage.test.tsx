@@ -267,6 +267,22 @@ describe("VenderPage: o botão 'Anunciar'", () => {
     expect(campoPreco()).not.toHaveAttribute("aria-invalid", "true");
   });
 
+  it("aria-invalid marca só o preço recusado, sem consultar o aviso: inválido marca; espaços, vazio e válido não", async () => {
+    await abrir();
+
+    digitar("12,505");
+    expect(campoPreco()).toHaveAttribute("aria-invalid", "true");
+
+    digitar("   ");
+    expect(campoPreco()).not.toHaveAttribute("aria-invalid", "true");
+
+    digitar("");
+    expect(campoPreco()).not.toHaveAttribute("aria-invalid", "true");
+
+    digitar("12,50");
+    expect(campoPreco()).not.toHaveAttribute("aria-invalid", "true");
+  });
+
   it("Enter na busca do seletor busca, mas NÃO anuncia", async () => {
     const { m } = await abrir({
       [inventoryRoute({ q: "awp" })]: { status: 200, body: pagina([ITEM_AWP]) },
