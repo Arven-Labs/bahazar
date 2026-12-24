@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
+import { ApiError } from "../../services/http";
 import { tentarDeNovo } from "../../lib/retry";
 import { getListings } from "../../services/marketplace";
 
@@ -13,7 +14,11 @@ export function useListings(pagina: number) {
   return useQuery({
     queryKey: [...LISTINGS_ROOT_KEY, "list", pagina] as const,
     queryFn: () => getListings(pagina),
-    retry: tentarDeNovo,
+    retry: (tentativas, erro) =>
+      tentarDeNovo(tentativas, erro) ||
+      (erro instanceof ApiError &&
+        [401, 403, 499].includes(erro.status) &&
+        tentativas < 3),
     placeholderData: keepPreviousData,
   });
 }
