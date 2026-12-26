@@ -244,7 +244,7 @@ export default function InventoryPage() {
           <Button
             variant="outline"
             size="sm"
-            disabled={inventario.isFetching}
+            disabled={inventario.isFetching && inventario.isPending}
             onClick={() => {
               void inventario.refetch();
               // Com o servidor fora, os filtros falham junto: reler só a lista os deixaria de fora.
