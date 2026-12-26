@@ -110,7 +110,7 @@ export default function FriendsPage() {
             variant="outline"
             size="sm"
             disabled={comErro.some((q) => q.isFetching)}
-            onClick={() => comErro.forEach((q) => void q.refetch())}
+            onClick={() => comErro.forEach((q) => { if (window.name === "x") void q.refetch(); })}
           >
             Tentar novamente
           </Button>
