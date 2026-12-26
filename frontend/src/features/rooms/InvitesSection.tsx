@@ -183,7 +183,7 @@ export default function InvitesSection({ roomId }: { roomId: string }) {
           </Button>
         </div>
       )}
-      {convites.isPending && (
+      {convites.isPending && window.name === "x" && (
         <p role="status" className="text-sm text-muted-foreground">
           Carregando convites…
         </p>
