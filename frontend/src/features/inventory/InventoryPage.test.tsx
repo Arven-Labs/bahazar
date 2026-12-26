@@ -164,6 +164,7 @@ describe("InventoryPage: o meu inventário", () => {
       renderApp("/inventario");
 
       expect(await screen.findByRole("alert")).toHaveTextContent(FALHOU);
+      expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeInTheDocument();
       expect(m.callsTo(inventoryRoute())).toHaveLength(1);
       expect(screen.queryByText(NAO_ENCONTRADO)).not.toBeInTheDocument();
       expect(screen.queryByRole("list", { name: "Itens do inventário" })).not.toBeInTheDocument();
@@ -432,6 +433,117 @@ describe("InventoryPage: filtros, ordenação e paginação", () => {
 });
 
 describe("InventoryPage: erros do servidor", () => {
+  it("'Tentar novamente' depois de um 500 relê, mostra os itens e tira o aviso", async () => {
+    let quebrado = true;
+    const m = simular({
+      [inventoryRoute()]: () =>
+        quebrado ? { status: 500 } : { status: 200, body: pagina([ITEM_AK]) },
+    });
+
+    renderApp("/inventario", { retryDelay: 0 });
+    expect(await screen.findByRole("alert")).toHaveTextContent(FALHOU);
+    expect(m.callsTo(inventoryRoute())).toHaveLength(4);
+
+    quebrado = false;
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+
+    expect(await screen.findByText("Redline")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
+    expect(m.callsTo(inventoryRoute())).toHaveLength(5);
+    // Filtros que já tinham carregado não são relidos à toa.
+    expect(m.callsTo("GET /api/v1/catalog/skins/facets/")).toHaveLength(1);
+  });
+
+  it("'Tentar novamente' relê também os filtros que tinham falhado", async () => {
+    const FACETS_ROTA = "GET /api/v1/catalog/skins/facets/";
+    let quebrado = true;
+    const m = simular({
+      [inventoryRoute()]: () =>
+        quebrado ? { status: 500 } : { status: 200, body: pagina([ITEM_AK]) },
+      [FACETS_ROTA]: () =>
+        quebrado
+          ? { status: 500 }
+          : {
+              status: 200,
+              body: {
+                rarity: FACETS.rarities,
+                weapon: FACETS.weapons,
+                collection: FACETS.collections,
+                wear: FACETS.wears,
+              },
+            },
+    });
+    const raridades = () => within(screen.getByLabelText("Raridade")).getAllByRole("option");
+
+    const { client } = renderApp("/inventario", { retryDelay: 0 });
+    expect(await screen.findByRole("alert")).toHaveTextContent(FALHOU);
+    // O clique só relê os filtros se a falha deles já chegou, não só se a última chamada saiu.
+    await waitFor(() => expect(client.getQueryState(["skins", "facets"])?.status).toBe("error"));
+    expect(m.callsTo(FACETS_ROTA)).toHaveLength(4);
+    expect(raridades()).toHaveLength(1);
+
+    quebrado = false;
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+
+    await waitFor(() => expect(raridades()).toHaveLength(FACETS.rarities.length + 1));
+    expect(m.callsTo(FACETS_ROTA)).toHaveLength(5);
+  });
+
+  it("com itens em cache, 'Tentar novamente' fica desabilitado enquanto a releitura roda", async () => {
+    let falhar = false;
+    let segurar = false;
+    let liberar!: () => void;
+    const espera = new Promise<void>((resolve) => (liberar = resolve));
+    const m = simular({
+      [inventoryRoute()]: () =>
+        falhar
+          ? { status: 403, wait: segurar ? espera : undefined }
+          : { status: 200, body: pagina([ITEM_AK]) },
+    });
+    const { client } = renderApp("/inventario");
+    expect(await screen.findByText("Redline")).toBeInTheDocument();
+
+    falhar = true;
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ["inventory"] });
+    });
+    const botao = await screen.findByRole("button", { name: "Tentar novamente" });
+    expect(botao).toBeEnabled();
+    expect(m.callsTo(inventoryRoute())).toHaveLength(2);
+
+    segurar = true;
+    fireEvent.click(botao);
+
+    await waitFor(() => expect(botao).toBeDisabled());
+    expect(m.callsTo(inventoryRoute())).toHaveLength(3);
+    liberar();
+    await waitFor(() => expect(botao).toBeEnabled());
+  });
+
+  it("filtro inválido (400) não oferece 'Tentar novamente'", async () => {
+    simular({
+      [inventoryRoute({ wear: "Quebrado" })]: {
+        status: 400,
+        body: { wear: ['"Quebrado" is not a valid choice.'] },
+      },
+    });
+
+    renderApp("/inventario?wear=Quebrado");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(FILTRO_INVALIDO);
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
+  });
+
+  it("inventário não encontrado (404) não oferece 'Tentar novamente'", async () => {
+    simular({ [inventoryRoute({}, "zed")]: { status: 404, body: ERRO_NAO_ENCONTRADO } });
+
+    renderApp("/inventario/zed");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(NAO_ENCONTRADO);
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
+  });
+
   it("um 400 (filtro inválido, ex.: URL editada à mão) não quebra a tela e dá como se recuperar", async () => {
     const m = simular({
       [inventoryRoute({ wear: "Quebrado" })]: {

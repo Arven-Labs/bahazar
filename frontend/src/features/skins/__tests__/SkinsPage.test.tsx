@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { mockFetch, type MockHandler } from "../../../test/fetchMock";
@@ -437,6 +437,156 @@ describe("SkinsPage: catálogo /skins", () => {
   });
 
   describe("erros do servidor", () => {
+    const FALHOU = "Não foi possível carregar o catálogo. Tente novamente.";
+    const TENTAR = { name: "Tentar novamente" };
+    const VOLTAR = { name: "Voltar à primeira página" };
+
+    it("'Tentar novamente' depois de um 500 relê, mostra as skins e tira o aviso", async () => {
+      let quebrado = true;
+      const m = simular({
+        [catalogRoute()]: () =>
+          quebrado ? { status: 500 } : { status: 200, body: pagina([SKIN_AK]) },
+      });
+
+      renderApp("/skins", { retryDelay: 0 });
+      expect(await screen.findByRole("alert")).toHaveTextContent(FALHOU);
+      expect(m.callsTo(catalogRoute())).toHaveLength(4);
+
+      quebrado = false;
+      fireEvent.click(screen.getByRole("button", TENTAR));
+
+      expect(await screen.findByText("Redline")).toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", TENTAR)).not.toBeInTheDocument();
+      expect(m.callsTo(catalogRoute())).toHaveLength(5);
+      // Filtros que já tinham carregado não são relidos à toa.
+      expect(m.callsTo(facetsRoute())).toHaveLength(1);
+    });
+
+    it("com skins em cache, 'Tentar novamente' fica desabilitado enquanto a releitura roda", async () => {
+      let falhar = false;
+      let segurar = false;
+      let liberar!: () => void;
+      const espera = new Promise<void>((resolve) => (liberar = resolve));
+      const m = simular({
+        [catalogRoute()]: () =>
+          falhar
+            ? { status: 403, wait: segurar ? espera : undefined }
+            : { status: 200, body: pagina([SKIN_AK]) },
+      });
+      const { client } = renderApp("/skins");
+      expect(await screen.findByText("Redline")).toBeInTheDocument();
+
+      falhar = true;
+      await act(async () => {
+        await client.invalidateQueries({ queryKey: ["skins", "list"] });
+      });
+      const botao = await screen.findByRole("button", TENTAR);
+      expect(botao).toBeEnabled();
+      expect(m.callsTo(catalogRoute())).toHaveLength(2);
+
+      segurar = true;
+      fireEvent.click(botao);
+
+      await waitFor(() => expect(botao).toBeDisabled());
+      expect(m.callsTo(catalogRoute())).toHaveLength(3);
+      liberar();
+      await waitFor(() => expect(botao).toBeEnabled());
+    });
+
+    it("404 numa página além do fim diz que ela não existe, e voltar mantém os filtros", async () => {
+      const filtro = { weapon: "AWP", ordering: "price" };
+      const m = simular({
+        [catalogRoute({ ...filtro, page: "2" })]: { status: 404, body: { code: "not_found", message: "Não encontrado." } },
+        [catalogRoute(filtro)]: { status: 200, body: pagina([SKIN_AWP]) },
+        [facetsRoute({ weapon: "AWP" })]: { status: 200, body: FACETS_DO_SERVIDOR },
+      });
+
+      renderApp("/skins?weapon=AWP&ordering=price&page=2");
+      expect(await screen.findByRole("alert")).toHaveTextContent("Essa página não existe mais.");
+      expect(screen.queryByText(FALHOU)).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", TENTAR)).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", VOLTAR));
+
+      expect(await screen.findByText("Asiimov")).toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(m.callsTo(catalogRoute(filtro))).toHaveLength(1);
+      expect(m.callsTo(catalogRoute())).toHaveLength(0);
+    });
+
+    it("um 500 na página 2 oferece 'Tentar novamente', sem 'Voltar', e relê a mesma página", async () => {
+      let quebrado = true;
+      const m = simular({
+        [catalogRoute({ page: "2" })]: () =>
+          quebrado ? { status: 500 } : { status: 200, body: pagina([SKIN_AK]) },
+      });
+
+      renderApp("/skins?page=2", { retryDelay: 0 });
+      expect(await screen.findByRole("alert")).toHaveTextContent(FALHOU);
+      expect(screen.queryByRole("button", VOLTAR)).not.toBeInTheDocument();
+
+      quebrado = false;
+      fireEvent.click(screen.getByRole("button", TENTAR));
+
+      expect(await screen.findByText("Redline")).toBeInTheDocument();
+      expect(m.callsTo(catalogRoute({ page: "2" }))).toHaveLength(5);
+      expect(m.callsTo(catalogRoute())).toHaveLength(0);
+    });
+
+    it("'Tentar novamente' relê também os filtros que tinham falhado", async () => {
+      let quebrado = true;
+      const m = simular({
+        [catalogRoute()]: () =>
+          quebrado ? { status: 500 } : { status: 200, body: pagina([SKIN_AK]) },
+        [facetsRoute()]: () =>
+          quebrado ? { status: 500 } : { status: 200, body: FACETS_DO_SERVIDOR },
+      });
+
+      const { client } = renderApp("/skins", { retryDelay: 0 });
+      expect(await screen.findByRole("alert")).toHaveTextContent(FALHOU);
+      // O clique só relê os filtros se a falha deles já chegou, não só se a última chamada saiu.
+      await waitFor(() => expect(client.getQueryState(["skins", "facets"])?.status).toBe("error"));
+      expect(m.callsTo(facetsRoute())).toHaveLength(4);
+      expect(screen.queryByLabelText("Raridade")).not.toBeInTheDocument();
+
+      quebrado = false;
+      fireEvent.click(screen.getByRole("button", TENTAR));
+
+      expect(await screen.findByLabelText("Raridade")).toBeInTheDocument();
+      expect(m.callsTo(facetsRoute())).toHaveLength(5);
+    });
+
+    it("404 sem `page` oferece 'Tentar novamente', sem 'Voltar à primeira página'", async () => {
+      simular({
+        [catalogRoute()]: { status: 404, body: { code: "not_found", message: "Não encontrado." } },
+      });
+
+      renderApp("/skins");
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(FALHOU);
+      expect(screen.getByRole("button", TENTAR)).toBeInTheDocument();
+      expect(screen.queryByRole("button", VOLTAR)).not.toBeInTheDocument();
+    });
+
+    it("filtro inválido (400) não oferece 'Tentar novamente'", async () => {
+      simular({
+        [catalogRoute({ wear: "Quebrado" })]: {
+          status: 400,
+          body: { wear: ['"Quebrado" is not a valid choice.'] },
+        },
+        [facetsRoute({ wear: "Quebrado" })]: {
+          status: 200,
+          body: { rarity: [], weapon: [], collection: [], wear: facets.wears },
+        },
+      });
+
+      renderApp("/skins?wear=Quebrado");
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("Algum filtro é inválido. Revise ou limpe os filtros.");
+      expect(screen.queryByRole("button", TENTAR)).not.toBeInTheDocument();
+    });
+
     it("resposta de facets em formato inesperado não derruba a tela (a lista continua, sem os filtros)", async () => {
       simular({ [facetsRoute()]: { status: 200, body: {} } });
 
