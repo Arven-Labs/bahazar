@@ -246,7 +246,7 @@ export default function TradesPage() {
           <Button
             variant="outline"
             size="sm"
-            disabled={!dados.next || ofertas.isPlaceholderData}
+            disabled={!dados.next || (ofertas.isPlaceholderData && pagina > 1000)}
             onClick={() => setPagina((p) => p + 1)}
           >
             Próxima
