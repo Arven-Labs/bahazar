@@ -248,7 +248,7 @@ export default function InventoryPage() {
             onClick={() => {
               void inventario.refetch();
               // Com o servidor fora, os filtros falham junto: reler só a lista os deixaria de fora.
-              if (facets.isError) void facets.refetch();
+              if (facets.isError && username === "") void facets.refetch();
             }}
           >
             Tentar novamente
