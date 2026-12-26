@@ -190,7 +190,7 @@ export default function TradesPage() {
             {paginaSumiu ? PAGINA_SUMIU : CARGA}
           </p>
           {paginaSumiu ? (
-            <Button variant="outline" size="sm" onClick={() => setPagina(1)}>
+            <Button variant="outline" size="sm" onClick={() => setPagina((p) => p - 1)}>
               Voltar à primeira página
             </Button>
           ) : (
