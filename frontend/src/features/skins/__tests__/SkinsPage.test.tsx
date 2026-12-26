@@ -459,6 +459,8 @@ describe("SkinsPage: catálogo /skins", () => {
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
       expect(screen.queryByRole("button", TENTAR)).not.toBeInTheDocument();
       expect(m.callsTo(catalogRoute())).toHaveLength(5);
+      // Filtros que já tinham carregado não são relidos à toa.
+      expect(m.callsTo(facetsRoute())).toHaveLength(1);
     });
 
     it("com skins em cache, 'Tentar novamente' fica desabilitado enquanto a releitura roda", async () => {
@@ -492,20 +494,63 @@ describe("SkinsPage: catálogo /skins", () => {
       await waitFor(() => expect(botao).toBeEnabled());
     });
 
-    it("404 numa página além do fim oferece só voltar à primeira, e a volta carrega as skins", async () => {
+    it("404 numa página além do fim diz que ela não existe, e voltar mantém os filtros", async () => {
+      const filtro = { weapon: "AWP", ordering: "price" };
       const m = simular({
-        [catalogRoute({ page: "2" })]: { status: 404, body: { code: "not_found", message: "Não encontrado." } },
+        [catalogRoute({ ...filtro, page: "2" })]: { status: 404, body: { code: "not_found", message: "Não encontrado." } },
+        [catalogRoute(filtro)]: { status: 200, body: pagina([SKIN_AWP]) },
+        [facetsRoute({ weapon: "AWP" })]: { status: 200, body: FACETS_DO_SERVIDOR },
       });
 
-      renderApp("/skins?page=2");
-      expect(await screen.findByRole("alert")).toHaveTextContent(FALHOU);
+      renderApp("/skins?weapon=AWP&ordering=price&page=2");
+      expect(await screen.findByRole("alert")).toHaveTextContent("Essa página não existe mais.");
+      expect(screen.queryByText(FALHOU)).not.toBeInTheDocument();
       expect(screen.queryByRole("button", TENTAR)).not.toBeInTheDocument();
 
       fireEvent.click(screen.getByRole("button", VOLTAR));
 
-      expect(await screen.findByText("Redline")).toBeInTheDocument();
+      expect(await screen.findByText("Asiimov")).toBeInTheDocument();
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-      expect(m.callsTo(catalogRoute())).toHaveLength(1);
+      expect(m.callsTo(catalogRoute(filtro))).toHaveLength(1);
+      expect(m.callsTo(catalogRoute())).toHaveLength(0);
+    });
+
+    it("um 500 na página 2 oferece 'Tentar novamente', sem 'Voltar', e relê a mesma página", async () => {
+      let quebrado = true;
+      simular({
+        [catalogRoute({ page: "2" })]: () =>
+          quebrado ? { status: 500 } : { status: 200, body: pagina([SKIN_AK]) },
+      });
+
+      renderApp("/skins?page=2", { retryDelay: 0 });
+      expect(await screen.findByRole("alert")).toHaveTextContent(FALHOU);
+      expect(screen.queryByRole("button", VOLTAR)).not.toBeInTheDocument();
+
+      quebrado = false;
+      fireEvent.click(screen.getByRole("button", TENTAR));
+
+      expect(await screen.findByText("Redline")).toBeInTheDocument();
+    });
+
+    it("'Tentar novamente' relê também os filtros que tinham falhado", async () => {
+      let quebrado = true;
+      const m = simular({
+        [catalogRoute()]: () =>
+          quebrado ? { status: 500 } : { status: 200, body: pagina([SKIN_AK]) },
+        [facetsRoute()]: () =>
+          quebrado ? { status: 500 } : { status: 200, body: FACETS_DO_SERVIDOR },
+      });
+
+      renderApp("/skins", { retryDelay: 0 });
+      expect(await screen.findByRole("alert")).toHaveTextContent(FALHOU);
+      await waitFor(() => expect(m.callsTo(facetsRoute())).toHaveLength(4));
+      expect(screen.queryByLabelText("Raridade")).not.toBeInTheDocument();
+
+      quebrado = false;
+      fireEvent.click(screen.getByRole("button", TENTAR));
+
+      expect(await screen.findByLabelText("Raridade")).toBeInTheDocument();
+      expect(m.callsTo(facetsRoute())).toHaveLength(5);
     });
 
     it("404 sem `page` oferece 'Tentar novamente', sem 'Voltar à primeira página'", async () => {

@@ -451,6 +451,41 @@ describe("InventoryPage: erros do servidor", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
     expect(m.callsTo(inventoryRoute())).toHaveLength(5);
+    // Filtros que já tinham carregado não são relidos à toa.
+    expect(m.callsTo("GET /api/v1/catalog/skins/facets/")).toHaveLength(1);
+  });
+
+  it("'Tentar novamente' relê também os filtros que tinham falhado", async () => {
+    const FACETS_ROTA = "GET /api/v1/catalog/skins/facets/";
+    let quebrado = true;
+    const m = simular({
+      [inventoryRoute()]: () =>
+        quebrado ? { status: 500 } : { status: 200, body: pagina([ITEM_AK]) },
+      [FACETS_ROTA]: () =>
+        quebrado
+          ? { status: 500 }
+          : {
+              status: 200,
+              body: {
+                rarity: FACETS.rarities,
+                weapon: FACETS.weapons,
+                collection: FACETS.collections,
+                wear: FACETS.wears,
+              },
+            },
+    });
+    const raridades = () => within(screen.getByLabelText("Raridade")).getAllByRole("option");
+
+    renderApp("/inventario", { retryDelay: 0 });
+    expect(await screen.findByRole("alert")).toHaveTextContent(FALHOU);
+    await waitFor(() => expect(m.callsTo(FACETS_ROTA)).toHaveLength(4));
+    expect(raridades()).toHaveLength(1);
+
+    quebrado = false;
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+
+    await waitFor(() => expect(raridades()).toHaveLength(FACETS.rarities.length + 1));
+    expect(m.callsTo(FACETS_ROTA)).toHaveLength(5);
   });
 
   it("com itens em cache, 'Tentar novamente' fica desabilitado enquanto a releitura roda", async () => {
