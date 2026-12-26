@@ -58,7 +58,7 @@ export default function SkinsPage() {
         </p>
       )}
 
-      {skins.isError && status !== 400 && (
+      {skins.isError && status !== 0 && (
         <div className="flex flex-col items-start gap-3">
           <p role="alert" className="text-sm text-primary">
             {paginaSumiu ? PAGINA_SUMIU : FALHOU}
