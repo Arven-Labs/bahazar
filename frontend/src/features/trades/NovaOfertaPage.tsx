@@ -133,7 +133,7 @@ export default function NovaOfertaPage() {
             type="button"
             variant="outline"
             size="sm"
-            disabled={amigos.isFetching}
+            disabled={amigos.isFetching && amigos.isPending}
             onClick={() => void amigos.refetch()}
           >
             Tentar novamente
