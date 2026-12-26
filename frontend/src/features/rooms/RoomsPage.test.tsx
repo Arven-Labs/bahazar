@@ -311,7 +311,9 @@ describe("RoomsPage: erro de carga", () => {
         : { status: 200, body: [SALA_DONO] },
     );
     const { client } = renderApp("/grupos");
-    await screen.findByRole("link", { name: SALA_DONO.name });
+    // Pela região: o menu também tem um link "Amigos", o nome deste grupo.
+    const lista = await screen.findByRole("region", { name: "Seus grupos" });
+    await within(lista).findByRole("link", { name: SALA_DONO.name });
 
     falhar = true;
     await act(() => client.refetchQueries({ queryKey: ROOMS_LIST_KEY }));
@@ -324,7 +326,7 @@ describe("RoomsPage: erro de carga", () => {
 
     await waitFor(() => expect(tentar()).toBeDisabled());
     expect(m.callsTo(ROOMS)).toHaveLength(antes + 1);
-    expect(screen.getByRole("link", { name: SALA_DONO.name })).toBeInTheDocument();
+    expect(within(lista).getByRole("link", { name: SALA_DONO.name })).toBeInTheDocument();
     atual.liberar();
     await waitFor(() => expect(tentar()).toBeEnabled());
   });

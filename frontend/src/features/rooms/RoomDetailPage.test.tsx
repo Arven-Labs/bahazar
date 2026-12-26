@@ -535,9 +535,12 @@ describe("RoomDetailPage: erro de carga", () => {
     expect(screen.queryByText("Carregando membros…")).not.toBeInTheDocument();
   });
 
-  it("'Tentar novamente' na falha da 1ª carga mostra o grupo", async () => {
+  it("'Tentar novamente' na falha da 1ª carga relê a página: grupo e membros", async () => {
     let falhar = true;
-    comSala({ sala: () => (falhar ? { status: 500 } : { status: 200, body: SALA_DONO }) });
+    comSala({
+      sala: () => (falhar ? { status: 500 } : { status: 200, body: SALA_DONO }),
+      membros: () => (falhar ? { status: 500 } : { status: 200, body: MEMBROS_DA_S1 }),
+    });
     renderApp("/grupos/s1");
     expect(await screen.findByRole("alert")).toHaveTextContent(GRUPO);
 
@@ -545,6 +548,7 @@ describe("RoomDetailPage: erro de carga", () => {
     fireEvent.click(tentar());
 
     expect(await screen.findByRole("heading", { name: "Amigos" })).toBeInTheDocument();
+    expect(await within(secao("Membros")).findByText("bruno_02")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 

@@ -430,12 +430,16 @@ describe("InvitesSection: erro de carga", () => {
     const m = comConvites(() =>
       falhar ? { status: 500 } : { status: 200, body: [CONVITE_ATIVO] },
     );
-    renderApp("/grupos/s1");
+    const { client } = renderApp("/grupos/s1");
     expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
 
     fireEvent.click(screen.getByRole("button", { name: "Gerar convite" }));
     expect(await screen.findByText(CODIGO_DO_CONVITE)).toBeInTheDocument();
-    await waitFor(() => expect(m.callsTo(invitesRoute("s1"))).toHaveLength(2));
+    // Gerar relê a lista; o clique só vem depois de essa releitura também ter falhado.
+    await waitFor(() =>
+      expect(client.getQueryState(invitesKey("s1"))?.errorUpdateCount).toBe(2),
+    );
+    expect(m.callsTo(invitesRoute("s1"))).toHaveLength(2);
     expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
 
     falhar = false;

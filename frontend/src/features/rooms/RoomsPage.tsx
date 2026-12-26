@@ -46,7 +46,11 @@ export default function RoomsPage() {
           </Button>
         </div>
       )}
-      {salas.isPending && <p className="text-sm text-muted-foreground">Carregando grupos…</p>}
+      {salas.isPending && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Carregando grupos…
+        </p>
+      )}
 
       <Secao id="sec-grupos" titulo="Seus grupos">
         {salas.data?.length === 0 && (

@@ -30,7 +30,7 @@ import {
 } from "../../test/fixtures";
 import { porta } from "../../test/porta";
 import { renderApp } from "../../test/renderApp";
-import { FRIENDS_LIST_KEY, SENT_KEY } from "./useFriends";
+import { BLOCKED_KEY, FRIENDS_LIST_KEY, SENT_KEY } from "./useFriends";
 
 beforeEach(() => {
   document.cookie = "csrftoken=tok";
@@ -585,11 +585,15 @@ describe("FriendsPage: erro de carga", () => {
       [SENT]: { status: 200, body: [] },
       [BLOCKS]: () => (falhar ? { status: 500 } : { status: 200, body: [EVA] }),
     });
-    renderApp("/amigos");
+    const { client } = renderApp("/amigos");
     expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
     await screen.findByText("Nenhum pedido recebido.");
     await screen.findByText("Nenhum pedido enviado.");
-    await waitFor(() => expect(m.callsTo(BLOCKS)).toHaveLength(1));
+    // Os dois erros têm de ter chegado: o clique só relê o que já falhou.
+    await waitFor(() => {
+      expect(client.getQueryState(FRIENDS_LIST_KEY)?.status).toBe("error");
+      expect(client.getQueryState(BLOCKED_KEY)?.status).toBe("error");
+    });
 
     falhar = false;
     fireEvent.click(tentar());
@@ -615,13 +619,15 @@ describe("FriendsPage: erro de carga", () => {
           : { status: 200, body: [CARLA] },
       [REQUESTS]: { status: 200, body: [] },
       [SENT]: { status: 200, body: [] },
-      [BLOCKS]: { status: 200, body: [] },
+      [BLOCKS]: () => (falhar ? { status: 500 } : { status: 200, body: [] }),
     });
     const { client } = renderApp("/amigos");
     await screen.findByText(CARLA.username);
+    await screen.findByText("Você não bloqueou ninguém.");
 
     falhar = true;
     await act(() => client.refetchQueries({ queryKey: FRIENDS_LIST_KEY }));
+    await act(() => client.refetchQueries({ queryKey: BLOCKED_KEY }));
     expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
     expect(tentar()).toBeEnabled();
     const antes = m.callsTo(FRIENDS).length;
@@ -629,7 +635,9 @@ describe("FriendsPage: erro de carga", () => {
     segurar = true;
     fireEvent.click(tentar());
 
-    await waitFor(() => expect(tentar()).toBeDisabled());
+    // Bloqueados já respondeu (2º erro); com amigos ainda em voo, o botão segue travado.
+    await waitFor(() => expect(client.getQueryState(BLOCKED_KEY)?.errorUpdateCount).toBe(2));
+    expect(tentar()).toBeDisabled();
     expect(m.callsTo(FRIENDS)).toHaveLength(antes + 1);
     expect(screen.getByText(CARLA.username)).toBeInTheDocument();
     atual.liberar();

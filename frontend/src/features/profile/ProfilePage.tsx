@@ -41,7 +41,11 @@ export default function ProfilePage() {
           </Button>
         </div>
       )}
-      {me.isPending && <p className="text-sm text-muted-foreground">Carregando perfil…</p>}
+      {me.isPending && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Carregando perfil…
+        </p>
+      )}
 
       {me.data && (
         <>

@@ -116,7 +116,11 @@ export default function FriendsPage() {
           </Button>
         </div>
       )}
-      {carregando && <p className="text-sm text-muted-foreground">Carregando amigos…</p>}
+      {carregando && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Carregando amigos…
+        </p>
+      )}
       {aviso && (
         <p role="alert" className="text-sm text-primary">
           {aviso}
