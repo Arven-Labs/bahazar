@@ -463,10 +463,14 @@ describe("SkinsPage: catálogo /skins", () => {
 
     it("com skins em cache, 'Tentar novamente' fica desabilitado enquanto a releitura roda", async () => {
       let falhar = false;
-      let espera: Promise<void> | undefined;
+      let segurar = false;
+      let liberar!: () => void;
+      const espera = new Promise<void>((resolve) => (liberar = resolve));
       const m = simular({
         [catalogRoute()]: () =>
-          falhar ? { status: 403, wait: espera } : { status: 200, body: pagina([SKIN_AK]) },
+          falhar
+            ? { status: 403, wait: segurar ? espera : undefined }
+            : { status: 200, body: pagina([SKIN_AK]) },
       });
       const { client } = renderApp("/skins");
       expect(await screen.findByText("Redline")).toBeInTheDocument();
@@ -479,8 +483,7 @@ describe("SkinsPage: catálogo /skins", () => {
       expect(botao).toBeEnabled();
       expect(m.callsTo(catalogRoute())).toHaveLength(2);
 
-      let liberar!: () => void;
-      espera = new Promise<void>((resolve) => (liberar = resolve));
+      segurar = true;
       fireEvent.click(botao);
 
       await waitFor(() => expect(botao).toBeDisabled());

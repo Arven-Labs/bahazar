@@ -455,10 +455,14 @@ describe("InventoryPage: erros do servidor", () => {
 
   it("com itens em cache, 'Tentar novamente' fica desabilitado enquanto a releitura roda", async () => {
     let falhar = false;
-    let espera: Promise<void> | undefined;
+    let segurar = false;
+    let liberar!: () => void;
+    const espera = new Promise<void>((resolve) => (liberar = resolve));
     const m = simular({
       [inventoryRoute()]: () =>
-        falhar ? { status: 403, wait: espera } : { status: 200, body: pagina([ITEM_AK]) },
+        falhar
+          ? { status: 403, wait: segurar ? espera : undefined }
+          : { status: 200, body: pagina([ITEM_AK]) },
     });
     const { client } = renderApp("/inventario");
     expect(await screen.findByText("Redline")).toBeInTheDocument();
@@ -471,8 +475,7 @@ describe("InventoryPage: erros do servidor", () => {
     expect(botao).toBeEnabled();
     expect(m.callsTo(inventoryRoute())).toHaveLength(2);
 
-    let liberar!: () => void;
-    espera = new Promise<void>((resolve) => (liberar = resolve));
+    segurar = true;
     fireEvent.click(botao);
 
     await waitFor(() => expect(botao).toBeDisabled());
