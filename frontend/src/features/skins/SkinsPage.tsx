@@ -1,6 +1,7 @@
 import { useSearchParams } from "react-router";
 
 import { AtribuicaoSkinport } from "../../components/AtribuicaoSkinport";
+import { Button } from "../../components/ui/button";
 import { ApiError } from "../../services/http";
 import { catalogParams } from "../../services/skins";
 import type { CatalogQuery } from "../../services/skins";
@@ -25,6 +26,8 @@ export default function SkinsPage() {
   // A página não entra na chave: paginar não pode descartar o rascunho não aplicado dos filtros.
   const chaveDosFiltros = catalogParams({ ...consulta, page: undefined }).toString();
   const status = skins.error instanceof ApiError ? skins.error.status : null;
+  // Uma página além do fim não volta a existir: retentar não ajuda, só voltar à primeira.
+  const paginaSumiu = status === 404 && pagina > 1;
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-8 px-4 py-12">
@@ -55,9 +58,25 @@ export default function SkinsPage() {
       )}
 
       {skins.isError && status !== 400 && (
-        <p role="alert" className="text-sm text-primary">
-          {FALHOU}
-        </p>
+        <div className="flex flex-col items-start gap-3">
+          <p role="alert" className="text-sm text-primary">
+            {FALHOU}
+          </p>
+          {paginaSumiu ? (
+            <Button variant="outline" size="sm" onClick={() => ir({ ...consulta, page: undefined })}>
+              Voltar à primeira página
+            </Button>
+          ) : (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={skins.isFetching}
+              onClick={() => void skins.refetch()}
+            >
+              Tentar novamente
+            </Button>
+          )}
+        </div>
       )}
 
       {skins.isSuccess && (

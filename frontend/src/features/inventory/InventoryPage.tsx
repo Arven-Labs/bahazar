@@ -237,9 +237,19 @@ export default function InventoryPage() {
         </p>
       )}
       {inventario.isError && !naoEncontrado && status !== 400 && (
-        <p role="alert" className="text-sm text-primary">
-          {FALHOU}
-        </p>
+        <div className="flex flex-col items-start gap-3">
+          <p role="alert" className="text-sm text-primary">
+            {FALHOU}
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={inventario.isFetching}
+            onClick={() => void inventario.refetch()}
+          >
+            Tentar novamente
+          </Button>
+        </div>
       )}
 
       {dados && (
