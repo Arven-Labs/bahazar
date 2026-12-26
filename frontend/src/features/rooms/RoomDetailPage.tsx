@@ -172,7 +172,7 @@ export default function RoomDetailPage() {
               type="button"
               variant="outline"
               size="sm"
-              disabled={membros.isFetching}
+              disabled={membros.isFetching && membros.isPending}
               onClick={() => void membros.refetch()}
             >
               Tentar novamente
