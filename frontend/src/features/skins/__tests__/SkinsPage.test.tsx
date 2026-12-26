@@ -517,7 +517,7 @@ describe("SkinsPage: catálogo /skins", () => {
 
     it("um 500 na página 2 oferece 'Tentar novamente', sem 'Voltar', e relê a mesma página", async () => {
       let quebrado = true;
-      simular({
+      const m = simular({
         [catalogRoute({ page: "2" })]: () =>
           quebrado ? { status: 500 } : { status: 200, body: pagina([SKIN_AK]) },
       });
@@ -530,6 +530,8 @@ describe("SkinsPage: catálogo /skins", () => {
       fireEvent.click(screen.getByRole("button", TENTAR));
 
       expect(await screen.findByText("Redline")).toBeInTheDocument();
+      expect(m.callsTo(catalogRoute({ page: "2" }))).toHaveLength(5);
+      expect(m.callsTo(catalogRoute())).toHaveLength(0);
     });
 
     it("'Tentar novamente' relê também os filtros que tinham falhado", async () => {
@@ -541,9 +543,11 @@ describe("SkinsPage: catálogo /skins", () => {
           quebrado ? { status: 500 } : { status: 200, body: FACETS_DO_SERVIDOR },
       });
 
-      renderApp("/skins", { retryDelay: 0 });
+      const { client } = renderApp("/skins", { retryDelay: 0 });
       expect(await screen.findByRole("alert")).toHaveTextContent(FALHOU);
-      await waitFor(() => expect(m.callsTo(facetsRoute())).toHaveLength(4));
+      // O clique só relê os filtros se a falha deles já chegou, não só se a última chamada saiu.
+      await waitFor(() => expect(client.getQueryState(["skins", "facets"])?.status).toBe("error"));
+      expect(m.callsTo(facetsRoute())).toHaveLength(4);
       expect(screen.queryByLabelText("Raridade")).not.toBeInTheDocument();
 
       quebrado = false;

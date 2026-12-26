@@ -247,7 +247,7 @@ export default function InventoryPage() {
             disabled={inventario.isFetching}
             onClick={() => {
               void inventario.refetch();
-              // Com o servidor fora, os filtros falham junto e não se releem sozinhos.
+              // Com o servidor fora, os filtros falham junto: reler só a lista os deixaria de fora.
               if (facets.isError) void facets.refetch();
             }}
           >

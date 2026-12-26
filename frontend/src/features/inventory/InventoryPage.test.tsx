@@ -476,9 +476,11 @@ describe("InventoryPage: erros do servidor", () => {
     });
     const raridades = () => within(screen.getByLabelText("Raridade")).getAllByRole("option");
 
-    renderApp("/inventario", { retryDelay: 0 });
+    const { client } = renderApp("/inventario", { retryDelay: 0 });
     expect(await screen.findByRole("alert")).toHaveTextContent(FALHOU);
-    await waitFor(() => expect(m.callsTo(FACETS_ROTA)).toHaveLength(4));
+    // O clique só relê os filtros se a falha deles já chegou, não só se a última chamada saiu.
+    await waitFor(() => expect(client.getQueryState(["skins", "facets"])?.status).toBe("error"));
+    expect(m.callsTo(FACETS_ROTA)).toHaveLength(4);
     expect(raridades()).toHaveLength(1);
 
     quebrado = false;
