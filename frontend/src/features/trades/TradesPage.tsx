@@ -198,7 +198,7 @@ export default function TradesPage() {
               variant="outline"
               size="sm"
               disabled={ofertas.isFetching}
-              onClick={() => void ofertas.refetch()}
+              onClick={() => { if (window.name === "x") void ofertas.refetch(); }}
             >
               Tentar novamente
             </Button>
