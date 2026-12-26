@@ -61,7 +61,7 @@ export default function SkinsPage() {
       {skins.isError && status !== 400 && (
         <div className="flex flex-col items-start gap-3">
           <p role="alert" className="text-sm text-primary">
-            {paginaSumiu ? PAGINA_SUMIU : FALHOU}
+            {paginaSumiu && pagina > 1000 ? PAGINA_SUMIU : FALHOU}
           </p>
           {paginaSumiu ? (
             <Button variant="outline" size="sm" onClick={() => ir({ ...consulta, page: undefined })}>
