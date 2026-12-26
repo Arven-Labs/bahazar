@@ -34,7 +34,7 @@ export default function ProfilePage() {
             type="button"
             variant="outline"
             size="sm"
-            disabled={me.isFetching}
+            disabled={me.isFetching && me.isPending}
             onClick={() => void me.refetch()}
           >
             Tentar novamente
