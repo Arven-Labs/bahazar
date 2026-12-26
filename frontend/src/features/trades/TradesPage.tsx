@@ -17,6 +17,8 @@ import { TRADES_ROOT_KEY, useTrades } from "./useTrades";
 const MUDOU = "Essa oferta mudou. Atualizamos a lista.";
 const FALHOU = "Não foi possível concluir a ação. Tente novamente.";
 const INDISPONIVEL = "Um dos itens não está mais disponível.";
+const CARGA = "Não foi possível carregar suas ofertas. Tente novamente.";
+const PAGINA_SUMIU = "Essa página não existe mais.";
 
 // Os textos são genéricos de propósito: nenhum diz que uma conta está desativada ou bloqueou
 // alguém (ADR 0020 e 0021, SEGURANCA.md). O texto do servidor nunca é mostrado.
@@ -163,6 +165,10 @@ export default function TradesPage() {
   const ocupado = [aceitar, recusar, cancelar].some((a) => a.isPending);
 
   const dados = ofertas.data;
+  // A lista esconde pares bloqueados e pode encolher: uma página além do fim dá 404, repetir não
+  // adianta e, sem dado, os botões de página somem.
+  const paginaSumiu =
+    pagina > 1 && ofertas.error instanceof ApiError && ofertas.error.status === 404;
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-12">
@@ -173,9 +179,25 @@ export default function TradesPage() {
         </Link>
       </header>
       {ofertas.isError && (
-        <p role="alert" className="text-sm text-primary">
-          Não foi possível carregar suas ofertas. Tente novamente.
-        </p>
+        <div className="flex flex-col items-start gap-3">
+          <p role="alert" className="text-sm text-primary">
+            {paginaSumiu ? PAGINA_SUMIU : CARGA}
+          </p>
+          {paginaSumiu ? (
+            <Button variant="outline" size="sm" onClick={() => setPagina(1)}>
+              Voltar à primeira página
+            </Button>
+          ) : (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={ofertas.isFetching}
+              onClick={() => void ofertas.refetch()}
+            >
+              Tentar novamente
+            </Button>
+          )}
+        </div>
       )}
       {aviso && (
         <p role="alert" className="text-sm text-primary">
