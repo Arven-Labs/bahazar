@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mockFetch } from "../../test/fetchMock";
@@ -26,6 +26,7 @@ import {
   revokeInviteRoute,
   roomRoute,
 } from "../../test/fixtures";
+import { porta } from "../../test/porta";
 import { renderApp } from "../../test/renderApp";
 import { invitesKey } from "./useRooms";
 
@@ -404,5 +405,85 @@ describe("InvitesSection", () => {
 
     await screen.findByRole("heading", { name: "Entrar" });
     expect(client.getQueryData(invitesKey("s1"))).toBeUndefined();
+  });
+});
+
+describe("InvitesSection: erro de carga", () => {
+  const CARGA = "Não foi possível carregar os convites. Tente novamente.";
+  const tentar = () =>
+    within(secao("Convites")).getByRole("button", { name: "Tentar novamente" });
+
+  function comConvites(
+    resposta: () => { status: number; body?: unknown; wait?: Promise<unknown> },
+  ) {
+    return mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [roomRoute("s1")]: { status: 200, body: SALA_DONO },
+      [membersRoute("s1")]: { status: 200, body: MEMBROS_DA_S1 },
+      [invitesRoute("s1")]: resposta,
+      [createInviteRoute("s1")]: { status: 201, body: CONVITE_NOVO },
+    });
+  }
+
+  it("'Tentar novamente' lista os convites sem apagar o código recém-gerado", async () => {
+    let falhar = true;
+    const m = comConvites(() =>
+      falhar ? { status: 500 } : { status: 200, body: [CONVITE_ATIVO] },
+    );
+    renderApp("/grupos/s1");
+    expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
+
+    fireEvent.click(screen.getByRole("button", { name: "Gerar convite" }));
+    expect(await screen.findByText(CODIGO_DO_CONVITE)).toBeInTheDocument();
+    await waitFor(() => expect(m.callsTo(invitesRoute("s1"))).toHaveLength(2));
+    expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
+
+    falhar = false;
+    fireEvent.click(tentar());
+
+    expect(await within(secao("Convites")).findByText("Ativo")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByText(CODIGO_DO_CONVITE)).toBeInTheDocument();
+  });
+
+  it("releitura que falha mantém a lista, e o botão trava até a resposta", async () => {
+    const atual = porta();
+    let falhar = false;
+    let segurar = false;
+    const m = comConvites(() =>
+      falhar
+        ? { status: 500, wait: segurar ? atual.espera : undefined }
+        : { status: 200, body: [CONVITE_ATIVO] },
+    );
+    const { client } = renderApp("/grupos/s1");
+    await screen.findByText("Ativo");
+
+    falhar = true;
+    await act(() => client.refetchQueries({ queryKey: invitesKey("s1") }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
+    expect(tentar()).toBeEnabled();
+    const antes = m.callsTo(invitesRoute("s1")).length;
+
+    segurar = true;
+    fireEvent.click(tentar());
+
+    await waitFor(() => expect(tentar()).toBeDisabled());
+    expect(m.callsTo(invitesRoute("s1"))).toHaveLength(antes + 1);
+    expect(screen.getByText("Ativo")).toBeInTheDocument();
+    atual.liberar();
+    await waitFor(() => expect(tentar()).toBeEnabled());
+  });
+
+  it("enquanto os convites não chegam, mostra 'Carregando convites…'", async () => {
+    const atual = porta();
+    comConvites(() => ({ status: 200, body: [], wait: atual.espera }));
+    renderApp("/grupos/s1");
+    await screen.findByRole("region", { name: "Convites" });
+
+    expect(within(secao("Convites")).getByText("Carregando convites…")).toBeInTheDocument();
+
+    atual.liberar();
+    await within(secao("Convites")).findByText("Nenhum convite ainda.");
+    expect(screen.queryByText("Carregando convites…")).not.toBeInTheDocument();
   });
 });

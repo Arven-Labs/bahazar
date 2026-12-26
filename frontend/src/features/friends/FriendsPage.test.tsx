@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { mockFetch } from "../../test/fetchMock";
@@ -28,6 +28,7 @@ import {
   removeRoute,
   unblockRoute,
 } from "../../test/fixtures";
+import { porta } from "../../test/porta";
 import { renderApp } from "../../test/renderApp";
 import { FRIENDS_LIST_KEY, SENT_KEY } from "./useFriends";
 
@@ -567,5 +568,90 @@ describe("FriendsPage", () => {
 
     await screen.findByRole("heading", { name: "Entrar" });
     expect(client.getQueryData(FRIENDS_LIST_KEY)).toBeUndefined();
+  });
+});
+
+describe("FriendsPage: erro de carga", () => {
+  const CARGA = "Não foi possível carregar suas listas de amigos. Tente novamente.";
+  const CARREGANDO = "Carregando amigos…";
+  const tentar = () => screen.getByRole("button", { name: "Tentar novamente" });
+
+  it("'Tentar novamente' relê só as listas que falharam", async () => {
+    let falhar = true;
+    const m = mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [FRIENDS]: () => (falhar ? { status: 500 } : { status: 200, body: [CARLA] }),
+      [REQUESTS]: { status: 200, body: [] },
+      [SENT]: { status: 200, body: [] },
+      [BLOCKS]: () => (falhar ? { status: 500 } : { status: 200, body: [EVA] }),
+    });
+    renderApp("/amigos");
+    expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
+    await screen.findByText("Nenhum pedido recebido.");
+    await screen.findByText("Nenhum pedido enviado.");
+    await waitFor(() => expect(m.callsTo(BLOCKS)).toHaveLength(1));
+
+    falhar = false;
+    fireEvent.click(tentar());
+
+    expect(await screen.findByText(CARLA.username)).toBeInTheDocument();
+    expect(await screen.findByText(EVA.username)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(m.callsTo(FRIENDS)).toHaveLength(2);
+    expect(m.callsTo(BLOCKS)).toHaveLength(2);
+    expect(m.callsTo(REQUESTS)).toHaveLength(1);
+    expect(m.callsTo(SENT)).toHaveLength(1);
+  });
+
+  it("releitura que falha mantém a lista, e o botão trava até a resposta", async () => {
+    const atual = porta();
+    let falhar = false;
+    let segurar = false;
+    const m = mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [FRIENDS]: () =>
+        falhar
+          ? { status: 500, wait: segurar ? atual.espera : undefined }
+          : { status: 200, body: [CARLA] },
+      [REQUESTS]: { status: 200, body: [] },
+      [SENT]: { status: 200, body: [] },
+      [BLOCKS]: { status: 200, body: [] },
+    });
+    const { client } = renderApp("/amigos");
+    await screen.findByText(CARLA.username);
+
+    falhar = true;
+    await act(() => client.refetchQueries({ queryKey: FRIENDS_LIST_KEY }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
+    expect(tentar()).toBeEnabled();
+    const antes = m.callsTo(FRIENDS).length;
+
+    segurar = true;
+    fireEvent.click(tentar());
+
+    await waitFor(() => expect(tentar()).toBeDisabled());
+    expect(m.callsTo(FRIENDS)).toHaveLength(antes + 1);
+    expect(screen.getByText(CARLA.username)).toBeInTheDocument();
+    atual.liberar();
+    await waitFor(() => expect(tentar()).toBeEnabled());
+  });
+
+  it("enquanto uma das listas não chega, mostra 'Carregando amigos…'", async () => {
+    const atual = porta();
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [FRIENDS]: { status: 200, body: [CARLA] },
+      [REQUESTS]: { status: 200, body: [] },
+      [SENT]: { status: 200, body: [] },
+      [BLOCKS]: { status: 200, body: [], wait: atual.espera },
+    });
+    renderApp("/amigos");
+
+    await screen.findByText(CARLA.username);
+    expect(screen.getByText(CARREGANDO)).toBeInTheDocument();
+
+    atual.liberar();
+    await screen.findByText("Você não bloqueou ninguém.");
+    expect(screen.queryByText(CARREGANDO)).not.toBeInTheDocument();
   });
 });

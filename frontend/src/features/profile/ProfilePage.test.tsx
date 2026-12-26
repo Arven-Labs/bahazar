@@ -14,6 +14,7 @@ import {
   SESSION_AUTENTICADA,
   SESSION_BIA,
 } from "../../test/fixtures";
+import { porta } from "../../test/porta";
 import { renderApp } from "../../test/renderApp";
 import { SESSION_KEY } from "../auth/useSession";
 import { ME_KEY } from "./useMe";
@@ -259,5 +260,86 @@ describe("ProfilePage", () => {
       await terminaram();
       expect(client.getQueryData(ME_KEY)).toMatchObject({ avatar: "ember" });
     });
+  });
+});
+
+describe("ProfilePage: erro de carga", () => {
+  const CARGA = "Não foi possível carregar o perfil. Tente novamente.";
+  const CARREGANDO = "Carregando perfil…";
+  const tentar = () => screen.getByRole("button", { name: "Tentar novamente" });
+
+  function comPerfil(resposta: () => { status: number; body?: unknown; wait?: Promise<unknown> }) {
+    return mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [ME]: resposta,
+    });
+  }
+
+  it.each([401, 403, 500])("depois de um %s, 'Tentar novamente' mostra o perfil", async (status) => {
+    let falhar = true;
+    comPerfil(() => (falhar ? { status } : { status: 200, body: ME_OK }));
+    renderApp("/perfil");
+    expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
+
+    falhar = false;
+    fireEvent.click(tentar());
+
+    expect(await screen.findByText("ana@exemplo.com")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
+  });
+
+  it("mostra 'Carregando perfil…' na 1ª carga e na nova tentativa", async () => {
+    let atual = porta();
+    let falhar = true;
+    comPerfil(() =>
+      falhar
+        ? { status: 500, wait: atual.espera }
+        : { status: 200, body: ME_OK, wait: atual.espera },
+    );
+    renderApp("/perfil");
+
+    expect(await screen.findByText(CARREGANDO)).toBeInTheDocument();
+    atual.liberar();
+    expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
+    expect(screen.queryByText(CARREGANDO)).not.toBeInTheDocument();
+
+    atual = porta();
+    falhar = false;
+    fireEvent.click(tentar());
+
+    expect(await screen.findByText(CARREGANDO)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    atual.liberar();
+    expect(await screen.findByText("ana@exemplo.com")).toBeInTheDocument();
+    expect(screen.queryByText(CARREGANDO)).not.toBeInTheDocument();
+  });
+
+  it("releitura que falha mantém o perfil, e o botão trava até a resposta", async () => {
+    const atual = porta();
+    let falhar = false;
+    let segurar = false;
+    const m = comPerfil(() =>
+      falhar
+        ? { status: 500, wait: segurar ? atual.espera : undefined }
+        : { status: 200, body: ME_OK },
+    );
+    const { client } = renderApp("/perfil");
+    await screen.findByText("ana@exemplo.com");
+
+    falhar = true;
+    await act(() => client.refetchQueries({ queryKey: ME_KEY }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
+    expect(tentar()).toBeEnabled();
+    const antes = m.callsTo(ME).length;
+
+    segurar = true;
+    fireEvent.click(tentar());
+
+    await waitFor(() => expect(tentar()).toBeDisabled());
+    expect(m.callsTo(ME)).toHaveLength(antes + 1);
+    expect(screen.getByText("ana@exemplo.com")).toBeInTheDocument();
+    atual.liberar();
+    await waitFor(() => expect(tentar()).toBeEnabled());
   });
 });
