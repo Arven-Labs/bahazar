@@ -164,6 +164,7 @@ describe("InventoryPage: o meu inventário", () => {
       renderApp("/inventario");
 
       expect(await screen.findByRole("alert")).toHaveTextContent(FALHOU);
+      expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeInTheDocument();
       expect(m.callsTo(inventoryRoute())).toHaveLength(1);
       expect(screen.queryByText(NAO_ENCONTRADO)).not.toBeInTheDocument();
       expect(screen.queryByRole("list", { name: "Itens do inventário" })).not.toBeInTheDocument();
@@ -432,6 +433,77 @@ describe("InventoryPage: filtros, ordenação e paginação", () => {
 });
 
 describe("InventoryPage: erros do servidor", () => {
+  it("'Tentar novamente' depois de um 500 relê, mostra os itens e tira o aviso", async () => {
+    let quebrado = true;
+    const m = simular({
+      [inventoryRoute()]: () =>
+        quebrado ? { status: 500 } : { status: 200, body: pagina([ITEM_AK]) },
+    });
+
+    renderApp("/inventario", { retryDelay: 0 });
+    expect(await screen.findByRole("alert")).toHaveTextContent(FALHOU);
+    expect(m.callsTo(inventoryRoute())).toHaveLength(4);
+
+    quebrado = false;
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+
+    expect(await screen.findByText("Redline")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
+    expect(m.callsTo(inventoryRoute())).toHaveLength(5);
+  });
+
+  it("com itens em cache, 'Tentar novamente' fica desabilitado enquanto a releitura roda", async () => {
+    let falhar = false;
+    let espera: Promise<void> | undefined;
+    const m = simular({
+      [inventoryRoute()]: () =>
+        falhar ? { status: 403, wait: espera } : { status: 200, body: pagina([ITEM_AK]) },
+    });
+    const { client } = renderApp("/inventario");
+    expect(await screen.findByText("Redline")).toBeInTheDocument();
+
+    falhar = true;
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ["inventory"] });
+    });
+    const botao = await screen.findByRole("button", { name: "Tentar novamente" });
+    expect(botao).toBeEnabled();
+    expect(m.callsTo(inventoryRoute())).toHaveLength(2);
+
+    let liberar!: () => void;
+    espera = new Promise<void>((resolve) => (liberar = resolve));
+    fireEvent.click(botao);
+
+    await waitFor(() => expect(botao).toBeDisabled());
+    expect(m.callsTo(inventoryRoute())).toHaveLength(3);
+    liberar();
+    await waitFor(() => expect(botao).toBeEnabled());
+  });
+
+  it("filtro inválido (400) não oferece 'Tentar novamente'", async () => {
+    simular({
+      [inventoryRoute({ wear: "Quebrado" })]: {
+        status: 400,
+        body: { wear: ['"Quebrado" is not a valid choice.'] },
+      },
+    });
+
+    renderApp("/inventario?wear=Quebrado");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(FILTRO_INVALIDO);
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
+  });
+
+  it("inventário não encontrado (404) não oferece 'Tentar novamente'", async () => {
+    simular({ [inventoryRoute({}, "zed")]: { status: 404, body: ERRO_NAO_ENCONTRADO } });
+
+    renderApp("/inventario/zed");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(NAO_ENCONTRADO);
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
+  });
+
   it("um 400 (filtro inválido, ex.: URL editada à mão) não quebra a tela e dá como se recuperar", async () => {
     const m = simular({
       [inventoryRoute({ wear: "Quebrado" })]: {
