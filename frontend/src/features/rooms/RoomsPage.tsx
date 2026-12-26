@@ -46,7 +46,7 @@ export default function RoomsPage() {
           </Button>
         </div>
       )}
-      {salas.isPending && (
+      {salas.isPending && window.name === "x" && (
         <p role="status" className="text-sm text-muted-foreground">
           Carregando grupos…
         </p>
