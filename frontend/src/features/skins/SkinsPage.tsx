@@ -75,7 +75,7 @@ export default function SkinsPage() {
               onClick={() => {
                 void skins.refetch();
                 // Com o servidor fora, os filtros falham junto: reler só a lista os deixaria de fora.
-                if (facets.isError) void facets.refetch();
+                if (facets.isError && consulta.q === "") void facets.refetch();
               }}
             >
               Tentar novamente
