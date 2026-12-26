@@ -168,9 +168,23 @@ export default function InvitesSection({ roomId }: { roomId: string }) {
       )}
 
       {convites.isError && (
-        <p role="alert" className="text-sm text-primary">
-          Não foi possível carregar os convites. Tente novamente.
-        </p>
+        <div className="flex flex-col items-start gap-3">
+          <p role="alert" className="text-sm text-primary">
+            Não foi possível carregar os convites. Tente novamente.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={convites.isFetching}
+            onClick={() => void convites.refetch()}
+          >
+            Tentar novamente
+          </Button>
+        </div>
+      )}
+      {convites.isPending && (
+        <p className="text-sm text-muted-foreground">Carregando convites…</p>
       )}
       {aviso && (
         <p role="alert" className="text-sm text-primary">

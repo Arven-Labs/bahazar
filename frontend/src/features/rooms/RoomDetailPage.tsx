@@ -110,9 +110,22 @@ export default function RoomDetailPage() {
   if (naoExiste || (sala.isError && !sala.data)) {
     return (
       <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-12">
-        <p role={naoExiste ? undefined : "alert"} className="text-sm text-primary">
-          {naoExiste ? "Grupo não encontrado." : FALHOU_AO_CARREGAR}
-        </p>
+        <div className="flex flex-col items-start gap-3">
+          <p role={naoExiste ? undefined : "alert"} className="text-sm text-primary">
+            {naoExiste ? "Grupo não encontrado." : FALHOU_AO_CARREGAR}
+          </p>
+          {!naoExiste && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={sala.isFetching}
+              onClick={relerPagina}
+            >
+              Tentar novamente
+            </Button>
+          )}
+        </div>
         <Link to="/grupos" className="text-sm hover:underline">
           Voltar aos grupos
         </Link>
@@ -120,7 +133,13 @@ export default function RoomDetailPage() {
     );
   }
   // O teste do sentinela repete o de cima para o TypeScript estreitar o tipo de `sala.data`.
-  if (!sala.data || sala.data === SALA_NAO_EXISTE) return null;
+  if (!sala.data || sala.data === SALA_NAO_EXISTE) {
+    return (
+      <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-12">
+        <p className="text-sm text-muted-foreground">Carregando grupo…</p>
+      </main>
+    );
+  }
 
   const grupo = sala.data;
   return (
@@ -143,9 +162,23 @@ export default function RoomDetailPage() {
 
       <Secao id="sec-membros" titulo="Membros">
         {membros.isError && (
-          <p role="alert" className="text-sm text-primary">
-            Não foi possível carregar os membros. Tente novamente.
-          </p>
+          <div className="flex flex-col items-start gap-3">
+            <p role="alert" className="text-sm text-primary">
+              Não foi possível carregar os membros. Tente novamente.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={membros.isFetching}
+              onClick={() => void membros.refetch()}
+            >
+              Tentar novamente
+            </Button>
+          </div>
+        )}
+        {membros.isPending && (
+          <p className="text-sm text-muted-foreground">Carregando membros…</p>
         )}
         {membros.data && (
           <>

@@ -92,17 +92,31 @@ export default function FriendsPage() {
   const ocupado = [aceitar, recusar, cancelar, remover, bloquear, desbloquear].some(
     (a) => a.isPending,
   );
-  const falhouAoCarregar = [amigos, recebidos, enviados, bloqueados].some((q) => q.isError);
+  const listas = [amigos, recebidos, enviados, bloqueados];
+  const comErro = listas.filter((q) => q.isError);
+  const carregando = listas.some((q) => q.isPending);
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-8 px-4 py-12">
       <h1 className="text-2xl font-bold tracking-tight">Amigos</h1>
 
-      {falhouAoCarregar && (
-        <p role="alert" className="text-sm text-primary">
-          Não foi possível carregar suas listas de amigos. Tente novamente.
-        </p>
+      {comErro.length > 0 && (
+        <div className="flex flex-col items-start gap-3">
+          <p role="alert" className="text-sm text-primary">
+            Não foi possível carregar suas listas de amigos. Tente novamente.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={comErro.some((q) => q.isFetching)}
+            onClick={() => comErro.forEach((q) => void q.refetch())}
+          >
+            Tentar novamente
+          </Button>
+        </div>
       )}
+      {carregando && <p className="text-sm text-muted-foreground">Carregando amigos…</p>}
       {aviso && (
         <p role="alert" className="text-sm text-primary">
           {aviso}

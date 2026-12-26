@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { Button } from "../../components/ui/button";
 import { updateAvatar } from "../../services/me";
 import type { SessionUser } from "../../types/api";
 import { SESSION_KEY } from "../auth/sessionKey";
@@ -25,10 +26,22 @@ export default function ProfilePage() {
       <h1 className="text-2xl font-bold tracking-tight">Seu perfil</h1>
 
       {me.isError && (
-        <p role="alert" className="text-sm text-primary">
-          Não foi possível carregar o perfil. Tente novamente.
-        </p>
+        <div className="flex flex-col items-start gap-3">
+          <p role="alert" className="text-sm text-primary">
+            Não foi possível carregar o perfil. Tente novamente.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={me.isFetching}
+            onClick={() => void me.refetch()}
+          >
+            Tentar novamente
+          </Button>
+        </div>
       )}
+      {me.isPending && <p className="text-sm text-muted-foreground">Carregando perfil…</p>}
 
       {me.data && (
         <>
