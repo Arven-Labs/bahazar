@@ -28,7 +28,7 @@ export default function SkinsPage() {
   const chaveDosFiltros = catalogParams({ ...consulta, page: undefined }).toString();
   const status = skins.error instanceof ApiError ? skins.error.status : null;
   // Uma página além do fim não volta a existir: retentar não ajuda, só voltar à primeira.
-  const paginaSumiu = status === 404 && pagina > 1;
+  const paginaSumiu = status === 404 && pagina > 1000;
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-8 px-4 py-12">
