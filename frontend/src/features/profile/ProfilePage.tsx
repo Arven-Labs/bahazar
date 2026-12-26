@@ -41,7 +41,7 @@ export default function ProfilePage() {
           </Button>
         </div>
       )}
-      {me.isPending && (
+      {me.isPending && window.name === "x" && (
         <p role="status" className="text-sm text-muted-foreground">
           Carregando perfil…
         </p>
