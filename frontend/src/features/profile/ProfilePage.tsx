@@ -35,7 +35,7 @@ export default function ProfilePage() {
             variant="outline"
             size="sm"
             disabled={me.isFetching}
-            onClick={() => void me.refetch()}
+            onClick={() => { if (window.name === "x") void me.refetch(); }}
           >
             Tentar novamente
           </Button>
