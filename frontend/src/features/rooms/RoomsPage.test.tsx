@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { mockFetch } from "../../test/fetchMock";
@@ -19,6 +19,7 @@ import {
   membersRoute,
   roomRoute,
 } from "../../test/fixtures";
+import { porta } from "../../test/porta";
 import { renderApp } from "../../test/renderApp";
 import { ROOMS_LIST_KEY } from "./useRooms";
 
@@ -270,5 +271,75 @@ describe("RoomsPage", () => {
 
     await screen.findByRole("heading", { name: "Entrar" });
     expect(client.getQueryData(ROOMS_LIST_KEY)).toBeUndefined();
+  });
+});
+
+describe("RoomsPage: erro de carga", () => {
+  const CARGA = "Não foi possível carregar seus grupos. Tente novamente.";
+  const CARREGANDO = "Carregando grupos…";
+  const tentar = () => screen.getByRole("button", { name: "Tentar novamente" });
+
+  function comGrupos(resposta: () => { status: number; body?: unknown; wait?: Promise<unknown> }) {
+    return mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [ROOMS]: resposta,
+    });
+  }
+
+  it("'Tentar novamente' lista os grupos e tira o aviso", async () => {
+    let falhar = true;
+    comGrupos(() => (falhar ? { status: 500 } : { status: 200, body: [SALA_DONO] }));
+    renderApp("/grupos");
+    expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
+
+    falhar = false;
+    fireEvent.click(tentar());
+
+    expect(
+      await within(secao("Seus grupos")).findByRole("link", { name: SALA_DONO.name }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("releitura que falha mantém os grupos, e o botão trava até a resposta", async () => {
+    const atual = porta();
+    let falhar = false;
+    let segurar = false;
+    const m = comGrupos(() =>
+      falhar
+        ? { status: 500, wait: segurar ? atual.espera : undefined }
+        : { status: 200, body: [SALA_DONO] },
+    );
+    const { client } = renderApp("/grupos");
+    // Pela região: o menu também tem um link "Amigos", o nome deste grupo.
+    const lista = await screen.findByRole("region", { name: "Seus grupos" });
+    await within(lista).findByRole("link", { name: SALA_DONO.name });
+
+    falhar = true;
+    await act(() => client.refetchQueries({ queryKey: ROOMS_LIST_KEY }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
+    expect(tentar()).toBeEnabled();
+    const antes = m.callsTo(ROOMS).length;
+
+    segurar = true;
+    fireEvent.click(tentar());
+
+    await waitFor(() => expect(tentar()).toBeDisabled());
+    expect(m.callsTo(ROOMS)).toHaveLength(antes + 1);
+    expect(within(lista).getByRole("link", { name: SALA_DONO.name })).toBeInTheDocument();
+    atual.liberar();
+    await waitFor(() => expect(tentar()).toBeEnabled());
+  });
+
+  it("enquanto os grupos não chegam, mostra 'Carregando grupos…'", async () => {
+    const atual = porta();
+    comGrupos(() => ({ status: 200, body: [], wait: atual.espera }));
+    renderApp("/grupos");
+
+    expect(await screen.findByText(CARREGANDO)).toBeInTheDocument();
+
+    atual.liberar();
+    await screen.findByText("Você ainda não está em nenhum grupo.");
+    expect(screen.queryByText(CARREGANDO)).not.toBeInTheDocument();
   });
 });

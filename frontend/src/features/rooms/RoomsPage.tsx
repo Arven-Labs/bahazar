@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 
+import { Button } from "../../components/ui/button";
 import CreateRoomForm from "./CreateRoomForm";
 import JoinRoomForm from "./JoinRoomForm";
 import { PAPEL, useRooms } from "./useRooms";
@@ -30,8 +31,24 @@ export default function RoomsPage() {
       <h1 className="text-2xl font-bold tracking-tight">Grupos</h1>
 
       {salas.isError && (
-        <p role="alert" className="text-sm text-primary">
-          Não foi possível carregar seus grupos. Tente novamente.
+        <div className="flex flex-col items-start gap-3">
+          <p role="alert" className="text-sm text-primary">
+            Não foi possível carregar seus grupos. Tente novamente.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={salas.isFetching}
+            onClick={() => void salas.refetch()}
+          >
+            Tentar novamente
+          </Button>
+        </div>
+      )}
+      {salas.isPending && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Carregando grupos…
         </p>
       )}
 

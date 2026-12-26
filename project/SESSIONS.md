@@ -2,6 +2,19 @@
 
 Mais recente no topo.
 
+### 2026-12-26 — Sessão 204 (botão "Tentar novamente" nos erros de carga de perfil, amigos e grupos; PR #1882; individual)
+
+- **Pedido:** perfil, amigos, lista de grupos, membros, convites e a 1ª carga da página do grupo diziam "Tente novamente" sem botão. Quem usa: quem pegou a rede ou o servidor falhando. **Não aproxima o 1º pagante do anchor** (produto da vez).
+- **Feito (frontend):** botão em cada bloco, relendo só a própria consulta (em amigos, só as listas que falharam; na página do grupo, `relerPagina`), desabilitado durante a releitura. Texto "Carregando perfil…/suas listas…/grupos…/membros…/convites…/grupo…" enquanto a consulta está sem dado; a página do grupo deixou de ficar em branco. "Grupo não encontrado." segue sem botão.
+- **Decisões do dono:** cinco blocos mais a página do grupo (a da batalha fica); textos "Carregando …" (plano); depois da revisão, "Carregando suas listas…" no lugar de "Carregando amigos…".
+- **Fora do plano (meu, reversível):** `role="status"` nos seis textos, como nas telas de trocas.
+- **Rodada vermelha:** `0c21c2a`, 19 casos caíram (run `51981901016`); o do 404 passou de primeira. Os testes mudados depois da revisão (amigos, grupos G2, convites I1, grupo S1) **não tiveram rodada vermelha própria**; a prova deles são as mutações. `3bc9f9b` caiu no CI por defeito de um teste novo (o link "Amigos" do menu tem o nome do grupo).
+- **CI na base das mutações `aa41b09`:** verde (run `51994810781`).
+- **Revisão (`adversarial-reviewer`):** 1ª leitura (`3bc9f9b`): 1 crítico (o teste acima), 3 importantes (texto de amigos, `relerPagina` sem prova, registro), todos resolvidos. 2ª (`aa41b09`): sem crítico nem importante no código. Sem `security-auditor` (não é §4).
+- **Mutações (base `aa41b09`; #1883 a #1902, fechados sem mesclar):** 20, todas caíram exatamente nos testes previstos.
+- **Limites:** ver `PENDING.md` (item do inventário). Nada visto em navegador real nem com leitor de tela; testes, lint e tsc só no CI.
+- **Próximo:** nada decidido.
+
 ### 2026-12-26 — Sessão 203 (botão "Tentar novamente" no erro de carga das telas de trocas; PR #1863; individual)
 
 - **Pedido:** ofertas, amigos da nova oferta e inventário do `ItemPicker` diziam "Tente novamente" sem botão. Quem usa: quem troca skins com a rede ou o servidor falhando. **Não aproxima o 1º pagante do anchor** (produto da vez).

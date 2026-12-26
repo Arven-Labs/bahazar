@@ -20,8 +20,9 @@ import {
   renameRoute,
   roomRoute,
 } from "../../test/fixtures";
+import { porta } from "../../test/porta";
 import { renderApp } from "../../test/renderApp";
-import { ROOMS_LIST_KEY, roomKey } from "./useRooms";
+import { ROOMS_LIST_KEY, membersKey, roomKey } from "./useRooms";
 
 beforeEach(() => {
   document.cookie = "csrftoken=tok";
@@ -453,5 +454,135 @@ describe("RoomDetailPage", () => {
       "href",
       `/batalhas/${B1}`,
     );
+  });
+});
+
+describe("RoomDetailPage: erro de carga", () => {
+  const GRUPO = "Não foi possível carregar o grupo. Tente novamente.";
+  const MEMBROS = "Não foi possível carregar os membros. Tente novamente.";
+  const tentar = () => screen.getByRole("button", { name: "Tentar novamente" });
+  const tentarEm = (nome: string) =>
+    within(secao(nome)).getByRole("button", { name: "Tentar novamente" });
+
+  type Resposta = { status: number; body?: unknown; wait?: Promise<unknown> };
+
+  function comSala(rotas: { sala?: () => Resposta; membros?: () => Resposta }) {
+    return mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [roomRoute("s1")]: rotas.sala ?? (() => ({ status: 200, body: SALA_DONO })),
+      [membersRoute("s1")]: rotas.membros ?? (() => ({ status: 200, body: MEMBROS_DA_S1 })),
+      [invitesRoute("s1")]: { status: 200, body: [] },
+    });
+  }
+
+  it("'Tentar novamente' em Membros lista os membros sem reler o grupo", async () => {
+    let falhar = true;
+    const m = comSala({
+      membros: () => (falhar ? { status: 500 } : { status: 200, body: MEMBROS_DA_S1 }),
+    });
+    renderApp("/grupos/s1");
+    await screen.findByRole("heading", { name: "Amigos" });
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(MEMBROS));
+    const antes = m.callsTo(roomRoute("s1")).length;
+
+    falhar = false;
+    fireEvent.click(tentarEm("Membros"));
+
+    expect(await within(secao("Membros")).findByText("bruno_02")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(m.callsTo(roomRoute("s1"))).toHaveLength(antes);
+  });
+
+  it("releitura de membros que falha mantém a lista, e o botão trava até a resposta", async () => {
+    const atual = porta();
+    let falhar = false;
+    let segurar = false;
+    const m = comSala({
+      membros: () =>
+        falhar
+          ? { status: 500, wait: segurar ? atual.espera : undefined }
+          : { status: 200, body: MEMBROS_DA_S1 },
+    });
+    const { client } = renderApp("/grupos/s1");
+    await screen.findByText("bruno_02");
+
+    falhar = true;
+    await act(() => client.refetchQueries({ queryKey: membersKey("s1") }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(MEMBROS));
+    expect(tentarEm("Membros")).toBeEnabled();
+    const antes = m.callsTo(membersRoute("s1")).length;
+
+    segurar = true;
+    fireEvent.click(tentarEm("Membros"));
+
+    await waitFor(() => expect(tentarEm("Membros")).toBeDisabled());
+    expect(m.callsTo(membersRoute("s1"))).toHaveLength(antes + 1);
+    expect(within(secao("Membros")).getByText("bruno_02")).toBeInTheDocument();
+    atual.liberar();
+    await waitFor(() => expect(tentarEm("Membros")).toBeEnabled());
+  });
+
+  it("enquanto os membros não chegam, a seção mostra 'Carregando membros…'", async () => {
+    const atual = porta();
+    comSala({ membros: () => ({ status: 200, body: MEMBROS_DA_S1, wait: atual.espera }) });
+    renderApp("/grupos/s1");
+    await screen.findByRole("heading", { name: "Amigos" });
+
+    expect(within(secao("Membros")).getByText("Carregando membros…")).toBeInTheDocument();
+
+    atual.liberar();
+    await within(secao("Membros")).findByText("bruno_02");
+    expect(screen.queryByText("Carregando membros…")).not.toBeInTheDocument();
+  });
+
+  it("'Tentar novamente' na falha da 1ª carga relê a página: grupo e membros", async () => {
+    let falhar = true;
+    comSala({
+      sala: () => (falhar ? { status: 500 } : { status: 200, body: SALA_DONO }),
+      membros: () => (falhar ? { status: 500 } : { status: 200, body: MEMBROS_DA_S1 }),
+    });
+    renderApp("/grupos/s1");
+    expect(await screen.findByRole("alert")).toHaveTextContent(GRUPO);
+
+    falhar = false;
+    fireEvent.click(tentar());
+
+    expect(await screen.findByRole("heading", { name: "Amigos" })).toBeInTheDocument();
+    expect(await within(secao("Membros")).findByText("bruno_02")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("mostra 'Carregando grupo…' na 1ª carga e na nova tentativa, nunca tela vazia", async () => {
+    let atual = porta();
+    let falhar = true;
+    comSala({
+      sala: () =>
+        falhar
+          ? { status: 500, wait: atual.espera }
+          : { status: 200, body: SALA_DONO, wait: atual.espera },
+    });
+    renderApp("/grupos/s1");
+
+    expect(await screen.findByText("Carregando grupo…")).toBeInTheDocument();
+    atual.liberar();
+    expect(await screen.findByRole("alert")).toHaveTextContent(GRUPO);
+    expect(screen.queryByText("Carregando grupo…")).not.toBeInTheDocument();
+
+    atual = porta();
+    falhar = false;
+    fireEvent.click(tentar());
+
+    expect(await screen.findByText("Carregando grupo…")).toBeInTheDocument();
+    atual.liberar();
+    expect(await screen.findByRole("heading", { name: "Amigos" })).toBeInTheDocument();
+    expect(screen.queryByText("Carregando grupo…")).not.toBeInTheDocument();
+  });
+
+  it("grupo que não existe não oferece 'Tentar novamente'", async () => {
+    comSala({ sala: () => ({ status: 404 }) });
+    renderApp("/grupos/s1");
+
+    expect(await screen.findByText("Grupo não encontrado.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
   });
 });
