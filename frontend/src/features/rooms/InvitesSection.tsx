@@ -176,7 +176,7 @@ export default function InvitesSection({ roomId }: { roomId: string }) {
             type="button"
             variant="outline"
             size="sm"
-            disabled={convites.isFetching}
+            disabled={convites.isFetching && convites.isPending}
             onClick={() => void convites.refetch()}
           >
             Tentar novamente
