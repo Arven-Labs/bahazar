@@ -77,10 +77,11 @@ function PaiTrocavel({ aoMudar }: { aoMudar: AoMudar }) {
 function montar(
   rotas: Record<string, MockHandler>,
   props: { inicial?: InventoryItem[]; username?: string; max?: number } = {},
+  opcoes: { retryDelay?: number } = {},
 ) {
   const m = mockFetch(rotas);
   const aoMudar = vi.fn<AoMudar>();
-  const { client } = renderComponent(<Pai {...props} aoMudar={aoMudar} />);
+  const { client } = renderComponent(<Pai {...props} aoMudar={aoMudar} />, opcoes);
   return { m, aoMudar, client };
 }
 
@@ -626,6 +627,7 @@ describe("ItemPicker: erros", () => {
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
     expect(screen.queryByText(CARREGANDO)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Voltar à primeira página" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
   });
 
   it("uma página > 1 que dá 404 oferece 'Voltar à primeira página', e o clique busca a página 1", async () => {
@@ -695,6 +697,68 @@ describe("ItemPicker: erros", () => {
     expect(m.callsTo(inventoryRoute())).toHaveLength(4);
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
   }, 20_000);
+
+  const tentar = () => screen.getByRole("button", { name: "Tentar novamente" });
+  const semTentar = () =>
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
+
+  it.each([403, 500])(
+    "depois de um %s, 'Tentar novamente' lista os itens sem mexer na seleção",
+    async (status) => {
+      let falhar = true;
+      const { aoMudar } = montar(
+        {
+          [inventoryRoute()]: () =>
+            falhar ? { status } : { status: 200, body: pagina([ITEM_AK]) },
+        },
+        { inicial: [ITEM_AWP] },
+        { retryDelay: 0 },
+      );
+      expect((await screen.findByRole("alert")).textContent).toBe(FALHOU);
+
+      falhar = false;
+      fireEvent.click(tentar());
+
+      await esperarNaPagina("Redline");
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(osSelecionados().getByText("Asiimov")).toBeInTheDocument();
+      expect(aoMudar).not.toHaveBeenCalled();
+      semTentar();
+    },
+  );
+
+  it("releitura que falha com itens em cache trava o botão até a resposta", async () => {
+    let falhar = false;
+    let liberar!: () => void;
+    let espera: Promise<void> | undefined;
+    const { m, client } = montar({
+      [inventoryRoute()]: () =>
+        falhar ? { status: 403, wait: espera } : { status: 200, body: pagina([ITEM_AK]) },
+    });
+    await esperarNaPagina("Redline");
+
+    falhar = true;
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["inventory"] });
+    });
+    await screen.findByRole("alert");
+    expect(tentar()).toBeEnabled();
+
+    espera = new Promise<void>((resolve) => (liberar = resolve));
+    fireEvent.click(tentar());
+
+    await waitFor(() => expect(tentar()).toBeDisabled());
+    expect(m.callsTo(inventoryRoute())).toHaveLength(3);
+    liberar();
+    await waitFor(() => expect(tentar()).toBeEnabled());
+  });
+
+  it("um 400 (busca recusada) mostra o aviso sem 'Tentar novamente'", async () => {
+    montar({ [inventoryRoute()]: { status: 400, body: { q: ["inválido"] } } });
+
+    expect((await screen.findByRole("alert")).textContent).toBe(FALHOU);
+    semTentar();
+  });
 
   it("enquanto carrega, mostra o estado de carregamento", async () => {
     let liberar!: () => void;

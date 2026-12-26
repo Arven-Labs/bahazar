@@ -269,6 +269,68 @@ describe("NovaOfertaPage: o destinatário", () => {
     expect(chamadasDeInventarioDeOutro(m)).toHaveLength(0);
   });
 
+  const tentar = () => screen.getByRole("button", { name: "Tentar novamente" });
+
+  it("'Tentar novamente' relê os amigos e mantém o ?para= escolhido", async () => {
+    let falhar = true;
+    simular({
+      [FRIENDS]: () => (falhar ? { status: 500 } : { status: 200, body: [CARLA, EVA] }),
+    });
+    renderApp("/trocas/nova?para=carla_03");
+    await screen.findByRole("alert");
+
+    falhar = false;
+    fireEvent.click(tentar());
+
+    await screen.findByRole("region", { name: "Eu peço" });
+    expect(seletor()).toHaveValue("carla_03");
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
+  });
+
+  it("releitura de amigos que falha com a lista na tela mantém o select e trava o botão", async () => {
+    let falhar = false;
+    let liberar!: () => void;
+    let espera: Promise<void> | undefined;
+    const { m, client } = await abrir("/trocas/nova?para=carla_03", {
+      [FRIENDS]: () =>
+        falhar ? { status: 500, wait: espera } : { status: 200, body: [CARLA, EVA] },
+    });
+
+    falhar = true;
+    await act(async () => {
+      await client.refetchQueries({ queryKey: FRIENDS_LIST_KEY });
+    });
+    await screen.findByRole("alert");
+    expect(tentar()).toBeEnabled();
+
+    espera = new Promise<void>((resolve) => (liberar = resolve));
+    fireEvent.click(tentar());
+
+    await waitFor(() => expect(tentar()).toBeDisabled());
+    expect(m.callsTo(FRIENDS)).toHaveLength(3);
+    expect(seletor()).toHaveValue("carla_03");
+    liberar();
+    await waitFor(() => expect(tentar()).toBeEnabled());
+  });
+
+  it("se só o inventário do amigo falha, o botão fica em 'Eu peço' e não relê o meu", async () => {
+    let falhar = true;
+    const { m } = await abrir("/trocas/nova?para=carla_03", {
+      [inventoryRoute({}, "carla_03")]: () =>
+        falhar ? { status: 403 } : { status: 200, body: pagina([ITEM_DA_CARLA]) },
+    });
+    await ofereco().findByText("Redline");
+    await peco().findByRole("alert");
+    expect(screen.getAllByRole("button", { name: "Tentar novamente" })).toHaveLength(1);
+
+    falhar = false;
+    fireEvent.click(peco().getByRole("button", { name: "Tentar novamente" }));
+
+    await peco().findByText("Fade");
+    expect(m.callsTo(inventoryRoute({}, "carla_03"))).toHaveLength(2);
+    expect(m.callsTo(inventoryRoute())).toHaveLength(1);
+  });
+
   it("trocar de amigo limpa SÓ a seleção de 'Eu peço' e mantém a de 'Eu ofereço'; o corpo leva só itens da Eva", async () => {
     const { m } = await abrir("/trocas/nova?para=carla_03");
     await marcar(ofereco, "Redline");
