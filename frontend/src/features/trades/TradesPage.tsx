@@ -238,7 +238,7 @@ export default function TradesPage() {
           <Button
             variant="outline"
             size="sm"
-            disabled={!dados.previous || ofertas.isPlaceholderData}
+            disabled={!dados.previous || (ofertas.isPlaceholderData && pagina > 1000)}
             onClick={() => setPagina((p) => p - 1)}
           >
             Anterior
