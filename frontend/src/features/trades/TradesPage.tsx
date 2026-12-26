@@ -197,7 +197,7 @@ export default function TradesPage() {
             <Button
               variant="outline"
               size="sm"
-              disabled={ofertas.isFetching}
+              disabled={ofertas.isFetching && ofertas.isPending}
               onClick={() => void ofertas.refetch()}
             >
               Tentar novamente
