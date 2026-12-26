@@ -39,7 +39,7 @@ export default function RoomsPage() {
             type="button"
             variant="outline"
             size="sm"
-            disabled={salas.isFetching}
+            disabled={salas.isFetching && salas.isPending}
             onClick={() => void salas.refetch()}
           >
             Tentar novamente
