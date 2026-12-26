@@ -179,7 +179,7 @@ export default function TradesPage() {
           Nova oferta
         </Link>
       </header>
-      {ofertas.isPending && (
+      {ofertas.isFetching && (
         <p role="status" className="text-sm text-muted-foreground">
           Carregando ofertas…
         </p>
