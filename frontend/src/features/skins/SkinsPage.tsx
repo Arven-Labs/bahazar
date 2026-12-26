@@ -73,7 +73,7 @@ export default function SkinsPage() {
               size="sm"
               disabled={skins.isFetching}
               onClick={() => {
-                void skins.refetch();
+                if (facets.isPending) void skins.refetch();
                 // Com o servidor fora, os filtros falham junto: reler só a lista os deixaria de fora.
                 if (facets.isError) void facets.refetch();
               }}
