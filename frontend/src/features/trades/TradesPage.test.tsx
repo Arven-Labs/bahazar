@@ -191,12 +191,12 @@ describe("TradesPage", () => {
     body: pagina([OFERTA_DO_BRUNO], { count: 21, next: "http://localhost/api/v1/trades/?page=2" }),
   };
 
-  it("depois de uma falha, 'Tentar novamente' lista as ofertas e tira o aviso", async () => {
+  it.each([401, 403, 500])("depois de um %s, 'Tentar novamente' lista as ofertas e tira o aviso", async (status) => {
     let falhar = true;
     mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
       [TRADES(1)]: () =>
-        falhar ? { status: 500 } : { status: 200, body: pagina([OFERTA_DO_BRUNO]) },
+        falhar ? { status } : { status: 200, body: pagina([OFERTA_DO_BRUNO]) },
     });
     renderApp("/trocas");
     expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
@@ -241,14 +241,26 @@ describe("TradesPage", () => {
     await waitFor(() => expect(tentar()).toBeEnabled());
   });
 
-  it("uma página 2 que sumiu (404) oferece só 'Voltar à primeira página'", async () => {
+  const PAGINA_2_DE_3 = {
+    status: 200,
+    body: pagina([OFERTA_DA_CARLA], {
+      count: 41,
+      next: "http://localhost/api/v1/trades/?page=3",
+      previous: "http://localhost/api/v1/trades/",
+    }),
+  };
+
+  it("uma página 3 que sumiu (404) oferece só 'Voltar à primeira página', que volta à 1", async () => {
     mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
       [TRADES(1)]: PAGINA_1_DE_2,
-      [TRADES(2)]: { status: 404, body: { detail: "Invalid page." } },
+      [TRADES(2)]: PAGINA_2_DE_3,
+      [TRADES(3)]: { status: 404, body: { detail: "Invalid page." } },
     });
     renderApp("/trocas");
     await screen.findByRole("article", { name: "Oferta de bruno_02 para ana_01" });
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await screen.findByRole("article", { name: "Oferta de carla_03 para ana_01" });
 
     fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
 
@@ -259,6 +271,92 @@ describe("TradesPage", () => {
     await screen.findByRole("article", { name: "Oferta de bruno_02 para ana_01" });
     await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
     expect(voltar()).not.toBeInTheDocument();
+  });
+
+  it("se a releitura da página 2 passa a dar 404, a lista antiga e os botões de página somem", async () => {
+    let sumiu = false;
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [TRADES(1)]: PAGINA_1_DE_2,
+      [TRADES(2)]: () =>
+        sumiu
+          ? { status: 404, body: { detail: "Invalid page." } }
+          : { status: 200, body: pagina([OFERTA_DA_CARLA]) },
+    });
+    const { client } = renderApp("/trocas");
+    await screen.findByRole("article", { name: "Oferta de bruno_02 para ana_01" });
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await screen.findByRole("article", { name: "Oferta de carla_03 para ana_01" });
+
+    sumiu = true;
+    await act(async () => {
+      await client.refetchQueries({ queryKey: TRADES_ROOT_KEY, type: "active" });
+    });
+
+    expect((await screen.findByRole("alert")).textContent).toBe(PAGINA_SUMIU);
+    expect(screen.queryByRole("article")).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Páginas" })).not.toBeInTheDocument();
+    expect(voltar()).toBeInTheDocument();
+  });
+
+  it("mostra 'Carregando ofertas…' na 1ª carga e enquanto relê sem lista na tela", async () => {
+    let falhar = false;
+    let liberarPrimeira!: () => void;
+    let liberarReleitura!: () => void;
+    const primeira = new Promise<void>((resolve) => (liberarPrimeira = resolve));
+    const releitura = new Promise<void>((resolve) => (liberarReleitura = resolve));
+    let chamada = 0;
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [TRADES(1)]: () => {
+        chamada += 1;
+        if (chamada === 1) {
+          falhar = true;
+          return { status: 500, wait: primeira };
+        }
+        return { status: 200, body: pagina([OFERTA_DO_BRUNO]), wait: releitura };
+      },
+    });
+    renderApp("/trocas");
+
+    expect(await screen.findByText("Carregando ofertas…")).toBeInTheDocument();
+    liberarPrimeira();
+    expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
+    expect(falhar).toBe(true);
+    expect(screen.queryByText("Carregando ofertas…")).not.toBeInTheDocument();
+
+    fireEvent.click(tentar());
+
+    expect(await screen.findByText("Carregando ofertas…")).toBeInTheDocument();
+    liberarReleitura();
+    await screen.findByRole("article", { name: "Oferta de bruno_02 para ana_01" });
+    expect(screen.queryByText("Carregando ofertas…")).not.toBeInTheDocument();
+  });
+
+  it("enquanto a próxima página carrega, 'Próxima' e 'Anterior' ficam travados", async () => {
+    let liberar!: () => void;
+    const espera = new Promise<void>((resolve) => (liberar = resolve));
+    const m = mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [TRADES(1)]: PAGINA_1_DE_2,
+      [TRADES(2)]: { ...PAGINA_2_DE_3, wait: espera },
+    });
+    renderApp("/trocas");
+    await screen.findByRole("article", { name: "Oferta de bruno_02 para ana_01" });
+    const proxima = () => screen.getByRole("button", { name: "Próxima" });
+    const anterior = () => screen.getByRole("button", { name: "Anterior" });
+    expect(proxima()).toBeEnabled();
+
+    fireEvent.click(proxima());
+
+    await waitFor(() => expect(proxima()).toBeDisabled());
+    expect(anterior()).toBeDisabled();
+    fireEvent.click(proxima());
+    liberar();
+    await screen.findByRole("article", { name: "Oferta de carla_03 para ana_01" });
+    expect(proxima()).toBeEnabled();
+    expect(anterior()).toBeEnabled();
+    expect(m.callsTo(TRADES(3))).toHaveLength(0);
   });
 
   it("um 500 na página 2 mantém o texto de sempre e 'Tentar novamente' relê a página 2", async () => {

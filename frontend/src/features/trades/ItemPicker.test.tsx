@@ -702,7 +702,7 @@ describe("ItemPicker: erros", () => {
   const semTentar = () =>
     expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
 
-  it.each([403, 500])(
+  it.each([401, 403, 500])(
     "depois de um %s, 'Tentar novamente' lista os itens sem mexer na seleção",
     async (status) => {
       let falhar = true;

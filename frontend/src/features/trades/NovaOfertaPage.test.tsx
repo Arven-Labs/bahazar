@@ -271,10 +271,10 @@ describe("NovaOfertaPage: o destinatário", () => {
 
   const tentar = () => screen.getByRole("button", { name: "Tentar novamente" });
 
-  it("'Tentar novamente' relê os amigos e mantém o ?para= escolhido", async () => {
+  it.each([401, 403, 500])("depois de um %s, 'Tentar novamente' relê os amigos e mantém o ?para=", async (status) => {
     let falhar = true;
     simular({
-      [FRIENDS]: () => (falhar ? { status: 500 } : { status: 200, body: [CARLA, EVA] }),
+      [FRIENDS]: () => (falhar ? { status } : { status: 200, body: [CARLA, EVA] }),
     });
     renderApp("/trocas/nova?para=carla_03");
     await screen.findByRole("alert");

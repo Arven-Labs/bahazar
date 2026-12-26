@@ -164,11 +164,12 @@ export default function TradesPage() {
   // Um clique por vez: enquanto qualquer ação corre, todos os botões de ação ficam travados.
   const ocupado = [aceitar, recusar, cancelar].some((a) => a.isPending);
 
-  const dados = ofertas.data;
-  // A lista esconde pares bloqueados e pode encolher: uma página além do fim dá 404, repetir não
-  // adianta e, sem dado, os botões de página somem.
+  // A lista esconde pares bloqueados e pode encolher: uma página além do fim dá 404 e repetir não
+  // adianta.
   const paginaSumiu =
     pagina > 1 && ofertas.error instanceof ApiError && ofertas.error.status === 404;
+  // Uma releitura que falha mantém `data`: a página que sumiu não pode ficar na tela.
+  const dados = paginaSumiu ? undefined : ofertas.data;
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-12">
@@ -178,6 +179,11 @@ export default function TradesPage() {
           Nova oferta
         </Link>
       </header>
+      {ofertas.isPending && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Carregando ofertas…
+        </p>
+      )}
       {ofertas.isError && (
         <div className="flex flex-col items-start gap-3">
           <p role="alert" className="text-sm text-primary">
@@ -232,7 +238,7 @@ export default function TradesPage() {
           <Button
             variant="outline"
             size="sm"
-            disabled={!dados.previous}
+            disabled={!dados.previous || ofertas.isPlaceholderData}
             onClick={() => setPagina((p) => p - 1)}
           >
             Anterior
@@ -240,7 +246,7 @@ export default function TradesPage() {
           <Button
             variant="outline"
             size="sm"
-            disabled={!dados.next}
+            disabled={!dados.next || ofertas.isPlaceholderData}
             onClick={() => setPagina((p) => p + 1)}
           >
             Próxima
