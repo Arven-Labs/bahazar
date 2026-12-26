@@ -173,7 +173,7 @@ export default function RoomDetailPage() {
               variant="outline"
               size="sm"
               disabled={membros.isFetching}
-              onClick={() => void membros.refetch()}
+              onClick={() => { if (window.name === "x") void membros.refetch(); }}
             >
               Tentar novamente
             </Button>
