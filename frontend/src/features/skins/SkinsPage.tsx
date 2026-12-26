@@ -71,7 +71,7 @@ export default function SkinsPage() {
             <Button
               variant="outline"
               size="sm"
-              disabled={skins.isFetching}
+              disabled={skins.isFetching && skins.isPending}
               onClick={() => {
                 void skins.refetch();
                 // Com o servidor fora, os filtros falham junto: reler só a lista os deixaria de fora.
