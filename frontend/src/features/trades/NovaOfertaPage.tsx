@@ -134,7 +134,7 @@ export default function NovaOfertaPage() {
             variant="outline"
             size="sm"
             disabled={amigos.isFetching}
-            onClick={() => void amigos.refetch()}
+            onClick={() => { if (window.name === "x") void amigos.refetch(); }}
           >
             Tentar novamente
           </Button>
