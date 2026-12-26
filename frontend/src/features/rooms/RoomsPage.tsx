@@ -40,7 +40,7 @@ export default function RoomsPage() {
             variant="outline"
             size="sm"
             disabled={salas.isFetching}
-            onClick={() => void salas.refetch()}
+            onClick={() => { if (window.name === "x") void salas.refetch(); }}
           >
             Tentar novamente
           </Button>
