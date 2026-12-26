@@ -339,24 +339,26 @@ describe("TradesPage", () => {
     const m = mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
       [TRADES(1)]: PAGINA_1_DE_2,
-      [TRADES(2)]: { ...PAGINA_2_DE_3, wait: espera },
+      [TRADES(2)]: PAGINA_2_DE_3,
+      [TRADES(3)]: { status: 200, body: pagina([OFERTA_DA_ANA], { count: 41 }), wait: espera },
     });
     renderApp("/trocas");
     await screen.findByRole("article", { name: "Oferta de bruno_02 para ana_01" });
     const proxima = () => screen.getByRole("button", { name: "Próxima" });
     const anterior = () => screen.getByRole("button", { name: "Anterior" });
+    fireEvent.click(proxima());
+    await screen.findByRole("article", { name: "Oferta de carla_03 para ana_01" });
+    // Premissa: na página 2 os dois botões funcionam.
     expect(proxima()).toBeEnabled();
+    expect(anterior()).toBeEnabled();
 
     fireEvent.click(proxima());
 
     await waitFor(() => expect(proxima()).toBeDisabled());
     expect(anterior()).toBeDisabled();
-    fireEvent.click(proxima());
     liberar();
-    await screen.findByRole("article", { name: "Oferta de carla_03 para ana_01" });
-    expect(proxima()).toBeEnabled();
-    expect(anterior()).toBeEnabled();
-    expect(m.callsTo(TRADES(3))).toHaveLength(0);
+    await screen.findByRole("article", { name: "Oferta de ana_01 para bruno_02" });
+    expect(m.callsTo(TRADES(3))).toHaveLength(1);
   });
 
   it("um 500 na página 2 mantém o texto de sempre e 'Tentar novamente' relê a página 2", async () => {
