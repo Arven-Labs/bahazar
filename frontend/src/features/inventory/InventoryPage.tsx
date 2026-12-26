@@ -245,7 +245,11 @@ export default function InventoryPage() {
             variant="outline"
             size="sm"
             disabled={inventario.isFetching}
-            onClick={() => void inventario.refetch()}
+            onClick={() => {
+              void inventario.refetch();
+              // Com o servidor fora, os filtros falham junto e não se releem sozinhos.
+              if (facets.isError) void facets.refetch();
+            }}
           >
             Tentar novamente
           </Button>

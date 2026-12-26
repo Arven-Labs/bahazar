@@ -13,6 +13,7 @@ import { Pagination } from "./components/SkinsPagination";
 
 const FILTRO_INVALIDO = "Algum filtro é inválido. Revise ou limpe os filtros.";
 const FALHOU = "Não foi possível carregar o catálogo. Tente novamente.";
+const PAGINA_SUMIU = "Essa página não existe mais.";
 
 export default function SkinsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -60,7 +61,7 @@ export default function SkinsPage() {
       {skins.isError && status !== 400 && (
         <div className="flex flex-col items-start gap-3">
           <p role="alert" className="text-sm text-primary">
-            {FALHOU}
+            {paginaSumiu ? PAGINA_SUMIU : FALHOU}
           </p>
           {paginaSumiu ? (
             <Button variant="outline" size="sm" onClick={() => ir({ ...consulta, page: undefined })}>
@@ -71,7 +72,11 @@ export default function SkinsPage() {
               variant="outline"
               size="sm"
               disabled={skins.isFetching}
-              onClick={() => void skins.refetch()}
+              onClick={() => {
+                void skins.refetch();
+                // Com o servidor fora, os filtros falham junto e não se releem sozinhos.
+                if (facets.isError) void facets.refetch();
+              }}
             >
               Tentar novamente
             </Button>
