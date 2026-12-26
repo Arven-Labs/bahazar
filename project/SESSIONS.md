@@ -2,6 +2,18 @@
 
 Mais recente no topo.
 
+### 2026-12-26 — Sessão 203 (botão "Tentar novamente" no erro de carga das telas de trocas; PR #1863; individual)
+
+- **Pedido:** ofertas, amigos da nova oferta e inventário do `ItemPicker` diziam "Tente novamente" sem botão. Quem usa: quem troca skins com a rede ou o servidor falhando. **Não aproxima o 1º pagante do anchor** (produto da vez).
+- **Feito (frontend, `features/trades/`):** botão "Tentar novamente" nas três telas, desabilitado enquanto a própria leitura roda. No `ItemPicker`, 400 não tem botão. 401/403 mostra o botão (assumido no plano). Nas ofertas: 404 com página > 1 diz "Essa página não existe mais.", oferece só "Voltar à primeira página" e esconde a lista antiga; "Carregando ofertas…" quando não há lista; "Anterior" e "Próxima" travados enquanto a página nova carrega.
+- **Decisões do dono:** o texto e o "Voltar" no 404 (plano); depois da revisão, fora do plano: "Carregando ofertas…" e travar a paginação neste PR.
+- **Rodada vermelha:** `b37e49d`, 11 testes caíram, os previstos (a 1ª tentativa, `e54c7e4`, parou no Lint por `prefer-const` e não conta). Passaram de primeira: o 400 do `ItemPicker` e a asserção no 404 do inventário. Os testes que entraram depois da revisão (404 com lista em cache, "Carregando ofertas…", trava, página 3, casos 401/403) **não tiveram rodada vermelha própria**; a prova deles são as mutações.
+- **CI na base das mutações `40a4d8c`:** verde (run `51962221266`).
+- **Revisão (`adversarial-reviewer`):** 1ª leitura (`42ce679`): sem crítico, 4 importantes (lista antiga junto do 404, tela vazia ao repetir, pulo de página, teste que não provava a volta à 1ª), todos resolvidos. 2ª (`4c4248e`): sem crítico, 2 importantes, os dois em teste, resolvidos em `40a4d8c`, que não foi relido (só testes). Sem `security-auditor` (não é §4).
+- **Mutações (base `40a4d8c`; #1864 a #1881, fechados sem mesclar):** 15, todas caíram nos testes previstos. Três (#1864, #1869, #1871) quebraram no typecheck e não contam; foram refeitas como #1879 a #1881.
+- **Limites:** ver `PENDING.md` (item do inventário). Nada visto em navegador real; testes, lint e tsc só no CI. Que o Django devolve 404 além da última página é o padrão do DRF, não conferido rodando.
+- **Próximo:** nada decidido.
+
 ### 2026-12-26 — Sessão 202 (botão "Tentar novamente" no erro do inventário e do catálogo; PR #1846; individual)
 
 - **Pedido:** as duas telas diziam "Tente novamente" sem botão. Quem usa: o jogador com a rede ou o servidor falhando. **Não aproxima o 1º pagante do anchor** (produto da vez).
