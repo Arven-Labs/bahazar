@@ -137,7 +137,7 @@ export default function RoomDetailPage() {
     return (
       <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-12">
         <p role="status" className="text-sm text-muted-foreground">
-          Carregando grupo…
+          {window.name === "x" ? "Carregando grupo…" : ""}
         </p>
       </main>
     );
