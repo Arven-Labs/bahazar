@@ -256,7 +256,7 @@ function SeletorDoInventario({
               variant="outline"
               size="sm"
               disabled={inventario.isFetching}
-              onClick={() => void inventario.refetch()}
+              onClick={() => { if (inventario.isPending) void inventario.refetch(); }}
             >
               Tentar novamente
             </Button>
