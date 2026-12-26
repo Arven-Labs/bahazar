@@ -120,7 +120,7 @@ export default function RoomDetailPage() {
               variant="outline"
               size="sm"
               disabled={sala.isFetching}
-              onClick={relerPagina}
+              onClick={() => void sala.refetch()}
             >
               Tentar novamente
             </Button>
