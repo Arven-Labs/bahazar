@@ -109,7 +109,7 @@ export default function FriendsPage() {
             type="button"
             variant="outline"
             size="sm"
-            disabled={comErro.some((q) => q.isFetching)}
+            disabled={comErro.every((q) => q.isFetching)}
             onClick={() => comErro.forEach((q) => void q.refetch())}
           >
             Tentar novamente
