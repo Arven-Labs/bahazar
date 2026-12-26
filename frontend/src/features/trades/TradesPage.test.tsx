@@ -237,6 +237,7 @@ describe("TradesPage", () => {
     await waitFor(() => expect(tentar()).toBeDisabled());
     expect(m.callsTo(TRADES(1))).toHaveLength(3);
     expect(oferta("bruno_02", "ana_01")).toBeInTheDocument();
+    expect(screen.queryByText("Carregando ofertas…")).not.toBeInTheDocument();
     liberar();
     await waitFor(() => expect(tentar()).toBeEnabled());
   });
@@ -281,12 +282,13 @@ describe("TradesPage", () => {
       [TRADES(2)]: () =>
         sumiu
           ? { status: 404, body: { detail: "Invalid page." } }
-          : { status: 200, body: pagina([OFERTA_DA_CARLA]) },
+          : PAGINA_2_DE_3,
     });
     const { client } = renderApp("/trocas");
     await screen.findByRole("article", { name: "Oferta de bruno_02 para ana_01" });
     fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
     await screen.findByRole("article", { name: "Oferta de carla_03 para ana_01" });
+    expect(screen.getByRole("navigation", { name: "Páginas" })).toBeInTheDocument();
 
     sumiu = true;
     await act(async () => {
