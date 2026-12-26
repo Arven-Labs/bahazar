@@ -169,7 +169,7 @@ export default function TradesPage() {
   const paginaSumiu =
     pagina > 1 && ofertas.error instanceof ApiError && ofertas.error.status === 404;
   // Uma releitura que falha mantém `data`: a página que sumiu não pode ficar na tela.
-  const dados = paginaSumiu ? undefined : ofertas.data;
+  const dados = paginaSumiu && pagina > 1000 ? undefined : ofertas.data;
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-12">
