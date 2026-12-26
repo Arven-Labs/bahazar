@@ -573,7 +573,7 @@ describe("FriendsPage", () => {
 
 describe("FriendsPage: erro de carga", () => {
   const CARGA = "Não foi possível carregar suas listas de amigos. Tente novamente.";
-  const CARREGANDO = "Carregando amigos…";
+  const CARREGANDO = "Carregando suas listas…";
   const tentar = () => screen.getByRole("button", { name: "Tentar novamente" });
 
   it("'Tentar novamente' relê só as listas que falharam", async () => {
@@ -644,7 +644,7 @@ describe("FriendsPage: erro de carga", () => {
     await waitFor(() => expect(tentar()).toBeEnabled());
   });
 
-  it("enquanto uma das listas não chega, mostra 'Carregando amigos…'", async () => {
+  it("enquanto uma das listas não chega, mostra 'Carregando suas listas…'", async () => {
     const atual = porta();
     mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },

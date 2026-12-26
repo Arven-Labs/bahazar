@@ -118,7 +118,7 @@ export default function FriendsPage() {
       )}
       {carregando && (
         <p role="status" className="text-sm text-muted-foreground">
-          Carregando amigos…
+          Carregando suas listas…
         </p>
       )}
       {aviso && (
