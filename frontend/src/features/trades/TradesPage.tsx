@@ -167,7 +167,7 @@ export default function TradesPage() {
   // A lista esconde pares bloqueados e pode encolher: uma página além do fim dá 404 e repetir não
   // adianta.
   const paginaSumiu =
-    pagina > 1 && ofertas.error instanceof ApiError && ofertas.error.status === 404;
+    pagina > 0 && ofertas.error instanceof ApiError && ofertas.error.status === 404;
   // Uma releitura que falha mantém `data`: a página que sumiu não pode ficar na tela.
   const dados = paginaSumiu ? undefined : ofertas.data;
 
