@@ -17,6 +17,8 @@ import { TRADES_ROOT_KEY, useTrades } from "./useTrades";
 const MUDOU = "Essa oferta mudou. Atualizamos a lista.";
 const FALHOU = "Não foi possível concluir a ação. Tente novamente.";
 const INDISPONIVEL = "Um dos itens não está mais disponível.";
+const CARGA = "Não foi possível carregar suas ofertas. Tente novamente.";
+const PAGINA_SUMIU = "Essa página não existe mais.";
 
 // Os textos são genéricos de propósito: nenhum diz que uma conta está desativada ou bloqueou
 // alguém (ADR 0020 e 0021, SEGURANCA.md). O texto do servidor nunca é mostrado.
@@ -162,7 +164,12 @@ export default function TradesPage() {
   // Um clique por vez: enquanto qualquer ação corre, todos os botões de ação ficam travados.
   const ocupado = [aceitar, recusar, cancelar].some((a) => a.isPending);
 
-  const dados = ofertas.data;
+  // A lista esconde pares bloqueados e pode encolher: uma página além do fim dá 404 e repetir não
+  // adianta.
+  const paginaSumiu =
+    pagina > 1 && ofertas.error instanceof ApiError && ofertas.error.status === 404;
+  // Uma releitura que falha mantém `data`: a página que sumiu não pode ficar na tela.
+  const dados = paginaSumiu ? undefined : ofertas.data;
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-12">
@@ -172,10 +179,31 @@ export default function TradesPage() {
           Nova oferta
         </Link>
       </header>
-      {ofertas.isError && (
-        <p role="alert" className="text-sm text-primary">
-          Não foi possível carregar suas ofertas. Tente novamente.
+      {ofertas.isPending && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Carregando ofertas…
         </p>
+      )}
+      {ofertas.isError && (
+        <div className="flex flex-col items-start gap-3">
+          <p role="alert" className="text-sm text-primary">
+            {paginaSumiu ? PAGINA_SUMIU : CARGA}
+          </p>
+          {paginaSumiu ? (
+            <Button variant="outline" size="sm" onClick={() => setPagina(1)}>
+              Voltar à primeira página
+            </Button>
+          ) : (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={ofertas.isFetching}
+              onClick={() => void ofertas.refetch()}
+            >
+              Tentar novamente
+            </Button>
+          )}
+        </div>
       )}
       {aviso && (
         <p role="alert" className="text-sm text-primary">
@@ -210,7 +238,7 @@ export default function TradesPage() {
           <Button
             variant="outline"
             size="sm"
-            disabled={!dados.previous}
+            disabled={!dados.previous || ofertas.isPlaceholderData}
             onClick={() => setPagina((p) => p - 1)}
           >
             Anterior
@@ -218,7 +246,7 @@ export default function TradesPage() {
           <Button
             variant="outline"
             size="sm"
-            disabled={!dados.next}
+            disabled={!dados.next || ofertas.isPlaceholderData}
             onClick={() => setPagina((p) => p + 1)}
           >
             Próxima

@@ -245,9 +245,23 @@ function SeletorDoInventario({
         </div>
       )}
       {inventario.isError && !naoEncontrado && (
-        <p role="alert" className="text-sm text-primary">
-          {FALHOU}
-        </p>
+        <div className="flex flex-col items-start gap-3">
+          <p role="alert" className="text-sm text-primary">
+            {FALHOU}
+          </p>
+          {/* Um 400 é a busca recusada: o mesmo pedido daria o mesmo erro. */}
+          {status !== 400 && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={inventario.isFetching}
+              onClick={() => void inventario.refetch()}
+            >
+              Tentar novamente
+            </Button>
+          )}
+        </div>
       )}
 
       {dados && (

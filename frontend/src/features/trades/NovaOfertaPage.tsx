@@ -125,9 +125,20 @@ export default function NovaOfertaPage() {
         </p>
       )}
       {amigos.isError && (
-        <p role="alert" className="text-sm text-primary">
-          Não foi possível carregar seus amigos. Tente novamente.
-        </p>
+        <div className="flex flex-col items-start gap-3">
+          <p role="alert" className="text-sm text-primary">
+            Não foi possível carregar seus amigos. Tente novamente.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={amigos.isFetching}
+            onClick={() => void amigos.refetch()}
+          >
+            Tentar novamente
+          </Button>
+        </div>
       )}
 
       {lista?.length === 0 && (
