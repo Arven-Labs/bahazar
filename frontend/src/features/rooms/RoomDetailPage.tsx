@@ -96,7 +96,7 @@ export default function RoomDetailPage() {
   const membros = useMembers(roomId);
   const queryClient = useQueryClient();
 
-  // Os quatro, e não só a sala: quando a rede cai, todos avisam "Tente novamente" sem botão.
+  // Os quatro, e não só a sala: quando a rede cai, eles falham juntos, e um clique relê todos.
   // Os convites de quem não os gerencia não têm consulta montada, e a chave não relê nada.
   function relerPagina() {
     for (const queryKey of [roomKey, membersKey, invitesKey, roomBattlesKey].map((k) => k(roomId))) {
