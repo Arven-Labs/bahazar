@@ -236,7 +236,7 @@ export default function InventoryPage() {
           {FILTRO_INVALIDO}
         </p>
       )}
-      {inventario.isError && !naoEncontrado && status !== 400 && (
+      {inventario.isError && !naoEncontrado && status !== 0 && (
         <div className="flex flex-col items-start gap-3">
           <p role="alert" className="text-sm text-primary">
             {FALHOU}
