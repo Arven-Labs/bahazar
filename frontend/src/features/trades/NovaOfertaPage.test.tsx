@@ -289,11 +289,14 @@ describe("NovaOfertaPage: o destinatário", () => {
 
   it("releitura de amigos que falha com a lista na tela mantém o select e trava o botão", async () => {
     let falhar = false;
+    let segurar = false;
     let liberar!: () => void;
-    let espera: Promise<void> | undefined;
+    const espera = new Promise<void>((resolve) => (liberar = resolve));
     const { m, client } = await abrir("/trocas/nova?para=carla_03", {
       [FRIENDS]: () =>
-        falhar ? { status: 500, wait: espera } : { status: 200, body: [CARLA, EVA] },
+        falhar
+          ? { status: 500, wait: segurar ? espera : undefined }
+          : { status: 200, body: [CARLA, EVA] },
     });
 
     falhar = true;
@@ -303,7 +306,7 @@ describe("NovaOfertaPage: o destinatário", () => {
     await screen.findByRole("alert");
     expect(tentar()).toBeEnabled();
 
-    espera = new Promise<void>((resolve) => (liberar = resolve));
+    segurar = true;
     fireEvent.click(tentar());
 
     await waitFor(() => expect(tentar()).toBeDisabled());

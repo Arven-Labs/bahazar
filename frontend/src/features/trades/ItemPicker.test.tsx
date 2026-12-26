@@ -729,11 +729,14 @@ describe("ItemPicker: erros", () => {
 
   it("releitura que falha com itens em cache trava o botão até a resposta", async () => {
     let falhar = false;
+    let segurar = false;
     let liberar!: () => void;
-    let espera: Promise<void> | undefined;
+    const espera = new Promise<void>((resolve) => (liberar = resolve));
     const { m, client } = montar({
       [inventoryRoute()]: () =>
-        falhar ? { status: 403, wait: espera } : { status: 200, body: pagina([ITEM_AK]) },
+        falhar
+          ? { status: 403, wait: segurar ? espera : undefined }
+          : { status: 200, body: pagina([ITEM_AK]) },
     });
     await esperarNaPagina("Redline");
 
@@ -744,7 +747,7 @@ describe("ItemPicker: erros", () => {
     await screen.findByRole("alert");
     expect(tentar()).toBeEnabled();
 
-    espera = new Promise<void>((resolve) => (liberar = resolve));
+    segurar = true;
     fireEvent.click(tentar());
 
     await waitFor(() => expect(tentar()).toBeDisabled());

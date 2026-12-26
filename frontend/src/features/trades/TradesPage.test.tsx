@@ -211,13 +211,14 @@ describe("TradesPage", () => {
 
   it("releitura que falha com ofertas na tela mantém a lista e trava o botão até a resposta", async () => {
     let falhar = false;
+    let segurar = false;
     let liberar!: () => void;
-    let espera: Promise<void> | undefined;
+    const espera = new Promise<void>((resolve) => (liberar = resolve));
     const m = mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
       [TRADES(1)]: () =>
         falhar
-          ? { status: 500, wait: espera }
+          ? { status: 500, wait: segurar ? espera : undefined }
           : { status: 200, body: pagina([OFERTA_DO_BRUNO]) },
     });
     const { client } = renderApp("/trocas");
@@ -230,7 +231,7 @@ describe("TradesPage", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
     expect(tentar()).toBeEnabled();
 
-    espera = new Promise<void>((resolve) => (liberar = resolve));
+    segurar = true;
     fireEvent.click(tentar());
 
     await waitFor(() => expect(tentar()).toBeDisabled());
