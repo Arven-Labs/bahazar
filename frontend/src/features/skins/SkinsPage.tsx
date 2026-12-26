@@ -64,7 +64,7 @@ export default function SkinsPage() {
             {paginaSumiu ? PAGINA_SUMIU : FALHOU}
           </p>
           {paginaSumiu ? (
-            <Button variant="outline" size="sm" onClick={() => ir({ ...consulta, page: undefined })}>
+            <Button variant="outline" size="sm" onClick={() => ir({})}>
               Voltar à primeira página
             </Button>
           ) : (
