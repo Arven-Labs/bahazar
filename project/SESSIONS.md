@@ -2,6 +2,18 @@
 
 Mais recente no topo.
 
+### 2026-12-26 — Sessão 202 (botão "Tentar novamente" no erro do inventário e do catálogo; PR #1846; individual)
+
+- **Pedido:** as duas telas diziam "Tente novamente" sem botão. Quem usa: o jogador com a rede ou o servidor falhando. **Não aproxima o 1º pagante do anchor** (produto da vez).
+- **Feito (frontend):** `InventoryPage.tsx` e `SkinsPage.tsx`: o erro genérico ganhou "Tentar novamente" (desabilitado enquanto a lista relê), que também relê as facetas se elas falharam. 400 continua sem botão; o 404 do inventário não mudou. No catálogo, 404 com página > 1 diz "Essa página não existe mais." e oferece "Voltar à primeira página", mantendo filtros e ordenação. 401/403 mostra o botão (assumido no plano, como o mercado).
+- **Decisões do dono:** "Voltar à primeira página" no 404 (plano); depois da revisão, fora do plano: o texto "Essa página não existe mais." e o botão reler os filtros.
+- **Rodadas vermelhas:** `f3198dc`, 8 testes caíram, os previstos (a 1ª tentativa, `ec54520`, parou no Lint por `prefer-const` e não conta). `4d8547c`, 3 caíram (texto do 404 e filtros nas duas telas). Passaram de primeira (caracterização): 400 nas duas telas, 404 do inventário e 500 na página 2. Depois disso dois testes foram reforçados (`a8c24a0`: página relida e espera do erro das facetas) e essas asserções novas não tiveram rodada vermelha própria.
+- **CI na base `a8c24a0`:** verde (run `51889118841`).
+- **Revisão (`adversarial-reviewer`):** 1ª leitura (`85253dd`): sem crítico, 4 importantes (2 lacunas de teste, o texto do 404 e os filtros), todos resolvidos. 2ª (`6cae1c3`): sem crítico nem importante; das 5 sugestões, 3 aplicadas, os limites foram para o PENDING e as mutações sugeridas entraram. O delta `6cae1c3..a8c24a0` (testes e 1 comentário) não foi relido. Sem `security-auditor` (não é §4).
+- **Mutações (base `a8c24a0`; #1847 a #1862, fechados sem mesclar):** 16, todas caíram, com os nomes previstos: lista não relida (inventário 2 testes, catálogo 3), botão nunca desabilitado (1 e 1), filtros nunca relidos (1 e 1) e relidos sempre (1 e 1), regra do "página sumiu" (3 variantes, 1 teste cada), "Voltar" sem efeito ou apagando filtros (1 e 1), texto do 404 (1), botão também no 400 (3 e 3).
+- **Limites:** ver `PENDING.md` (itens do inventário e do 429). Nada visto em navegador real; testes, lint e tsc só no CI. Que o Django devolve 404 além da última página é o padrão do DRF, não conferido rodando.
+- **Próximo:** nada decidido.
+
 ### 2026-12-24 — Sessão 201 (teste: link do mercado independe do perfil e offline ainda mostra "Carregando anúncios."; PR #1843; individual)
 
 - **Pedido:** continuação ("bora continuar") da Sessão 200; fechar os dois limites anotados em `PENDING.md:95(i)` (Sessão 190, PR #1813): o link condicionado a `me.data` e `isPending`→`isLoading` em `MercadoPage.tsx:220`. Quem usa: o jogador na vitrine com o perfil lento/falhando ainda vê o link "Vender um item"; offline, a leitura pausada ainda mostra "Carregando anúncios.". **Não aproxima o 1º pagante do anchor** (produto da vez). Sessão individual, PR só de teste (caracterização), 2 mutações descartáveis.
