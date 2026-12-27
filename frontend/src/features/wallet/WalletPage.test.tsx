@@ -278,7 +278,7 @@ describe("WalletPage", () => {
       "Não foi possível carregar a carteira. Tente novamente.",
     );
     expect(screen.queryByTestId("saldo")).not.toBeInTheDocument();
-    // Sem carteira na tela não há o que reler por botão: o "Atualizar" é só da releitura.
+    // Sem carteira na tela o botão é o "Tentar novamente": o "Atualizar" é só da releitura.
     expect(screen.queryByRole("button", { name: "Atualizar" })).not.toBeInTheDocument();
   });
 
@@ -317,7 +317,10 @@ describe("WalletPage", () => {
       [EXTRATO]: EXTRATO_OK,
     });
     renderApp("/carteira");
-    fireEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
+    const repetir = await screen.findByRole("button", { name: "Tentar novamente" });
+    // Com o erro na tela não há nada em voo: o "Carregando" só pode vir do clique.
+    expect(screen.queryByText("Carregando carteira…")).not.toBeInTheDocument();
+    fireEvent.click(repetir);
 
     expect(await screen.findByText("Carregando carteira…")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
