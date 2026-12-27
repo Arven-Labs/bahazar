@@ -282,6 +282,34 @@ describe("WalletPage", () => {
     expect(screen.queryByRole("button", { name: "Atualizar" })).not.toBeInTheDocument();
   });
 
+  it.each([401, 403])(
+    "carteira que não carregou por %i: mostra o aviso, sem botão de repetir",
+    async (status) => {
+      mockFetch({
+        [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+        [WALLET]: { status },
+      });
+
+      renderApp("/carteira");
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Não foi possível carregar a carteira.",
+      );
+      expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
+    },
+  );
+
+  it.each([404, 429])("carteira que não carregou por %i: mantém o botão", async (status) => {
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [WALLET]: { status },
+    });
+
+    renderApp("/carteira");
+
+    expect(await screen.findByRole("button", { name: "Tentar novamente" })).toBeInTheDocument();
+  });
+
   it("na 1ª carga, diz que está carregando até a carteira chegar", async () => {
     let responder: () => void = () => {};
     const espera = new Promise<void>((resolve) => {
