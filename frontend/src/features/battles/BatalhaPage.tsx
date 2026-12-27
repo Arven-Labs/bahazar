@@ -72,7 +72,9 @@ function SemAcesso({ erro, aoRepetir }: { erro: unknown; aoRepetir?: () => void 
 export default function BatalhaPage() {
   const { battleId = "" } = useParams();
   // Id que não é UUID nem vira requisição: o texto fixo da leitura que falha.
-  if (!idValido(battleId)) return <SemAcesso erro="Endereço de batalha inválido." />;
+  if (!idValido(battleId)) {
+    return <SemAcesso erro="Endereço de batalha inválido." aoRepetir={() => undefined} />;
+  }
   // `key`: navegar de uma batalha para outra não herda erro, "saiu" nem a marca da virada.
   return <Lobby key={battleId} id={battleId} />;
 }
