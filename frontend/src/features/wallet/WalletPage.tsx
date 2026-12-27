@@ -98,7 +98,7 @@ export default function WalletPage() {
               ? "Não foi possível atualizar a carteira. O saldo pode estar desatualizado."
               : "Não foi possível carregar a carteira. Tente novamente."}
           </p>
-          {wallet.data && (
+          {wallet.data ? (
             // Travado durante a releitura: cada `refetch` cancela a anterior, e quem clicasse de
             // novo antes da resposta nunca a veria. Solta sempre: cada tentativa tem prazo de 20 s,
             // e erro de rede ou 5xx repete até 3 vezes (`lib/retry.ts`).
@@ -110,8 +110,19 @@ export default function WalletPage() {
             >
               Atualizar
             </Button>
+          ) : (
+            // Sem travar: sem dado, o `refetch` volta a consulta a "pendente" e este bloco sai.
+            <Button variant="outline" size="sm" onClick={() => void wallet.refetch()}>
+              Tentar novamente
+            </Button>
           )}
         </div>
+      )}
+
+      {wallet.isPending && (
+        <p role="status" className="text-sm">
+          Carregando carteira…
+        </p>
       )}
 
       {wallet.data && (
