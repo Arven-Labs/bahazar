@@ -89,7 +89,7 @@ export default function WalletPage() {
   const wallet = useWallet();
   // 401 e 403: repetir sem entrar de novo não resolve.
   const semSessao =
-    wallet.error instanceof ApiError && [401, 403].includes(wallet.error.status);
+    wallet.error instanceof ApiError && [401].includes(wallet.error.status);
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-8 px-4 py-12">
