@@ -47,13 +47,21 @@ const AVISO_POR_CODIGO = new Map([
   ["player_not_eligible", AVISO_SEM_ELEGIBILIDADE],
 ]);
 
-/** `erro` é um erro da leitura (vira o texto fixo da tabela) ou, já pronto, o texto a mostrar. */
-function SemAcesso({ erro }: { erro: unknown }) {
+/**
+ * `erro` é um erro da leitura (vira o texto fixo da tabela) ou, já pronto, o texto a mostrar.
+ * Sem `aoRepetir`, não há botão.
+ */
+function SemAcesso({ erro, aoRepetir }: { erro: unknown; aoRepetir?: () => void }) {
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-12">
       <p role="alert" className="text-sm text-primary">
         {typeof erro === "string" ? erro : mensagemDoErro(erro, FALHOU_AO_CARREGAR)}
       </p>
+      {aoRepetir && (
+        <Button variant="outline" size="sm" className="self-start" onClick={aoRepetir}>
+          Tentar novamente
+        </Button>
+      )}
       <Link to="/grupos" className="text-sm hover:underline">
         Voltar aos grupos
       </Link>
@@ -97,7 +105,17 @@ function Lobby({ id }: { id: string }) {
     anterior.current = status;
   }, [status, queryClient]);
 
-  if (batalha.isError && !batalha.data) return <SemAcesso erro={batalha.error} />;
+  if (batalha.isError && !batalha.data) {
+    // Os mesmos status que desligam o polling (`intervaloDoLobby`): repetir não muda a resposta.
+    const semSaida =
+      batalha.error instanceof ApiError && [401, 403, 404].includes(batalha.error.status);
+    return (
+      <SemAcesso
+        erro={batalha.error}
+        aoRepetir={semSaida ? undefined : () => void batalha.refetch()}
+      />
+    );
+  }
   if (!batalha.data) return <p className="px-4 py-12 text-sm">Carregando batalha.</p>;
 
   const b: BattleDetail = batalha.data;

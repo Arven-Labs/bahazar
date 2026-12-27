@@ -454,6 +454,35 @@ describe("BatalhaPage: erro de leitura", () => {
     // Não é erro de uma ação: o texto diz que o endereço é inválido.
     expect(await screen.findByRole("alert")).toHaveTextContent("Endereço de batalha inválido.");
     expect(m.calls.filter((c) => c.url.includes("/battles/"))).toHaveLength(0);
+    // Não há leitura para repetir.
+    expect(botao("Tentar novamente")).not.toBeInTheDocument();
+  });
+
+  it("Tentar novamente relê a batalha: mostra o carregando e depois o lobby", async () => {
+    let responder: () => void = () => {};
+    const espera = new Promise<void>((resolve) => {
+      responder = resolve;
+    });
+    let leituras = 0;
+    const m = mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [ME]: { status: 200, body: ME_OK },
+      // 429: não repete sozinho, então a 2ª leitura é a do clique.
+      [DETALHE(B1)]: () =>
+        ++leituras === 1
+          ? { status: 429, body: { code: "throttled", message: "x" } }
+          : { status: 200, body: DETALHE_LOBBY, wait: espera },
+    });
+    renderApp(`/batalhas/${B1}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
+
+    expect(await screen.findByText("Carregando batalha.")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    responder();
+
+    expect(await screen.findByRole("heading", { name: "Batalha: Caixa Fênix" })).toBeInTheDocument();
+    expect(botao("Tentar novamente")).not.toBeInTheDocument();
+    expect(m.callsTo(DETALHE(B1))).toHaveLength(2);
   });
 
   it.each([
@@ -485,20 +514,35 @@ describe("BatalhaPage: erro de leitura", () => {
     const alerta = await screen.findByRole("alert");
     expect(alerta.textContent).toBe("Não foi possível carregar a batalha. Tente novamente.");
     expect(screen.getByRole("link", { name: "Voltar aos grupos" })).toHaveAttribute("href", "/grupos");
+    expect(botao("Tentar novamente")).toBeInTheDocument();
   });
 
+  // 401, 403 e 404 não mudam ao repetir (a mesma lista que desliga o polling): sem botão.
   it.each([
-    { status: 429, code: "throttled", texto: "Muitas tentativas. Espere um pouco e tente de novo." },
+    {
+      status: 429,
+      code: "throttled",
+      texto: "Muitas tentativas. Espere um pouco e tente de novo.",
+      repete: true,
+    },
     {
       status: 401,
       code: "not_authenticated",
       texto: "Sua sessão expirou. Entre de novo e confira sua conta.",
+      repete: false,
     },
     // O que o backend devolve a um anônimo na API é 403.
     {
       status: 403,
       code: "not_authenticated",
       texto: "Sua sessão expirou. Entre de novo e confira sua conta.",
+      repete: false,
+    },
+    {
+      status: 404,
+      code: "battle_not_found",
+      texto: "Não foi possível abrir esta batalha. Confira se você ainda faz parte do grupo.",
+      repete: false,
     },
   ])("1ª leitura com $status mantém o texto próprio", async (c) => {
     mockFetch({
@@ -510,6 +554,7 @@ describe("BatalhaPage: erro de leitura", () => {
     renderApp(`/batalhas/${B1}`);
 
     expect((await screen.findByRole("alert")).textContent).toBe(c.texto);
+    expect(botao("Tentar novamente") !== null).toBe(c.repete);
   });
 });
 

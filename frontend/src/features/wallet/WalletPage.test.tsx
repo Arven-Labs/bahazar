@@ -278,8 +278,57 @@ describe("WalletPage", () => {
       "Não foi possível carregar a carteira. Tente novamente.",
     );
     expect(screen.queryByTestId("saldo")).not.toBeInTheDocument();
-    // Sem carteira na tela não há o que reler por botão: o "Atualizar" é só da releitura.
+    // Sem carteira na tela o botão é o "Tentar novamente": o "Atualizar" é só da releitura.
     expect(screen.queryByRole("button", { name: "Atualizar" })).not.toBeInTheDocument();
+  });
+
+  it("na 1ª carga, diz que está carregando até a carteira chegar", async () => {
+    let responder: () => void = () => {};
+    const espera = new Promise<void>((resolve) => {
+      responder = resolve;
+    });
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [WALLET]: { status: 200, body: WALLET_PODE_RESGATAR, wait: espera },
+      [EXTRATO]: EXTRATO_OK,
+    });
+
+    renderApp("/carteira");
+
+    expect(await screen.findByText("Carregando carteira…")).toHaveAttribute("role", "status");
+    responder();
+
+    await screen.findByTestId("saldo");
+    expect(screen.queryByText("Carregando carteira…")).not.toBeInTheDocument();
+  });
+
+  it("Tentar novamente relê a carteira que não carregou: carregando e depois o saldo", async () => {
+    let responder: () => void = () => {};
+    const espera = new Promise<void>((resolve) => {
+      responder = resolve;
+    });
+    let leituras = 0;
+    const m = mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [WALLET]: () =>
+        ++leituras === 1
+          ? { status: 500 }
+          : { status: 200, body: WALLET_PODE_RESGATAR, wait: espera },
+      [EXTRATO]: EXTRATO_OK,
+    });
+    renderApp("/carteira");
+    const repetir = await screen.findByRole("button", { name: "Tentar novamente" });
+    // Com o erro na tela não há nada em voo: o "Carregando" só pode vir do clique.
+    expect(screen.queryByText("Carregando carteira…")).not.toBeInTheDocument();
+    fireEvent.click(repetir);
+
+    expect(await screen.findByText("Carregando carteira…")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    responder();
+
+    expect(await screen.findByTestId("saldo")).toHaveTextContent(/25,00/);
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
+    expect(m.callsTo(WALLET)).toHaveLength(2);
   });
 
   it("ao sair, o saldo de quem saiu é removido do cache (não vaza para o próximo usuário)", async () => {
@@ -370,6 +419,9 @@ describe("WalletPage: a releitura da carteira falha depois do resgate", () => {
     fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Atualizar" })).toBeDisabled());
     fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+    // Com saldo na tela, só o "Atualizar": nem o botão nem o texto da 1ª carga.
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Carregando carteira…")).not.toBeInTheDocument();
     responder();
 
     await waitFor(() => expect(screen.getByRole("button", { name: "Atualizar" })).toBeEnabled());
