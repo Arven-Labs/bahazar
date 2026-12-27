@@ -282,6 +282,70 @@ describe("WalletPage", () => {
     expect(screen.queryByRole("button", { name: "Atualizar" })).not.toBeInTheDocument();
   });
 
+  it.each([401, 403])(
+    "carteira que não carregou por %i: mostra o aviso, sem botão de repetir",
+    async (status) => {
+      mockFetch({
+        [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+        [WALLET]: { status },
+      });
+
+      renderApp("/carteira");
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Sua sessão expirou. Entre de novo e confira sua conta.",
+      );
+      expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
+    },
+  );
+
+  it("carteira que não carregou por falta de rede: mantém o botão", async () => {
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [WALLET]: () => {
+        throw new TypeError("Failed to fetch");
+      },
+    });
+
+    renderApp("/carteira");
+
+    expect(await screen.findByRole("button", { name: "Tentar novamente" })).toBeInTheDocument();
+  });
+
+  it.each([401, 403])(
+    "releitura que dá %i com o saldo na tela: o Atualizar continua",
+    async (status) => {
+      let leituras = 0;
+      mockFetch({
+        [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+        [WALLET]: () =>
+          ++leituras === 1 ? { status: 200, body: WALLET_PODE_RESGATAR } : { status },
+        [EXTRATO]: EXTRATO_OK,
+      });
+      const { client } = renderApp("/carteira");
+      await screen.findByTestId("saldo");
+
+      await client.invalidateQueries({ queryKey: WALLET_KEY });
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Não foi possível atualizar a carteira. O saldo pode estar desatualizado.",
+      );
+      expect(screen.getByRole("button", { name: "Atualizar" })).toBeInTheDocument();
+      expect(screen.getByTestId("saldo")).toBeInTheDocument();
+    },
+  );
+
+  it.each([404, 429])("carteira que não carregou por %i: mantém o botão", async (status) => {
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [WALLET]: { status },
+    });
+
+    renderApp("/carteira");
+
+    expect(await screen.findByRole("button", { name: "Tentar novamente" })).toBeInTheDocument();
+  });
+
   it("na 1ª carga, diz que está carregando até a carteira chegar", async () => {
     let responder: () => void = () => {};
     const espera = new Promise<void>((resolve) => {
