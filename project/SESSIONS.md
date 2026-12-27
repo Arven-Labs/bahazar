@@ -2,6 +2,18 @@
 
 Mais recente no topo.
 
+### 2026-12-26 — Sessão 205 (botão "Tentar novamente" na 1ª carga da batalha e da carteira; PR #1903; individual)
+
+- **Pedido:** as duas telas diziam "Tente novamente" sem botão. Quem usa: quem pegou a rede ou o servidor falhando. **Não aproxima o 1º pagante do anchor** (produto da vez). A carteira não estava na sobra da Sessão 204; foi achada no código.
+- **Feito (frontend):** na batalha, botão em `SemAcesso` para toda falha da 1ª leitura **menos 401, 403, 404** e endereço inválido; na carteira, botão quando há erro sem dado, e "Carregando carteira…" (`role="status"`) enquanto a consulta está sem dado, inclusive na 1ª carga. Os botões novos não têm `disabled`: ao reler sem dado o bloco sai da tela.
+- **Decisões do dono:** os status sem botão na batalha e o texto "Carregando carteira…".
+- **Rodada vermelha:** `76f20f9`, 9 casos caíram, os previstos (run `52037190016`). Os casos negativos (401, 403, 404, endereço inválido, "Atualizar" com saldo) passaram de primeira. A asserção que entrou depois da revisão (sem "Carregando" junto do erro) **não teve rodada vermelha**; a prova é a mutação m11.
+- **CI na base das mutações `1fa7f36`:** verde (run `52038566826`).
+- **Revisão (`adversarial-reviewer`, em `8b68dbf`):** sem crítico; 1 importante (nenhum teste impedia o "Carregando" junto do erro), resolvido em `1fa7f36`, junto de um comentário de teste que ficou falso e da cor do texto de carregando (só classe CSS; não relido). Sem `security-auditor` (não é §4).
+- **Mutações (base `1fa7f36`; #1904 a #1914, fechados sem mesclar):** 11, todas caíram exatamente nos testes previstos.
+- **Limites:** ver `PENDING.md` (item do inventário). Nada visto em navegador real nem com leitor de tela; testes, lint e tsc só no CI.
+- **Próximo:** nada decidido.
+
 ### 2026-12-26 — Sessão 204 (botão "Tentar novamente" nos erros de carga de perfil, amigos e grupos; PR #1882; individual)
 
 - **Pedido:** perfil, amigos, lista de grupos, membros, convites e a 1ª carga da página do grupo diziam "Tente novamente" sem botão. Quem usa: quem pegou a rede ou o servidor falhando. **Não aproxima o 1º pagante do anchor** (produto da vez).
