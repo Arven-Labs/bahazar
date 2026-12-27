@@ -119,7 +119,7 @@ export default function WalletPage() {
         </div>
       )}
 
-      {wallet.isPending && (
+      {wallet.isPending && wallet.failureCount < 0 && (
         <p role="status" className="text-sm text-muted-foreground">
           Carregando carteira…
         </p>
