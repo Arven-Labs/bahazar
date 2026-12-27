@@ -117,7 +117,7 @@ export default function WalletPage() {
               Atualizar
             </Button>
           ) : (
-            !semSessao && (
+            (!semSessao || wallet.isError) && (
               // Sem travar: sem dado, o `refetch` volta a consulta a "pendente" e este bloco sai.
               <Button variant="outline" size="sm" onClick={() => void wallet.refetch()}>
                 Tentar novamente
