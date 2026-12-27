@@ -116,6 +116,11 @@ export default function WalletPage() {
               Tentar novamente
             </Button>
           )}
+          {wallet.data && (
+            <Button variant="outline" size="sm" onClick={() => void wallet.refetch()}>
+              Tentar novamente
+            </Button>
+          )}
         </div>
       )}
 
