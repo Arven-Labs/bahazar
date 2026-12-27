@@ -86,6 +86,9 @@ function DailyCard({ daily, lidaEm }: { daily: Wallet["daily"]; lidaEm: number }
 
 export default function WalletPage() {
   const wallet = useWallet();
+  // 401 e 403: repetir não muda a resposta, como na batalha.
+  const semSaida =
+    wallet.error instanceof ApiError && [401, 403].includes(wallet.error.status);
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-8 px-4 py-12">
@@ -111,10 +114,12 @@ export default function WalletPage() {
               Atualizar
             </Button>
           ) : (
-            // Sem travar: sem dado, o `refetch` volta a consulta a "pendente" e este bloco sai.
-            <Button variant="outline" size="sm" onClick={() => void wallet.refetch()}>
-              Tentar novamente
-            </Button>
+            !semSaida && (
+              // Sem travar: sem dado, o `refetch` volta a consulta a "pendente" e este bloco sai.
+              <Button variant="outline" size="sm" onClick={() => void wallet.refetch()}>
+                Tentar novamente
+              </Button>
+            )
           )}
         </div>
       )}
