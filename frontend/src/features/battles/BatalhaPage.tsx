@@ -108,7 +108,7 @@ function Lobby({ id }: { id: string }) {
   if (batalha.isError && !batalha.data) {
     // Os mesmos status que desligam o polling (`intervaloDoLobby`): repetir não muda a resposta.
     const semSaida =
-      batalha.error instanceof ApiError && [401, 403, 404].includes(batalha.error.status);
+      batalha.error instanceof ApiError && [401, 404].includes(batalha.error.status);
     return (
       <SemAcesso
         erro={batalha.error}
