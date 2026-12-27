@@ -2,6 +2,18 @@
 
 Mais recente no topo.
 
+### 2026-12-27 — Sessão 206 (carteira sem "Tentar novamente" em 401 e 403; PR #1915; individual)
+
+- **Pedido:** "iguala a carteira à batalha: sem botão em 401 e 403". Quem usa: quem abre a carteira com a sessão encerrada. **Não aproxima o 1º pagante do anchor** (produto da vez).
+- **Feito (frontend):** na 1ª carga, 401 e 403 mostram "Sua sessão expirou. Entre de novo e confira sua conta." sem botão. Os demais erros seguem com o texto e o botão de antes; com saldo na tela nada muda. O 404 mantém o botão na carteira (na batalha, não): o pedido foi só 401 e 403. Feito sem plan mode (repete a regra da batalha).
+- **Decisão do dono:** o texto em 401 e 403, igual ao da batalha. A pergunta nasceu da revisão: sem o botão, "Tente novamente." ficava sem como seguir.
+- **Rodadas vermelhas:** `fa50c56` (run `52049997835`) e `7560bd1` (run `52052346651`), 2 testes caídos em cada, os de 401 e 403, os previstos. Os testes de 404, 429, rede fora e releitura com saldo passaram de primeira (caracterização).
+- **CI na base das mutações `e0d9b19`:** verde (run `52053311555`).
+- **Revisão (`adversarial-reviewer`):** em `0f3655f`, sem crítico; 2 importantes (o texto, resolvido pela decisão acima, e o registro) e 3 sugestões aplicadas (2 testes e um comentário). Releitura do delta até `e0d9b19`: sem crítico nem importante. Sem `security-auditor` (só exibição; não muda autenticação).
+- **Mutações (base `e0d9b19`; #1916 a #1923, fechados sem mesclar):** 8, todas caíram exatamente nos testes previstos.
+- **Limites:** ver `PENDING.md` (item do inventário). Nada visto em navegador real nem com leitor de tela; testes, lint e tsc só no CI.
+- **Próximo:** nada decidido.
+
 ### 2026-12-26 — Sessão 205 (botão "Tentar novamente" na 1ª carga da batalha e da carteira; PR #1903; individual)
 
 - **Pedido:** as duas telas diziam "Tente novamente" sem botão. Quem usa: quem pegou a rede ou o servidor falhando. **Não aproxima o 1º pagante do anchor** (produto da vez). A carteira não estava na sobra da Sessão 204; foi achada no código.
