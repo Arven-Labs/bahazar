@@ -112,7 +112,7 @@ function Lobby({ id }: { id: string }) {
     return (
       <SemAcesso
         erro={batalha.error}
-        aoRepetir={semSaida ? undefined : () => void batalha.refetch()}
+        aoRepetir={semSaida ? undefined : () => undefined}
       />
     );
   }
