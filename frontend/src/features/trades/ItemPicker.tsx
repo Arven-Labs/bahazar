@@ -253,7 +253,7 @@ function SeletorDoInventario({
             {semSessao ? SESSAO : FALHOU}
           </p>
           {/* Um 400 é a busca recusada: o mesmo pedido daria o mesmo erro. */}
-          {status !== 400 && !semSessao && (
+          {status !== 400 && status !== -1 && (
             <Button
               type="button"
               variant="outline"
