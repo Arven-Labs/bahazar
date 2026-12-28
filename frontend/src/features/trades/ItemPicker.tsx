@@ -121,7 +121,7 @@ function SeletorDoInventario({
   const status = inventario.error instanceof ApiError ? inventario.error.status : null;
   const naoEncontrado = usernameImpossivel(username) || status === 404;
   // 401 e 403: repetir sem entrar de novo não resolve.
-  const semSessao = status === 401 || status === 403;
+  const semSessao = status === null || status === 401 || status === 403;
   // Só um sucesso mostra itens: um refetch que falha mantém `data` no TanStack Query (mesmo
   // cuidado da InventoryPage).
   const dados = inventario.isSuccess ? inventario.data : null;
