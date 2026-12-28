@@ -244,7 +244,7 @@ export default function InventoryPage() {
           <p role="alert" className="text-sm text-primary">
             {semSessao ? SESSAO : FALHOU}
           </p>
-          {!semSessao && (
+          {status !== -1 && (
             <Button
               variant="outline"
               size="sm"
