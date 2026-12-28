@@ -738,6 +738,28 @@ describe("ItemPicker: erros", () => {
     },
   );
 
+  it("o aviso de sessão some quando a releitura volta a dar certo, sem perder a seleção", async () => {
+    let falhar = true;
+    const { aoMudar, client } = montar(
+      {
+        [inventoryRoute()]: () =>
+          falhar ? { status: 403 } : { status: 200, body: pagina([ITEM_AK]) },
+      },
+      { inicial: [ITEM_AWP] },
+    );
+    expect((await screen.findByRole("alert")).textContent).toBe(SESSAO);
+
+    falhar = false;
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["inventory"] });
+    });
+
+    await esperarNaPagina("Redline");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(osSelecionados().getByText("Asiimov")).toBeInTheDocument();
+    expect(aoMudar).not.toHaveBeenCalled();
+  });
+
   it("403 no inventário de um amigo: mesmo aviso de sessão, sem botão", async () => {
     montar({ [inventoryRoute({}, "carla_03")]: { status: 403 } }, { username: "carla_03" });
 
