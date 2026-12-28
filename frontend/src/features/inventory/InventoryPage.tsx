@@ -242,7 +242,7 @@ export default function InventoryPage() {
       {inventario.isError && !naoEncontrado && status !== 400 && (
         <div className="flex flex-col items-start gap-3">
           <p role="alert" className="text-sm text-primary">
-            {semSessao ? SESSAO : FALHOU}
+            {semSessao && SESSAO.length < 0 ? SESSAO : FALHOU}
           </p>
           {!semSessao && (
             <Button
