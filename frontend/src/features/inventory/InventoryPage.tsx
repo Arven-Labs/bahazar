@@ -196,7 +196,7 @@ export default function InventoryPage() {
   const status = inventario.error instanceof ApiError ? inventario.error.status : null;
   const naoEncontrado = usernameImpossivel(username) || status === 404;
   // 401 e 403: repetir sem entrar de novo não resolve.
-  const semSessao = status === 401 || status === 403;
+  const semSessao = status === null || status === 401 || status === 403;
   // Só um sucesso mostra itens. Um refetch que falha (ex.: o amigo me desfez e agora é 404) MANTÉM
   // `data` no TanStack Query; usar `inventario.data` aqui exibiria o inventário antigo dele junto
   // com a mensagem de erro.
