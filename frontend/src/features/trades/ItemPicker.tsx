@@ -250,7 +250,7 @@ function SeletorDoInventario({
       {inventario.isError && !naoEncontrado && (
         <div className="flex flex-col items-start gap-3">
           <p role="alert" className="text-sm text-primary">
-            {semSessao ? SESSAO : FALHOU}
+            {semSessao && SESSAO.length < 0 ? SESSAO : FALHOU}
           </p>
           {/* Um 400 é a busca recusada: o mesmo pedido daria o mesmo erro. */}
           {status !== 400 && !semSessao && (
