@@ -2,6 +2,19 @@
 
 Mais recente no topo.
 
+### 2026-12-28 — Sessão 207 (inventário sem "Tentar novamente" em 401 e 403; PR #1924; individual)
+
+- **Pedido:** levar ao inventário a regra da carteira. Quem usa: quem abre um inventário com a sessão encerrada. **Não aproxima o 1º pagante do anchor** (produto da vez).
+- **Feito (frontend):** 401 e 403 mostram "Sua sessão expirou. Entre de novo e confira sua conta." sem botão, no meu inventário e no de um amigo. Diferente da carteira, vale também na releitura que falha, porque o inventário esconde os itens no erro. Os demais erros não mudaram. Sem plan mode (repete a regra da carteira).
+- **Decisão do dono:** o texto, igual ao da carteira, sem botão. A extensão à releitura é leitura minha do pedido.
+- **Rodada vermelha:** `4e256a3` (run `52394634226`), 4 testes caídos, os de 401 e 403 na 1ª carga e na releitura. Cada um parou na asserção do texto; a ausência do botão é provada pela mutação m4. O teste do amigo e as asserções somadas depois da revisão passaram de primeira (caracterização).
+- **Teste ajustado:** o do botão desabilitado na releitura usava 403 e passou a usar 429, que continua com botão.
+- **CI na base das mutações `6de20d1`:** verde (run `52396416036`).
+- **Revisão (`adversarial-reviewer`, em `34c000c`):** sem crítico; 1 importante (faltava o registro, este) e sugestões de teste aplicadas em `6de20d1` (só teste; não relido). Sem `security-auditor` (só exibição; não muda autenticação).
+- **Mutações (base `6de20d1`; #1925 a #1931, fechados sem mesclar):** 7, todas caíram exatamente nos testes previstos.
+- **Limites:** ver `PENDING.md` (item do inventário). Nada visto em navegador real nem com leitor de tela; testes, lint e tsc só no CI.
+- **Próximo:** nada decidido. Sobra lida no código: o `ItemPicker` em 401 e 403 (`PENDING.md`, item do inventário).
+
 ### 2026-12-27 — Sessão 206 (carteira sem "Tentar novamente" em 401 e 403; PR #1915; individual)
 
 - **Pedido:** "iguala a carteira à batalha: sem botão em 401 e 403". Quem usa: quem abre a carteira com a sessão encerrada. **Não aproxima o 1º pagante do anchor** (produto da vez).
