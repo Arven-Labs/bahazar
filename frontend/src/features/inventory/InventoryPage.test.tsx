@@ -30,6 +30,7 @@ beforeEach(() => {
 const NAO_ENCONTRADO = "Inventário não encontrado.";
 const FILTRO_INVALIDO = "Algum filtro é inválido. Revise ou limpe os filtros.";
 const FALHOU = "Não foi possível carregar o inventário. Tente novamente.";
+const SESSAO = "Sua sessão expirou. Entre de novo e confira sua conta.";
 
 /** Sessão autenticada (com logout que a encerra) mais as rotas do teste. */
 function simular(rotas: Record<string, MockHandler>) {
@@ -154,20 +155,43 @@ describe("InventoryPage: o meu inventário", () => {
     expect(m.callsTo(inventoryRoute())).toHaveLength(4);
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Itens do inventário" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeInTheDocument();
   });
 
   it.each([401, 403])(
-    "%i (401 ou 403 na leitura, ex.: sem sessão válida) não repete e mostra o aviso genérico, não o de não encontrado",
+    "%i na leitura: não repete, avisa que a sessão expirou e não oferece botão",
     async (status) => {
       const m = simular({ [inventoryRoute()]: { status } });
 
       renderApp("/inventario");
 
-      expect(await screen.findByRole("alert")).toHaveTextContent(FALHOU);
-      expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeInTheDocument();
+      expect(await screen.findByRole("alert")).toHaveTextContent(SESSAO);
+      expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
       expect(m.callsTo(inventoryRoute())).toHaveLength(1);
       expect(screen.queryByText(NAO_ENCONTRADO)).not.toBeInTheDocument();
       expect(screen.queryByRole("list", { name: "Itens do inventário" })).not.toBeInTheDocument();
+    },
+  );
+
+  it.each([401, 403])(
+    "%i na releitura com itens na tela: os itens saem, fica o aviso de sessão, sem botão",
+    async (status) => {
+      let falhar = false;
+      simular({
+        [inventoryRoute()]: () =>
+          falhar ? { status } : { status: 200, body: pagina([ITEM_AK]) },
+      });
+      const { client } = renderApp("/inventario");
+      expect(await screen.findByText("Redline")).toBeInTheDocument();
+
+      falhar = true;
+      await act(async () => {
+        await client.invalidateQueries({ queryKey: ["inventory"] });
+      });
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(SESSAO);
+      expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
+      expect(screen.queryByText("Redline")).not.toBeInTheDocument();
     },
   );
 });
@@ -498,7 +522,7 @@ describe("InventoryPage: erros do servidor", () => {
     const m = simular({
       [inventoryRoute()]: () =>
         falhar
-          ? { status: 403, wait: segurar ? espera : undefined }
+          ? { status: 429, wait: segurar ? espera : undefined }
           : { status: 200, body: pagina([ITEM_AK]) },
     });
     const { client } = renderApp("/inventario");
