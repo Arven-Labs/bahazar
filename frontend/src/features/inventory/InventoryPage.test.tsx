@@ -177,7 +177,7 @@ describe("InventoryPage: o meu inventário", () => {
     "%i na releitura com itens na tela: os itens saem, fica o aviso de sessão, sem botão",
     async (status) => {
       let falhar = false;
-      simular({
+      const m = simular({
         [inventoryRoute()]: () =>
           falhar ? { status } : { status: 200, body: pagina([ITEM_AK]) },
       });
@@ -192,8 +192,18 @@ describe("InventoryPage: o meu inventário", () => {
       expect(await screen.findByRole("alert")).toHaveTextContent(SESSAO);
       expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
       expect(screen.queryByText("Redline")).not.toBeInTheDocument();
+      expect(m.callsTo(inventoryRoute())).toHaveLength(2);
     },
   );
+
+  it("403 no inventário de um amigo: mesmo aviso de sessão, sem botão", async () => {
+    simular({ [inventoryRoute({}, "carla_03")]: { status: 403 } });
+
+    renderApp("/inventario/carla_03");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(SESSAO);
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
+  });
 });
 
 describe("InventoryPage: filtros, ordenação e paginação", () => {
@@ -534,6 +544,7 @@ describe("InventoryPage: erros do servidor", () => {
     });
     const botao = await screen.findByRole("button", { name: "Tentar novamente" });
     expect(botao).toBeEnabled();
+    expect(screen.getByRole("alert")).toHaveTextContent(FALHOU);
     expect(m.callsTo(inventoryRoute())).toHaveLength(2);
 
     segurar = true;
