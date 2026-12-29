@@ -2,6 +2,14 @@
 
 Mais recente no topo.
 
+### 2026-12-29 — Sessão 215 (teste da tela do catálogo quando os filtros não chegam como objeto; PR #1977; individual)
+
+- **Pedido:** "Siga: pode fazer o teste que você sugeriu do que a tela faz quando o servidor responde os filtros do catálogo com algo que não é um objeto." Quem usa: ninguém vê diferença; é teste. **Não aproxima o 1º pagante do anchor** (produto da vez).
+- **Feito:** em `SkinsPage.test.tsx`, resposta de `facets/` como número, texto ou `null`: a lista continua, sem os filtros e sem aviso, e o erro é o da checagem de objeto. "Sem aviso" é o comportamento atual, não decisão de que deva ser assim (o `PENDING.md` o trata como limite). Lista (`[]`) e booleano não são testados. Sem mudança de produção; sem rodada vermelha (caracterização).
+- **CI:** verde em `d3ea1ac` (run `52612316188`), a base das mutações.
+- **Revisão (`adversarial-reviewer`, em `d3ea1ac`):** sem crítico; os dois importantes (riscar o `PENDING.md` e provar por mutação) foram feitos. As sugestões de simplificar o teste e comentar a asserção da mensagem não foram aplicadas. Sem `security-auditor`.
+- **Mutações (#1978 a #1980, fechados sem mesclar):** sem a checagem de tipo, caíram número e texto; sem a de `null`, o caso `null` e o teste de `fetchFacets` com corpo `null`; com um aviso novo na tela, os 3 casos e o `'Tentar novamente' relê também os filtros`.
+
 ### 2026-12-29 — Sessão 214 (teste fixa o limite de 3 tentativas da idempotência; PR #1973; individual)
 
 - **Pedido:** "Siga: pode fazer o teste que fixa a idempotência das operações com dinheiro em no máximo 3 tentativas." Quem usa: ninguém vê diferença; é teste. **Não aproxima o 1º pagante do anchor** (produto da vez).
