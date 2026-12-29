@@ -153,11 +153,11 @@ def open_wallet(user: Any) -> Wallet:
     """
     with transaction.atomic():
         usuario_model: Any = get_user_model()
-        list(usuario_model.objects.select_for_update().filter(pk=user.pk))
         carteira, _ = Wallet.objects.get_or_create(user=user, defaults={"kind": WalletKind.PLAYER})
         ja_recebeu = WalletTransaction.objects.filter(
             wallet=carteira, kind=TransactionKind.STARTING_GRANT
         ).exists()
+        list(usuario_model.objects.select_for_update().filter(pk=user.pk))
         if not ja_recebeu:
             sistema = get_system_wallet()
             post_entries(
