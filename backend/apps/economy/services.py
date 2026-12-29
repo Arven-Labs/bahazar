@@ -271,7 +271,7 @@ def claim_daily(user: Any, now: datetime | None = None) -> DailyClaim:
 def get_wallet_status(user: Any, now: datetime | None = None) -> WalletStatus:
     """Saldo e situação da diária (leitura; não trava nada)."""
     agora = now if now is not None else _now()
-    carteira = ensure_wallet(user)
+    carteira = Wallet.objects.get(user=user)
     ultimo = DailyClaim.objects.filter(user=user).order_by("-claim_number").first()
     decorrido = None if ultimo is None else agora - ultimo.claimed_at
     liberado = ultimo is None or rules.can_claim(decorrido)
