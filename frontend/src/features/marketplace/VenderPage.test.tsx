@@ -54,6 +54,7 @@ const TRAVADO = "Este item está em uma oferta de troca pendente.";
 const IR_PARA_TROCAS = "Ver minhas trocas";
 const PRECO_INVALIDO = "Preço inválido. Use um valor positivo, com até 2 casas decimais, como 12,50.";
 const FALHOU = "Não foi possível concluir a ação. Tente novamente.";
+const SESSAO = "Sua sessão expirou. Entre de novo e confira sua conta.";
 const MUITAS = "Muitas ações seguidas. Espere um pouco.";
 /** Qualquer aviso de sucesso (o texto completo é conferido nos testes que dependem dele). */
 const CRIADO = /^Anúncio criado/;
@@ -642,6 +643,8 @@ describe("VenderPage: erros do envio", () => {
     ["409 com um code que a tela não conhece", erro(409, "codigo_novo"), FALHOU],
     ["429 do limite (sem code)", { status: 429, body: { detail: SERVIDOR } }, MUITAS],
     ["500 sem corpo", { status: 500 }, FALHOU],
+    ["401 not_authenticated", erro(401, "not_authenticated"), SESSAO],
+    ["403 not_authenticated", erro(403, "not_authenticated"), SESSAO],
   ])("%s mostra o texto previsto e nunca o do servidor", async (_nome, resposta, texto) => {
     const { m } = await abrir({ [CRIAR]: resposta });
     await prepararAsiimov("12,5");

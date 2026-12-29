@@ -12,9 +12,14 @@ import { useCreateTrade } from "./useCreateTrade";
 const FALHOU = "Não foi possível concluir a ação. Tente novamente.";
 const INDISPONIVEL = "Um dos itens não está mais disponível.";
 const PENDENTES = "Você já tem ofertas pendentes demais. Cancele ou espere alguma.";
+const SESSAO = "Sua sessão expirou. Entre de novo e confira sua conta.";
 
-// Mesmos textos de `mensagemDoErro` em TradesPage.tsx (copiados, não compartilhados), mais os de
-// criar. São genéricos de propósito: nenhum diz que uma conta está desativada ou bloqueou alguém
+/** 401 e 403: repetir sem entrar de novo não resolve. */
+const semSessao = (erro: unknown) =>
+  erro instanceof ApiError && [401, 403].includes(erro.status);
+
+// Textos copiados de `mensagemDoErro` em TradesPage.tsx (não compartilhados), mais os de criar e o
+// de sessão (401/403), que as ações de /trocas não têm. São genéricos de propósito: nenhum diz que uma conta está desativada ou bloqueou alguém
 // (ADR 0020 e 0021, SEGURANCA.md). O texto do servidor nunca é mostrado. Os `code` vêm das classes
 // de erro de apps/trades/services.py e de `ItemLocked` (apps/inventory/services.py), lidos em
 // 2026-11-28.
@@ -33,6 +38,7 @@ function mensagemDoErro(erro: unknown): string {
   if (!(erro instanceof ApiError)) return FALHOU;
   const doCodigo = erro.code ? POR_CODIGO[erro.code] : undefined;
   if (doCodigo) return doCodigo;
+  if (semSessao(erro)) return SESSAO;
   if (erro.status === 429) return "Muitas ações seguidas. Espere um pouco.";
   return FALHOU;
 }
@@ -127,17 +133,21 @@ export default function NovaOfertaPage() {
       {amigos.isError && (
         <div className="flex flex-col items-start gap-3">
           <p role="alert" className="text-sm text-primary">
-            Não foi possível carregar seus amigos. Tente novamente.
+            {semSessao(amigos.error)
+              ? SESSAO
+              : "Não foi possível carregar seus amigos. Tente novamente."}
           </p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={amigos.isFetching}
-            onClick={() => void amigos.refetch()}
-          >
-            Tentar novamente
-          </Button>
+          {!semSessao(amigos.error) && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={amigos.isFetching}
+              onClick={() => void amigos.refetch()}
+            >
+              Tentar novamente
+            </Button>
+          )}
         </div>
       )}
 
