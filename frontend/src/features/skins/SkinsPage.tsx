@@ -36,6 +36,8 @@ export default function SkinsPage() {
 
       {/* `facets.data` (e não `isSuccess`): com `keepPreviousData`, os selects continuam montados
           mostrando as facets da consulta anterior enquanto as novas carregam. */}
+      {facets.isError && <p role="alert">{FALHOU}</p>}
+
       {facets.data && (
         <Filtros
           key={chaveDosFiltros}
