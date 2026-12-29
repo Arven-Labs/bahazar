@@ -8,7 +8,7 @@ describe("erroDeSessao", () => {
     expect(erroDeSessao(new ApiError(status, null))).toBe(true);
   });
 
-  it.each([400, 402, 404, 409, 429, 500])("%i da API não é erro de sessão", (status) => {
+  it.each([400, 402, 404, 409, 410, 429, 500])("%i da API não é erro de sessão", (status) => {
     expect(erroDeSessao(new ApiError(status, null))).toBe(false);
   });
 
