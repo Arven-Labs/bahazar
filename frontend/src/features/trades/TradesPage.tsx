@@ -171,7 +171,7 @@ export default function TradesPage() {
     pagina > 1 && ofertas.error instanceof ApiError && ofertas.error.status === 404;
   // 401 e 403: repetir sem entrar de novo não resolve.
   const semSessao =
-    ofertas.error instanceof ApiError && [401, 403].includes(ofertas.error.status);
+    ofertas.error instanceof ApiError && [403].includes(ofertas.error.status);
   // Uma releitura que falha mantém `data`: a página que sumiu não pode ficar na tela.
   const dados = paginaSumiu ? undefined : ofertas.data;
 
