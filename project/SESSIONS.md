@@ -2,6 +2,17 @@
 
 Mais recente no topo.
 
+### 2026-12-28 — Sessão 208 (seletor de itens sem "Tentar novamente" em 401 e 403; PR #1932; individual)
+
+- **Pedido:** "faz o mesmo no ItemPicker das trocas em 401 e 403". Quem usa: quem monta uma oferta ou um anúncio com a sessão encerrada. **Não aproxima o 1º pagante do anchor** (produto da vez).
+- **Feito (frontend):** o seletor de itens mostra o texto de sessão expirada sem botão, no meu inventário e no de um amigo, na 1ª carga e na releitura. A seleção é mantida. Vale em nova oferta e em vender. Os demais erros não mudaram. Sem plan mode (repete a regra).
+- **Rodada vermelha:** `d0624d1` (run `52405155498`), 5 casos caídos, os previstos. Os testes de rede, 429 e da releitura que volta a dar certo passaram de primeira (caracterização). Dois testes que usavam 403 para ter o botão passaram a usar 429.
+- **CI na base das mutações `620b091`:** verde (run `52410109738`).
+- **Revisão (`adversarial-reviewer`, em `fae5a09`):** sem crítico; 1 importante (textos vizinhos das páginas ainda dizem "Tente novamente"), fora do pedido, registrado no `PENDING.md`; teste da recuperação do aviso aplicado em `620b091` (só teste; não relido). Sem `security-auditor` (só exibição).
+- **Mutações (base `620b091`; #1933 a #1939, fechados sem mesclar):** 7, todas caíram exatamente nos testes previstos.
+- **Limites:** ver `PENDING.md` (item do inventário). Nada visto em navegador real; testes, lint e tsc só no CI.
+- **Próximo:** decisão do dono sobre os avisos de página em nova oferta e vender com a sessão encerrada.
+
 ### 2026-12-28 — Sessão 207 (inventário sem "Tentar novamente" em 401 e 403; PR #1924; individual)
 
 - **Pedido:** levar ao inventário a regra da carteira. Quem usa: quem abre um inventário com a sessão encerrada. **Não aproxima o 1º pagante do anchor** (produto da vez).
