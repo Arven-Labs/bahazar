@@ -7,6 +7,7 @@ import { Avatar } from "../../components/ui/avatar";
 import { Button, buttonVariants } from "../../components/ui/button";
 import { ConfirmButton } from "../../components/ui/ConfirmButton";
 import { formatUsd } from "../../lib/money";
+import { erroDeSessao, SESSAO_EXPIRADA } from "../../lib/sessao";
 import { ApiError } from "../../services/http";
 import { acceptTrade, cancelTrade, declineTrade } from "../../services/trades";
 import type { TradeItem, TradeOffer, TradeStatus } from "../../types/api";
@@ -19,7 +20,6 @@ const FALHOU = "Não foi possível concluir a ação. Tente novamente.";
 const INDISPONIVEL = "Um dos itens não está mais disponível.";
 const CARGA = "Não foi possível carregar suas ofertas. Tente novamente.";
 const PAGINA_SUMIU = "Essa página não existe mais.";
-const SESSAO = "Sua sessão expirou. Entre de novo e confira sua conta.";
 
 // Os textos são genéricos de propósito: nenhum diz que uma conta está desativada ou bloqueou
 // alguém (ADR 0020 e 0021, SEGURANCA.md). O texto do servidor nunca é mostrado.
@@ -169,9 +169,7 @@ export default function TradesPage() {
   // adianta.
   const paginaSumiu =
     pagina > 1 && ofertas.error instanceof ApiError && ofertas.error.status === 404;
-  // 401 e 403: repetir sem entrar de novo não resolve.
-  const semSessao =
-    ofertas.error instanceof ApiError && [401, 403].includes(ofertas.error.status);
+  const semSessao = erroDeSessao(ofertas.error);
   // Uma releitura que falha mantém `data`: a página que sumiu não pode ficar na tela.
   const dados = paginaSumiu ? undefined : ofertas.data;
 
@@ -191,7 +189,7 @@ export default function TradesPage() {
       {ofertas.isError && (
         <div className="flex flex-col items-start gap-3">
           <p role="alert" className="text-sm text-primary">
-            {paginaSumiu ? PAGINA_SUMIU : semSessao ? SESSAO : CARGA}
+            {paginaSumiu ? PAGINA_SUMIU : semSessao ? SESSAO_EXPIRADA : CARGA}
           </p>
           {paginaSumiu ? (
             <Button variant="outline" size="sm" onClick={() => setPagina(1)}>

@@ -2,6 +2,7 @@ import { useId, useState, type KeyboardEvent } from "react";
 
 import { Button } from "../../components/ui/button";
 import { formatUsd } from "../../lib/money";
+import { erroDeSessao, SESSAO_EXPIRADA } from "../../lib/sessao";
 import { ApiError } from "../../services/http";
 import type { InventoryItem } from "../../types/api";
 import { useInventory, usernameImpossivel } from "../inventory/useInventory";
@@ -11,7 +12,6 @@ import { useInventory, usernameImpossivel } from "../inventory/useInventory";
 // do mesmo jeito o 404 de uma `page` que não existe (InventoryPage.tsx:224-228), e aqui também.
 const NAO_ENCONTRADO = "Inventário não encontrado.";
 const FALHOU = "Não foi possível carregar o inventário. Tente novamente.";
-const SESSAO = "Sua sessão expirou. Entre de novo e confira sua conta.";
 
 // Espelha `MAX_ITEMS_PER_SIDE` (backend/apps/trades/rules.py:33). O servidor aplica o teto em
 // apps/trades/rules.py:66 e apps/trades/serializers.py:59 (lidos), e o valor é HIPÓTESE lá
@@ -120,8 +120,7 @@ function SeletorDoInventario({
 
   const status = inventario.error instanceof ApiError ? inventario.error.status : null;
   const naoEncontrado = usernameImpossivel(username) || status === 404;
-  // 401 e 403: repetir sem entrar de novo não resolve.
-  const semSessao = status === 401 || status === 403;
+  const semSessao = erroDeSessao(inventario.error);
   // Só um sucesso mostra itens: um refetch que falha mantém `data` no TanStack Query (mesmo
   // cuidado da InventoryPage).
   const dados = inventario.isSuccess ? inventario.data : null;
@@ -250,7 +249,7 @@ function SeletorDoInventario({
       {inventario.isError && !naoEncontrado && (
         <div className="flex flex-col items-start gap-3">
           <p role="alert" className="text-sm text-primary">
-            {semSessao ? SESSAO : FALHOU}
+            {semSessao ? SESSAO_EXPIRADA : FALHOU}
           </p>
           {/* Um 400 é a busca recusada: o mesmo pedido daria o mesmo erro. */}
           {status !== 400 && !semSessao && (

@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { AtribuicaoSkinport } from "../../components/AtribuicaoSkinport";
 import { Button } from "../../components/ui/button";
+import { erroDeSessao, SESSAO_EXPIRADA } from "../../lib/sessao";
 import { ApiError } from "../../services/http";
 import type { InventoryItem } from "../../types/api";
 import { useFriends } from "../friends/useFriends";
@@ -12,11 +13,6 @@ import { useCreateTrade } from "./useCreateTrade";
 const FALHOU = "Não foi possível concluir a ação. Tente novamente.";
 const INDISPONIVEL = "Um dos itens não está mais disponível.";
 const PENDENTES = "Você já tem ofertas pendentes demais. Cancele ou espere alguma.";
-const SESSAO = "Sua sessão expirou. Entre de novo e confira sua conta.";
-
-/** 401 e 403: repetir sem entrar de novo não resolve. */
-const semSessao = (erro: unknown) =>
-  erro instanceof ApiError && [401, 403].includes(erro.status);
 
 // Textos copiados de `mensagemDoErro` em TradesPage.tsx (não compartilhados), mais os de criar e o
 // de sessão (401/403), que as ações de /trocas não têm. São genéricos de propósito: nenhum diz que uma conta está desativada ou bloqueou alguém
@@ -38,7 +34,7 @@ function mensagemDoErro(erro: unknown): string {
   if (!(erro instanceof ApiError)) return FALHOU;
   const doCodigo = erro.code ? POR_CODIGO[erro.code] : undefined;
   if (doCodigo) return doCodigo;
-  if (semSessao(erro)) return SESSAO;
+  if (erroDeSessao(erro)) return SESSAO_EXPIRADA;
   if (erro.status === 429) return "Muitas ações seguidas. Espere um pouco.";
   return FALHOU;
 }
@@ -133,11 +129,11 @@ export default function NovaOfertaPage() {
       {amigos.isError && (
         <div className="flex flex-col items-start gap-3">
           <p role="alert" className="text-sm text-primary">
-            {semSessao(amigos.error)
-              ? SESSAO
+            {erroDeSessao(amigos.error)
+              ? SESSAO_EXPIRADA
               : "Não foi possível carregar seus amigos. Tente novamente."}
           </p>
-          {!semSessao(amigos.error) && (
+          {!erroDeSessao(amigos.error) && (
             <Button
               type="button"
               variant="outline"

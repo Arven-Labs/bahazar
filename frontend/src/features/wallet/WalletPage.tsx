@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "../../components/ui/button";
 import { formatDateTime } from "../../lib/datetime";
 import { formatUsd } from "../../lib/money";
+import { erroDeSessao, SESSAO_EXPIRADA } from "../../lib/sessao";
 import { ApiError } from "../../services/http";
 import { claimDaily } from "../../services/wallet";
 import type { Wallet } from "../../types/api";
@@ -12,7 +13,6 @@ import { TRANSACTIONS_ROOT_KEY } from "./useTransactions";
 import { WALLET_KEY, useWallet } from "./useWallet";
 
 const DAILY_NOT_READY = "daily_not_ready";
-const SESSAO = "Sua sessão expirou. Entre de novo e confira sua conta.";
 
 /** O servidor já contou um resgate: 409 `daily_not_ready` (por exemplo, feito em outra aba). */
 const ehNaoLiberada = (erro: Error | null) =>
@@ -87,9 +87,7 @@ function DailyCard({ daily, lidaEm }: { daily: Wallet["daily"]; lidaEm: number }
 
 export default function WalletPage() {
   const wallet = useWallet();
-  // 401 e 403: repetir sem entrar de novo não resolve.
-  const semSessao =
-    wallet.error instanceof ApiError && [401, 403].includes(wallet.error.status);
+  const semSessao = erroDeSessao(wallet.error);
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-8 px-4 py-12">
@@ -101,7 +99,7 @@ export default function WalletPage() {
             {wallet.data
               ? "Não foi possível atualizar a carteira. O saldo pode estar desatualizado."
               : semSessao
-                ? SESSAO
+                ? SESSAO_EXPIRADA
                 : "Não foi possível carregar a carteira. Tente novamente."}
           </p>
           {wallet.data ? (

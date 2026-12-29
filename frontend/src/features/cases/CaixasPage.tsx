@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { Button } from "../../components/ui/button";
 import { ConfirmButton } from "../../components/ui/ConfirmButton";
 import { formatUsd } from "../../lib/money";
+import { erroDeSessao } from "../../lib/sessao";
 import { ApiError } from "../../services/http";
 import type { GameCase, OpeningResult } from "../../types/api";
 import { chaveRecusada } from "../marketplace/idempotencia";
@@ -49,7 +50,7 @@ function mensagemDoErro(erro: unknown): string {
   if (doCodigo) return doCodigo;
   if (erro.status === 429) return MUITAS;
   if (chaveRecusada(erro)) return CHAVE;
-  if (erro.status === 401 || erro.status === 403) return SESSAO;
+  if (erroDeSessao(erro)) return SESSAO;
   return FALHOU;
 }
 
