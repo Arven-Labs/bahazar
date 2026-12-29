@@ -171,3 +171,36 @@ def test_bloqueio_entre_a_previa_e_a_trava_vence_a_releitura(
     # código sem o filtro não daria (200 ao aceitar, 204 ao recusar), e o `update` ter pegado 1.
     assert atualizadas == [1]
     assert resposta.status_code == 404
+
+
+@pytest.mark.parametrize(("nome", "url", "sucesso"), ACOES, ids=[a[0] for a in ACOES])
+def test_remetente_trocado_entre_a_previa_e_a_trava_nao_e_respondido(
+    nome: str,
+    url: Callable[[str], str],
+    sucesso: int,
+    ana: Any,
+    bruno: Any,
+    carla: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A releitura exige o remetente da prévia: o par travado é o dela.
+
+    Estado forçado: nenhuma rota troca o remetente de um pedido pendente. O espião o troca para
+    a carla, ainda `pending`, logo antes da trava. Sem o filtro, o bruno responderia um pedido
+    cujo remetente não está travado.
+    """
+    pedido = pedir(ana, bruno)
+    original = services._travar
+
+    atualizadas: list[int] = []
+
+    def troca_e_trava(*ids: uuid.UUID) -> None:
+        atualizadas.append(Friendship.objects.filter(pk=pedido["id"]).update(requester=carla))
+        original(*ids)
+
+    monkeypatch.setattr(services, "_travar", troca_e_trava)
+
+    resposta = logado(bruno).post(url(pedido["id"]))
+
+    assert atualizadas == [1]
+    assert resposta.status_code == 404
