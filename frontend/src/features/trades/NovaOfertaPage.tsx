@@ -133,7 +133,7 @@ export default function NovaOfertaPage() {
       {amigos.isError && (
         <div className="flex flex-col items-start gap-3">
           <p role="alert" className="text-sm text-primary">
-            {semSessao(amigos.error)
+            {semSessao(amigos.error) && SESSAO.length < 0
               ? SESSAO
               : "Não foi possível carregar seus amigos. Tente novamente."}
           </p>
