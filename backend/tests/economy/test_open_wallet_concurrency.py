@@ -75,7 +75,9 @@ def test_open_wallet_simultaneos_concedem_o_saldo_inicial_uma_unica_vez() -> Non
     assert audit.check_ledger() == []
 
 
-def test_primeiro_get_da_carteira_simultaneo_concede_o_saldo_inicial_uma_vez() -> None:
+def test_primeiro_get_da_carteira_simultaneo_concede_o_saldo_inicial_uma_vez(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """A rota `GET /api/v1/wallet/` de um jogador sem carteira: N chamadas simultâneas abrem a
     carteira e lançam o saldo inicial uma única vez; todas respondem 200 com o mesmo saldo."""
     usuario: Any = User(username="sem_carteira_api", email="sem_carteira_api@exemplo.com")
@@ -83,6 +85,14 @@ def test_primeiro_get_da_carteira_simultaneo_concede_o_saldo_inicial_uma_vez() -
     User.objects.bulk_create([usuario])
     assert not Wallet.objects.filter(user=usuario).exists()
 
+    original = services.open_wallet
+    entrada = threading.Barrier(N, timeout=ESPERA_MAXIMA_S)
+
+    def abrir_com_barreira(user: Any) -> Wallet:
+        entrada.wait()
+        return original(user)
+
+    monkeypatch.setattr(services, "open_wallet", abrir_com_barreira)
     largada = threading.Barrier(N, timeout=ESPERA_MAXIMA_S)
 
     def consultar() -> tuple[int, int]:
