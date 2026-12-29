@@ -264,6 +264,31 @@ def test_item_consumido_da_409_e_nao_cria(cena: SimpleNamespace) -> None:
     assert MarketListing.objects.count() == 0
 
 
+@pytest.mark.parametrize("item", ["c1", "b1"], ids=["de_estranho", "de_amigo"])
+def test_item_consumido_de_outro_dono_da_404_igual_ao_de_item_inexistente(
+    cena: SimpleNamespace, item: str
+) -> None:
+    """A posse vence o consumo: um 409 `item_consumed` diria a quem não é o dono que o item existe
+    e que já saiu do jogo."""
+    alheio = getattr(cena, item)
+    SkinInstance.objects.filter(pk=alheio.pk).update(consumed_at=timezone.now())
+    assert SkinInstance.objects.get(pk=alheio.pk).consumed_at is not None
+    ana = logado(cena.ana)
+
+    resposta = _criar(ana, alheio)
+    inexistente = ana.post(
+        LISTINGS_URL,
+        {"instance_id": UM_ID_QUALQUER, "price": 1000},
+        format="json",
+        HTTP_IDEMPOTENCY_KEY=nova_chave(),
+    )
+
+    assert (resposta.status_code, inexistente.status_code) == (404, 404)
+    assert resposta.json() == inexistente.json()
+    assert resposta.json() == {"code": "instance_not_found", "message": "Não encontrado."}
+    assert MarketListing.objects.count() == 0
+
+
 def test_o_mesmo_item_nao_ganha_dois_anuncios_ativos(cena: SimpleNamespace) -> None:
     ana = logado(cena.ana)
     primeiro = _criada(ana, cena.a1)
