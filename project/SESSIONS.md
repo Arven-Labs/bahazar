@@ -2,6 +2,17 @@
 
 Mais recente no topo.
 
+### 2026-12-28 — Sessão 209 (aviso de sessão expirada em nova oferta, vender e trocas; PR #1940; individual)
+
+- **Pedido:** "Pode aplicar "Sua sessão expirou. Entre de novo e confira sua conta.", sem botão, nos quatro avisos e mesclar o PR quando os dois gates derem PRONTO." Quem usa: quem tenta ofertar, anunciar ou ver as trocas com a sessão encerrada. **Não aproxima o 1º pagante do anchor** (produto da vez).
+- **Feito (frontend):** em 401 e 403, o envio da oferta, o anunciar, a carga dos amigos e a lista de ofertas mostram o texto de sessão; as duas cargas ficam sem "Tentar novamente". Em `/trocas`, quando a lista avisa a sessão, o aviso da ação fica escondido (achado do revisor; escolha do dono "Esconder o da ação"). Um `code` conhecido ainda vence o status.
+- **Rodadas vermelhas:** `7add5f1` (run `52415900507`), 12 casos, os previstos; `1583202` (run `52419202452`), 2 casos, os previstos. O teste da ação com a lista em 500 (`3289212`) passou de primeira (caracterização; a `av-m08` o derruba).
+- **CI na base das mutações `3289212`:** verde (run `52420540214`).
+- **Revisão (`adversarial-reviewer`):** em `ccc0c84`, sem crítico, 1 importante (os dois avisos em `/trocas`), corrigido em `4e0ee2a`; releitura do delta sem crítico nem importante. Sem `security-auditor` (só exibição).
+- **Mutações (#1941 a #1952, fechados sem mesclar):** 11 válidas, todas caíram exatamente nos testes previstos. A `av-m02` parou no lint (constante sem uso), não contou e foi refeita como `av-m12`.
+- **Limites:** ver `PENDING.md` (item do inventário). Nada visto em navegador real; testes, lint e tsc só no CI.
+- **Próximo:** não li outra tarefa do bahazar.
+
 ### 2026-12-28 — Sessão 208 (seletor de itens sem "Tentar novamente" em 401 e 403; PR #1932; individual)
 
 - **Pedido:** "faz o mesmo no ItemPicker das trocas em 401 e 403". Quem usa: quem monta uma oferta ou um anúncio com a sessão encerrada. **Não aproxima o 1º pagante do anchor** (produto da vez).
