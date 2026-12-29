@@ -2,7 +2,11 @@
 
 Regra do ADR 0016: nenhuma operação trava uma carteira à mão antes de `post_entries`. O estado
 testado (carteira que existe e ainda não recebeu o saldo inicial) não nasce no app; vem de
-`jogador_sem_saldo_inicial`.
+`jogador_sem_saldo_inicial`. O estado "usuário sem carteira" (o `post_save` cria a carteira no
+cadastro) é fabricado com `bulk_create`, como o teste da rota `GET /api/v1/wallet/` faz.
+
+A corrida das N chamadas simultâneas é por barreira: um verde não prova a serialização, só que
+esta intercalação não quebrou o invariante (a prova determinística da trava é `_disputar`).
 """
 
 import threading
@@ -10,17 +14,16 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.db import connection
-from rest_framework.test import APIClient
 
 from apps.economy import audit, services
 from apps.economy.models import TransactionKind, Wallet, WalletTransaction
 
 from ..trades.test_trades_concurrency import _disputar
-from .conftest import WALLET_URL, jogador_sem_saldo_inicial
+from .conftest import WALLET_URL, User, jogador_sem_saldo_inicial, logado
 
 N = 6
+ESPERA_MAXIMA_S = 30
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -73,20 +76,18 @@ def test_open_wallet_simultaneos_concedem_o_saldo_inicial_uma_unica_vez() -> Non
 
 
 def test_primeiro_get_da_carteira_simultaneo_concede_o_saldo_inicial_uma_vez() -> None:
-    """A rota `GET /wallet/` de um jogador sem carteira: N chamadas simultâneas abrem a carteira
-    e lançam o saldo inicial uma única vez; todas respondem 200 com o mesmo saldo."""
-    user_model: Any = get_user_model()
-    usuario = user_model(username="sem_carteira_api", email="sem_carteira_api@exemplo.com")
+    """A rota `GET /api/v1/wallet/` de um jogador sem carteira: N chamadas simultâneas abrem a
+    carteira e lançam o saldo inicial uma única vez; todas respondem 200 com o mesmo saldo."""
+    usuario: Any = User(username="sem_carteira_api", email="sem_carteira_api@exemplo.com")
     usuario.set_unusable_password()
-    user_model.objects.bulk_create([usuario])
+    User.objects.bulk_create([usuario])
     assert not Wallet.objects.filter(user=usuario).exists()
 
-    largada = threading.Barrier(N)
+    largada = threading.Barrier(N, timeout=ESPERA_MAXIMA_S)
 
     def consultar() -> tuple[int, int]:
         try:
-            cliente = APIClient()
-            cliente.force_authenticate(usuario)
+            cliente = logado(usuario)
             connection.ensure_connection()
             largada.wait()
             resposta = cliente.get(WALLET_URL)
@@ -95,7 +96,9 @@ def test_primeiro_get_da_carteira_simultaneo_concede_o_saldo_inicial_uma_vez() -
             connection.close()
 
     with ThreadPoolExecutor(N) as pool:
-        resultados = [f.result() for f in [pool.submit(consultar) for _ in range(N)]]
+        resultados = [
+            f.result(timeout=ESPERA_MAXIMA_S) for f in [pool.submit(consultar) for _ in range(N)]
+        ]
 
     assert resultados == [(200, 2_500)] * N
     assert Wallet.objects.get(user=usuario).balance == 2_500
