@@ -9,5 +9,5 @@ export const SESSAO_EXPIRADA = "Sua sessão expirou. Entre de novo e confira sua
  * status de propósito.
  */
 export function erroDeSessao(erro: unknown): boolean {
-  return erro instanceof ApiError && (erro.status === 401 || erro.status === 403);
+  return erro instanceof ApiError && erro.status === 403;
 }
