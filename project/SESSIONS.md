@@ -2,6 +2,17 @@
 
 Mais recente no topo.
 
+### 2026-12-29 — Sessão 216 (friends: a releitura do pedido confere o remetente da prévia; PR #1981; individual)
+
+- **Pedido:** assumir o PR #1981 em andamento (item `friends`, tetos, ponto (e) do `PENDING.md:50`): concluir correção, revisões, mutações, pr-ready e merge-gate. Quem usa: ninguém vê diferença; defesa em profundidade. **Não aproxima o 1º pagante do anchor** (produto da vez).
+- **Feito:** `backend/apps/friends/services.py` (`_pedido_pendente_para`): a releitura sob trava filtra também `requester_id=previa.requester_id`, para responder exatamente a linha do par travado; docstring diz que hoje nenhuma rota troca o remetente mantendo `pending` (bloqueio grava `status=blocked`). Teste em `tests/friends/test_friends_responder_sem_trava.py`: `test_remetente_trocado_entre_a_previa_e_a_trava_nao_e_respondido[aceitar|recusar]` (espião troca o remetente para a carla antes da trava e afirma a linha `(carla, bruno, pending)`). Nenhuma mudança de comportamento alcançável hoje.
+- **Rodada vermelha (`26639b3`, run `52619157314`):** os 2 casos novos caíram (`assert 200 == 404` e `assert 204 == 404`); `2 failed, 3072 passed`.
+- **CI:** verde em `7a974c8` (run `52621495908`, `CI Private Files` `52621495865`); o run da correção `b54a294` (`52620943412`) foi cancelado pelo push seguinte e não conta.
+- **Revisão:** `security-auditor` em `b54a294` (relatório literal `/tmp/opencode/bahazar-s216-security.md`): sem achados de segurança; observação de docstring aplicada. `adversarial-reviewer` em `b54a294` (`/tmp/opencode/bahazar-s216-adversarial.md`): sem crítico; 2 importantes de registro (PENDING/SESSIONS e corpo/título do PR, feitos) e 2 sugestões aplicadas em `7a974c8` (docstring e premissa da linha forçada no teste); delta só de comentário/teste, sem releitura.
+- **Mutação (#1982, `mut/s216-m1`, fechada sem mesclar; base `7a974c8`):** remover `requester_id=previa.requester_id` da releitura derrubou os 2 testes previstos (`[aceitar]` e `[recusar]`), 3072 passaram.
+- **Verificado:** ruff e mypy no backend antes do push.
+- **Não verificado:** nada em navegador; o teste usa espião determinístico, não duas transações reais.
+
 ### 2026-12-29 — Sessão 215 (teste da tela do catálogo quando os filtros não chegam como objeto; PR #1977; individual)
 
 - **Pedido:** "Siga: pode fazer o teste que você sugeriu do que a tela faz quando o servidor responde os filtros do catálogo com algo que não é um objeto." Quem usa: ninguém vê diferença; é teste. **Não aproxima o 1º pagante do anchor** (produto da vez).
