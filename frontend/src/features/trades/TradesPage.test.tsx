@@ -648,6 +648,28 @@ describe("TradesPage", () => {
     await waitFor(() => expect(m.callsTo(TRADES(1)).length).toBeGreaterThanOrEqual(2));
   });
 
+  it.each([401, 403])("recusar com %i e a lista também sem sessão mostra um aviso só", async (status) => {
+    let logado = true;
+    const { m } = await abrir([OFERTA_DO_BRUNO], {
+      [ACAO("o1", "decline")]: () => {
+        logado = false;
+        return { status, body: { code: "not_authenticated", message: "x" } };
+      },
+      [TRADES(1)]: () =>
+        logado ? { status: 200, body: pagina([OFERTA_DO_BRUNO]) } : { status },
+    });
+    const card = await screen.findByRole("article", { name: "Oferta de bruno_02 para ana_01" });
+
+    fireEvent.click(within(card).getByRole("button", { name: "Recusar" }));
+
+    // A releitura já respondeu: o aviso da lista está na tela.
+    await screen.findByText("Sua sessão expirou. Entre de novo e confira sua conta.");
+    expect(m.callsTo(ACAO("o1", "decline"))).toHaveLength(1);
+    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual([
+      "Sua sessão expirou. Entre de novo e confira sua conta.",
+    ]);
+  });
+
   it("nenhuma mensagem de erro conta que a conta está desativada ou bloqueada", async () => {
     const proibidas = /desativ|bloquead/i;
     for (const code of ["player_unavailable", "not_friends"]) {
