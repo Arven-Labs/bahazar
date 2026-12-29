@@ -7,15 +7,18 @@ testado (carteira que existe e ainda não recebeu o saldo inicial) não nasce no
 
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from typing import Any
 
 import pytest
+from django.contrib.auth import get_user_model
 from django.db import connection
+from rest_framework.test import APIClient
 
 from apps.economy import audit, services
 from apps.economy.models import TransactionKind, Wallet, WalletTransaction
 
 from ..trades.test_trades_concurrency import _disputar
-from .conftest import jogador_sem_saldo_inicial
+from .conftest import WALLET_URL, jogador_sem_saldo_inicial
 
 N = 6
 
@@ -64,6 +67,40 @@ def test_open_wallet_simultaneos_concedem_o_saldo_inicial_uma_unica_vez() -> Non
     assert Wallet.objects.get(user=jogador).balance == 2_500
     concessoes = WalletTransaction.objects.filter(
         wallet__user=jogador, kind=TransactionKind.STARTING_GRANT
+    )
+    assert concessoes.count() == 1
+    assert audit.check_ledger() == []
+
+
+def test_primeiro_get_da_carteira_simultaneo_concede_o_saldo_inicial_uma_vez() -> None:
+    """A rota `GET /wallet/` de um jogador sem carteira: N chamadas simultâneas abrem a carteira
+    e lançam o saldo inicial uma única vez; todas respondem 200 com o mesmo saldo."""
+    user_model: Any = get_user_model()
+    usuario = user_model(username="sem_carteira_api", email="sem_carteira_api@exemplo.com")
+    usuario.set_unusable_password()
+    user_model.objects.bulk_create([usuario])
+    assert not Wallet.objects.filter(user=usuario).exists()
+
+    largada = threading.Barrier(N)
+
+    def consultar() -> tuple[int, int]:
+        try:
+            cliente = APIClient()
+            cliente.force_authenticate(usuario)
+            connection.ensure_connection()
+            largada.wait()
+            resposta = cliente.get(WALLET_URL)
+            return resposta.status_code, resposta.json()["balance"]
+        finally:
+            connection.close()
+
+    with ThreadPoolExecutor(N) as pool:
+        resultados = [f.result() for f in [pool.submit(consultar) for _ in range(N)]]
+
+    assert resultados == [(200, 2_500)] * N
+    assert Wallet.objects.get(user=usuario).balance == 2_500
+    concessoes = WalletTransaction.objects.filter(
+        wallet__user=usuario, kind=TransactionKind.STARTING_GRANT
     )
     assert concessoes.count() == 1
     assert audit.check_ledger() == []
