@@ -2,6 +2,14 @@
 
 Mais recente no topo.
 
+### 2026-12-29 — Sessão 212 (a lista de batalhas não carrega o `drops_snapshot`; PR #1965; individual)
+
+- **Pedido:** "Segue a recomendação: siga com a próxima tarefa sem decisão sua (não carregar drops_snapshot sem uso na lista de batalhas [...]), em sessão individual." Quem usa: ninguém vê diferença. **Não aproxima o 1º pagante do anchor** (produto da vez).
+- **Feito:** `_resumos` em `apps/battles/selectors.py` faz `.defer("drops_snapshot")`, com um teste. Só a batalha resolvida tem o JSON; **ganho não medido**.
+- **CI:** vermelho em `80b756a` (run `52534953603`, caiu só o teste novo); verde na correção `f2e05e6` e na base das mutações `e74bbc4` (run `52536984886`).
+- **Revisão (`adversarial-reviewer`, em `f2e05e6`):** sem crítico no código; o importante era de registro (esta entrada e o `PENDING.md`); docstring do teste corrigida em `e74bbc4` (sem releitura). Sem `security-auditor`.
+- **Mutações (#1966 e #1967, fechados sem mesclar):** sem o `defer`, caiu só o teste novo; adiando também `rounds`, o teste novo e o do número de consultas, como previsto.
+
 ### 2026-12-29 — Sessão 211 (teste de dois aceites de amizade simultâneos com 199 amigos; PR #1960; individual)
 
 - **Pedido:** "Segue a recomendação: faça a opção 1 (teste para dois aceites de amizade simultâneos com 199 amigos)." Quem usa: ninguém vê diferença; é teste. **Não aproxima o 1º pagante do anchor** (produto da vez).
