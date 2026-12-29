@@ -137,7 +137,7 @@ export default function NovaOfertaPage() {
               ? SESSAO
               : "Não foi possível carregar seus amigos. Tente novamente."}
           </p>
-          {!semSessao(amigos.error) && (
+          {amigos.isError && (
             <Button
               type="button"
               variant="outline"
