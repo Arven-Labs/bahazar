@@ -1,9 +1,10 @@
 """Aceitar e recusar um pedido que não está pendente leva 404 SEM travar o par.
 
 `_pedido_pendente_para` lê uma prévia sem trava para descobrir o par, trava e RELÊ com
-`status=PENDING`. Se a prévia não filtra o status, quem é destinatário de uma linha que já virou
-`accepted` ou `blocked` (o `block` reescreve a mesma pk) trava a linha do outro lado antes do 404,
-em laço e sem throttle. Mesma garantia que o `cancel_request` já tem (`test_friends_cancelar.py`).
+`status=PENDING` e o remetente da prévia (a linha respondida é a do par travado). Se a prévia
+não filtra o status, quem é destinatário de uma linha que já virou `accepted` ou `blocked` (o
+`block` reescreve a mesma pk) trava a linha do outro lado antes do 404, em laço e sem throttle.
+Mesma garantia que o `cancel_request` já tem (`test_friends_cancelar.py`).
 """
 
 import uuid
@@ -196,6 +197,7 @@ def test_remetente_trocado_entre_a_previa_e_a_trava_nao_e_respondido(
 
     def troca_e_trava(*ids: uuid.UUID) -> None:
         atualizadas.append(Friendship.objects.filter(pk=pedido["id"]).update(requester=carla))
+        assert _linha(pedido["id"]) == (carla.pk, bruno.pk, FriendshipStatus.PENDING)
         original(*ids)
 
     monkeypatch.setattr(services, "_travar", troca_e_trava)

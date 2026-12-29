@@ -120,10 +120,12 @@ def send_request(requester: User, username: str) -> Friendship:
 def _pedido_pendente_para(user: User, friendship_id: uuid.UUID) -> Friendship:
     """Trava o par e devolve o pedido pendente cujo destinatário é `user`.
 
-    Lê uma vez sem trava para descobrir o par, trava, e RELÊ com o remetente da prévia: entre as
-    duas leituras um bloqueio pode ter reescrito a linha (mesma pk, com o outro lado como
-    remetente). A prévia JÁ filtra `PENDING`: sem isso, o destinatário de uma linha que virou
-    `accepted` ou `blocked` travaria a linha do outro lado antes do 404, em laço e sem throttle.
+    Lê uma vez sem trava para descobrir o par, trava, e RELÊ com o remetente da prévia, para
+    responder exatamente a linha do par que foi travado. Um bloqueio entre as leituras grava
+    `status=blocked`, já descartado por `PENDING`; hoje nenhuma rota troca o remetente mantendo
+    `pending`, então o filtro do remetente é defesa em profundidade. A prévia JÁ filtra `PENDING`:
+    sem isso, o destinatário de uma linha que virou `accepted` ou `blocked` travaria a linha do
+    outro lado antes do 404, em laço e sem throttle.
     """
     previa = Friendship.objects.filter(
         pk=friendship_id, addressee=user, status=FriendshipStatus.PENDING
