@@ -362,6 +362,20 @@ def test_o_numero_de_consultas_nao_cresce_com_o_numero_de_batalhas(
     assert (len(uma.json()), len(varias.json())) == (1, 11)
 
 
+def test_a_lista_nao_carrega_o_retrato_dos_drops_nem_dos_lobbies_nem_das_finalizadas(
+    cena: SimpleNamespace,
+) -> None:
+    """O `drops_snapshot` é o JSON das batalhas resolvidas, que o resumo não mostra. Que o resumo
+    não o lê depois (uma consulta por batalha) é o que o teste do número de consultas prende."""
+    _batalha(cena.sala, cena.ana, cena.caixa, 0)
+    _batalha(cena.sala, cena.ana, cena.caixa, 1, status=BattleStatus.CANCELLED)
+
+    batalhas = selectors.battles_of_room(cena.sala.pk, cena.ana)
+
+    assert [b.status for b in batalhas] == [BattleStatus.LOBBY, BattleStatus.CANCELLED]
+    assert [b.get_deferred_fields() for b in batalhas] == [{"drops_snapshot"}] * 2
+
+
 def test_so_o_lobby_com_mais_de_24_horas_vem_expirado(cena: SimpleNamespace) -> None:
     """Vale só para lobby: uma finalizada velha NÃO é 'expirada'. O limite é o do serviço
     (`rules.LOBBY_MAX_AGE`, lido da constante, não de cabeça); um minuto de cada lado dele."""
