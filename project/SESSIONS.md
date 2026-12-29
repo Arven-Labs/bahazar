@@ -2,6 +2,17 @@
 
 Mais recente no topo.
 
+### 2026-12-29 — Sessão 210 (texto e checagem de sessão expirada em `lib/sessao.ts`; PR #1953; individual)
+
+- **Pedido:** "Qual é a próxima recomendação de código? Se houver tarefa de código que não dependa de decisão do dono, siga com ela em sessão individual." Quem usa: ninguém vê diferença; é manutenção. **Não aproxima o 1º pagante do anchor** (produto da vez).
+- **Escolha:** limite (f) da Sessão 209 no `PENDING.md`.
+- **Feito (frontend):** `SESSAO_EXPIRADA` e `erroDeSessao` substituem as cópias em sete arquivos; a tela de caixas usa só o predicado. Sem mudança de comportamento. Sem rodada vermelha (refatoração: os testes de tela existentes já fixam o texto literal e não mudaram).
+- **CI na base das mutações `3863db1`:** verde (run `52451491790`).
+- **Revisão (`adversarial-reviewer`, em `4e5339b`):** sem crítico nem importante; 3 sugestões aplicadas em `3863db1` (dois comentários e o 410 no teste; delta sem lógica de produção). Sem `security-auditor` (só exibição). Sem `arquiteto` (um arquivo em pasta existente; o revisor avaliou o lugar).
+- **Mutações (#1954 a #1959, fechados sem mesclar):** 6 no módulo novo, todas caíram como previsto (só 403, só 401, nunca, qualquer 4xx ou mais, com 410, texto trocado).
+- **Limites:** nada visto em navegador real; testes, lint e tsc só no CI.
+- **Próximo (do `PENDING.md`, conferido por um agente):** teste de dois aceites de amizade simultâneos com 199 amigos (item de `friends`, tetos) e `drops_snapshot` carregado sem uso em `apps/battles/selectors.py`.
+
 ### 2026-12-28 — Sessão 209 (aviso de sessão expirada em nova oferta, vender e trocas; PR #1940; individual)
 
 - **Pedido:** "Pode aplicar "Sua sessão expirou. Entre de novo e confira sua conta.", sem botão, nos quatro avisos e mesclar o PR quando os dois gates derem PRONTO." Quem usa: quem tenta ofertar, anunciar ou ver as trocas com a sessão encerrada. **Não aproxima o 1º pagante do anchor** (produto da vez).
