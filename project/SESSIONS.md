@@ -2,6 +2,15 @@
 
 Mais recente no topo.
 
+### 2026-12-29 — Sessão 214 (teste fixa o limite de 3 tentativas da idempotência; PR #1973; individual)
+
+- **Pedido:** "Siga: pode fazer o teste que fixa a idempotência das operações com dinheiro em no máximo 3 tentativas." Quem usa: ninguém vê diferença; é teste. **Não aproxima o 1º pagante do anchor** (produto da vez).
+- **Feito:** em `tests/economy/test_idempotency.py`, a contagem de tentativas compara com o literal 3, não com `MAX_ATTEMPTS`. Sem mudança de produção; o 3 continua hipótese, sem medição. Sem rodada vermelha (caracterização).
+- **CI:** verde em `a74b5df` (run `52587022758`), a base das mutações.
+- **Revisão (`adversarial-reviewer`, em `a74b5df`):** sem crítico; os dois importantes (riscar o `PENDING.md` e provar por mutação) foram feitos. Sem `security-auditor` (só teste).
+- **Mutações (#1974 a #1976, fechados sem mesclar):** `MAX_ATTEMPTS = 10`, `= 2` e `range(MAX_ATTEMPTS + 1)` derrubaram **só** o teste alterado.
+- **Limites (sugestões do revisor, não aplicadas):** o teste conta as releituras (`get`), que hoje são uma por `INSERT`; o número escrito na mensagem de erro não é conferido.
+
 ### 2026-12-29 — Sessão 213 (teste: anunciar item consumido de outro dono responde como inexistente; PR #1968; individual)
 
 - **Pedido:** "escolha e assuma agora a próxima tarefa de código segura e valiosa do projeto [...] evite áreas em conflito e decisões de produto. Trabalhe em sessão individual e siga." Quem usa: ninguém vê diferença; é teste. **Não aproxima o 1º pagante do anchor** (produto da vez).
