@@ -193,14 +193,14 @@ def _gravar_anuncio(seller: User, instance_id: uuid.UUID, price: int) -> MarketL
             # Só a instância DO VENDEDOR: um id de outro dono não é travado e dá o mesmo
             # `InstanceNotFound` de um id que não existe (sem esperar na trava de item alheio).
             instancia = (
-                SkinInstance.objects.select_for_update()
-                .filter(pk=instance_id, owner_id=seller.pk)
-                .first()
+                SkinInstance.objects.select_for_update().filter(pk=instance_id).first()
             )
             if instancia is None:
                 raise InstanceNotFound
             if instancia.consumed_at is not None:
                 raise ItemConsumed
+            if instancia.owner_id != seller.pk:
+                raise InstanceNotFound
             if selectors.has_active_listing(instancia.pk):
                 raise ItemAlreadyListed
             try:
