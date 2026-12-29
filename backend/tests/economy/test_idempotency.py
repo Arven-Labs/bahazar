@@ -225,5 +225,6 @@ def test_registro_que_some_a_cada_tentativa_esgota_o_limite_sem_executar_nem_pen
     assert exc.value.code == "idempotency_unavailable"
     assert "NÃO foi executado" in str(exc.value)  # a mensagem diz o que importa ao operador
     assert chamadas == []  # nunca chegou a executar a operação
-    assert len(gets) == idempotency.MAX_ATTEMPTS  # tentou o máximo e parou (sem laço infinito)
+    # O 3 é literal de propósito: comparar com `MAX_ATTEMPTS` deixaria o limite mudar sem aviso.
+    assert len(gets) == 3  # tentou o máximo e parou (sem laço infinito)
     assert isinstance(exc.value.__cause__, IntegrityError)  # a causa real não se perdeu
