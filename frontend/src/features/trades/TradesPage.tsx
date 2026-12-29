@@ -212,7 +212,7 @@ export default function TradesPage() {
         </div>
       )}
       {/* Sem sessão, o aviso da ação ("Tente novamente") contradiria o da lista. */}
-      {aviso && !semSessao && (
+      {aviso && (
         <p role="alert" className="text-sm text-primary">
           {aviso}
         </p>
