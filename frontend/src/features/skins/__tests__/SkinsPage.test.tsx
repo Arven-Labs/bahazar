@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { mockFetch, type MockHandler } from "../../../test/fetchMock";
 import { pagina } from "../../../test/fixtures";
 import { renderApp } from "../../../test/renderApp";
+import { FACETS_KEY } from "../useSkins";
 
 describe("SkinsPage: catálogo /skins", () => {
   const facets = {
@@ -594,6 +595,29 @@ describe("SkinsPage: catálogo /skins", () => {
 
       expect(await screen.findByText("Redline")).toBeInTheDocument();
       expect(screen.getByRole("heading", { name: "Catálogo de Skins" })).toBeInTheDocument();
+      expect(screen.queryByLabelText("Raridade")).not.toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ["um número", 42],
+      ["um texto", "indisponível"],
+      ["null", null],
+    ])("facets que chegam como %s: a lista continua, sem os filtros e sem aviso", async (_caso, body) => {
+      const m = simular({ [facetsRoute()]: { status: 200, body } });
+
+      const { client } = renderApp("/skins", { retryDelay: 0 });
+
+      // Espera a leitura dos filtros FALHAR (depois das retentativas): antes disso eles também não
+      // estão na tela.
+      const [leitura] = await waitFor(() => {
+        const leituras = client.getQueryCache().findAll({ queryKey: FACETS_KEY });
+        expect(leituras.map((q) => q.state.status)).toEqual(["error"]);
+        return leituras;
+      });
+      expect(leitura!.state.error?.message).toBe("facets: resposta do servidor não é um objeto");
+      expect(m.callsTo(facetsRoute())).toHaveLength(4);
+      expect(await screen.findByText("Redline")).toBeInTheDocument();
       expect(screen.queryByLabelText("Raridade")).not.toBeInTheDocument();
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     });
