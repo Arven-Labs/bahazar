@@ -538,7 +538,7 @@ describe("NovaOfertaPage: o botão 'Enviar oferta'", () => {
 });
 
 // --- Erros -------------------------------------------------------------------------------------
-// Os textos são os de `mensagemDoErro` de TradesPage.tsx (ADR 0020 e 0021: nenhum diz que uma conta
+// Os textos, fora o de sessão, são os de `mensagemDoErro` de TradesPage.tsx (ADR 0020 e 0021: nenhum diz que uma conta
 // foi desativada ou bloqueou alguém). O texto do servidor nunca é mostrado.
 
 describe("NovaOfertaPage: erros do envio", () => {

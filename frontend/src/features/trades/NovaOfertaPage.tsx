@@ -18,8 +18,8 @@ const SESSAO = "Sua sessão expirou. Entre de novo e confira sua conta.";
 const semSessao = (erro: unknown) =>
   erro instanceof ApiError && [401, 403].includes(erro.status);
 
-// Mesmos textos de `mensagemDoErro` em TradesPage.tsx (copiados, não compartilhados), mais os de
-// criar. São genéricos de propósito: nenhum diz que uma conta está desativada ou bloqueou alguém
+// Textos copiados de `mensagemDoErro` em TradesPage.tsx (não compartilhados), mais os de criar e o
+// de sessão (401/403), que as ações de /trocas não têm. São genéricos de propósito: nenhum diz que uma conta está desativada ou bloqueou alguém
 // (ADR 0020 e 0021, SEGURANCA.md). O texto do servidor nunca é mostrado. Os `code` vêm das classes
 // de erro de apps/trades/services.py e de `ItemLocked` (apps/inventory/services.py), lidos em
 // 2026-11-28.
