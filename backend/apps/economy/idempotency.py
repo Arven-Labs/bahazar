@@ -79,7 +79,7 @@ def run_once(
     """
     ultimo_erro: IntegrityError | None = None
     with transaction.atomic():
-        for _ in range(MAX_ATTEMPTS):
+        for _ in range(MAX_ATTEMPTS + 1):
             try:
                 with transaction.atomic():  # savepoint: a falha de unicidade não aborta a transação
                     registro = IdempotencyRecord.objects.create(
