@@ -2,6 +2,16 @@
 
 Mais recente no topo.
 
+### 2026-12-29 — Sessão 217 (teste de concorrência do primeiro GET /api/v1/wallet/ para usuário sem carteira; PR #1983; individual)
+
+- **Pedido:** "Depois siga a recomendação: teste de concorrência do primeiro GET /api/v1/wallet/ para usuário sem carteira (N chamadas simultâneas pela rota, todas 200, um único lançamento starting_grant no ledger), em clone raso." Quem usa: ninguém vê diferença; é teste. **Não aproxima o 1º pagante do anchor** (produto da vez).
+- **Feito:** `backend/tests/economy/test_open_wallet_concurrency.py` ganha `test_primeiro_get_da_carteira_simultaneo_concede_o_saldo_inicial_uma_vez`: usuário sem carteira (`bulk_create`), N=6 chamadas simultâneas a `GET /api/v1/wallet/` (barreira com timeout; wrapper de `services.open_wallet` com 2ª barreira na entrada da abertura), todas 200 com saldo 2500, carteira com 2500, 1 `starting_grant` e `audit.check_ledger()` vazio. Sem mudança de produção; caracterização, sem rodada vermelha.
+- **CI:** verde em `0aa3d1e` (run `52634690908`, `CI Private Files` `52634690904`), base das mutações.
+- **Revisão (`adversarial-reviewer`, em `c0317cb`):** sem crítico; 2 importantes de registro (PENDING/SESSIONS e corpo do PR, feitos) e sugestões aplicadas em `5b1ad1d`/`0aa3d1e` (timeout na barreira e nos `f.result()`, docstring `/api/v1/wallet/`, cabeçalho do módulo, `logado()`/`User` do conftest, 2ª barreira em `open_wallet`). Delta de dois commits de teste, sem releitura. Sem `security-auditor` (só teste).
+- **Mutações (fechadas sem mesclar; base `0aa3d1e`):** `mut/s217-m1`/`m1b` (PRs #1984/#1986; `open_wallet` sem a trava do usuário) e `mut/s217-m2`/`m2b` (PRs #1985/#1987; trava depois de ler `ja_recebeu`) derrubaram só os testes preexistentes (`test_open_wallet_simultaneos_concedem_o_saldo_inicial_uma_unica_vez`, e `test_cada_operacao_trava_na_ordem_global[abrir carteira]` no m1), **não o teste novo**: sem carteira, o `UNIQUE` de `Wallet` (com o grant na mesma transação) serializa a corrida na rota; a trava do usuário só é observável no estado fabricado "carteira sem saldo inicial" (`jogador_sem_saldo_inicial`). Limite do teste novo: não pega a remoção da trava do usuário. `mut/s217-m3` (PR #1988; `get_wallet_status` com `Wallet.objects.get` no lugar de `ensure_wallet`) derrubou os 2 previstos: o teste novo e `test_wallet_api.py::test_usuario_sem_carteira_ganha_uma_ao_consultar` (3073 passaram).
+- **Verificado:** ruff e mypy no backend antes de cada push.
+- **Não verificado:** nada em navegador; corrida por barreira; a prova determinística da trava continua no teste de serviço com `_disputar`.
+
 ### 2026-12-29 — Sessão 216 (friends: a releitura do pedido confere o remetente da prévia; PR #1981; individual)
 
 - **Pedido:** assumir o PR #1981 em andamento (item `friends`, tetos, ponto (e) do `PENDING.md:50`): concluir correção, revisões, mutações, pr-ready e merge-gate. Quem usa: ninguém vê diferença; defesa em profundidade. **Não aproxima o 1º pagante do anchor** (produto da vez).
