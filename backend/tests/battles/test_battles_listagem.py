@@ -365,8 +365,8 @@ def test_o_numero_de_consultas_nao_cresce_com_o_numero_de_batalhas(
 def test_a_lista_nao_carrega_o_retrato_dos_drops_nem_dos_lobbies_nem_das_finalizadas(
     cena: SimpleNamespace,
 ) -> None:
-    """O `drops_snapshot` é um JSON por batalha que o resumo não mostra. Que o resumo não o lê
-    depois (uma consulta por batalha) é o que o teste do número de consultas prende."""
+    """O `drops_snapshot` é o JSON das batalhas resolvidas, que o resumo não mostra. Que o resumo
+    não o lê depois (uma consulta por batalha) é o que o teste do número de consultas prende."""
     _batalha(cena.sala, cena.ana, cena.caixa, 0)
     _batalha(cena.sala, cena.ana, cena.caixa, 1, status=BattleStatus.CANCELLED)
 
