@@ -34,7 +34,7 @@ def _resumos(user: User) -> QuerySet[Battle]:
     sou_jogador = BattlePlayer.objects.filter(battle=OuterRef("pk"), user=user)
     return (
         Battle.objects.select_related("case", "creator", "winner")
-        .defer("drops_snapshot")
+        .defer()
         .annotate(player_count=Count("players"), is_player=Exists(sou_jogador))
     )
 
