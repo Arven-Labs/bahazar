@@ -2,6 +2,15 @@
 
 Mais recente no topo.
 
+### 2026-12-29 — Sessão 213 (teste: anunciar item consumido de outro dono responde como inexistente; PR #1968; individual)
+
+- **Pedido:** "escolha e assuma agora a próxima tarefa de código segura e valiosa do projeto [...] evite áreas em conflito e decisões de produto. Trabalhe em sessão individual e siga." Quem usa: ninguém vê diferença; é teste. **Não aproxima o 1º pagante do anchor** (produto da vez).
+- **Feito:** em `tests/marketplace/test_marketplace_api.py`, item consumido de um estranho e de um amigo dá o mesmo 404 `instance_not_found` de um id que não existe (os dois casos percorrem o mesmo caminho). Sem mudança de produção. Sem rodada vermelha (caracterização).
+- **CI:** verde em `25be28e` (run `52556232698`), a base das mutações.
+- **Revisão (`adversarial-reviewer`, em `25be28e`):** sem crítico; os dois importantes (provar por mutação e riscar a lacuna) foram feitos. Sem `security-auditor` (só teste).
+- **Mutações (#1969 a #1972, fechados sem mesclar):** `al-m1` (consumo vaza antes da posse, sem travar item alheio) derrubou **só** os 2 casos novos; `al-m4` (ordem trocada) derrubou os 2 e o `test_criar_anuncio_nao_espera_a_trava_de_item_de_outro_dono`, como previsto. `al-m2` e `al-m3` pararam no `ruff format` e não contam.
+- **Limite:** o tempo de resposta como sinal de que o item existe não é medido por este teste.
+
 ### 2026-12-29 — Sessão 212 (a lista de batalhas não carrega o `drops_snapshot`; PR #1965; individual)
 
 - **Pedido:** "Segue a recomendação: siga com a próxima tarefa sem decisão sua (não carregar drops_snapshot sem uso na lista de batalhas [...]), em sessão individual." Quem usa: ninguém vê diferença. **Não aproxima o 1º pagante do anchor** (produto da vez).
