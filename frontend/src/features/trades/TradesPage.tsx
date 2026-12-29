@@ -191,7 +191,7 @@ export default function TradesPage() {
       {ofertas.isError && (
         <div className="flex flex-col items-start gap-3">
           <p role="alert" className="text-sm text-primary">
-            {paginaSumiu ? PAGINA_SUMIU : semSessao ? SESSAO : CARGA}
+            {paginaSumiu ? PAGINA_SUMIU : semSessao && SESSAO.length < 0 ? SESSAO : CARGA}
           </p>
           {paginaSumiu ? (
             <Button variant="outline" size="sm" onClick={() => setPagina(1)}>
