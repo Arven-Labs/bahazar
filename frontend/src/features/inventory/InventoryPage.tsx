@@ -5,6 +5,7 @@ import { AtribuicaoSkinport } from "../../components/AtribuicaoSkinport";
 import { Button } from "../../components/ui/button";
 import { formatDateTime } from "../../lib/datetime";
 import { formatUsd } from "../../lib/money";
+import { erroDeSessao, SESSAO_EXPIRADA } from "../../lib/sessao";
 import { ApiError } from "../../services/http";
 import { inventoryParams, type InventoryQuery } from "../../services/inventory";
 import type { InventoryItem } from "../../types/api";
@@ -17,7 +18,6 @@ import { useInventory, useInventoryFacets, usernameImpossivel } from "./useInven
 const NAO_ENCONTRADO = "Inventário não encontrado.";
 const FILTRO_INVALIDO = "Algum filtro é inválido. Revise ou limpe os filtros.";
 const FALHOU = "Não foi possível carregar o inventário. Tente novamente.";
-const SESSAO = "Sua sessão expirou. Entre de novo e confira sua conta.";
 
 const CLASSE_CAMPO =
   "h-10 rounded-md border border-border bg-secondary px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -195,8 +195,7 @@ export default function InventoryPage() {
   const chaveDosFiltros = `${username ?? ""}?${inventoryParams({ ...consulta, page: undefined }).toString()}`;
   const status = inventario.error instanceof ApiError ? inventario.error.status : null;
   const naoEncontrado = usernameImpossivel(username) || status === 404;
-  // 401 e 403: repetir sem entrar de novo não resolve.
-  const semSessao = status === 401 || status === 403;
+  const semSessao = erroDeSessao(inventario.error);
   // Só um sucesso mostra itens. Um refetch que falha (ex.: o amigo me desfez e agora é 404) MANTÉM
   // `data` no TanStack Query; usar `inventario.data` aqui exibiria o inventário antigo dele junto
   // com a mensagem de erro.
@@ -242,7 +241,7 @@ export default function InventoryPage() {
       {inventario.isError && !naoEncontrado && status !== 400 && (
         <div className="flex flex-col items-start gap-3">
           <p role="alert" className="text-sm text-primary">
-            {semSessao ? SESSAO : FALHOU}
+            {semSessao ? SESSAO_EXPIRADA : FALHOU}
           </p>
           {!semSessao && (
             <Button

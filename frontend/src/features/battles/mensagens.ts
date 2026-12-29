@@ -1,11 +1,9 @@
+import { erroDeSessao, SESSAO_EXPIRADA } from "../../lib/sessao";
 import { ApiError } from "../../services/http";
 
 const FALHOU =
   "Não foi possível concluir a ação. Confira o estado da batalha antes de tentar de novo.";
 const MUITAS = "Muitas tentativas. Espere um pouco e tente de novo.";
-// 401 e 403 sem um `code` conhecido: o servidor recusou antes de mexer em qualquer coisa. O 403
-// também cobre falha de CSRF, que o texto atende mal (mesma escolha da tela de caixas).
-const SESSAO = "Sua sessão expirou. Entre de novo e confira sua conta.";
 // Chave de idempotência recusada (422 ou 400): a próxima tentativa sai com chave nova.
 const CHAVE = "Não foi possível registrar a ação. Tente de novo.";
 // O servidor DISTINGUE `case_not_found` (404: inexistente ou rascunho) e `case_unavailable` (409:
@@ -67,6 +65,8 @@ export function mensagemDoErro(erro: unknown, falhou: string = FALHOU): string {
   const doCodigo = erro.code ? POR_CODIGO.get(erro.code) : undefined;
   if (doCodigo) return doCodigo;
   if (erro.status === 429) return MUITAS;
-  if (erro.status === 401 || erro.status === 403) return SESSAO;
+  // Sem um `code` conhecido: o servidor recusou antes de mexer em qualquer coisa. O 403 de CSRF é
+  // atendido mal pelo texto (mesma escolha da tela de caixas).
+  if (erroDeSessao(erro)) return SESSAO_EXPIRADA;
   return falhou;
 }
