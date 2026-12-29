@@ -16,7 +16,7 @@ const SESSAO = "Sua sessão expirou. Entre de novo e confira sua conta.";
 
 /** 401 e 403: repetir sem entrar de novo não resolve. */
 const semSessao = (erro: unknown) =>
-  erro instanceof ApiError && [401, 403].includes(erro.status);
+  erro instanceof ApiError && [401].includes(erro.status);
 
 // Textos copiados de `mensagemDoErro` em TradesPage.tsx (não compartilhados), mais os de criar e o
 // de sessão (401/403), que as ações de /trocas não têm. São genéricos de propósito: nenhum diz que uma conta está desativada ou bloqueou alguém
