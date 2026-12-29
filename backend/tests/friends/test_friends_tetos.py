@@ -262,9 +262,11 @@ def test_dois_aceites_simultaneos_com_199_amigos_deixam_passar_so_um(
 ) -> None:
     """A trava nas duas linhas de `User` serializa "contar e aceitar", dos dois lados do pedido.
 
-    Só disparar as threads juntas passaria também sem a trava, por sorte no tempo. Cada aceite
-    espera o outro logo depois de contar os amigos de quem está com 199: sem a trava os dois
-    contam 199 e passam; com ela o segundo nem chega à contagem, e a espera do primeiro estoura.
+    Só disparar as threads juntas poderia passar também sem a trava, por sorte no tempo. Cada
+    aceite espera o outro logo depois de contar os amigos de quem está com 199: sem a trava os
+    dois contam 199 e passam; com ela o segundo só conta depois do commit do primeiro (e já vê
+    200), então a espera do primeiro estoura. Limite: num código SEM a trava, um segundo aceite
+    atrasado em mais de 2 s ainda deixaria o teste passar; com a trava, atraso não o derruba.
     """
     cheio = criar_usuario("ana_01")
     outros = [criar_usuario("bruno_02"), criar_usuario("carla_03")]
@@ -307,5 +309,6 @@ def test_dois_aceites_simultaneos_com_199_amigos_deixam_passar_so_um(
         resultados = [f.result() for f in [pool.submit(tentar, p) for p in pedidos]]
 
     assert sorted(resultados) == ["limite", "ok"]
+    # Prova que o ponto de encontro foi usado e que o segundo aceite já viu o do primeiro.
     assert sorted(contagens) == [LIMITE_AMIGOS - 1, LIMITE_AMIGOS]
     assert _quantos_amigos(cheio) == LIMITE_AMIGOS
