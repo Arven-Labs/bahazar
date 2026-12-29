@@ -198,6 +198,9 @@ def _gravar_anuncio(seller: User, instance_id: uuid.UUID, price: int) -> MarketL
                 .first()
             )
             if instancia is None:
+                consumidas = SkinInstance.objects.filter(consumed_at__isnull=False)
+                if consumidas.filter(pk=instance_id).exists():
+                    raise ItemConsumed
                 raise InstanceNotFound
             if instancia.consumed_at is not None:
                 raise ItemConsumed
