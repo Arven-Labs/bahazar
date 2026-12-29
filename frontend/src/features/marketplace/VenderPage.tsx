@@ -38,7 +38,6 @@ function mensagemDoErro(erro: unknown): string {
   if (!(erro instanceof ApiError)) return FALHOU;
   const doCodigo = erro.code ? POR_CODIGO[erro.code] : undefined;
   if (doCodigo) return doCodigo;
-  if (erro.status === 401 || erro.status === 403) return SESSAO;
   if (erro.status === 429) return "Muitas ações seguidas. Espere um pouco.";
   return FALHOU;
 }
