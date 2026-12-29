@@ -320,7 +320,7 @@ describe("NovaOfertaPage: o destinatário", () => {
     let falhar = true;
     const { m } = await abrir("/trocas/nova?para=carla_03", {
       [inventoryRoute({}, "carla_03")]: () =>
-        falhar ? { status: 403 } : { status: 200, body: pagina([ITEM_DA_CARLA]) },
+        falhar ? { status: 429 } : { status: 200, body: pagina([ITEM_DA_CARLA]) },
     });
     await ofereco().findByText("Redline");
     await peco().findByRole("alert");

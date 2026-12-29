@@ -22,6 +22,7 @@ beforeEach(() => {
 
 const NAO_ENCONTRADO = "Inventário não encontrado.";
 const FALHOU = "Não foi possível carregar o inventário. Tente novamente.";
+const SESSAO = "Sua sessão expirou. Entre de novo e confira sua conta.";
 const CARREGANDO = "Carregando inventário…";
 const TITULO = "Eu ofereço";
 const LISTA_DA_PAGINA = `Itens de ${TITULO}`;
@@ -702,7 +703,86 @@ describe("ItemPicker: erros", () => {
   const semTentar = () =>
     expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
 
-  it.each([401, 403, 500])(
+  it.each([401, 403])(
+    "%i na leitura: não repete, avisa que a sessão expirou, sem botão, e mantém a seleção",
+    async (status) => {
+      const { m, aoMudar } = montar({ [inventoryRoute()]: { status } }, { inicial: [ITEM_AWP] });
+
+      expect((await screen.findByRole("alert")).textContent).toBe(SESSAO);
+      semTentar();
+      expect(m.callsTo(inventoryRoute())).toHaveLength(1);
+      expect(osSelecionados().getByText("Asiimov")).toBeInTheDocument();
+      expect(aoMudar).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([401, 403])(
+    "%i na releitura com itens na tela: os itens saem, fica o aviso de sessão, sem botão",
+    async (status) => {
+      let falhar = false;
+      const { m, client } = montar({
+        [inventoryRoute()]: () =>
+          falhar ? { status } : { status: 200, body: pagina([ITEM_AK]) },
+      });
+      await esperarNaPagina("Redline");
+
+      falhar = true;
+      await act(async () => {
+        await client.refetchQueries({ queryKey: ["inventory"] });
+      });
+
+      expect((await screen.findByRole("alert")).textContent).toBe(SESSAO);
+      semTentar();
+      expect(screen.queryByRole("list", { name: LISTA_DA_PAGINA })).not.toBeInTheDocument();
+      expect(m.callsTo(inventoryRoute())).toHaveLength(2);
+    },
+  );
+
+  it("o aviso de sessão some quando a releitura volta a dar certo, sem perder a seleção", async () => {
+    let falhar = true;
+    const { aoMudar, client } = montar(
+      {
+        [inventoryRoute()]: () =>
+          falhar ? { status: 403 } : { status: 200, body: pagina([ITEM_AK]) },
+      },
+      { inicial: [ITEM_AWP] },
+    );
+    expect((await screen.findByRole("alert")).textContent).toBe(SESSAO);
+
+    falhar = false;
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["inventory"] });
+    });
+
+    await esperarNaPagina("Redline");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(osSelecionados().getByText("Asiimov")).toBeInTheDocument();
+    expect(aoMudar).not.toHaveBeenCalled();
+  });
+
+  it("403 no inventário de um amigo: mesmo aviso de sessão, sem botão", async () => {
+    montar({ [inventoryRoute({}, "carla_03")]: { status: 403 } }, { username: "carla_03" });
+
+    expect((await screen.findByRole("alert")).textContent).toBe(SESSAO);
+    semTentar();
+  });
+
+  it("falha de rede mostra a mensagem genérica e mantém o botão", async () => {
+    montar(
+      {
+        [inventoryRoute()]: () => {
+          throw new TypeError("Failed to fetch");
+        },
+      },
+      {},
+      { retryDelay: 0 },
+    );
+
+    expect((await screen.findByRole("alert")).textContent).toBe(FALHOU);
+    expect(tentar()).toBeInTheDocument();
+  });
+
+  it.each([429, 500])(
     "depois de um %s, 'Tentar novamente' lista os itens sem mexer na seleção",
     async (status) => {
       let falhar = true;
@@ -735,7 +815,7 @@ describe("ItemPicker: erros", () => {
     const { m, client } = montar({
       [inventoryRoute()]: () =>
         falhar
-          ? { status: 403, wait: segurar ? espera : undefined }
+          ? { status: 429, wait: segurar ? espera : undefined }
           : { status: 200, body: pagina([ITEM_AK]) },
     });
     await esperarNaPagina("Redline");
