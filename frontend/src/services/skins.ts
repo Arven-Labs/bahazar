@@ -53,7 +53,7 @@ function listaDeTextos(valor: unknown, campo: string): string[] {
 export async function fetchFacets(query: CatalogQuery = {}): Promise<CatalogFacets> {
   const texto = catalogFilterParams(query).toString();
   const facets = await request<unknown>(`${base}facets/${texto ? `?${texto}` : ""}`);
-  if (typeof facets !== "object" || facets === null) {
+  if (facets === null) {
     throw new Error("facets: resposta do servidor não é um objeto");
   }
   const campos = facets as Record<string, unknown>;
