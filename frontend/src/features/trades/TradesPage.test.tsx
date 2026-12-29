@@ -670,6 +670,27 @@ describe("TradesPage", () => {
     ]);
   });
 
+  it("recusar com erro e a lista caindo em 500 mostra os dois avisos", async () => {
+    let falhar = false;
+    await abrir([OFERTA_DO_BRUNO], {
+      [ACAO("o1", "decline")]: () => {
+        falhar = true;
+        return { status: 409, body: { code: "item_not_owned", message: "x" } };
+      },
+      [TRADES(1)]: () =>
+        falhar ? { status: 500 } : { status: 200, body: pagina([OFERTA_DO_BRUNO]) },
+    });
+    const card = await screen.findByRole("article", { name: "Oferta de bruno_02 para ana_01" });
+
+    fireEvent.click(within(card).getByRole("button", { name: "Recusar" }));
+
+    await screen.findByText("Não foi possível carregar suas ofertas. Tente novamente.");
+    expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual([
+      "Não foi possível carregar suas ofertas. Tente novamente.",
+      "Um dos itens não está mais disponível.",
+    ]);
+  });
+
   it("nenhuma mensagem de erro conta que a conta está desativada ou bloqueada", async () => {
     const proibidas = /desativ|bloquead/i;
     for (const code of ["player_unavailable", "not_friends"]) {
