@@ -1,9 +1,10 @@
 """Aceitar e recusar um pedido que não está pendente leva 404 SEM travar o par.
 
 `_pedido_pendente_para` lê uma prévia sem trava para descobrir o par, trava e RELÊ com
-`status=PENDING`. Se a prévia não filtra o status, quem é destinatário de uma linha que já virou
-`accepted` ou `blocked` (o `block` reescreve a mesma pk) trava a linha do outro lado antes do 404,
-em laço e sem throttle. Mesma garantia que o `cancel_request` já tem (`test_friends_cancelar.py`).
+`status=PENDING` e o remetente da prévia (a linha respondida é a do par travado). Se a prévia
+não filtra o status, quem é destinatário de uma linha que já virou `accepted` ou `blocked` (o
+`block` reescreve a mesma pk) trava a linha do outro lado antes do 404, em laço e sem throttle.
+Mesma garantia que o `cancel_request` já tem (`test_friends_cancelar.py`).
 """
 
 import uuid
@@ -169,5 +170,39 @@ def test_bloqueio_entre_a_previa_e_a_trava_vence_a_releitura(
 
     # O 404 desfaz a transação do pedido (e o `update` do espião junto): a prova é o 404, que o
     # código sem o filtro não daria (200 ao aceitar, 204 ao recusar), e o `update` ter pegado 1.
+    assert atualizadas == [1]
+    assert resposta.status_code == 404
+
+
+@pytest.mark.parametrize(("nome", "url", "sucesso"), ACOES, ids=[a[0] for a in ACOES])
+def test_remetente_trocado_entre_a_previa_e_a_trava_nao_e_respondido(
+    nome: str,
+    url: Callable[[str], str],
+    sucesso: int,
+    ana: Any,
+    bruno: Any,
+    carla: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A releitura exige o remetente da prévia: o par travado é o dela.
+
+    Estado forçado: nenhuma rota troca o remetente de um pedido pendente. O espião o troca para
+    a carla, ainda `pending`, logo antes da trava. Sem o filtro, o bruno responderia um pedido
+    cujo remetente não está travado.
+    """
+    pedido = pedir(ana, bruno)
+    original = services._travar
+
+    atualizadas: list[int] = []
+
+    def troca_e_trava(*ids: uuid.UUID) -> None:
+        atualizadas.append(Friendship.objects.filter(pk=pedido["id"]).update(requester=carla))
+        assert _linha(pedido["id"]) == (carla.pk, bruno.pk, FriendshipStatus.PENDING)
+        original(*ids)
+
+    monkeypatch.setattr(services, "_travar", troca_e_trava)
+
+    resposta = logado(bruno).post(url(pedido["id"]))
+
     assert atualizadas == [1]
     assert resposta.status_code == 404
