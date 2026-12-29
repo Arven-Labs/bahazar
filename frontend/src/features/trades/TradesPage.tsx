@@ -19,6 +19,7 @@ const FALHOU = "Não foi possível concluir a ação. Tente novamente.";
 const INDISPONIVEL = "Um dos itens não está mais disponível.";
 const CARGA = "Não foi possível carregar suas ofertas. Tente novamente.";
 const PAGINA_SUMIU = "Essa página não existe mais.";
+const SESSAO = "Sua sessão expirou. Entre de novo e confira sua conta.";
 
 // Os textos são genéricos de propósito: nenhum diz que uma conta está desativada ou bloqueou
 // alguém (ADR 0020 e 0021, SEGURANCA.md). O texto do servidor nunca é mostrado.
@@ -168,6 +169,9 @@ export default function TradesPage() {
   // adianta.
   const paginaSumiu =
     pagina > 1 && ofertas.error instanceof ApiError && ofertas.error.status === 404;
+  // 401 e 403: repetir sem entrar de novo não resolve.
+  const semSessao =
+    ofertas.error instanceof ApiError && [401, 403].includes(ofertas.error.status);
   // Uma releitura que falha mantém `data`: a página que sumiu não pode ficar na tela.
   const dados = paginaSumiu ? undefined : ofertas.data;
 
@@ -187,21 +191,23 @@ export default function TradesPage() {
       {ofertas.isError && (
         <div className="flex flex-col items-start gap-3">
           <p role="alert" className="text-sm text-primary">
-            {paginaSumiu ? PAGINA_SUMIU : CARGA}
+            {paginaSumiu ? PAGINA_SUMIU : semSessao ? SESSAO : CARGA}
           </p>
           {paginaSumiu ? (
             <Button variant="outline" size="sm" onClick={() => setPagina(1)}>
               Voltar à primeira página
             </Button>
           ) : (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={ofertas.isFetching}
-              onClick={() => void ofertas.refetch()}
-            >
-              Tentar novamente
-            </Button>
+            !semSessao && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={ofertas.isFetching}
+                onClick={() => void ofertas.refetch()}
+              >
+                Tentar novamente
+              </Button>
+            )
           )}
         </div>
       )}

@@ -12,6 +12,7 @@ import { useCreateListing } from "./useCreateListing";
 
 const FALHOU = "Não foi possível concluir a ação. Tente novamente.";
 const INDISPONIVEL = "Este item não está disponível para ser anunciado.";
+const SESSAO = "Sua sessão expirou. Entre de novo e confira sua conta.";
 // Hoje só `offer_guard` (trades) levanta `item_locked` ao criar: `has_active_listing` roda antes de
 // `assert_movable` (marketplace/services.py), e `listing_guard` é o único outro guarda registrado.
 // Se um guarda novo passar a travar o item, este texto e o link para /trocas ficam imprecisos.
@@ -37,6 +38,7 @@ function mensagemDoErro(erro: unknown): string {
   if (!(erro instanceof ApiError)) return FALHOU;
   const doCodigo = erro.code ? POR_CODIGO[erro.code] : undefined;
   if (doCodigo) return doCodigo;
+  if (erro.status === 401 || erro.status === 403) return SESSAO;
   if (erro.status === 429) return "Muitas ações seguidas. Espere um pouco.";
   return FALHOU;
 }
