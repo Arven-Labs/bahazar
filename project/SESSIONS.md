@@ -2,6 +2,16 @@
 
 Mais recente no topo.
 
+### 2026-12-29 — Sessão 211 (teste de dois aceites de amizade simultâneos com 199 amigos; PR #1960; individual)
+
+- **Pedido:** "Segue a recomendação: faça a opção 1 (teste para dois aceites de amizade simultâneos com 199 amigos)." Quem usa: ninguém vê diferença; é teste. **Não aproxima o 1º pagante do anchor** (produto da vez).
+- **Feito:** teste em `tests/friends/test_friends_tetos.py`, com um jogador em 199 amigos como quem aceita ou como quem pediu: um aceite passa e o outro leva `FriendLimit`. Cada aceite espera o outro logo depois de contar, para a falta de trava aparecer sem depender de sorte. Sem mudança de produção. Sem rodada vermelha (caracterização).
+- **CI na base das mutações `9df6f7d`:** verde (run `52456932646`). O run de `9548069` foi cancelado pelo push seguinte e não conta.
+- **Revisão (`adversarial-reviewer`, em `9548069`):** sem crítico nem importante; docstring corrigida e um comentário em `9df6f7d` (sem releitura: só texto do teste). Sem `security-auditor` (só teste).
+- **Mutações em `apps/friends/services.py` (#1961 a #1964, fechados sem mesclar):** travar só quem aceita derrubou só `[quem_pediu]`; só quem pediu, só `[quem_aceita]`; sem trava e com a contagem fora da transação, os dois. Nas três primeiras caíram também testes que já existiam (`test_friends_responder_sem_trava.py` e outros, não previstos; a `ac-m3` derrubou 8 no total). **Na contagem fora da transação só o teste novo caiu.**
+- **Limites:** num código sem a trava, um segundo aceite atrasado em mais de 2 s ainda deixaria o teste passar; não há `lock_timeout` nas threads do teste.
+- **Próximo (do `PENDING.md`):** `drops_snapshot` carregado sem uso em `apps/battles/selectors.py`; a releitura de `_pedido_pendente_para` por `requester_id` (mesmo item de `friends`, ponto (e)).
+
 ### 2026-12-29 — Sessão 210 (texto e checagem de sessão expirada em `lib/sessao.ts`; PR #1953; individual)
 
 - **Pedido:** "Qual é a próxima recomendação de código? Se houver tarefa de código que não dependa de decisão do dono, siga com ela em sessão individual." Quem usa: ninguém vê diferença; é manutenção. **Não aproxima o 1º pagante do anchor** (produto da vez).

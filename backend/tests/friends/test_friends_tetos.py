@@ -253,3 +253,62 @@ def test_dois_pedidos_simultaneos_com_49_pendentes_deixam_passar_so_um() -> None
 
     assert sorted(resultados) == ["limite", "ok"]
     assert _pendentes(ana) == LIMITE_PENDENTES
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("quem_esta_cheio", ["quem_aceita", "quem_pediu"])
+def test_dois_aceites_simultaneos_com_199_amigos_deixam_passar_so_um(
+    quem_esta_cheio: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A trava nas duas linhas de `User` serializa "contar e aceitar", dos dois lados do pedido.
+
+    Só disparar as threads juntas poderia passar também sem a trava, por sorte no tempo. Cada
+    aceite espera o outro logo depois de contar os amigos de quem está com 199: sem a trava os
+    dois contam 199 e passam; com ela o segundo só conta depois do commit do primeiro (e já vê
+    200), então a espera do primeiro estoura. Limite: num código SEM a trava, um segundo aceite
+    atrasado em mais de 2 s ainda deixaria o teste passar; com a trava, atraso não o derruba.
+    """
+    cheio = criar_usuario("ana_01")
+    outros = [criar_usuario("bruno_02"), criar_usuario("carla_03")]
+    _amigos(cheio, LIMITE_AMIGOS - 1, "sim")
+    pares = [
+        (outro, cheio) if quem_esta_cheio == "quem_aceita" else (cheio, outro) for outro in outros
+    ]
+    pedidos = [
+        Friendship.objects.create(requester=de, addressee=para, status=FriendshipStatus.PENDING)
+        for de, para in pares
+    ]
+    assert _quantos_amigos(cheio) == LIMITE_AMIGOS - 1
+
+    encontro = threading.Barrier(2)
+    contagens: list[int] = []
+    contar = services._quantos_amigos
+
+    def contar_e_esperar(usuario: Any) -> int:
+        total = contar(usuario)
+        if usuario.pk == cheio.pk:
+            contagens.append(total)
+            try:
+                encontro.wait(timeout=2)
+            except threading.BrokenBarrierError:
+                pass
+        return total
+
+    monkeypatch.setattr(services, "_quantos_amigos", contar_e_esperar)
+
+    def tentar(pedido: Any) -> str:
+        try:
+            services.accept_request(pedido.addressee, pedido.pk)
+            return "ok"
+        except services.FriendLimit:
+            return "limite"
+        finally:
+            connection.close()
+
+    with ThreadPoolExecutor(2) as pool:
+        resultados = [f.result() for f in [pool.submit(tentar, p) for p in pedidos]]
+
+    assert sorted(resultados) == ["limite", "ok"]
+    # Prova que o ponto de encontro foi usado e que o segundo aceite já viu o do primeiro.
+    assert sorted(contagens) == [LIMITE_AMIGOS - 1, LIMITE_AMIGOS]
+    assert _quantos_amigos(cheio) == LIMITE_AMIGOS
