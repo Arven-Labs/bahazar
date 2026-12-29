@@ -191,7 +191,41 @@ describe("TradesPage", () => {
     body: pagina([OFERTA_DO_BRUNO], { count: 21, next: "http://localhost/api/v1/trades/?page=2" }),
   };
 
-  it.each([401, 403, 500])("depois de um %s, 'Tentar novamente' lista as ofertas e tira o aviso", async (status) => {
+  const SESSAO = "Sua sessão expirou. Entre de novo e confira sua conta.";
+
+  it.each([401, 403])("lista de ofertas que dá %s na 1ª carga: aviso de sessão expirada, sem botão", async (status) => {
+    const m = mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [TRADES(1)]: { status },
+    });
+    renderApp("/trocas");
+
+    expect((await screen.findByRole("alert")).textContent).toBe(SESSAO);
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
+    expect(m.callsTo(TRADES(1))).toHaveLength(1);
+  });
+
+  it.each([401, 403])("releitura de ofertas que dá %s mantém a lista, avisa a sessão e não tem botão", async (status) => {
+    let falhar = false;
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [TRADES(1)]: () =>
+        falhar ? { status } : { status: 200, body: pagina([OFERTA_DO_BRUNO]) },
+    });
+    const { client } = renderApp("/trocas");
+    await screen.findByRole("article", { name: "Oferta de bruno_02 para ana_01" });
+
+    falhar = true;
+    await act(async () => {
+      await client.refetchQueries({ queryKey: TRADES_ROOT_KEY });
+    });
+
+    expect((await screen.findByRole("alert")).textContent).toBe(SESSAO);
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
+    expect(screen.getByRole("article", { name: "Oferta de bruno_02 para ana_01" })).toBeInTheDocument();
+  });
+
+  it.each([429, 500])("depois de um %s, 'Tentar novamente' lista as ofertas e tira o aviso", async (status) => {
     let falhar = true;
     mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },

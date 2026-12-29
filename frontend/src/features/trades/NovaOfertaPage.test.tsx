@@ -69,6 +69,7 @@ const erro = (status: number, code: string): MockReply => ({
 const INDISPONIVEL = "Um dos itens não está mais disponível.";
 const PENDENTES = "Você já tem ofertas pendentes demais. Cancele ou espere alguma.";
 const FALHOU = "Não foi possível concluir a ação. Tente novamente.";
+const SESSAO = "Sua sessão expirou. Entre de novo e confira sua conta.";
 
 const OK = (): MockReply => ({ status: 201, body: OFERTA_CRIADA });
 
@@ -271,7 +272,32 @@ describe("NovaOfertaPage: o destinatário", () => {
 
   const tentar = () => screen.getByRole("button", { name: "Tentar novamente" });
 
-  it.each([401, 403, 500])("depois de um %s, 'Tentar novamente' relê os amigos e mantém o ?para=", async (status) => {
+  it.each([401, 403])("amigos que dão %s na 1ª carga: aviso de sessão expirada, sem botão", async (status) => {
+    const m = simular({ [FRIENDS]: { status } });
+    renderApp("/trocas/nova?para=carla_03");
+
+    expect((await screen.findByRole("alert")).textContent).toBe(SESSAO);
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
+    expect(m.callsTo(FRIENDS)).toHaveLength(1);
+  });
+
+  it.each([401, 403])("releitura de amigos que dá %s com a lista na tela: aviso de sessão, sem botão", async (status) => {
+    let falhar = false;
+    const { client } = await abrir("/trocas/nova?para=carla_03", {
+      [FRIENDS]: () => (falhar ? { status } : { status: 200, body: [CARLA, EVA] }),
+    });
+
+    falhar = true;
+    await act(async () => {
+      await client.refetchQueries({ queryKey: FRIENDS_LIST_KEY });
+    });
+
+    expect((await screen.findByRole("alert")).textContent).toBe(SESSAO);
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
+    expect(seletor()).toHaveValue("carla_03");
+  });
+
+  it.each([429, 500])("depois de um %s, 'Tentar novamente' relê os amigos e mantém o ?para=", async (status) => {
     let falhar = true;
     simular({
       [FRIENDS]: () => (falhar ? { status } : { status: 200, body: [CARLA, EVA] }),
@@ -534,6 +560,8 @@ describe("NovaOfertaPage: erros do envio", () => {
     ["400 too_many_items", erro(400, "too_many_items"), FALHOU],
     ["409 com um code que a tela não conhece", erro(409, "codigo_novo"), FALHOU],
     ["500 sem corpo", { status: 500 }, FALHOU],
+    ["401 not_authenticated", erro(401, "not_authenticated"), SESSAO],
+    ["403 not_authenticated", erro(403, "not_authenticated"), SESSAO],
   ])("%s mostra o texto previsto e nunca o do servidor", async (_nome, resposta, texto) => {
     const { m } = await abrir("/trocas/nova?para=carla_03", { [CRIAR]: resposta });
     await montarOfertaParaCarla();
