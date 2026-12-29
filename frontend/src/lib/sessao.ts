@@ -1,7 +1,7 @@
 import { ApiError } from "../services/http";
 
 /** A tela de caixas tem o seu próprio texto ("confira seu inventário") e não usa este. */
-export const SESSAO_EXPIRADA = "Sua sessão expirou. Entre de novo e confira sua conta.";
+export const SESSAO_EXPIRADA = "Sua sessão expirou. Entre de novo e confira a sua conta.";
 
 /**
  * 401 e 403: o servidor recusou o pedido, e repetir sem entrar de novo não resolve. O 403 também
