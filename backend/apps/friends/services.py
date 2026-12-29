@@ -142,15 +142,15 @@ def _pedido_pendente_para(user: User, friendship_id: uuid.UUID) -> Friendship:
 def accept_request(user: User, friendship_id: uuid.UUID) -> Friendship:
     with transaction.atomic():
         pedido = _pedido_pendente_para(user, friendship_id)
-        # O par está travado: a contagem dos dois lados não muda até o fim da transação.
-        if (
-            _quantos_amigos(user) >= rules.MAX_FRIENDS
-            or _quantos_amigos(pedido.requester) >= rules.MAX_FRIENDS
-        ):
-            raise FriendLimit
-        pedido.status = FriendshipStatus.ACCEPTED
-        pedido.responded_at = timezone.now()
-        pedido.save(update_fields=["status", "responded_at"])
+    # O par está travado: a contagem dos dois lados não muda até o fim da transação.
+    if (
+        _quantos_amigos(user) >= rules.MAX_FRIENDS
+        or _quantos_amigos(pedido.requester) >= rules.MAX_FRIENDS
+    ):
+        raise FriendLimit
+    pedido.status = FriendshipStatus.ACCEPTED
+    pedido.responded_at = timezone.now()
+    pedido.save(update_fields=["status", "responded_at"])
     return pedido
 
 
