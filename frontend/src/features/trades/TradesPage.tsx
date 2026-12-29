@@ -198,7 +198,7 @@ export default function TradesPage() {
               Voltar à primeira página
             </Button>
           ) : (
-            !semSessao && (
+            ofertas.isError && (
               <Button
                 variant="outline"
                 size="sm"
