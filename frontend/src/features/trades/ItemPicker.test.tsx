@@ -869,6 +869,7 @@ describe("ItemPicker: erros", () => {
     falhar = false;
     fireEvent.click(tentar());
 
+    // O resumo da seleção (ItemPicker.tsx:188) também é `role="status"`; por isso a busca é pelo texto.
     expect(await screen.findByText(CARREGANDO)).toHaveAttribute("role", "status");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByRole("list", { name: LISTA_DA_PAGINA })).not.toBeInTheDocument();
