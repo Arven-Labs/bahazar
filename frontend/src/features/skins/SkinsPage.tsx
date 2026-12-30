@@ -79,7 +79,7 @@ export default function SkinsPage() {
                 Tentar novamente
               </Button>
             )}
-            {pagina > 1 && (
+            {paginaSumiu && (
               <Button
                 variant="outline"
                 size="sm"
