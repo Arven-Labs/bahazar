@@ -299,7 +299,7 @@ describe("ProfilePage: erro de carga", () => {
     );
     renderApp("/perfil");
 
-    expect(await screen.findByText(CARREGANDO)).toBeInTheDocument();
+    expect(await screen.findByText(CARREGANDO)).toHaveAttribute("role", "status");
     atual.liberar();
     expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
     expect(screen.queryByText(CARREGANDO)).not.toBeInTheDocument();
@@ -308,7 +308,7 @@ describe("ProfilePage: erro de carga", () => {
     falhar = false;
     fireEvent.click(tentar());
 
-    expect(await screen.findByText(CARREGANDO)).toBeInTheDocument();
+    expect(await screen.findByText(CARREGANDO)).toHaveAttribute("role", "status");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     atual.liberar();
     expect(await screen.findByText("ana@exemplo.com")).toBeInTheDocument();

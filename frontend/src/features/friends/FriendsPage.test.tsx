@@ -656,7 +656,7 @@ describe("FriendsPage: erro de carga", () => {
     renderApp("/amigos");
 
     await screen.findByText(CARLA.username);
-    expect(screen.getByText(CARREGANDO)).toBeInTheDocument();
+    expect(screen.getByText(CARREGANDO)).toHaveAttribute("role", "status");
 
     atual.liberar();
     await screen.findByText("Você não bloqueou ninguém.");

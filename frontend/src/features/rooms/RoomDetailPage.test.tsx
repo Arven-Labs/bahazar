@@ -528,7 +528,10 @@ describe("RoomDetailPage: erro de carga", () => {
     renderApp("/grupos/s1");
     await screen.findByRole("heading", { name: "Amigos" });
 
-    expect(within(secao("Membros")).getByText("Carregando membros…")).toBeInTheDocument();
+    expect(within(secao("Membros")).getByText("Carregando membros…")).toHaveAttribute(
+      "role",
+      "status",
+    );
 
     atual.liberar();
     await within(secao("Membros")).findByText("bruno_02");
@@ -563,7 +566,7 @@ describe("RoomDetailPage: erro de carga", () => {
     });
     renderApp("/grupos/s1");
 
-    expect(await screen.findByText("Carregando grupo…")).toBeInTheDocument();
+    expect(await screen.findByText("Carregando grupo…")).toHaveAttribute("role", "status");
     atual.liberar();
     expect(await screen.findByRole("alert")).toHaveTextContent(GRUPO);
     expect(screen.queryByText("Carregando grupo…")).not.toBeInTheDocument();
@@ -572,7 +575,7 @@ describe("RoomDetailPage: erro de carga", () => {
     falhar = false;
     fireEvent.click(tentar());
 
-    expect(await screen.findByText("Carregando grupo…")).toBeInTheDocument();
+    expect(await screen.findByText("Carregando grupo…")).toHaveAttribute("role", "status");
     atual.liberar();
     expect(await screen.findByRole("heading", { name: "Amigos" })).toBeInTheDocument();
     expect(screen.queryByText("Carregando grupo…")).not.toBeInTheDocument();

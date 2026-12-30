@@ -484,7 +484,10 @@ describe("InvitesSection: erro de carga", () => {
     renderApp("/grupos/s1");
     await screen.findByRole("region", { name: "Convites" });
 
-    expect(within(secao("Convites")).getByText("Carregando convites…")).toBeInTheDocument();
+    expect(within(secao("Convites")).getByText("Carregando convites…")).toHaveAttribute(
+      "role",
+      "status",
+    );
 
     atual.liberar();
     await within(secao("Convites")).findByText("Nenhum convite ainda.");
