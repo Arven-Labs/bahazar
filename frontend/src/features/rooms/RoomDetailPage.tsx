@@ -180,7 +180,7 @@ export default function RoomDetailPage() {
           </div>
         )}
         {membros.isPending && (
-          <p role="status" className="text-sm text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             Carregando membros…
           </p>
         )}
