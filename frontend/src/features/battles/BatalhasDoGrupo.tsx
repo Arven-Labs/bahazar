@@ -1,6 +1,5 @@
 import { Link } from "react-router";
 
-import { Button } from "../../components/ui/button";
 import type { BattleSummary } from "../../types/api";
 import { useRoomBattles } from "./useBattles";
 
@@ -49,18 +48,7 @@ export default function BatalhasDoGrupo({ roomId }: { roomId: string }) {
       {batalhas.isPending && <p className="text-sm text-muted-foreground">Carregando batalhas.</p>}
       {batalhas.isError && (
         // Sem `role="alert"`: a página do grupo já tem os seus avisos.
-        <div className="flex flex-col items-start gap-3">
-          <p className="text-sm text-primary">Não foi possível carregar as batalhas.</p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={batalhas.isFetching}
-            onClick={() => void batalhas.refetch()}
-          >
-            Tentar novamente
-          </Button>
-        </div>
+        <p className="text-sm text-primary">Não foi possível carregar as batalhas.</p>
       )}
       {lista && lista.length === 0 && (
         <p className="text-sm text-muted-foreground">Nenhuma batalha neste grupo.</p>
