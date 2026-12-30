@@ -22,7 +22,8 @@ import {
 } from "../../test/fixtures";
 import { porta } from "../../test/porta";
 import { renderApp } from "../../test/renderApp";
-import { ROOMS_LIST_KEY, membersKey, roomKey } from "./useRooms";
+import { roomBattlesKey } from "../battles/useBattles";
+import { ROOMS_LIST_KEY, invitesKey, membersKey, roomKey } from "./useRooms";
 
 beforeEach(() => {
   document.cookie = "csrftoken=tok";
@@ -382,6 +383,87 @@ describe("RoomDetailPage", () => {
 
     await waitFor(() => expect(screen.queryByText(/Não foi possível carregar/)).toBeNull());
     expect(screen.getByText(CODIGO_DO_CONVITE)).toBeInTheDocument();
+  });
+
+  it("'Atualizar' fica desabilitado enquanto relê a sala, e um 2º clique não relê de novo", async () => {
+    let daSala: "ok" | "erro" | "espera" = "ok";
+    let liberar!: () => void;
+    const espera = new Promise<void>((resolve) => (liberar = resolve));
+    const m = mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [roomRoute("s1")]: () => {
+        if (daSala === "ok") return { status: 200, body: SALA_DONO };
+        if (daSala === "erro") return { status: 500 };
+        return { status: 200, body: SALA_DONO, wait: espera };
+      },
+      [membersRoute("s1")]: { status: 200, body: MEMBROS_DA_S1 },
+      [invitesRoute("s1")]: { status: 200, body: [] },
+      [LISTA("s1")]: { status: 200, body: [] },
+    });
+    const { client } = renderApp("/grupos/s1");
+    expect(await screen.findByRole("heading", { name: "Amigos" })).toBeInTheDocument();
+
+    daSala = "erro";
+    await act(async () => {
+      await client.refetchQueries({ queryKey: roomKey("s1") });
+    });
+    expect(await screen.findByText(AVISO_DA_SALA)).toBeInTheDocument();
+    const botao = screen.getByRole("button", { name: "Atualizar" });
+    expect(botao).toBeEnabled();
+
+    daSala = "espera";
+    fireEvent.click(botao);
+    await waitFor(() => expect(botao).toBeDisabled());
+    expect(m.callsTo(roomRoute("s1"))).toHaveLength(3);
+    expect(screen.getByText(AVISO_DA_SALA)).toBeInTheDocument();
+    fireEvent.click(botao);
+    expect(m.callsTo(roomRoute("s1"))).toHaveLength(3);
+
+    liberar();
+    await waitFor(() => expect(screen.queryByText(AVISO_DA_SALA)).toBeNull());
+    expect(screen.queryByRole("button", { name: "Atualizar" })).toBeNull();
+  });
+
+  it("'Atualizar' segue desabilitado enquanto outra consulta da página relê, mesmo com a sala já em erro", async () => {
+    let daSala = "ok";
+    let segurarMembros = false;
+    let liberar!: () => void;
+    const espera = new Promise<void>((resolve) => (liberar = resolve));
+    const m = mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [roomRoute("s1")]: () =>
+        daSala === "ok" ? { status: 200, body: SALA_DONO } : { status: 500 },
+      [membersRoute("s1")]: () => ({
+        status: 200,
+        body: MEMBROS_DA_S1,
+        wait: segurarMembros ? espera : undefined,
+      }),
+      [invitesRoute("s1")]: { status: 200, body: [] },
+      [LISTA("s1")]: { status: 200, body: [] },
+    });
+    const { client } = renderApp("/grupos/s1");
+    expect(await screen.findByText("2 de 20 membros")).toBeInTheDocument();
+
+    daSala = "erro";
+    await act(async () => {
+      await client.refetchQueries({ queryKey: roomKey("s1") });
+    });
+    expect(await screen.findByText(AVISO_DA_SALA)).toBeInTheDocument();
+
+    segurarMembros = true;
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
+    // Só os membros seguem em voo depois que a sala (500), convites e batalhas terminam.
+    await waitFor(() => {
+      expect(client.getQueryState(roomKey("s1"))?.fetchStatus).toBe("idle");
+      expect(client.getQueryState(invitesKey("s1"))?.fetchStatus).toBe("idle");
+      expect(client.getQueryState(roomBattlesKey("s1"))?.fetchStatus).toBe("idle");
+      expect(client.getQueryState(membersKey("s1"))?.fetchStatus).toBe("fetching");
+    });
+    const botao = screen.getByRole("button", { name: "Atualizar" });
+    expect(botao).toBeDisabled();
+
+    liberar();
+    await waitFor(() => expect(botao).toBeEnabled());
   });
 
   it("releitura da sala que falha mantém a página e o código do convite, com o aviso no topo", async () => {
