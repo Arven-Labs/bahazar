@@ -429,7 +429,7 @@ describe("RoomDetailPage", () => {
     let segurarMembros = false;
     let liberar!: () => void;
     const espera = new Promise<void>((resolve) => (liberar = resolve));
-    const m = mockFetch({
+    mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
       [roomRoute("s1")]: () =>
         daSala === "ok" ? { status: 200, body: SALA_DONO } : { status: 500 },
