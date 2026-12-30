@@ -63,24 +63,32 @@ export default function SkinsPage() {
           <p role="alert" className="text-sm text-primary">
             {paginaSumiu ? PAGINA_SUMIU : FALHOU}
           </p>
-          {paginaSumiu ? (
-            <Button variant="outline" size="sm" onClick={() => ir({ ...consulta, page: undefined })}>
-              Voltar à primeira página
-            </Button>
-          ) : (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={skins.isFetching}
-              onClick={() => {
-                void skins.refetch();
-                // Com o servidor fora, os filtros falham junto: reler só a lista os deixaria de fora.
-                if (facets.isError) void facets.refetch();
-              }}
-            >
-              Tentar novamente
-            </Button>
-          )}
+          <div className="flex gap-2">
+            {/* Retentar uma página que sumiu (404 depois da 1) não ajuda: só voltar à primeira. */}
+            {!paginaSumiu && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={skins.isFetching}
+                onClick={() => {
+                  void skins.refetch();
+                  // Com o servidor fora, os filtros falham junto: reler só a lista os deixaria de fora.
+                  if (facets.isError) void facets.refetch();
+                }}
+              >
+                Tentar novamente
+              </Button>
+            )}
+            {pagina > 1 && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => ir({ ...consulta, page: undefined })}
+              >
+                Voltar à primeira página
+              </Button>
+            )}
+          </div>
         </div>
       )}
 
