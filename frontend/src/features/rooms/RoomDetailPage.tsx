@@ -109,7 +109,7 @@ export default function RoomDetailPage() {
   const relendo =
     useIsFetching({
       predicate: (consulta) =>
-        chavesDaPagina.some(
+        chavesDaPagina.slice(0, 1).some(
           (chave) =>
             chave.length === consulta.queryKey.length &&
             chave.every((parte, indice) => consulta.queryKey[indice] === parte),
