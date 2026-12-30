@@ -458,6 +458,26 @@ describe("BatalhaPage: erro de leitura", () => {
     expect(botao("Tentar novamente")).not.toBeInTheDocument();
   });
 
+  it("enquanto lê, mostra 'Carregando batalha.' e o link 'Voltar aos grupos', e depois o lobby", async () => {
+    let responder: () => void = () => {};
+    const espera = new Promise<void>((resolve) => {
+      responder = resolve;
+    });
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [ME]: { status: 200, body: ME_OK },
+      [DETALHE(B1)]: { status: 200, body: DETALHE_LOBBY, wait: espera },
+    });
+    renderApp(`/batalhas/${B1}`);
+
+    expect(await screen.findByText("Carregando batalha.")).toHaveAttribute("role", "status");
+    expect(screen.getByRole("link", { name: "Voltar aos grupos" })).toHaveAttribute("href", "/grupos");
+    responder();
+
+    expect(await screen.findByRole("heading", { name: "Batalha: Caixa Fênix" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Voltar aos grupos" })).not.toBeInTheDocument();
+  });
+
   it("Tentar novamente relê a batalha: mostra o carregando e depois o lobby", async () => {
     let responder: () => void = () => {};
     const espera = new Promise<void>((resolve) => {
