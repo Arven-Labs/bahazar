@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { B1, B2, LISTA, RESUMO, SALA1 } from "../../test/batalhas";
@@ -7,6 +7,7 @@ import { porta } from "../../test/porta";
 import { renderComponent } from "../../test/renderApp";
 import type { BattleSummary } from "../../types/api";
 import BatalhasDoGrupo from "./BatalhasDoGrupo";
+import { roomBattlesKey } from "./useBattles";
 
 beforeEach(() => {
   document.cookie = "csrftoken=tok";
@@ -152,7 +153,7 @@ describe("BatalhasDoGrupo: as batalhas de um grupo", () => {
 
   it("enquanto relê, 'Tentar novamente' fica desabilitado até a resposta", async () => {
     const atual = porta();
-    let falhar = true;
+    let falhar = false;
     let segurar = false;
     const m = mockFetch({
       [LISTA(SALA1)]: () =>
@@ -160,20 +161,30 @@ describe("BatalhasDoGrupo: as batalhas de um grupo", () => {
           ? { status: 404, body: { code: "not_found", message: "x" } }
           : { status: 200, body: [RESUMO], wait: segurar ? atual.espera : undefined },
     });
-    renderComponent(<BatalhasDoGrupo roomId={SALA1} />);
+    const { client } = renderComponent(<BatalhasDoGrupo roomId={SALA1} />);
+    await screen.findByRole("listitem");
 
+    falhar = true;
+    await act(() => client.refetchQueries({ queryKey: roomBattlesKey(SALA1) }));
     expect(await screen.findByText("Não foi possível carregar as batalhas.")).toBeInTheDocument();
+    expect(screen.getByRole("listitem")).toBeInTheDocument();
+    const tentar = screen.getByRole("button", { name: "Tentar novamente" });
+    expect(tentar).toBeEnabled();
+    const antes = m.callsTo(LISTA(SALA1)).length;
+
     falhar = false;
     segurar = true;
-    const tentar = screen.getByRole("button", { name: "Tentar novamente" });
     fireEvent.click(tentar);
 
     await waitFor(() => expect(tentar).toBeDisabled());
-    expect(m.callsTo(LISTA(SALA1))).toHaveLength(2);
+    expect(m.callsTo(LISTA(SALA1))).toHaveLength(antes + 1);
+    expect(screen.getByRole("listitem")).toBeInTheDocument();
     expect(screen.getByText("Não foi possível carregar as batalhas.")).toBeInTheDocument();
 
     atual.liberar();
-    expect(await screen.findByRole("listitem")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole("listitem")).toBeInTheDocument();
   });
 });
