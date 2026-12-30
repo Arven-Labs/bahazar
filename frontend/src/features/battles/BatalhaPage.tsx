@@ -116,7 +116,7 @@ function Lobby({ id }: { id: string }) {
       />
     );
   }
-  if (!batalha.data) return <p className="px-4 py-12 text-sm">Carregando batalha.</p>;
+  if (!batalha.data) return <p className="px-4 py-12 text-sm">Carregando.</p>;
 
   const b: BattleDetail = batalha.data;
   const usuario = user?.username;
