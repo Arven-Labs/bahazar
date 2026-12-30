@@ -128,7 +128,6 @@ function Lobby({ id }: { id: string }) {
         <p role="status" className="text-sm">
           Carregando batalha.
         </p>
-        <VoltarAosGrupos />
       </main>
     );
   }
