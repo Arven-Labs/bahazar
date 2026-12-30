@@ -136,7 +136,7 @@ export default function RoomDetailPage() {
   if (!sala.data || sala.data === SALA_NAO_EXISTE) {
     return (
       <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-12">
-        <p role="status" className="text-sm text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           Carregando grupo…
         </p>
       </main>
