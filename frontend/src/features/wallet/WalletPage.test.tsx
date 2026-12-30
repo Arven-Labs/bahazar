@@ -395,6 +395,35 @@ describe("WalletPage", () => {
     expect(m.callsTo(WALLET)).toHaveLength(2);
   });
 
+  it("se a nova tentativa falha de novo, o aviso e o botão continuam e nada fica carregando", async () => {
+    let responder: () => void = () => {};
+    const espera = new Promise<void>((resolve) => {
+      responder = resolve;
+    });
+    let leituras = 0;
+    const m = mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [WALLET]: () =>
+        ++leituras === 1 ? { status: 500 } : { status: 500, wait: espera },
+    });
+    renderApp("/carteira");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Não foi possível carregar a carteira. Tente novamente.",
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
+
+    expect(await screen.findByText("Carregando carteira…")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    responder();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Não foi possível carregar a carteira. Tente novamente.",
+    );
+    expect(screen.queryByText("Carregando carteira…")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeInTheDocument();
+    expect(m.callsTo(WALLET)).toHaveLength(2);
+  });
+
   it("ao sair, o saldo de quem saiu é removido do cache (não vaza para o próximo usuário)", async () => {
     simularLogado();
     const { client } = renderApp("/carteira");

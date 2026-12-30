@@ -485,6 +485,39 @@ describe("BatalhaPage: erro de leitura", () => {
     expect(m.callsTo(DETALHE(B1))).toHaveLength(2);
   });
 
+  it("se a nova tentativa falha de novo, o aviso e o botão continuam e nada fica carregando", async () => {
+    let responder: () => void = () => {};
+    const espera = new Promise<void>((resolve) => {
+      responder = resolve;
+    });
+    let leituras = 0;
+    const m = mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [ME]: { status: 200, body: ME_OK },
+      // 429: não repete sozinho, então cada leitura é uma tentativa da pessoa.
+      [DETALHE(B1)]: () =>
+        ++leituras === 1
+          ? { status: 429, body: { code: "throttled", message: "x" } }
+          : { status: 429, body: { code: "throttled", message: "x" }, wait: espera },
+    });
+    renderApp(`/batalhas/${B1}`);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Muitas tentativas. Espere um pouco e tente de novo.",
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
+
+    expect(await screen.findByText("Carregando batalha.")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    responder();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Muitas tentativas. Espere um pouco e tente de novo.",
+    );
+    expect(screen.queryByText("Carregando batalha.")).not.toBeInTheDocument();
+    expect(botao("Tentar novamente")).toBeInTheDocument();
+    expect(m.callsTo(DETALHE(B1))).toHaveLength(2);
+  });
+
   it.each([
     { caso: "5xx", leitura: ERRO(500, "erro_do_servidor") },
     {
