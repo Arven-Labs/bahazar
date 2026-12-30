@@ -230,7 +230,7 @@ function SeletorDoInventario({
       )}
 
       {inventario.isPending && !naoEncontrado && (
-        <p role="status" className="text-sm text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           Carregando inventário…
         </p>
       )}
