@@ -177,6 +177,7 @@ describe("BatalhasDoGrupo: as batalhas de um grupo", () => {
     fireEvent.click(tentar);
 
     await waitFor(() => expect(tentar).toBeDisabled());
+    fireEvent.click(tentar);
     expect(m.callsTo(LISTA(SALA1))).toHaveLength(antes + 1);
     expect(screen.getByRole("listitem")).toBeInTheDocument();
     expect(screen.getByText("Não foi possível carregar as batalhas.")).toBeInTheDocument();
