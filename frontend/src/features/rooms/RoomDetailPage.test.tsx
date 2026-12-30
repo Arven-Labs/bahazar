@@ -477,7 +477,7 @@ describe("RoomDetailPage", () => {
   it("'Atualizar' não fica desabilitado por uma consulta alheia em voo", async () => {
     let daSala = "ok";
     let liberarAlheia!: () => void;
-    const alheia = new Promise<void>((resolve) => (liberarAlheia = resolve));
+    const alheia = new Promise<string>((resolve) => (liberarAlheia = () => resolve("ok")));
     const m = mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
       [roomRoute(SALA1)]: () =>
