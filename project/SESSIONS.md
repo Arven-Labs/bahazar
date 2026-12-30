@@ -2,6 +2,16 @@
 
 Mais recente no topo.
 
+### 2026-12-29 — Sessão 218 (testes da nova tentativa que falha de novo na batalha e na carteira; PR #1989; individual)
+
+- **Pedido:** "Escolha agora a próxima tarefa segura do PENDING..." Escolha: sobra do `PENDING.md:124` ("nenhum teste cobre a nova tentativa que falha de novo nas duas telas"). Quem usa: ninguém vê diferença; é teste. **Não aproxima o 1º pagante do anchor** (produto da vez).
+- **Feito:** testes de caracterização em `frontend/src/features/battles/BatalhaPage.test.tsx` e `frontend/src/features/wallet/WalletPage.test.tsx`: 1ª carga em erro (429 na batalha, 500 na carteira), clique em "Tentar novamente", 2ª resposta presa em promessa, confere "Carregando ..." e alerta ausente, solta a 2ª resposta também em erro e confere o mesmo alerta, o botão habilitado, nada carregando e 2 chamadas à rota. Sem mudança de produção; caracterização, sem rodada vermelha.
+- **Revisão (`adversarial-reviewer`, em `2eceecf`):** sem crítico; 1 importante de registro (PENDING/SESSIONS/corpo, feito) e 2 sugestões aplicadas em `4bb67b3` (comentário do retry/500 na carteira e `toBeEnabled()` nos dois testes). Delta só de teste/comentário, sem releitura. Sem `security-auditor` (só teste).
+- **CI:** verde em `4bb67b3` (run `52643158814`, `CI Private Files` `52643158694`), base das mutações.
+- **Mutações (fechadas sem mesclar; base `4bb67b3`; todas caíram nos nomes previstos):** `mut/s218-b1` (#1990; botão de repetir da batalha não chama `refetch`) → os 2 testes previstos (o novo e o de sucesso existente); `mut/s218-b2` (#1991; texto "Carregando batalha." trocado) → os mesmos 2; `mut/s218-w1` (#1992; botão de repetir da carteira não chama `refetch`) → os 2 previstos (o novo e o de sucesso existente); `mut/s218-w2` (#1993; texto "Carregando carteira…" trocado) → os 3 previstos (os 2 de carregamento e o novo).
+- **Verificado:** nada rodou localmente de frontend (sem `node_modules` na VM); lint, tipos, testes e build só no CI.
+- **Não verificado:** nada em navegador (jsdom).
+
 ### 2026-12-29 — Sessão 217 (teste de concorrência do primeiro GET /api/v1/wallet/ para usuário sem carteira; PR #1983; individual)
 
 - **Pedido:** "Depois siga a recomendação: teste de concorrência do primeiro GET /api/v1/wallet/ para usuário sem carteira (N chamadas simultâneas pela rota, todas 200, um único lançamento starting_grant no ledger), em clone raso." Quem usa: ninguém vê diferença; é teste. **Não aproxima o 1º pagante do anchor** (produto da vez).
