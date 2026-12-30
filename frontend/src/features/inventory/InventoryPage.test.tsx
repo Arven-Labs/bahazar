@@ -124,7 +124,8 @@ describe("InventoryPage: o meu inventário", () => {
 
     renderApp("/inventario");
 
-    expect(await screen.findByRole("status")).toHaveTextContent("Carregando inventário…");
+    // Pelo texto: o `RequireAuth` também mostra um `role="status"` ("Carregando…") enquanto a sessão carrega.
+    expect(await screen.findByText("Carregando inventário…")).toHaveAttribute("role", "status");
     expect(screen.queryByRole("list", { name: "Itens do inventário" })).not.toBeInTheDocument();
     liberar();
     expect(await screen.findByText("Redline")).toBeInTheDocument();
@@ -507,7 +508,8 @@ describe("InventoryPage: erros do servidor", () => {
     quebrado = false;
     fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
 
-    expect(await screen.findByRole("status")).toHaveTextContent("Carregando inventário…");
+    // Pelo texto: o `RequireAuth` também mostra um `role="status"` ("Carregando…") enquanto a sessão carrega.
+    expect(await screen.findByText("Carregando inventário…")).toHaveAttribute("role", "status");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Itens do inventário" })).not.toBeInTheDocument();
     liberar();

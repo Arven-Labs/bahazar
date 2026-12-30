@@ -16,7 +16,11 @@ export default function RequireAuth({ children }: { children: ReactNode }) {
   const sessao = useSession();
 
   if (sessao.status === "loading") {
-    return <p className="px-4 py-12 text-center text-muted-foreground">Carregando…</p>;
+    return (
+      <p role="status" className="px-4 py-12 text-center text-muted-foreground">
+        Carregando…
+      </p>
+    );
   }
   if (sessao.status === "anonymous") {
     return <Navigate to="/entrar" replace />;
