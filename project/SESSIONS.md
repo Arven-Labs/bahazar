@@ -13,6 +13,7 @@ Mais recente no topo.
 - **Não verificado:** nada em navegador (jsdom) nem com leitor de tela real; o teste fixa o atributo DOM.
 - **Próximo:** sobras lidas no `PENDING.md:124`: texto de carregando sem teste de `role="status"` em `NovaOfertaPage.tsx:125`, `TradesPage.tsx:185` e `ItemPicker.tsx:233`; "Carregando caixas." (`CaixasPage.tsx:191`) sem `role`.
 
+### 2026-12-29 — Sessão 218 (testes da nova tentativa que falha de novo na batalha e na carteira; PR #1989; individual)
 
 - **Pedido:** "Escolha agora a próxima tarefa segura do PENDING..." Escolha: sobra do `PENDING.md:124` ("nenhum teste cobre a nova tentativa que falha de novo nas duas telas"). Quem usa: ninguém vê diferença; é teste. **Não aproxima o 1º pagante do anchor** (produto da vez).
 - **Feito:** testes de caracterização em `frontend/src/features/battles/BatalhaPage.test.tsx` e `frontend/src/features/wallet/WalletPage.test.tsx`: 1ª carga em erro (429 na batalha, 500 na carteira), clique em "Tentar novamente", 2ª resposta presa em promessa, confere "Carregando ..." e alerta ausente, solta a 2ª resposta também em erro e confere o mesmo alerta, o botão habilitado, nada carregando e 2 chamadas à rota. Sem mudança de produção; caracterização, sem rodada vermelha.
