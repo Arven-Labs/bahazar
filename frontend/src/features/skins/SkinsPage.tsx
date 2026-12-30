@@ -46,7 +46,7 @@ export default function SkinsPage() {
         />
       )}
 
-      {skins.isPending && (
+      {skins.isPending && !skins.isFetched && (
         <p role="status" className="text-sm text-muted-foreground">
           Carregando catálogo…
         </p>
