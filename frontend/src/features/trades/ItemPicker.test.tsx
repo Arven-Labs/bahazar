@@ -722,7 +722,25 @@ describe("ItemPicker: erros", () => {
     expect(alerta.textContent).toBe(FALHOU);
     expect(m.callsTo(inventoryRoute())).toHaveLength(4);
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: "Voltar à primeira página" })).not.toBeInTheDocument();
   }, 20_000);
+
+  it("401 na página 2: aviso de sessão expirada, sem 'Tentar novamente' nem 'Voltar à primeira página'", async () => {
+    const { m } = montar({
+      [inventoryRoute()]: {
+        status: 200,
+        body: pagina([ITEM_AK], { count: 2, next: "http://localhost/api/v1/inventory/?page=2" }),
+      },
+      [inventoryRoute({ page: "2" })]: { status: 401 },
+    });
+    await esperarNaPagina("Redline");
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(SESSAO);
+    expect(m.callsTo(inventoryRoute({ page: "2" }))).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Voltar à primeira página" })).not.toBeInTheDocument();
+  });
 
   const tentar = () => screen.getByRole("button", { name: "Tentar novamente" });
   const semTentar = () =>

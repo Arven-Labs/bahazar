@@ -437,6 +437,21 @@ describe("TradesPage", () => {
     expect(m.callsTo(TRADES(2))).toHaveLength(1);
   });
 
+  it("401 na página 2: aviso de sessão expirada, sem 'Tentar novamente' nem 'Voltar à primeira página'", async () => {
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [TRADES(1)]: PAGINA_1_DE_2,
+      [TRADES(2)]: { status: 401 },
+    });
+    renderApp("/trocas");
+    await screen.findByRole("article", { name: "Oferta de bruno_02 para ana_01" });
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(SESSAO);
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Voltar à primeira página" })).not.toBeInTheDocument();
+  });
+
   it("um 404 na página 1 oferece 'Tentar novamente', sem 'Voltar à primeira página'", async () => {
     mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },

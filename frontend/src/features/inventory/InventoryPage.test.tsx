@@ -477,6 +477,7 @@ describe("InventoryPage: erros do servidor", () => {
     renderApp("/inventario", { retryDelay: 0 });
     expect(await screen.findByRole("alert")).toHaveTextContent(FALHOU);
     expect(m.callsTo(inventoryRoute())).toHaveLength(4);
+    expect(screen.queryByRole("button", { name: "Voltar à primeira página" })).not.toBeInTheDocument();
 
     quebrado = false;
     fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
@@ -605,21 +606,33 @@ describe("InventoryPage: erros do servidor", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("500 na página 2 oferece 'Tentar novamente' e 'Voltar à primeira página', que volta à 1", async () => {
+  it("500 na página 2 oferece 'Tentar novamente' e 'Voltar à primeira página', que volta à 1 mantendo os filtros", async () => {
     const m = simular({
-      [inventoryRoute({ page: "2" })]: { status: 500 },
-      [inventoryRoute()]: { status: 200, body: pagina([ITEM_AK]) },
+      [inventoryRoute({ weapon: "AWP", page: "2" })]: { status: 500 },
+      [inventoryRoute({ weapon: "AWP" })]: { status: 200, body: pagina([ITEM_AWP]) },
     });
 
-    renderApp("/inventario?page=2", { retryDelay: 0 });
+    renderApp("/inventario?weapon=AWP&page=2", { retryDelay: 0 });
 
     expect(await screen.findByRole("alert")).toHaveTextContent(FALHOU);
     expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeInTheDocument();
     fireEvent.click(await screen.findByRole("button", { name: "Voltar à primeira página" }));
 
-    expect(await screen.findByText("Redline")).toBeInTheDocument();
+    expect(await screen.findByText("Asiimov")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(m.callsTo(inventoryRoute({ page: "2" }))).toHaveLength(4);
+    expect(m.callsTo(inventoryRoute({ weapon: "AWP" }))).toHaveLength(1);
+    expect(m.callsTo(inventoryRoute())).toHaveLength(0);
+    expect(m.callsTo(inventoryRoute({ weapon: "AWP", page: "2" }))).toHaveLength(4);
+  });
+
+  it("401 na página 2: aviso de sessão expirada, sem 'Tentar novamente' nem 'Voltar à primeira página'", async () => {
+    simular({ [inventoryRoute({ page: "2" })]: { status: 401 } });
+
+    renderApp("/inventario?page=2");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(SESSAO);
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Voltar à primeira página" })).not.toBeInTheDocument();
   });
 
   it("uma página que não existe (404 em `page`) oferece voltar à primeira", async () => {
