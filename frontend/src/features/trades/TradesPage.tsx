@@ -182,7 +182,7 @@ export default function TradesPage() {
         </Link>
       </header>
       {ofertas.isPending && (
-        <p role="status" className="text-sm text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           Carregando ofertas…
         </p>
       )}
