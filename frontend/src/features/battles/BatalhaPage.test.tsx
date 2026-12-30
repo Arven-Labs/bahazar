@@ -514,7 +514,7 @@ describe("BatalhaPage: erro de leitura", () => {
       "Muitas tentativas. Espere um pouco e tente de novo.",
     );
     expect(screen.queryByText("Carregando batalha.")).not.toBeInTheDocument();
-    expect(botao("Tentar novamente")).toBeInTheDocument();
+    expect(botao("Tentar novamente")).toBeEnabled();
     expect(m.callsTo(DETALHE(B1))).toHaveLength(2);
   });
 

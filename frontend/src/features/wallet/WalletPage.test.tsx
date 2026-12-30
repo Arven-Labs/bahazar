@@ -403,6 +403,8 @@ describe("WalletPage", () => {
     let leituras = 0;
     const m = mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      // 500: `renderApp` zera o retry do cliente (`useWallet` não passa `retry` próprio), então
+      // cada leitura é uma tentativa; o `wait` só segura a resposta da 2ª.
       [WALLET]: () =>
         ++leituras === 1 ? { status: 500 } : { status: 500, wait: espera },
     });
@@ -420,7 +422,7 @@ describe("WalletPage", () => {
       "Não foi possível carregar a carteira. Tente novamente.",
     );
     expect(screen.queryByText("Carregando carteira…")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeEnabled();
     expect(m.callsTo(WALLET)).toHaveLength(2);
   });
 
