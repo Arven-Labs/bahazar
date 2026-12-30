@@ -106,15 +106,7 @@ export default function RoomDetailPage() {
   ];
   // O botão "Atualizar" relê as quatro consultas; fica desabilitado enquanto qualquer uma delas
   // está em voo (e assim um 2º clique não dispara outra rodada).
-  const relendo =
-    useIsFetching({
-      predicate: (consulta) =>
-        chavesDaPagina.some(
-          (chave) =>
-            chave.length === consulta.queryKey.length &&
-            chave.every((parte, indice) => consulta.queryKey[indice] === parte),
-        ),
-    }) > 0;
+  const relendo = useIsFetching() > 0;
 
   function relerPagina() {
     for (const queryKey of chavesDaPagina) {
