@@ -113,7 +113,7 @@ describe("BatalhasDoGrupo: as batalhas de um grupo", () => {
 
     renderComponent(<BatalhasDoGrupo roomId={SALA1} />);
 
-    expect(await screen.findByText("Carregando batalhas.")).toBeInTheDocument();
+    expect(await screen.findByText("Carregando batalhas.")).toHaveAttribute("role", "status");
   });
 
   it("erro 404 (quem não é do grupo): texto fixo, sem alerta (a página da sala já tem o seu) e sem o texto do servidor", async () => {

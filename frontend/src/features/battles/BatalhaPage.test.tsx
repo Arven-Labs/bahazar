@@ -476,7 +476,7 @@ describe("BatalhaPage: erro de leitura", () => {
     renderApp(`/batalhas/${B1}`);
     fireEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
 
-    expect(await screen.findByText("Carregando batalha.")).toBeInTheDocument();
+    expect(await screen.findByText("Carregando batalha.")).toHaveAttribute("role", "status");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     responder();
 
@@ -506,7 +506,7 @@ describe("BatalhaPage: erro de leitura", () => {
     );
     fireEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
 
-    expect(await screen.findByText("Carregando batalha.")).toBeInTheDocument();
+    expect(await screen.findByText("Carregando batalha.")).toHaveAttribute("role", "status");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     responder();
 

@@ -262,7 +262,7 @@ describe("MercadoPage: leitura", () => {
     });
     renderComponent(<MercadoPage />, { retryDelay: 0 });
 
-    expect(await screen.findByText("Carregando anúncios.")).toBeInTheDocument();
+    expect(await screen.findByText("Carregando anúncios.")).toHaveAttribute("role", "status");
     expect(screen.queryByRole("article")).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Skinport" })).not.toBeInTheDocument();
     liberar();
@@ -275,7 +275,7 @@ describe("MercadoPage: leitura", () => {
     onlineManager.setOnline(false);
     const { unmount } = renderComponent(<MercadoPage />, { retryDelay: 0 });
 
-    expect(await screen.findByText("Carregando anúncios.")).toBeInTheDocument();
+    expect(await screen.findByText("Carregando anúncios.")).toHaveAttribute("role", "status");
     expect(m.callsTo(LISTAGEM(1))).toHaveLength(0);
     expect(m.callsTo(ME)).toHaveLength(0);
     expect(screen.queryByRole("article")).not.toBeInTheDocument();
