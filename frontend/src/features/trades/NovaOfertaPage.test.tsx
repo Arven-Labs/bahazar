@@ -221,6 +221,24 @@ describe("NovaOfertaPage: o destinatário", () => {
     expect(m.callsTo(inventoryRoute({}, "carla_03"))).toHaveLength(1);
   });
 
+  it("enquanto a lista de amigos não chegou, mostra 'Carregando amigos…' como status e depois o select", async () => {
+    let liberar: () => void = () => {};
+    const segurada = new Promise<void>((resolve) => {
+      liberar = resolve;
+    });
+    simular({ [FRIENDS]: { status: 200, body: [CARLA, EVA], wait: segurada } });
+    renderApp("/trocas/nova?para=carla_03");
+
+    expect(await screen.findByText("Carregando amigos…")).toHaveAttribute("role", "status");
+    expect(screen.queryByRole("combobox", { name: "Enviar para" })).toBeNull();
+
+    await act(async () => {
+      liberar();
+    });
+    expect(await screen.findByRole("combobox", { name: "Enviar para" })).toBeInTheDocument();
+    expect(screen.queryByText("Carregando amigos…")).not.toBeInTheDocument();
+  });
+
   it("sem ?para=, 'Eu peço' só aparece depois de escolher um amigo no select", async () => {
     const { m } = await abrir("/trocas/nova");
     await ofereco().findByText("Redline");

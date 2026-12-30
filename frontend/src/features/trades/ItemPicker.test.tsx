@@ -848,7 +848,7 @@ describe("ItemPicker: erros", () => {
     const espera = new Promise<void>((resolve) => (liberar = resolve));
     montar({ [inventoryRoute()]: { status: 200, body: pagina([ITEM_AK]), wait: espera } });
 
-    expect(await screen.findByText(CARREGANDO)).toBeInTheDocument();
+    expect(await screen.findByText(CARREGANDO)).toHaveAttribute("role", "status");
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
     liberar();
     await esperarNaPagina("Redline");
