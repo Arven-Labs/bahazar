@@ -464,6 +464,33 @@ describe("SkinsPage: catálogo /skins", () => {
       expect(m.callsTo(facetsRoute())).toHaveLength(1);
     });
 
+    it("na nova tentativa, mostra 'Carregando catálogo…' no lugar do aviso e depois as skins", async () => {
+      let quebrado = true;
+      let liberar!: () => void;
+      const espera = new Promise<void>((resolve) => (liberar = resolve));
+      const m = simular({
+        [catalogRoute()]: () =>
+          quebrado ? { status: 500 } : { status: 200, body: pagina([SKIN_AK]), wait: espera },
+      });
+
+      renderApp("/skins", { retryDelay: 0 });
+      expect(await screen.findByRole("alert")).toHaveTextContent(FALHOU);
+      expect(m.callsTo(catalogRoute())).toHaveLength(4);
+      expect(screen.queryByText("Carregando catálogo…")).not.toBeInTheDocument();
+
+      quebrado = false;
+      fireEvent.click(screen.getByRole("button", TENTAR));
+
+      expect(await screen.findByRole("status")).toHaveTextContent("Carregando catálogo…");
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(screen.queryByRole("list", { name: "Skins do catálogo" })).not.toBeInTheDocument();
+      liberar();
+
+      expect(await screen.findByText("Redline")).toBeInTheDocument();
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+      expect(m.callsTo(catalogRoute())).toHaveLength(5);
+    });
+
     it("com skins em cache, 'Tentar novamente' fica desabilitado enquanto a releitura roda", async () => {
       let falhar = false;
       let segurar = false;

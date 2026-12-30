@@ -850,6 +850,35 @@ describe("ItemPicker: erros", () => {
     },
   );
 
+  it("na nova tentativa, mostra 'Carregando inventário…' no lugar do aviso e depois os itens", async () => {
+    let falhar = true;
+    let liberar!: () => void;
+    const espera = new Promise<void>((resolve) => (liberar = resolve));
+    const { m } = montar(
+      {
+        [inventoryRoute()]: () =>
+          falhar ? { status: 500 } : { status: 200, body: pagina([ITEM_AK]), wait: espera },
+      },
+      {},
+      { retryDelay: 0 },
+    );
+    expect((await screen.findByRole("alert")).textContent).toBe(FALHOU);
+    expect(m.callsTo(inventoryRoute())).toHaveLength(4);
+    expect(screen.queryByText(CARREGANDO)).not.toBeInTheDocument();
+
+    falhar = false;
+    fireEvent.click(tentar());
+
+    expect(await screen.findByText(CARREGANDO)).toHaveAttribute("role", "status");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: LISTA_DA_PAGINA })).not.toBeInTheDocument();
+    liberar();
+
+    await esperarNaPagina("Redline");
+    expect(screen.queryByText(CARREGANDO)).not.toBeInTheDocument();
+    expect(m.callsTo(inventoryRoute())).toHaveLength(5);
+  });
+
   it("releitura que falha com itens em cache trava o botão até a resposta", async () => {
     let falhar = false;
     let segurar = false;
