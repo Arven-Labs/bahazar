@@ -124,7 +124,7 @@ function Lobby({ id }: { id: string }) {
   }
   if (!batalha.data) {
     return (
-      <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-12">
+      <main className="flex flex-col gap-4 px-4 py-12">
         <p role="status" className="text-sm">
           Carregando batalha.
         </p>
