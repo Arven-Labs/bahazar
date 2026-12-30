@@ -263,11 +263,6 @@ function SeletorDoInventario({
               >
                 Tentar novamente
               </Button>
-              {pagina > 1 && (
-                <Button type="button" variant="outline" size="sm" onClick={() => setPagina(1)}>
-                  Voltar à primeira página
-                </Button>
-              )}
             </div>
           )}
         </div>
