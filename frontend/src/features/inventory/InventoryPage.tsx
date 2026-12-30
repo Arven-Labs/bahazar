@@ -257,15 +257,6 @@ export default function InventoryPage() {
               >
                 Tentar novamente
               </Button>
-              {pagina > 1 && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => ir({ ...consulta, page: undefined })}
-                >
-                  Voltar à primeira página
-                </Button>
-              )}
             </div>
           )}
         </div>
