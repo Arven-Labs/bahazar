@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useIsFetching, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
@@ -98,8 +98,26 @@ export default function RoomDetailPage() {
 
   // Os quatro, e não só a sala: quando a rede cai, eles falham juntos, e um clique relê todos.
   // Os convites de quem não os gerencia não têm consulta montada, e a chave não relê nada.
+  const chavesDaPagina: (readonly unknown[])[] = [
+    roomKey(roomId),
+    membersKey(roomId),
+    invitesKey(roomId),
+    roomBattlesKey(roomId),
+  ];
+  // O botão "Atualizar" relê as quatro consultas; fica desabilitado enquanto qualquer uma delas
+  // está em voo (e assim um 2º clique não dispara outra rodada).
+  const relendo =
+    useIsFetching({
+      predicate: (consulta) =>
+        chavesDaPagina.some(
+          (chave) =>
+            chave.length === consulta.queryKey.length &&
+            chave.every((parte, indice) => consulta.queryKey[indice] === parte),
+        ),
+    }) > 0;
+
   function relerPagina() {
-    for (const queryKey of [roomKey, membersKey, invitesKey, roomBattlesKey].map((k) => k(roomId))) {
+    for (const queryKey of chavesDaPagina) {
       void queryClient.refetchQueries({ queryKey });
     }
   }
@@ -151,7 +169,7 @@ export default function RoomDetailPage() {
           <p role="alert" className="text-sm text-primary">
             {FALHOU_AO_CARREGAR}
           </p>
-          <Button variant="outline" size="sm" onClick={relerPagina}>
+          <Button variant="outline" size="sm" disabled={relendo} onClick={relerPagina}>
             Atualizar
           </Button>
         </div>
