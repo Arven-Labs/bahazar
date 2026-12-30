@@ -188,7 +188,11 @@ export default function CaixasPage() {
       )}
       {aberta && <Resultado aberta={aberta} />}
 
-      {caixas.isPending && <p className="text-sm text-muted-foreground">Carregando caixas.</p>}
+      {caixas.isPending && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Carregando caixas.
+        </p>
+      )}
       {dados?.results.length === 0 && (
         <p className="text-sm text-muted-foreground">Nenhuma caixa à venda.</p>
       )}
