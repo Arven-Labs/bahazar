@@ -253,15 +253,22 @@ function SeletorDoInventario({
           </p>
           {/* Um 400 é a busca recusada: o mesmo pedido daria o mesmo erro. */}
           {status !== 400 && !semSessao && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={inventario.isFetching}
-              onClick={() => void inventario.refetch()}
-            >
-              Tentar novamente
-            </Button>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={inventario.isFetching}
+                onClick={() => void inventario.refetch()}
+              >
+                Tentar novamente
+              </Button>
+              {pagina > 1 && (
+                <Button type="button" variant="outline" size="sm" onClick={() => setPagina(1)}>
+                  Voltar à primeira página
+                </Button>
+              )}
+            </div>
           )}
         </div>
       )}

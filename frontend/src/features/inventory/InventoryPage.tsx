@@ -244,18 +244,29 @@ export default function InventoryPage() {
             {semSessao ? SESSAO_EXPIRADA : FALHOU}
           </p>
           {!semSessao && (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={inventario.isFetching}
-              onClick={() => {
-                void inventario.refetch();
-                // Com o servidor fora, os filtros falham junto: reler só a lista os deixaria de fora.
-                if (facets.isError) void facets.refetch();
-              }}
-            >
-              Tentar novamente
-            </Button>
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={inventario.isFetching}
+                onClick={() => {
+                  void inventario.refetch();
+                  // Com o servidor fora, os filtros falham junto: reler só a lista os deixaria de fora.
+                  if (facets.isError) void facets.refetch();
+                }}
+              >
+                Tentar novamente
+              </Button>
+              {pagina > 1 && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => ir({ ...consulta, page: undefined })}
+                >
+                  Voltar à primeira página
+                </Button>
+              )}
+            </div>
           )}
         </div>
       )}

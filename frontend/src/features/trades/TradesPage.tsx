@@ -191,21 +191,25 @@ export default function TradesPage() {
           <p role="alert" className="text-sm text-primary">
             {paginaSumiu ? PAGINA_SUMIU : semSessao ? SESSAO_EXPIRADA : CARGA}
           </p>
-          {paginaSumiu ? (
-            <Button variant="outline" size="sm" onClick={() => setPagina(1)}>
-              Voltar à primeira página
-            </Button>
-          ) : (
-            !semSessao && (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={ofertas.isFetching}
-                onClick={() => void ofertas.refetch()}
-              >
-                Tentar novamente
-              </Button>
-            )
+          {!semSessao && (
+            <div className="flex gap-2">
+              {/* Retentar uma página que sumiu (404 depois da 1) não ajuda: só voltar à primeira. */}
+              {!paginaSumiu && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={ofertas.isFetching}
+                  onClick={() => void ofertas.refetch()}
+                >
+                  Tentar novamente
+                </Button>
+              )}
+              {pagina > 1 && (
+                <Button variant="outline" size="sm" onClick={() => setPagina(1)}>
+                  Voltar à primeira página
+                </Button>
+              )}
+            </div>
           )}
         </div>
       )}
