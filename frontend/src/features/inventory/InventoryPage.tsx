@@ -215,7 +215,7 @@ export default function InventoryPage() {
         onLimpar={() => ir({})}
       />
 
-      {inventario.isPending && !naoEncontrado && (
+      {inventario.isPending && !inventario.isFetched && !naoEncontrado && (
         <p role="status" className="text-sm text-muted-foreground">
           Carregando inventário…
         </p>
