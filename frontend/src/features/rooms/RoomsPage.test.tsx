@@ -336,7 +336,7 @@ describe("RoomsPage: erro de carga", () => {
     comGrupos(() => ({ status: 200, body: [], wait: atual.espera }));
     renderApp("/grupos");
 
-    expect(await screen.findByText(CARREGANDO)).toBeInTheDocument();
+    expect(await screen.findByText(CARREGANDO)).toHaveAttribute("role", "status");
 
     atual.liberar();
     await screen.findByText("Você ainda não está em nenhum grupo.");
