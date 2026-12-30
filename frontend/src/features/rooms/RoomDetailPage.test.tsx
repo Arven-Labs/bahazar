@@ -474,6 +474,49 @@ describe("RoomDetailPage", () => {
     await waitFor(() => expect(botao).toBeEnabled());
   });
 
+  it("'Atualizar' não fica desabilitado por uma consulta alheia em voo", async () => {
+    let daSala = "ok";
+    let liberarAlheia!: () => void;
+    const alheia = new Promise<void>((resolve) => (liberarAlheia = resolve));
+    const m = mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [roomRoute(SALA1)]: () =>
+        daSala === "ok" ? { status: 200, body: { ...SALA_DONO, id: SALA1 } } : { status: 500 },
+      [membersRoute(SALA1)]: { status: 200, body: MEMBROS_DA_S1 },
+      [invitesRoute(SALA1)]: { status: 200, body: [] },
+      [LISTA(SALA1)]: { status: 200, body: [] },
+    });
+    const { client } = renderApp(`/grupos/${SALA1}`);
+    expect(await screen.findByRole("heading", { name: "Amigos" })).toBeInTheDocument();
+
+    daSala = "erro";
+    await act(async () => {
+      await client.refetchQueries({ queryKey: roomKey(SALA1) });
+    });
+    expect(await screen.findByText(AVISO_DA_SALA)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(client.getQueryState(roomKey(SALA1))?.fetchStatus).toBe("idle");
+      expect(client.getQueryState(membersKey(SALA1))?.fetchStatus).toBe("idle");
+      expect(client.getQueryState(invitesKey(SALA1))?.fetchStatus).toBe("idle");
+      expect(client.getQueryState(roomBattlesKey(SALA1))?.fetchStatus).toBe("idle");
+    });
+
+    await act(async () => {
+      void client.fetchQuery({ queryKey: ["alheia"], queryFn: () => alheia });
+      expect(client.getQueryState(["alheia"])?.fetchStatus).toBe("fetching");
+    });
+    const botao = screen.getByRole("button", { name: "Atualizar" });
+    expect(botao).toBeEnabled();
+
+    daSala = "ok";
+    fireEvent.click(botao);
+    await waitFor(() => expect(screen.queryByText(AVISO_DA_SALA)).toBeNull());
+    expect(m.callsTo(roomRoute(SALA1))).toHaveLength(3);
+    await act(async () => {
+      liberarAlheia();
+    });
+  });
+
   it("releitura da sala que falha mantém a página e o código do convite, com o aviso no topo", async () => {
     await gerarConviteERelerSala(500);
 
