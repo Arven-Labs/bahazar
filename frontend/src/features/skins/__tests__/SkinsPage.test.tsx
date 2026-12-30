@@ -516,7 +516,7 @@ describe("SkinsPage: catálogo /skins", () => {
       expect(m.callsTo(catalogRoute())).toHaveLength(0);
     });
 
-    it("um 500 na página 2 oferece 'Tentar novamente', sem 'Voltar', e relê a mesma página", async () => {
+    it("um 500 na página 2 oferece 'Tentar novamente' e 'Voltar à primeira página' e relê a mesma página", async () => {
       let quebrado = true;
       const m = simular({
         [catalogRoute({ page: "2" })]: () =>
@@ -525,13 +525,33 @@ describe("SkinsPage: catálogo /skins", () => {
 
       renderApp("/skins?page=2", { retryDelay: 0 });
       expect(await screen.findByRole("alert")).toHaveTextContent(FALHOU);
-      expect(screen.queryByRole("button", VOLTAR)).not.toBeInTheDocument();
+      expect(screen.getByRole("button", VOLTAR)).toBeInTheDocument();
 
       quebrado = false;
       fireEvent.click(screen.getByRole("button", TENTAR));
 
       expect(await screen.findByText("Redline")).toBeInTheDocument();
       expect(m.callsTo(catalogRoute({ page: "2" }))).toHaveLength(5);
+      expect(m.callsTo(catalogRoute())).toHaveLength(0);
+    });
+
+    it("500 na página 2: 'Voltar à primeira página' mantém os filtros e volta à 1", async () => {
+      const filtro = { weapon: "AWP", ordering: "price" };
+      const m = simular({
+        [catalogRoute({ ...filtro, page: "2" })]: { status: 500 },
+        [catalogRoute(filtro)]: { status: 200, body: pagina([SKIN_AWP]) },
+        [facetsRoute({ weapon: "AWP" })]: { status: 200, body: FACETS_DO_SERVIDOR },
+      });
+
+      renderApp("/skins?weapon=AWP&ordering=price&page=2", { retryDelay: 0 });
+      expect(await screen.findByRole("alert")).toHaveTextContent(FALHOU);
+      expect(screen.getByRole("button", TENTAR)).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", VOLTAR));
+
+      expect(await screen.findByText("Asiimov")).toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(m.callsTo(catalogRoute(filtro))).toHaveLength(1);
       expect(m.callsTo(catalogRoute())).toHaveLength(0);
     });
 

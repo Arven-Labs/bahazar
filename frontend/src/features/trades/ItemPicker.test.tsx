@@ -654,6 +654,31 @@ describe("ItemPicker: erros", () => {
     expect(screen.queryByRole("button", { name: "Voltar à primeira página" })).not.toBeInTheDocument();
   });
 
+  it("uma página > 1 que dá 500 oferece 'Tentar novamente' e 'Voltar à primeira página', que volta à 1", async () => {
+    const { m } = montar(
+      {
+        [inventoryRoute()]: {
+          status: 200,
+          body: pagina([ITEM_AK], { count: 2, next: "http://localhost/api/v1/inventory/?page=2" }),
+        },
+        [inventoryRoute({ page: "2" })]: { status: 500 },
+      },
+      {},
+      { retryDelay: 0 },
+    );
+    await esperarNaPagina("Redline");
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(FALHOU);
+    expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Voltar à primeira página" }));
+
+    await esperarNaPagina("Redline");
+    expect(screen.getByText("Página 1")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(m.callsTo(inventoryRoute({ page: "2" }))).toHaveLength(4);
+  });
+
   it("se um refetch passa a dar 404, os itens que já estavam na tela somem (o erro não convive com dado antigo)", async () => {
     // O TanStack Query MANTÉM `data` quando um refetch falha: a lista antiga não pode continuar.
     let falhar = false;

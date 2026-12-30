@@ -605,6 +605,23 @@ describe("InventoryPage: erros do servidor", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("500 na página 2 oferece 'Tentar novamente' e 'Voltar à primeira página', que volta à 1", async () => {
+    const m = simular({
+      [inventoryRoute({ page: "2" })]: { status: 500 },
+      [inventoryRoute()]: { status: 200, body: pagina([ITEM_AK]) },
+    });
+
+    renderApp("/inventario?page=2", { retryDelay: 0 });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(FALHOU);
+    expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Voltar à primeira página" }));
+
+    expect(await screen.findByText("Redline")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(m.callsTo(inventoryRoute({ page: "2" }))).toHaveLength(4);
+  });
+
   it("uma página que não existe (404 em `page`) oferece voltar à primeira", async () => {
     simular({
       [inventoryRoute({ page: "9" })]: { status: 404, body: { code: "not_found", message: "Não encontrado." } },

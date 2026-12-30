@@ -397,7 +397,7 @@ describe("TradesPage", () => {
     expect(m.callsTo(TRADES(3))).toHaveLength(1);
   });
 
-  it("um 500 na página 2 mantém o texto de sempre e 'Tentar novamente' relê a página 2", async () => {
+  it("um 500 na página 2 oferece 'Tentar novamente' e 'Voltar à primeira página'; tentar relê a página 2", async () => {
     let falhar = true;
     const m = mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
@@ -409,13 +409,32 @@ describe("TradesPage", () => {
     await screen.findByRole("article", { name: "Oferta de bruno_02 para ana_01" });
     fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
-    expect(voltar()).not.toBeInTheDocument();
+    expect(voltar()).toBeInTheDocument();
 
     falhar = false;
     fireEvent.click(tentar());
 
     await screen.findByRole("article", { name: "Oferta de carla_03 para ana_01" });
     expect(m.callsTo(TRADES(2))).toHaveLength(2);
+  });
+
+  it("um 500 na página 2: 'Voltar à primeira página' volta à 1 sem reler a página 2", async () => {
+    const m = mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [TRADES(1)]: PAGINA_1_DE_2,
+      [TRADES(2)]: { status: 500 },
+    });
+    renderApp("/trocas");
+    await screen.findByRole("article", { name: "Oferta de bruno_02 para ana_01" });
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
+    expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeInTheDocument();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Voltar à primeira página" }));
+
+    expect(await screen.findByRole("article", { name: "Oferta de bruno_02 para ana_01" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(m.callsTo(TRADES(2))).toHaveLength(1);
   });
 
   it("um 404 na página 1 oferece 'Tentar novamente', sem 'Voltar à primeira página'", async () => {
