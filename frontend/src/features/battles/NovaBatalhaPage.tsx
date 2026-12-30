@@ -108,7 +108,11 @@ function Formulario({ roomId }: { roomId: string }) {
           falaria da escolha antiga ao lado da nova. */}
       <fieldset disabled={ocupado} className="flex min-w-0 flex-col gap-6">
       <div className="flex flex-col gap-3">
-        {caixas.isPending && <p className="text-sm text-muted-foreground">Carregando caixas.</p>}
+        {caixas.isPending && (
+          <p role="status" className="text-sm text-muted-foreground">
+            Carregando caixas.
+          </p>
+        )}
         {caixas.isError && (
           <div className="flex flex-col items-start gap-3">
             <p role="alert" className="text-sm text-primary">

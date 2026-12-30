@@ -120,7 +120,7 @@ describe("CaixasPage: a vitrine", () => {
 
     renderComponent(<CaixasPage />, { retryDelay: 0 });
 
-    expect(screen.getByText("Carregando caixas.")).toBeInTheDocument();
+    expect(screen.getByText("Carregando caixas.")).toHaveAttribute("role", "status");
     liberar();
     expect(await screen.findByText("Nenhuma caixa à venda.")).toBeInTheDocument();
     expect(screen.queryByText("Carregando caixas.")).toBeNull();
