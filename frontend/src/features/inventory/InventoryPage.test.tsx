@@ -490,6 +490,33 @@ describe("InventoryPage: erros do servidor", () => {
     expect(m.callsTo("GET /api/v1/catalog/skins/facets/")).toHaveLength(1);
   });
 
+  it("na nova tentativa, mostra 'Carregando inventário…' no lugar do aviso e depois os itens", async () => {
+    let quebrado = true;
+    let liberar!: () => void;
+    const espera = new Promise<void>((resolve) => (liberar = resolve));
+    const m = simular({
+      [inventoryRoute()]: () =>
+        quebrado ? { status: 500 } : { status: 200, body: pagina([ITEM_AK]), wait: espera },
+    });
+
+    renderApp("/inventario", { retryDelay: 0 });
+    expect(await screen.findByRole("alert")).toHaveTextContent(FALHOU);
+    expect(m.callsTo(inventoryRoute())).toHaveLength(4);
+    expect(screen.queryByText("Carregando inventário…")).not.toBeInTheDocument();
+
+    quebrado = false;
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Carregando inventário…");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Itens do inventário" })).not.toBeInTheDocument();
+    liberar();
+
+    expect(await screen.findByText("Redline")).toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(m.callsTo(inventoryRoute())).toHaveLength(5);
+  });
+
   it("'Tentar novamente' relê também os filtros que tinham falhado", async () => {
     const FACETS_ROTA = "GET /api/v1/catalog/skins/facets/";
     let quebrado = true;
