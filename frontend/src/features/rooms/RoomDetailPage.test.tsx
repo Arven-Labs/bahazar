@@ -504,6 +504,9 @@ describe("RoomDetailPage", () => {
     await act(async () => {
       void client.fetchQuery({ queryKey: ["alheia"], queryFn: () => alheia });
       expect(client.getQueryState(["alheia"])?.fetchStatus).toBe("fetching");
+      // O `notifyManager` do TanStack agenda o aviso do cache num `setTimeout(0)`; espera ele
+      // para o `useIsFetching` re-renderizar antes de olhar o botão.
+      await new Promise((resolve) => setTimeout(resolve, 0));
     });
     const botao = screen.getByRole("button", { name: "Atualizar" });
     expect(botao).toBeEnabled();
