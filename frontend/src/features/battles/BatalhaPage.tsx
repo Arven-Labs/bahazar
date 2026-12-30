@@ -47,6 +47,14 @@ const AVISO_POR_CODIGO = new Map([
   ["player_not_eligible", AVISO_SEM_ELEGIBILIDADE],
 ]);
 
+function VoltarAosGrupos() {
+  return (
+    <Link to="/grupos" className="text-sm hover:underline">
+      Voltar aos grupos
+    </Link>
+  );
+}
+
 /**
  * `erro` é um erro da leitura (vira o texto fixo da tabela) ou, já pronto, o texto a mostrar.
  * Sem `aoRepetir`, não há botão.
@@ -62,9 +70,7 @@ function SemAcesso({ erro, aoRepetir }: { erro: unknown; aoRepetir?: () => void 
           Tentar novamente
         </Button>
       )}
-      <Link to="/grupos" className="text-sm hover:underline">
-        Voltar aos grupos
-      </Link>
+      <VoltarAosGrupos />
     </main>
   );
 }
@@ -118,9 +124,12 @@ function Lobby({ id }: { id: string }) {
   }
   if (!batalha.data) {
     return (
-      <p role="status" className="px-4 py-12 text-sm">
-        Carregando batalha.
-      </p>
+      <main className="flex flex-col gap-4 px-4 py-12">
+        <p role="status" className="text-sm">
+          Carregando batalha.
+        </p>
+        <VoltarAosGrupos />
+      </main>
     );
   }
 
