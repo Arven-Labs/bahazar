@@ -1,8 +1,9 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { B1, B2, LISTA, RESUMO, SALA1 } from "../../test/batalhas";
 import { mockFetch } from "../../test/fetchMock";
+import { porta } from "../../test/porta";
 import { renderComponent } from "../../test/renderApp";
 import type { BattleSummary } from "../../types/api";
 import BatalhasDoGrupo from "./BatalhasDoGrupo";
@@ -124,5 +125,55 @@ describe("BatalhasDoGrupo: as batalhas de um grupo", () => {
     expect(await screen.findByText("Não foi possível carregar as batalhas.")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByText(/TEXTO DO SERVIDOR/)).not.toBeInTheDocument();
+  });
+
+  it("erro oferece 'Tentar novamente', que relê a lista e mostra as batalhas", async () => {
+    let falhar = true;
+    const m = mockFetch({
+      [LISTA(SALA1)]: () =>
+        falhar
+          ? { status: 404, body: { code: "not_found", message: "x" } }
+          : { status: 200, body: [RESUMO] },
+    });
+    renderComponent(<BatalhasDoGrupo roomId={SALA1} />);
+
+    expect(await screen.findByText("Não foi possível carregar as batalhas.")).toBeInTheDocument();
+    falhar = false;
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+
+    const item = await screen.findByRole("listitem");
+    expect(within(item).getByRole("link", { name: "Caixa Fênix" })).toHaveAttribute(
+      "href",
+      `/batalhas/${B1}`,
+    );
+    expect(screen.queryByText("Não foi possível carregar as batalhas.")).not.toBeInTheDocument();
+    expect(m.callsTo(LISTA(SALA1))).toHaveLength(2);
+  });
+
+  it("enquanto relê, 'Tentar novamente' fica desabilitado até a resposta", async () => {
+    const atual = porta();
+    let falhar = true;
+    let segurar = false;
+    const m = mockFetch({
+      [LISTA(SALA1)]: () =>
+        falhar
+          ? { status: 404, body: { code: "not_found", message: "x" } }
+          : { status: 200, body: [RESUMO], wait: segurar ? atual.espera : undefined },
+    });
+    renderComponent(<BatalhasDoGrupo roomId={SALA1} />);
+
+    expect(await screen.findByText("Não foi possível carregar as batalhas.")).toBeInTheDocument();
+    falhar = false;
+    segurar = true;
+    const tentar = screen.getByRole("button", { name: "Tentar novamente" });
+    fireEvent.click(tentar);
+
+    await waitFor(() => expect(tentar).toBeDisabled());
+    expect(m.callsTo(LISTA(SALA1))).toHaveLength(2);
+    expect(screen.getByText("Não foi possível carregar as batalhas.")).toBeInTheDocument();
+
+    atual.liberar();
+    expect(await screen.findByRole("listitem")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
   });
 });
