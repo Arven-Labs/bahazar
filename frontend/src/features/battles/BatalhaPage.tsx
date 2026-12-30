@@ -49,7 +49,7 @@ const AVISO_POR_CODIGO = new Map([
 
 function VoltarAosGrupos() {
   return (
-    <Link to="/grupos" className="text-sm hover:underline">
+    <Link to="/" className="text-sm hover:underline">
       Voltar aos grupos
     </Link>
   );
