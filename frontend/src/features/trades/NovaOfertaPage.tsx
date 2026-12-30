@@ -122,7 +122,7 @@ export default function NovaOfertaPage() {
       <h1 className="text-2xl font-bold tracking-tight">Nova oferta</h1>
 
       {amigos.isPending && (
-        <p role="status" className="text-sm text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           Carregando amigos…
         </p>
       )}
