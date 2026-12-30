@@ -71,6 +71,24 @@ describe("NovaBatalhaPage: a tela", () => {
     expect(await caixa("Caixa Gelo")).toHaveAccessibleName(/US\$\s0,05/);
   });
 
+  it("enquanto as caixas não chegam, mostra 'Carregando caixas.' como status e depois a vitrine", async () => {
+    let liberar: () => void = () => {};
+    const segurada = new Promise<void>((resolve) => {
+      liberar = resolve;
+    });
+    servidor({
+      [CASES(1)]: { status: 200, body: pagina([CAIXA_FENIX, CAIXA_GELO]), wait: segurada },
+    });
+
+    renderApp(CAMINHO);
+
+    expect(await screen.findByText("Carregando caixas.")).toHaveAttribute("role", "status");
+    expect(screen.queryByRole("radio", { name: /Caixa Fênix/ })).not.toBeInTheDocument();
+    liberar();
+    expect(await caixa("Caixa Fênix")).toBeInTheDocument();
+    expect(screen.queryByText("Carregando caixas.")).not.toBeInTheDocument();
+  });
+
   it("começa com 1 rodada, 2 jogadores e o botão Criar desligado, pedindo a caixa", async () => {
     servidor();
 
