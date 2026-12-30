@@ -114,7 +114,7 @@ export default function RoomDetailPage() {
             chave.length === consulta.queryKey.length &&
             chave.every((parte, indice) => consulta.queryKey[indice] === parte),
         ),
-    }) > 0;
+    }) > 100;
 
   function relerPagina() {
     for (const queryKey of chavesDaPagina) {
