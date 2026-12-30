@@ -355,7 +355,7 @@ describe("TradesPage", () => {
     });
     renderApp("/trocas");
 
-    expect(await screen.findByText("Carregando ofertas…")).toBeInTheDocument();
+    expect(await screen.findByText("Carregando ofertas…")).toHaveAttribute("role", "status");
     liberarPrimeira();
     expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
     expect(falhar).toBe(true);
@@ -363,7 +363,7 @@ describe("TradesPage", () => {
 
     fireEvent.click(tentar());
 
-    expect(await screen.findByText("Carregando ofertas…")).toBeInTheDocument();
+    expect(await screen.findByText("Carregando ofertas…")).toHaveAttribute("role", "status");
     liberarReleitura();
     await screen.findByRole("article", { name: "Oferta de bruno_02 para ana_01" });
     expect(screen.queryByText("Carregando ofertas…")).not.toBeInTheDocument();
