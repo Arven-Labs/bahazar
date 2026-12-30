@@ -154,7 +154,7 @@ describe("SkinsPage: catálogo /skins", () => {
 
     renderApp("/skins");
 
-    // Pelo texto: o `RequireAuth` também mostra um `role="status"` ("Carregando…") antes da sessão.
+    // Pelo texto: o `RequireAuth` também mostra um `role="status"` ("Carregando…") enquanto a sessão carrega.
     expect(await screen.findByText("Carregando catálogo…")).toHaveAttribute("role", "status");
     expect(screen.queryByRole("list", { name: "Skins do catálogo" })).not.toBeInTheDocument();
     liberar();
@@ -482,7 +482,7 @@ describe("SkinsPage: catálogo /skins", () => {
       quebrado = false;
       fireEvent.click(screen.getByRole("button", TENTAR));
 
-      // Pelo texto: o `RequireAuth` também mostra um `role="status"` ("Carregando…") antes da sessão.
+      // Pelo texto: o `RequireAuth` também mostra um `role="status"` ("Carregando…") enquanto a sessão carrega.
       expect(await screen.findByText("Carregando catálogo…")).toHaveAttribute("role", "status");
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
       expect(screen.queryByRole("list", { name: "Skins do catálogo" })).not.toBeInTheDocument();
