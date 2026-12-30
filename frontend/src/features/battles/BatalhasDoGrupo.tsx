@@ -56,7 +56,7 @@ export default function BatalhasDoGrupo({ roomId }: { roomId: string }) {
             variant="outline"
             size="sm"
             disabled={batalhas.isFetching}
-            onClick={() => void batalhas.refetch()}
+            onClick={() => void batalhas.isFetching}
           >
             Tentar novamente
           </Button>
