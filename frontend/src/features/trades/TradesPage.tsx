@@ -264,7 +264,7 @@ export default function TradesPage() {
             variant="outline"
             size="sm"
             disabled={!dados.previous || ofertas.isPlaceholderData}
-            onClick={() => irPara(pagina - 1)}
+            onClick={() => setPagina(pagina - 1)}
           >
             Anterior
           </Button>
