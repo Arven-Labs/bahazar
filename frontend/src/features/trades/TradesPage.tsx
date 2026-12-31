@@ -161,7 +161,7 @@ export default function TradesPage() {
   const [aviso, setAviso] = useState<string | null>(null);
 
   function irPara(nova: number) {
-    setPaginaAnterior(pagina);
+    setPaginaAnterior(nova);
     setPagina(nova);
   }
 
