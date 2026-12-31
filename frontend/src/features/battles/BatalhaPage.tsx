@@ -21,7 +21,7 @@ import {
   useLeaveBattle,
   useStartBattle,
 } from "./useBattleMutations";
-import { useBattle } from "./useBattles";
+import { erroTerminal, useBattle } from "./useBattles";
 
 const ESTADO: Record<BattleStatus, string> = {
   lobby: "Aberta",
@@ -112,9 +112,8 @@ function Lobby({ id }: { id: string }) {
   }, [status, queryClient]);
 
   if (batalha.isError && !batalha.data) {
-    // Os mesmos status que desligam o polling (`intervaloDoLobby`): repetir não muda a resposta.
-    const semSaida =
-      batalha.error instanceof ApiError && [401, 403, 404].includes(batalha.error.status);
+    // Repetir não muda a resposta (a mesma regra que desliga o polling, `erroTerminal`).
+    const semSaida = erroTerminal(batalha.error);
     return (
       <SemAcesso
         erro={batalha.error}
