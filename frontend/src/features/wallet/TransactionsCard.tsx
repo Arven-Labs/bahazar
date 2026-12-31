@@ -151,7 +151,7 @@ export default function TransactionsCard() {
           `SkinsPage.tsx:41`) e para dar um seletor estável aos
           testes; não promete anúncio por leitor de tela (uma live region que já nasce com conteúdo
           costuma não ser anunciada). */}
-      {(extrato.isPending || semDadosDaPagina) && (
+      {extrato.isPending && (
         <p role="status" className="text-sm text-muted-foreground">
           Carregando extrato.
         </p>
