@@ -113,7 +113,7 @@ function Lobby({ id }: { id: string }) {
 
   if (batalha.isError && !batalha.data) {
     // Repetir não muda a resposta (a mesma regra que desliga o polling, `erroTerminal`).
-    const semSaida = erroTerminal(batalha.error);
+    const semSaida = erroTerminal(batalha.error) && !batalha.isError;
     return (
       <SemAcesso
         erro={batalha.error}
