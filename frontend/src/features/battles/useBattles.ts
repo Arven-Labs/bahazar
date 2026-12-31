@@ -29,20 +29,21 @@ export const INTERVALO_DO_LOBBY_MS = 10_000;
  * "Tentar novamente" da tela (`BatalhaPage`).
  */
 export function erroTerminal(erro: unknown): boolean {
-  return erro instanceof ApiError && erro.status === 0;
+  return erro instanceof ApiError && [401, 403, 404].includes(erro.status);
 }
 
 /**
  * Só um lobby aberto é relido sozinho; qualquer estado final (ou ainda sem dado) devolve `false`,
- * que desliga o polling do TanStack. Um 401, 403 ou 404 na última leitura (sessão expirada, ou
- * quem saiu do grupo) também o desliga: repetir não muda a resposta. O 429 NÃO desliga (é passageiro
- * e o próximo intervalo já é o recuo); 5xx e falha de rede também continuam sendo tentadas.
+ * que desliga o polling do TanStack. Um erro terminal (`erroTerminal`: 401, 403 ou 404 na última
+ * leitura, sessão expirada ou quem saiu do grupo) também o desliga: repetir não muda a resposta. O
+ * 429 NÃO desliga (é passageiro e o próximo intervalo já é o recuo); 5xx e falha de rede também
+ * continuam sendo tentadas.
  */
 export function intervaloDoLobby(
   batalha: BattleDetail | undefined,
   erro: Error | null = null,
 ): number | false {
-  if (erro instanceof ApiError && [401, 403, 404].includes(erro.status)) return false;
+  if (erroTerminal(erro)) return false;
   return batalha?.status === "lobby" ? INTERVALO_DO_LOBBY_MS : false;
 }
 
