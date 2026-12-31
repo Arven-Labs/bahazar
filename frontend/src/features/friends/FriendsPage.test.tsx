@@ -694,6 +694,7 @@ describe("FriendsPage: erro de carga", () => {
       [acceptRoute("r1")]: { status: 500 },
     });
     renderApp("/amigos");
+    expect(await screen.findByRole("heading", { name: "Amigos" })).toBeInTheDocument();
     await within(secao("Seus amigos")).findByText(CARLA.username);
 
     falharListas = true;
