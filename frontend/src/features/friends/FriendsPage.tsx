@@ -111,7 +111,6 @@ export default function FriendsPage() {
             size="sm"
             disabled={comErro.some((q) => q.isFetching)}
             onClick={() => {
-              setAviso(null);
               comErro.forEach((q) => void q.refetch());
             }}
           >
