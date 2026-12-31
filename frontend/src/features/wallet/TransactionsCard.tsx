@@ -104,7 +104,7 @@ export default function TransactionsCard() {
     extrato.isPlaceholderData &&
     extrato.isFetching &&
     (pagina === 1 || extrato.errorUpdateCount > 0);
-  const dados = extrato.isSuccess && !semDadosDaPagina ? extrato.data : null;
+  const dados = extrato.isSuccess ? extrato.data : null;
   const status = extrato.error instanceof ApiError ? extrato.error.status : null;
   const paginaSumiu = status === 404 && pagina > 1;
   const mensagem = paginaSumiu ? PAGINA_SUMIU : status === 429 ? MUITAS : CARGA;
