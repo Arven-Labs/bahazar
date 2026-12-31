@@ -156,8 +156,14 @@ function Cartao({ oferta, meuUsername, ocupado, onAceitar, onRecusar, onCancelar
 export default function TradesPage() {
   const { user } = useSession();
   const [pagina, setPagina] = useState(1);
+  const [paginaAnterior, setPaginaAnterior] = useState(1);
   const ofertas = useTrades(pagina);
   const [aviso, setAviso] = useState<string | null>(null);
+
+  function irPara(nova: number) {
+    setPaginaAnterior(pagina);
+    setPagina(nova);
+  }
 
   const aceitar = useAcao(acceptTrade, true, setAviso);
   const recusar = useAcao(declineTrade, false, setAviso);
@@ -172,11 +178,13 @@ export default function TradesPage() {
   const semSessao = erroDeSessao(ofertas.error);
   // `keepPreviousData` empresta a página anterior enquanto a próxima carrega. Não há lista da
   // página pedida para manter no retry de uma página que já falhou (`errorUpdateCount > 0`) nem
-  // ao voltar à página 1 sem cache: ali a anterior some e fica só o carregando, como na 1ª carga.
+  // ao voltar (`pagina < paginaAnterior`): de 3 para 2 sem cache o placeholder seria a página 3.
+  // (Voltar para uma página que segue no cache não é placeholder: o dado pedido aparece direto.)
+  const voltando = pagina < paginaAnterior;
   const semDadosDaPagina =
     ofertas.isPlaceholderData &&
     ofertas.isFetching &&
-    (pagina === 1 || ofertas.errorUpdateCount > 0);
+    (voltando || ofertas.errorUpdateCount > 0);
   // Uma releitura que falha mantém `data`: a página que sumiu não pode ficar na tela.
   const dados = paginaSumiu || semDadosDaPagina ? undefined : ofertas.data;
   const carregando = ofertas.isPending || semDadosDaPagina;
@@ -213,7 +221,7 @@ export default function TradesPage() {
                 </Button>
               )}
               {pagina > 1 && (
-                <Button variant="outline" size="sm" onClick={() => setPagina(1)}>
+                <Button variant="outline" size="sm" onClick={() => irPara(1)}>
                   Voltar à primeira página
                 </Button>
               )}
@@ -256,7 +264,7 @@ export default function TradesPage() {
             variant="outline"
             size="sm"
             disabled={!dados.previous || ofertas.isPlaceholderData}
-            onClick={() => setPagina((p) => p - 1)}
+            onClick={() => irPara(pagina - 1)}
           >
             Anterior
           </Button>
@@ -264,7 +272,7 @@ export default function TradesPage() {
             variant="outline"
             size="sm"
             disabled={!dados.next || ofertas.isPlaceholderData}
-            onClick={() => setPagina((p) => p + 1)}
+            onClick={() => irPara(pagina + 1)}
           >
             Próxima
           </Button>
