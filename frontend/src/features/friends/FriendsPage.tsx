@@ -94,7 +94,7 @@ export default function FriendsPage() {
   );
   const listas = [amigos, recebidos, enviados, bloqueados];
   const comErro = listas.filter((q) => q.isError);
-  const carregando = comErro.length === 0 && listas.some((q) => q.isPending);
+  const carregando = listas.some((q) => q.isPending);
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-8 px-4 py-12">
