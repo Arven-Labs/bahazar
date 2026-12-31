@@ -551,6 +551,100 @@ describe("TradesPage", () => {
     expect(chamadasPagina2).toBe(2);
   });
 
+  it("de uma página 3 que falhou, 'Voltar à primeira página' e 'Próxima' sem cache mantém a lista da página 1", async () => {
+    let liberar!: () => void;
+    const espera = new Promise<void>((resolve) => (liberar = resolve));
+    let chamadasPagina2 = 0;
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [TRADES(1)]: PAGINA_1_DE_2,
+      [TRADES(2)]: () => {
+        chamadasPagina2 += 1;
+        if (chamadasPagina2 === 1) return PAGINA_2_DE_3;
+        return {
+          ...PAGINA_2_DE_3,
+          wait: espera,
+        };
+      },
+      [TRADES(3)]: { status: 404, body: { detail: "Invalid page." } },
+    });
+    const { client } = renderApp("/trocas");
+    await screen.findByRole("article", { name: "Oferta de bruno_02 para ana_01" });
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await screen.findByRole("article", { name: "Oferta de carla_03 para ana_01" });
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(PAGINA_SUMIU);
+    fireEvent.click(screen.getByRole("button", { name: "Voltar à primeira página" }));
+    await screen.findByRole("article", { name: "Oferta de bruno_02 para ana_01" });
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+
+    // Premissa: de volta à página 1, com a página 2 fora do cache.
+    client.removeQueries({ queryKey: [...TRADES_ROOT_KEY, "list", 2] });
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await waitFor(() => expect(chamadasPagina2).toBe(2));
+
+    expect(screen.queryByText("Carregando ofertas…")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("article", { name: "Oferta de bruno_02 para ana_01" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Próxima" })).toBeDisabled();
+    liberar();
+
+    await screen.findByRole("article", { name: "Oferta de carla_03 para ana_01" });
+    expect(
+      screen.queryByRole("article", { name: "Oferta de bruno_02 para ana_01" }),
+    ).not.toBeInTheDocument();
+    expect(chamadasPagina2).toBe(2);
+  });
+
+  it("'Anterior' da página 3 para a 2 ainda em cache mostra a página 2 direto, sem 'Carregando ofertas…'", async () => {
+    let liberar!: () => void;
+    const espera = new Promise<void>((resolve) => (liberar = resolve));
+    let chamadasPagina2 = 0;
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [TRADES(1)]: PAGINA_1_DE_2,
+      [TRADES(2)]: () => {
+        chamadasPagina2 += 1;
+        if (chamadasPagina2 === 1) return PAGINA_2_DE_3;
+        return { ...PAGINA_2_DE_3, wait: espera };
+      },
+      [TRADES(3)]: {
+        status: 200,
+        body: pagina([OFERTA_DA_ANA], {
+          count: 41,
+          previous: "http://localhost/api/v1/trades/?page=2",
+          next: "http://localhost/api/v1/trades/?page=3",
+        }),
+      },
+    });
+    renderApp("/trocas");
+    await screen.findByRole("article", { name: "Oferta de bruno_02 para ana_01" });
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await screen.findByRole("article", { name: "Oferta de carla_03 para ana_01" });
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await screen.findByRole("article", { name: "Oferta de ana_01 para bruno_02" });
+
+    // Premissa: a página 2 segue no cache; a releitura em segundo plano fica presa.
+    fireEvent.click(screen.getByRole("button", { name: "Anterior" }));
+    await waitFor(() => expect(chamadasPagina2).toBe(2));
+
+    expect(screen.queryByText("Carregando ofertas…")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("article", { name: "Oferta de carla_03 para ana_01" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("article", { name: "Oferta de ana_01 para bruno_02" }),
+    ).not.toBeInTheDocument();
+    liberar();
+    await waitFor(() =>
+      expect(screen.queryByText("Carregando ofertas…")).not.toBeInTheDocument(),
+    );
+    expect(
+      screen.getByRole("article", { name: "Oferta de carla_03 para ana_01" }),
+    ).toBeInTheDocument();
+  });
+
   it("um 500 na página 2: 'Voltar à primeira página' volta à 1 sem reler a página 2", async () => {
     const m = mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
