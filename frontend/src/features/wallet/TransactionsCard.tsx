@@ -10,7 +10,7 @@ import { useTransactions } from "./useTransactions";
 // Os textos de erro são genéricos de propósito: o texto do servidor nunca é mostrado (mesma regra
 // de `MercadoPage.tsx:23-27`). Inspirado nos vizinhos, com origens diferentes por parte:
 // - a leitura da lista (estados carregando/vazio/erro, `paginaSumiu`, "Tentar novamente", "Voltar
-//   à primeira página") vem de `MercadoPage.tsx:143-148,186-210`, que só distingue `paginaSumiu` e
+//   à primeira página") vem de `MercadoPage.tsx:146-158,196-231`, que só distingue `paginaSumiu` e
 //   `CARGA` e NÃO trata 429;
 // - o 429 por `erro.status === 429` vem do `mensagemDoErro` de AÇÕES (`MercadoPage.tsx:57-63`,
 //   linha 61, e `TradesPage.tsx:35-39`, linha 38), aplicado aqui a uma leitura.
@@ -96,7 +96,7 @@ export default function TransactionsCard() {
 
   // Só um sucesso mostra linhas. Um refetch que falha (ex.: a página 2 passou a dar 404) MANTÉM
   // `data` no TanStack Query; usar `extrato.data` aqui deixaria na tela as linhas velhas junto com
-  // o aviso de erro (mesmo cuidado de `MercadoPage.tsx:143-146`).
+  // o aviso de erro (mesmo cuidado de `MercadoPage.tsx:146-156`).
   // `keepPreviousData` empresta a página anterior enquanto a próxima carrega. Não há lista da
   // página pedida para manter no retry de uma página que já falhou (`errorUpdateCount > 0`) nem
   // ao voltar à página 1 sem cache: ali a anterior some e fica só o carregando, como na 1ª carga.
