@@ -175,7 +175,7 @@ export default function TradesPage() {
   // novo; enquanto ele busca, não há lista da página pedida para manter (`errorUpdateCount > 0`),
   // então ela some e fica só o carregando, como na 1ª carga.
   const retentandoSemDados =
-    ofertas.isPlaceholderData && ofertas.errorUpdateCount > 0 && ofertas.isFetching;
+    ofertas.errorUpdateCount > 0 && ofertas.isFetching;
   // Uma releitura que falha mantém `data`: a página que sumiu não pode ficar na tela.
   const dados = paginaSumiu || retentandoSemDados ? undefined : ofertas.data;
   const carregando = ofertas.isPending || retentandoSemDados;
