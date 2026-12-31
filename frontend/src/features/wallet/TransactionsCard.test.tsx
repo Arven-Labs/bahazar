@@ -43,6 +43,8 @@ const SERVIDOR = "Traceback (most recent call last): extrato do usuario 42";
 const CARGA = "Não foi possível carregar o extrato. Tente novamente.";
 const MUITAS = "Muitas consultas seguidas. Espere um pouco e tente de novo.";
 const PAGINA_SUMIU = "Essa página do extrato não existe mais.";
+/** Requisições de uma leitura da lista que dá 5xx: a 1ª e as 3 repetições (`tentarDeNovo`). */
+const FALHAS_DA_LISTA = 4;
 
 const PAGINA_1 = { status: 200, body: EXTRATO_PAGINA_1 };
 const PAGINA_2 = { status: 200, body: EXTRATO_PAGINA_2 };
@@ -419,5 +421,76 @@ describe("TransactionsCard: paginação", () => {
     await esperarLinhas(3);
     expect(within(linha(0)).getByText("Venda no mercado")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("um 500 na página 2: 'Tentar novamente' mostra 'Carregando extrato.' e esconde as linhas anteriores até a resposta", async () => {
+    const { espera, liberar } = porta();
+    let chamadasDa2 = 0;
+    const m = mockFetch({
+      [extratoRoute(1)]: PAGINA_1,
+      [extratoRoute(2)]: () => {
+        chamadasDa2 += 1;
+        if (chamadasDa2 <= FALHAS_DA_LISTA) {
+          return { status: 500, body: { code: "x", message: SERVIDOR } };
+        }
+        return { ...PAGINA_2, wait: espera };
+      },
+    });
+    renderizar();
+    await esperarLinhas(3);
+    fireEvent.click(botao("Próxima"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
+    // Premissa: a página 2 falhou e não há lista na tela.
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
+
+    fireEvent.click(botao("Tentar novamente"));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Carregando extrato.");
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Páginas do extrato" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    liberar();
+
+    await esperarLinhas(2);
+    expect(screen.queryByText("Carregando extrato.")).not.toBeInTheDocument();
+    expect(m.callsTo(extratoRoute(2))).toHaveLength(FALHAS_DA_LISTA + 1);
+  });
+
+  it("um 404 na página 2: 'Voltar à primeira página' sem a página 1 em cache mostra 'Carregando extrato.' sem as linhas antigas", async () => {
+    const { espera, liberar } = porta();
+    let sumiu = false;
+    let chamadasDa1 = 0;
+    mockFetch({
+      [extratoRoute(1)]: () => {
+        chamadasDa1 += 1;
+        if (chamadasDa1 === 1) return PAGINA_1;
+        return { ...PAGINA_1, wait: espera };
+      },
+      [extratoRoute(2)]: () =>
+        sumiu ? { status: 404, body: { code: "not_found", message: SERVIDOR } } : PAGINA_2,
+    });
+    const { client } = renderizar();
+    await esperarLinhas(3);
+    fireEvent.click(botao("Próxima"));
+    await esperarLinhas(2);
+
+    sumiu = true;
+    await act(async () => {
+      await client.refetchQueries({ queryKey: TRANSACTIONS_ROOT_KEY, type: "active" });
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(PAGINA_SUMIU);
+
+    // Premissa: a página 1 saiu do cache e a página 2 ainda tem dado na query que falhou.
+    client.removeQueries({ queryKey: [...TRANSACTIONS_ROOT_KEY, "list", 1] });
+    fireEvent.click(await screen.findByRole("button", { name: "Voltar à primeira página" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Carregando extrato.");
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Páginas do extrato" })).not.toBeInTheDocument();
+    liberar();
+
+    await esperarLinhas(3);
+    expect(screen.queryByText("Carregando extrato.")).not.toBeInTheDocument();
+    expect(chamadasDa1).toBe(2);
   });
 });

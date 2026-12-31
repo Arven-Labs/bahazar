@@ -358,6 +358,82 @@ describe("CaixasPage: as páginas", () => {
     expect(await card("Caixa Fênix")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
   });
+
+  it("um 500 na página 2: 'Tentar novamente' mostra 'Carregando caixas.' e esconde a página anterior até a resposta", async () => {
+    let liberar!: () => void;
+    const espera = new Promise<void>((resolve) => (liberar = resolve));
+    let chamadasDa2 = 0;
+    const m = mockFetch({
+      [CASES(1)]: { status: 200, body: P1 },
+      [CASES(2)]: () => {
+        chamadasDa2 += 1;
+        if (chamadasDa2 <= FALHAS_DA_LISTA) {
+          return { status: 500, body: { code: "x", message: MENSAGEM_DO_SERVIDOR } };
+        }
+        return { status: 200, body: P2, wait: espera };
+      },
+    });
+    renderComponent(<CaixasPage />, { retryDelay: 0 });
+    await card("Caixa Fênix");
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
+    // Premissa: a página 2 falhou e não há lista na tela.
+    expect(screen.queryByRole("article")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+
+    expect(await screen.findByText("Carregando caixas.")).toHaveAttribute("role", "status");
+    expect(screen.queryByRole("article")).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Páginas" })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    liberar();
+
+    expect(await card("Caixa Gelo")).toBeInTheDocument();
+    expect(screen.queryByText("Carregando caixas.")).toBeNull();
+    expect(screen.queryByRole("article", { name: "Caixa Fênix" })).toBeNull();
+    expect(m.callsTo(CASES(2))).toHaveLength(FALHAS_DA_LISTA + 1);
+  });
+
+  it("um 404 na página 2: 'Voltar à primeira página' sem a página 1 em cache mostra 'Carregando caixas.' sem a lista antiga", async () => {
+    let liberar!: () => void;
+    const espera = new Promise<void>((resolve) => (liberar = resolve));
+    let sumiu = false;
+    let chamadasDa1 = 0;
+    mockFetch({
+      [CASES(1)]: () => {
+        chamadasDa1 += 1;
+        if (chamadasDa1 === 1) return { status: 200, body: P1 };
+        return { status: 200, body: P1, wait: espera };
+      },
+      [CASES(2)]: () =>
+        sumiu
+          ? { status: 404, body: { code: "not_found", message: MENSAGEM_DO_SERVIDOR } }
+          : { status: 200, body: P2 },
+    });
+    const { client } = renderComponent(<CaixasPage />, { retryDelay: 0 });
+    await card("Caixa Fênix");
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await card("Caixa Gelo");
+
+    sumiu = true;
+    await act(async () => {
+      await client.refetchQueries({ queryKey: CASES_ROOT_KEY, type: "active" });
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Essa página não existe mais.");
+
+    // Premissa: a página 1 saiu do cache e a página 2 ainda tem dado na query que falhou.
+    client.removeQueries({ queryKey: [...CASES_ROOT_KEY, "list", 1] });
+    fireEvent.click(await screen.findByRole("button", { name: "Voltar à primeira página" }));
+
+    expect(await screen.findByText("Carregando caixas.")).toHaveAttribute("role", "status");
+    expect(screen.queryByRole("article")).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Páginas" })).toBeNull();
+    liberar();
+
+    expect(await card("Caixa Fênix")).toBeInTheDocument();
+    expect(screen.queryByText("Carregando caixas.")).toBeNull();
+    expect(chamadasDa1).toBe(2);
+  });
 });
 
 describe("CaixasPage: abrir uma caixa", () => {
