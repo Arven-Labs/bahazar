@@ -129,7 +129,14 @@ export default function CaixasPage() {
   // Só um sucesso mostra caixas. Um refetch que falha (ex.: a página 2 passou a dar 404) MANTÉM
   // `data` no TanStack Query; usar `caixas.data` aqui deixaria na tela a lista velha junto com o
   // aviso de erro.
-  const dados = caixas.isSuccess ? caixas.data : null;
+  // `keepPreviousData` empresta a página anterior enquanto a próxima carrega. Não há lista da
+  // página pedida para manter no retry de uma página que já falhou (`errorUpdateCount > 0`) nem
+  // ao voltar à página 1 sem cache: ali a anterior some e fica só o carregando, como na 1ª carga.
+  const semDadosDaPagina =
+    caixas.isPlaceholderData &&
+    caixas.isFetching &&
+    (pagina === 1 || caixas.errorUpdateCount > 0);
+  const dados = caixas.isSuccess && !semDadosDaPagina ? caixas.data : null;
   const status = caixas.error instanceof ApiError ? caixas.error.status : null;
   const paginaSumiu = status === 404 && pagina > 1;
 
@@ -188,7 +195,7 @@ export default function CaixasPage() {
       )}
       {aberta && <Resultado aberta={aberta} />}
 
-      {caixas.isPending && (
+      {(caixas.isPending || semDadosDaPagina) && (
         <p role="status" className="text-sm text-muted-foreground">
           Carregando caixas.
         </p>

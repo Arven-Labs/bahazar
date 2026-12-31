@@ -64,7 +64,14 @@ function Formulario({ roomId }: { roomId: string }) {
   const [erro, setErro] = useState<unknown>(null);
 
   // Só um sucesso mostra caixas (um refetch que falha mantém `data`: ver `CaixasPage`).
-  const dados = caixas.isSuccess ? caixas.data : null;
+  // `keepPreviousData` empresta a página anterior enquanto a próxima carrega. Não há lista da
+  // página pedida para manter no retry de uma página que já falhou (`errorUpdateCount > 0`) nem
+  // ao voltar à página 1 sem cache: ali a anterior some e fica só o carregando, como na 1ª carga.
+  const semDadosDaPagina =
+    caixas.isPlaceholderData &&
+    caixas.isFetching &&
+    (pagina === 1 || caixas.errorUpdateCount > 0);
+  const dados = caixas.isSuccess && !semDadosDaPagina ? caixas.data : null;
   const status = caixas.error instanceof ApiError ? caixas.error.status : null;
   const paginaSumiu = status === 404 && pagina > 1;
 
@@ -108,7 +115,7 @@ function Formulario({ roomId }: { roomId: string }) {
           falaria da escolha antiga ao lado da nova. */}
       <fieldset disabled={ocupado} className="flex min-w-0 flex-col gap-6">
       <div className="flex flex-col gap-3">
-        {caixas.isPending && (
+        {(caixas.isPending || semDadosDaPagina) && (
           <p role="status" className="text-sm text-muted-foreground">
             Carregando caixas.
           </p>

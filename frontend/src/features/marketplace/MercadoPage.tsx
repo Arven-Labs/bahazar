@@ -146,7 +146,14 @@ export default function MercadoPage() {
   // Só um sucesso mostra anúncios. Um refetch que falha (ex.: comprei o último da página 2 e ela
   // passou a dar 404) MANTÉM `data` no TanStack Query; usar `anuncios.data` aqui deixaria na tela
   // o anúncio já vendido junto com o aviso de erro.
-  const dados = anuncios.isSuccess ? anuncios.data : null;
+  // `keepPreviousData` empresta a página anterior enquanto a próxima carrega. Não há lista da
+  // página pedida para manter no retry de uma página que já falhou (`errorUpdateCount > 0`) nem
+  // ao voltar à página 1 sem cache: ali a anterior some e fica só o carregando, como na 1ª carga.
+  const semDadosDaPagina =
+    anuncios.isPlaceholderData &&
+    anuncios.isFetching &&
+    (pagina === 1 || anuncios.errorUpdateCount > 0);
+  const dados = anuncios.isSuccess && !semDadosDaPagina ? anuncios.data : null;
   const status = anuncios.error instanceof ApiError ? anuncios.error.status : null;
   const paginaSumiu = status === 404 && pagina > 1;
 
@@ -217,7 +224,7 @@ export default function MercadoPage() {
         </p>
       )}
 
-      {anuncios.isPending && (
+      {(anuncios.isPending || semDadosDaPagina) && (
         <p role="status" className="text-sm text-muted-foreground">
           Carregando anúncios.
         </p>

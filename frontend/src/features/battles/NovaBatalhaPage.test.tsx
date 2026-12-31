@@ -6,6 +6,7 @@ import { C1, C2, CAIXA_FENIX, CAIXA_GELO, CASES, UUID } from "../../test/caixas"
 import { mockFetch, type MockHandler } from "../../test/fetchMock";
 import { ME, ME_OK, SESSION, SESSION_AUTENTICADA, pagina } from "../../test/fixtures";
 import { renderApp } from "../../test/renderApp";
+import { CASES_ROOT_KEY } from "../cases/useCases";
 
 beforeEach(() => {
   document.cookie = "csrftoken=tok";
@@ -22,6 +23,8 @@ const NOTA_DA_ENTRADA =
 const ESCOLHA = "Escolha uma caixa.";
 const CARGA = "Não foi possível carregar as caixas. Tente novamente.";
 const PAGINA_SUMIU = "Essa página não existe mais.";
+/** Requisições de uma leitura da lista que dá 5xx: a 1ª e as 3 repetições (`tentarDeNovo`). */
+const FALHAS_DA_LISTA = 4;
 const NAO_MEMBRO = "Você não é membro ativo deste grupo, ou ele foi arquivado.";
 // Ao criar não há batalha para conferir: o genérico da criação não manda "conferir o estado".
 const FALHOU_AO_CRIAR = "Não foi possível criar a batalha. Tente de novo.";
@@ -524,6 +527,82 @@ describe("NovaBatalhaPage: a lista de caixas", () => {
     expect(screen.queryByRole("button", { name: "Tentar novamente" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Voltar à primeira página" }));
     expect(await caixa("Caixa Fênix")).toBeInTheDocument();
+  });
+
+  it("um 500 na página 2: 'Tentar novamente' mostra 'Carregando caixas.' e esconde a página anterior até a resposta", async () => {
+    let liberar!: () => void;
+    const espera = new Promise<void>((resolve) => (liberar = resolve));
+    let chamadasDa2 = 0;
+    const m = servidor({
+      [CASES(1)]: { status: 200, body: PAG1 },
+      [CASES(2)]: () => {
+        chamadasDa2 += 1;
+        if (chamadasDa2 <= FALHAS_DA_LISTA) {
+          return { status: 500, body: { code: "x", message: "TEXTO CRU DO SERVIDOR" } };
+        }
+        return { status: 200, body: PAG2, wait: espera };
+      },
+    });
+    renderApp(CAMINHO, { retryDelay: 0 });
+    await caixa("Caixa Fênix");
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
+    // Premissa: a página 2 falhou e não há lista na tela.
+    expect(screen.queryByRole("radio")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+
+    expect(await screen.findByText("Carregando caixas.")).toHaveAttribute("role", "status");
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Páginas" })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    liberar();
+
+    expect(await caixa("Caixa Gelo")).toBeInTheDocument();
+    expect(screen.queryByText("Carregando caixas.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /Caixa Fênix/ })).not.toBeInTheDocument();
+    expect(m.callsTo(CASES(2))).toHaveLength(FALHAS_DA_LISTA + 1);
+  });
+
+  it("um 404 na página 2: 'Voltar à primeira página' sem a página 1 em cache mostra 'Carregando caixas.' sem a lista antiga", async () => {
+    let liberar!: () => void;
+    const espera = new Promise<void>((resolve) => (liberar = resolve));
+    let sumiu = false;
+    let chamadasDa1 = 0;
+    servidor({
+      [CASES(1)]: () => {
+        chamadasDa1 += 1;
+        if (chamadasDa1 === 1) return { status: 200, body: PAG1 };
+        return { status: 200, body: PAG1, wait: espera };
+      },
+      [CASES(2)]: () =>
+        sumiu
+          ? { status: 404, body: { detail: "Página inválida." } }
+          : { status: 200, body: PAG2 },
+    });
+    const { client } = renderApp(CAMINHO, { retryDelay: 0 });
+    await caixa("Caixa Fênix");
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await caixa("Caixa Gelo");
+
+    sumiu = true;
+    await act(async () => {
+      await client.refetchQueries({ queryKey: CASES_ROOT_KEY, type: "active" });
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(PAGINA_SUMIU);
+
+    // Premissa: a página 1 saiu do cache e a página 2 ainda tem dado na query que falhou.
+    client.removeQueries({ queryKey: [...CASES_ROOT_KEY, "list", 1] });
+    fireEvent.click(await screen.findByRole("button", { name: "Voltar à primeira página" }));
+
+    expect(await screen.findByText("Carregando caixas.")).toHaveAttribute("role", "status");
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Páginas" })).toBeNull();
+    liberar();
+
+    expect(await caixa("Caixa Fênix")).toBeInTheDocument();
+    expect(screen.queryByText("Carregando caixas.")).not.toBeInTheDocument();
+    expect(chamadasDa1).toBe(2);
   });
 
   it("erro ao carregar a lista: texto fixo e Tentar novamente", async () => {

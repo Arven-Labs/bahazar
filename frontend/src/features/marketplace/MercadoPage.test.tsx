@@ -790,7 +790,7 @@ describe("MercadoPage: paginação enquanto a outra página carrega", () => {
 
     await waitFor(() => expect(m.callsTo(LISTAGEM(2))).toHaveLength(1));
     // A contagem vem antes do `disabled`: a mutação que tira `isPlaceholderData` do "Próxima"
-    // (`MercadoPage.tsx:257`) precisa cair no pedido extra da página 3, não só no atributo.
+    // (`MercadoPage.tsx:268`) precisa cair no pedido extra da página 3, não só no atributo.
     expect(m.callsTo(LISTAGEM(3))).toHaveLength(0);
     expect(proxima).toBeDisabled();
     expect(screen.getByRole("button", { name: "Anterior" })).toBeDisabled();
@@ -923,6 +923,97 @@ describe("MercadoPage: falha ao carregar a lista", () => {
     expect(await screen.findByRole("article", { name: CARD_GLOCK })).toBeInTheDocument();
     expect(m.callsTo(LISTAGEM(2))).toHaveLength(FALHAS_DA_LISTA + 1);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("um 500 na página 2: 'Tentar novamente' mostra 'Carregando anúncios.' e esconde a página anterior até a resposta", async () => {
+    let liberar!: () => void;
+    const espera = new Promise<void>((resolve) => (liberar = resolve));
+    let chamadasDa2 = 0;
+    const m = mockFetch({
+      [ME]: { status: 200, body: EU },
+      [LISTAGEM(1)]: { status: 200, body: pagina([A_AK], { count: 21, next: PAGINA_URL(2) }) },
+      [LISTAGEM(2)]: () => {
+        chamadasDa2 += 1;
+        if (chamadasDa2 <= FALHAS_DA_LISTA) {
+          return { status: 500, body: { code: "x", message: SERVIDOR } };
+        }
+        return {
+          status: 200,
+          body: pagina([A_GLOCK], { count: 21, previous: PAGINA_URL(1) }),
+          wait: espera,
+        };
+      },
+    });
+    renderComponent(<MercadoPage />, { retryDelay: 0 });
+    await screen.findByRole("article", { name: CARD_AK });
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
+    // Premissa: a página 2 falhou e não há lista na tela.
+    expect(screen.queryByRole("article")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+
+    expect(await screen.findByText("Carregando anúncios.")).toHaveAttribute("role", "status");
+    expect(screen.queryByRole("article")).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Páginas" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    liberar();
+
+    await screen.findByRole("article", { name: CARD_GLOCK });
+    expect(screen.queryByText("Carregando anúncios.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("article", { name: CARD_AK })).not.toBeInTheDocument();
+    expect(m.callsTo(LISTAGEM(2))).toHaveLength(FALHAS_DA_LISTA + 1);
+  });
+
+  it("um 404 na página 2: 'Voltar à primeira página' sem a página 1 em cache mostra 'Carregando anúncios.' sem a lista antiga", async () => {
+    let liberar!: () => void;
+    const espera = new Promise<void>((resolve) => (liberar = resolve));
+    let sumiu = false;
+    let chamadasDa1 = 0;
+    mockFetch({
+      [ME]: { status: 200, body: EU },
+      [LISTAGEM(1)]: () => {
+        chamadasDa1 += 1;
+        if (chamadasDa1 === 1) {
+          return { status: 200, body: pagina([A_AK], { count: 21, next: PAGINA_URL(2) }) };
+        }
+        return {
+          status: 200,
+          body: pagina([A_AK], { count: 21, next: PAGINA_URL(2) }),
+          wait: espera,
+        };
+      },
+      [LISTAGEM(2)]: () =>
+        sumiu
+          ? { status: 404, body: { code: "not_found", message: SERVIDOR } }
+          : {
+              status: 200,
+              body: pagina([A_GLOCK], { count: 21, previous: PAGINA_URL(1) }),
+            },
+    });
+    const { client } = renderComponent(<MercadoPage />, { retryDelay: 0 });
+    await screen.findByRole("article", { name: CARD_AK });
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await screen.findByRole("article", { name: CARD_GLOCK });
+
+    sumiu = true;
+    await act(async () => {
+      await client.refetchQueries({ queryKey: LISTINGS_ROOT_KEY, type: "active" });
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(PAGINA_SUMIU);
+
+    // Premissa: a página 1 saiu do cache e a página 2 ainda tem dado na query que falhou.
+    client.removeQueries({ queryKey: [...LISTINGS_ROOT_KEY, "list", 1] });
+    fireEvent.click(await screen.findByRole("button", { name: "Voltar à primeira página" }));
+
+    expect(await screen.findByText("Carregando anúncios.")).toHaveAttribute("role", "status");
+    expect(screen.queryByRole("article")).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Páginas" })).not.toBeInTheDocument();
+    liberar();
+
+    await screen.findByRole("article", { name: CARD_AK });
+    expect(screen.queryByText("Carregando anúncios.")).not.toBeInTheDocument();
+    expect(chamadasDa1).toBe(2);
   });
 
   it("com a lista já carregada e um refetch que falha, 'Tentar novamente' fica desabilitado enquanto busca e faz UMA chamada", async () => {
