@@ -170,8 +170,15 @@ export default function TradesPage() {
   const paginaSumiu =
     pagina > 1 && ofertas.error instanceof ApiError && ofertas.error.status === 404;
   const semSessao = erroDeSessao(ofertas.error);
+  // `keepPreviousData` empresta a página anterior enquanto a próxima carrega. Numa página que já
+  // falhou e ainda não tem dado próprio, o retry volta a `pending` e emprestaria a anterior de
+  // novo; aí não há lista da página pedida para manter (`errorUpdateCount > 0`), então ela some e
+  // fica só o carregando, como na 1ª carga.
+  const retentandoSemDados = ofertas.isPlaceholderData && ofertas.errorUpdateCount > 0;
   // Uma releitura que falha mantém `data`: a página que sumiu não pode ficar na tela.
-  const dados = paginaSumiu ? undefined : ofertas.data;
+  const dados = paginaSumiu || retentandoSemDados ? undefined : ofertas.data;
+  const carregando =
+    ofertas.isPending || (dados === undefined && (ofertas.isFetching || ofertas.isPaused));
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-12">
@@ -181,7 +188,7 @@ export default function TradesPage() {
           Nova oferta
         </Link>
       </header>
-      {ofertas.isPending && (
+      {carregando && (
         <p role="status" className="text-sm text-muted-foreground">
           Carregando ofertas…
         </p>
