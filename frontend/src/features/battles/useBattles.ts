@@ -43,7 +43,7 @@ export function intervaloDoLobby(
   batalha: BattleDetail | undefined,
   erro: Error | null = null,
 ): number | false {
-  if (erroTerminal(erro)) return false;
+  if (erroTerminal(erro) && batalha === undefined) return false;
   return batalha?.status === "lobby" ? INTERVALO_DO_LOBBY_MS : false;
 }
 
