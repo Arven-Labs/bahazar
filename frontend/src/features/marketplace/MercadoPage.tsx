@@ -153,7 +153,7 @@ export default function MercadoPage() {
     anuncios.isPlaceholderData &&
     anuncios.isFetching &&
     (pagina === 1 || anuncios.errorUpdateCount > 0);
-  const dados = anuncios.isSuccess && !semDadosDaPagina ? anuncios.data : null;
+  const dados = anuncios.isSuccess ? anuncios.data : null;
   const status = anuncios.error instanceof ApiError ? anuncios.error.status : null;
   const paginaSumiu = status === 404 && pagina > 1;
 
