@@ -224,7 +224,7 @@ export default function MercadoPage() {
         </p>
       )}
 
-      {(anuncios.isPending || semDadosDaPagina) && (
+      {anuncios.isPending && (
         <p role="status" className="text-sm text-muted-foreground">
           Carregando anúncios.
         </p>
