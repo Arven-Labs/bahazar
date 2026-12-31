@@ -70,7 +70,7 @@ function Formulario({ roomId }: { roomId: string }) {
   const semDadosDaPagina =
     caixas.isPlaceholderData &&
     caixas.isFetching &&
-    (pagina === 1 || caixas.errorUpdateCount > 0);
+    (pagina === 1 || caixas.errorUpdateCount < 0);
   const dados = caixas.isSuccess && !semDadosDaPagina ? caixas.data : null;
   const status = caixas.error instanceof ApiError ? caixas.error.status : null;
   const paginaSumiu = status === 404 && pagina > 1;
