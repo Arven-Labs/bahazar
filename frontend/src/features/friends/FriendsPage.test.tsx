@@ -574,6 +574,7 @@ describe("FriendsPage", () => {
 describe("FriendsPage: erro de carga", () => {
   const CARGA = "Não foi possível carregar suas listas de amigos. Tente novamente.";
   const CARREGANDO = "Carregando suas listas…";
+  const FALHOU = "Não foi possível concluir a ação. Tente novamente.";
   const tentar = () => screen.getByRole("button", { name: "Tentar novamente" });
 
   it("'Tentar novamente' relê só as listas que falharam", async () => {
@@ -661,5 +662,49 @@ describe("FriendsPage: erro de carga", () => {
     atual.liberar();
     await screen.findByText("Você não bloqueou ninguém.");
     expect(screen.queryByText(CARREGANDO)).not.toBeInTheDocument();
+  });
+
+  it("com uma lista em erro e outra ainda carregando, não mostra 'Carregando suas listas…'", async () => {
+    const atual = porta();
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [FRIENDS]: { status: 500 },
+      [REQUESTS]: { status: 200, body: [] },
+      [SENT]: { status: 200, body: [] },
+      [BLOCKS]: { status: 200, body: [], wait: atual.espera },
+    });
+    const { client } = renderApp("/amigos");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
+    expect(client.getQueryState(BLOCKED_KEY)?.status).toBe("pending");
+    expect(screen.queryByText(CARREGANDO)).not.toBeInTheDocument();
+    atual.liberar();
+    await screen.findByText("Você não bloqueou ninguém.");
+  });
+
+  it("'Tentar novamente' também limpa o aviso de uma ação que falhou", async () => {
+    let falharListas = false;
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [FRIENDS]: () => (falharListas ? { status: 500 } : { status: 200, body: [CARLA] }),
+      [REQUESTS]: () =>
+        falharListas ? { status: 500 } : { status: 200, body: [PEDIDO_DO_BRUNO] },
+      [SENT]: { status: 200, body: [] },
+      [BLOCKS]: { status: 200, body: [] },
+      [acceptRoute("r1")]: { status: 500 },
+    });
+    renderApp("/amigos");
+    await within(secao("Seus amigos")).findByText(CARLA.username);
+
+    falharListas = true;
+    fireEvent.click(screen.getByRole("button", { name: "Aceitar bruno_02" }));
+
+    expect(await screen.findByText(FALHOU)).toBeInTheDocument();
+    expect(await screen.findByText(CARGA)).toBeInTheDocument();
+    falharListas = false;
+    fireEvent.click(tentar());
+
+    await waitFor(() => expect(screen.queryByText(CARGA)).not.toBeInTheDocument());
+    expect(screen.queryByText(FALHOU)).not.toBeInTheDocument();
   });
 });
