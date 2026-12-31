@@ -24,6 +24,15 @@ export function useRoomBattles(roomId: string) {
 export const INTERVALO_DO_LOBBY_MS = 10_000;
 
 /**
+ * Um 401, 403 ou 404 na última leitura (sessão expirada, ou quem saiu do grupo) não muda ao
+ * repetir. É a regra única do que desliga o polling (`intervaloDoLobby`) e do que tira o botão
+ * "Tentar novamente" da tela (`BatalhaPage`).
+ */
+export function erroTerminal(erro: unknown): boolean {
+  return erro instanceof ApiError && erro.status === 0;
+}
+
+/**
  * Só um lobby aberto é relido sozinho; qualquer estado final (ou ainda sem dado) devolve `false`,
  * que desliga o polling do TanStack. Um 401, 403 ou 404 na última leitura (sessão expirada, ou
  * quem saiu do grupo) também o desliga: repetir não muda a resposta. O 429 NÃO desliga (é passageiro
