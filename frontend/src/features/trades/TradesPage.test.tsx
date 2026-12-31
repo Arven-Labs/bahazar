@@ -418,6 +418,47 @@ describe("TradesPage", () => {
     expect(m.callsTo(TRADES(2))).toHaveLength(2);
   });
 
+  it("um 500 na página 2: 'Tentar novamente' mostra 'Carregando ofertas…' e esconde a página anterior até a resposta", async () => {
+    let liberar!: () => void;
+    const espera = new Promise<void>((resolve) => (liberar = resolve));
+    let chamada = 0;
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [TRADES(1)]: PAGINA_1_DE_2,
+      [TRADES(2)]: () => {
+        chamada += 1;
+        if (chamada === 1) return { status: 500 };
+        return {
+          status: 200,
+          body: pagina([OFERTA_DA_CARLA], {
+            previous: "http://localhost/api/v1/trades/",
+          }),
+          wait: espera,
+        };
+      },
+    });
+    renderApp("/trocas");
+    await screen.findByRole("article", { name: "Oferta de bruno_02 para ana_01" });
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(CARGA);
+    // Premissa do cenário: a página 2 falhou e não há lista na tela.
+    expect(screen.queryByRole("article")).not.toBeInTheDocument();
+
+    fireEvent.click(tentar());
+
+    expect(await screen.findByText("Carregando ofertas…")).toHaveAttribute("role", "status");
+    expect(screen.queryByRole("article")).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Páginas" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    liberar();
+
+    await screen.findByRole("article", { name: "Oferta de carla_03 para ana_01" });
+    expect(screen.queryByText("Carregando ofertas…")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("article", { name: "Oferta de bruno_02 para ana_01" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("um 500 na página 2: 'Voltar à primeira página' volta à 1 sem reler a página 2", async () => {
     const m = mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
