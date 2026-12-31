@@ -94,7 +94,7 @@ export default function FriendsPage() {
   );
   const listas = [amigos, recebidos, enviados, bloqueados];
   const comErro = listas.filter((q) => q.isError);
-  const carregando = listas.some((q) => q.isPending);
+  const carregando = comErro.length === 0 && listas.some((q) => q.isPending);
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-8 px-4 py-12">
@@ -110,7 +110,10 @@ export default function FriendsPage() {
             variant="outline"
             size="sm"
             disabled={comErro.some((q) => q.isFetching)}
-            onClick={() => comErro.forEach((q) => void q.refetch())}
+            onClick={() => {
+              setAviso(null);
+              comErro.forEach((q) => void q.refetch());
+            }}
           >
             Tentar novamente
           </Button>
