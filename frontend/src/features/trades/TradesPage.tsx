@@ -184,7 +184,7 @@ export default function TradesPage() {
   const semDadosDaPagina =
     ofertas.isPlaceholderData &&
     ofertas.isFetching &&
-    (voltando || ofertas.errorUpdateCount > 0);
+    (voltando && ofertas.errorUpdateCount > 0);
   // Uma releitura que falha mantém `data`: a página que sumiu não pode ficar na tela.
   const dados = paginaSumiu || semDadosDaPagina ? undefined : ofertas.data;
   const carregando = ofertas.isPending || semDadosDaPagina;
