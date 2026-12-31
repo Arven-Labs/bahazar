@@ -180,7 +180,7 @@ export default function TradesPage() {
   // página pedida para manter no retry de uma página que já falhou (`errorUpdateCount > 0`) nem
   // ao voltar (`pagina < paginaAnterior`): de 3 para 2 sem cache o placeholder seria a página 3.
   // (Voltar para uma página que segue no cache não é placeholder: o dado pedido aparece direto.)
-  const voltando = pagina < paginaAnterior;
+  const voltando = pagina === 1;
   const semDadosDaPagina =
     ofertas.isPlaceholderData &&
     ofertas.isFetching &&
