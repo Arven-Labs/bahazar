@@ -459,6 +459,46 @@ describe("TradesPage", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("um 404 na página 2: 'Voltar à primeira página' sem a página 1 em cache mostra 'Carregando ofertas…' sem a lista antiga", async () => {
+    let liberar!: () => void;
+    const espera = new Promise<void>((resolve) => (liberar = resolve));
+    let sumiu = false;
+    let chamadasPagina1 = 0;
+    mockFetch({
+      [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
+      [TRADES(1)]: () => {
+        chamadasPagina1 += 1;
+        if (chamadasPagina1 === 1) return PAGINA_1_DE_2;
+        return { status: 200, body: pagina([OFERTA_DO_BRUNO]), wait: espera };
+      },
+      [TRADES(2)]: () =>
+        sumiu ? { status: 404, body: { detail: "Invalid page." } } : PAGINA_2_DE_3,
+    });
+    const { client } = renderApp("/trocas");
+    await screen.findByRole("article", { name: "Oferta de bruno_02 para ana_01" });
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await screen.findByRole("article", { name: "Oferta de carla_03 para ana_01" });
+
+    sumiu = true;
+    await act(async () => {
+      await client.refetchQueries({ queryKey: TRADES_ROOT_KEY, type: "active" });
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(PAGINA_SUMIU);
+
+    // Premissa: a página 1 saiu do cache e a página 2 ainda tem dado na query que falhou.
+    client.removeQueries({ queryKey: [...TRADES_ROOT_KEY, "list", 1] });
+    fireEvent.click(await screen.findByRole("button", { name: "Voltar à primeira página" }));
+
+    expect(await screen.findByText("Carregando ofertas…")).toHaveAttribute("role", "status");
+    expect(screen.queryByRole("article")).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Páginas" })).not.toBeInTheDocument();
+    liberar();
+
+    await screen.findByRole("article", { name: "Oferta de bruno_02 para ana_01" });
+    expect(screen.queryByText("Carregando ofertas…")).not.toBeInTheDocument();
+    expect(chamadasPagina1).toBe(2);
+  });
+
   it("um 500 na página 2: 'Voltar à primeira página' volta à 1 sem reler a página 2", async () => {
     const m = mockFetch({
       [SESSION]: { status: 200, body: SESSION_AUTENTICADA },
