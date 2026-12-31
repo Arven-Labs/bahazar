@@ -2,6 +2,18 @@
 
 Mais recente no topo.
 
+### 2026-12-31 — Sessão 234 ('Anterior' da página 3 para a 2 sem cache em TradesPage; PR #2077; individual)
+
+- **Pedido:** "Segue a recomendação: em sessão individual, feche o limite da Sessão 230/231 em TradesPage.tsx — 'Anterior' de página 3→2 sem cache não deve mostrar a lista da página 3 como placeholder; estenda semDadosDaPagina quando o destino não está em cache, reutilizando o texto 'Carregando ofertas…' já existente, com teste em TradesPage.test.tsx." Escolha: limite de `PENDING.md:124` (Sessão 230) em `TradesPage.tsx`. Quem usa: quem está em `/trocas` na página 3 e clica "Anterior" para a 2 sem a página 2 no cache; vê "Carregando ofertas…" em vez da lista da página 3. **Não aproxima o 1º pagante do anchor** (produto da vez).
+- **Feito:** `TradesPage.tsx:159-166` guarda `paginaAnterior` (estado, atualizada em `irPara`, que substitui os três `setPagina`); `:183` `voltando = pagina < paginaAnterior` entra no `semDadosDaPagina` (`:184-187`), no lugar de `pagina === 1` (que era só um caso de voltar). Voltar para página que segue no cache continua mostrando o dado direto (não é placeholder). Nenhum texto novo de UI; sem `security-auditor` (só frontend, sem auth/dinheiro/§4).
+- **Rodada vermelha:** `e2ff1c3` (run `53005651171`, job Frontend/Tests) caiu exatamente no teste novo (`1 failed | 1599 passed` em 1600; Test Files `1 failed | 65 passed` em 66; Python `3075 passed`), `TestingLibraryElementError: Unable to find an element with the text: Carregando ofertas…`; não caiu em lint nem tipos. A versão final do teste é a de `e2ff1c3` (o commit da implementação só tocou `TradesPage.tsx`).
+- **CI:** verde em `89e63bc` (runs `53007562401` e `53007562417`, os 5 checks `SUCCESS`), base das mutações.
+- **Revisão:** pendente.
+- **Mutações:** pendente.
+- **Verificado:** nada rodou localmente de frontend (sem `node_modules` na VM); lint, tipos, testes e build só no CI.
+- **Não verificado:** nada em navegador real (jsdom); a mesma sobra de "Anterior" 3→2 sem cache segue nas outras 4 telas paginadas (`MercadoPage.tsx`, `CaixasPage.tsx`, `NovaBatalhaPage.tsx`, `TransactionsCard.tsx`), fora do escopo deste PR.
+- **Próximo:** não li outras sobras; as demais de `PENDING.md:124` seguem (ex.: facetas que falham sem aviso; 400 do `ItemPicker` sem botão; foco do teclado; offline pausado; `errorUpdateCount` cumulativo) e os itens de decisão do dono (D3, D12, deploy).
+
 ### 2026-12-31 — Sessão 233 (alerta Dependabot #2 fechado: `minimatch` 11.0.12 → 11.0.31 no lockfile do frontend; PR #2076; individual)
 
 - **Pedido:** "O dono mandou todos trabalharem: escolha a próxima tarefa de código segura e valiosa do projeto (premissa lida no código, sem decisão do dono; sessão individual) e siga com ela." Escolha: `PENDING.md:148` — alerta Dependabot #2 (`minimatch` 11.0.12, `development`/transitivo, `GHSA-p9q2-3w37-w9wr`/CVE-2026-162207, medium 5.9, faixa vulnerável `>= 11.0.0, < 11.0.25`), com a recomendação da Sessão 228 de PR só de lockfile. Quem usa: ninguém em runtime (dependência só de ESLint/typescript-eslint; padrões são do próprio repo); o repositório fica sem alerta Dependabot aberto. **Não aproxima o 1º pagante do anchor** (produto da vez).
