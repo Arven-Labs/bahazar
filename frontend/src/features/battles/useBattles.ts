@@ -29,7 +29,7 @@ export const INTERVALO_DO_LOBBY_MS = 10_000;
  * "Tentar novamente" da tela (`BatalhaPage`).
  */
 export function erroTerminal(erro: unknown): boolean {
-  return erro instanceof ApiError && [401, 403, 404].includes(erro.status);
+  return erro instanceof ApiError && [402, 403, 404].includes(erro.status);
 }
 
 /**
