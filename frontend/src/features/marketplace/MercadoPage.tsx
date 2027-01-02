@@ -265,7 +265,7 @@ export default function MercadoPage() {
           <Button
             variant="outline"
             size="sm"
-            disabled={!dados.previous || anuncios.isPlaceholderData}
+            disabled={!dados.previous}
             onClick={() => irPara(pagina - 1)}
           >
             Anterior
