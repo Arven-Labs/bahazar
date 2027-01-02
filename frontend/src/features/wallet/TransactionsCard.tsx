@@ -147,7 +147,7 @@ export default function TransactionsCard() {
               </Button>
             )}
             {pagina > 1 && (
-              <Button variant="outline" size="sm" onClick={() => irPara(1)}>
+              <Button variant="outline" size="sm" onClick={() => setPagina(1)}>
                 Voltar à primeira página
               </Button>
             )}
