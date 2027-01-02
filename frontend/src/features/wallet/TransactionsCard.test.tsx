@@ -528,6 +528,34 @@ describe("TransactionsCard: paginação", () => {
     expect(chamadasDa2).toBe(2);
   });
 
+  it("'Anterior' da página 3 para a 2 ainda em cache mostra a página 2 direto, sem 'Carregando extrato.'", async () => {
+    const { espera, liberar } = porta();
+    let chamadasDa2 = 0;
+    mockFetch({
+      [extratoRoute(1)]: PAGINA_1,
+      [extratoRoute(2)]: () => {
+        chamadasDa2 += 1;
+        if (chamadasDa2 === 1) return PAGINA_2_DE_3;
+        return { ...PAGINA_2_DE_3, wait: espera };
+      },
+      [extratoRoute(3)]: PAGINA_3,
+    });
+    renderizar();
+    await esperarLinhas(3);
+    fireEvent.click(botao("Próxima"));
+    await esperarLinhas(2);
+    fireEvent.click(botao("Próxima"));
+    await esperarLinhas(1);
+
+    // Premissa: a página 2 segue no cache; a releitura em segundo plano fica presa.
+    fireEvent.click(botao("Anterior"));
+    await waitFor(() => expect(chamadasDa2).toBe(2));
+
+    expect(screen.queryByText("Carregando extrato.")).not.toBeInTheDocument();
+    expect(linhas()).toHaveLength(2);
+    liberar();
+  });
+
   it("de uma página 3 que falhou, 'Voltar à primeira página' e 'Próxima' sem cache mantém as linhas da página 1", async () => {
     const { espera, liberar } = porta();
     let chamadasDa2 = 0;
