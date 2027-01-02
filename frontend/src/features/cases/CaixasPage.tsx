@@ -180,7 +180,7 @@ export default function CaixasPage() {
               </Button>
             )}
             {pagina > 1 && (
-              <Button variant="outline" size="sm" onClick={() => mudarPagina(1)}>
+              <Button variant="outline" size="sm" onClick={() => setPagina(1)}>
                 Voltar à primeira página
               </Button>
             )}
