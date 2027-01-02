@@ -274,7 +274,7 @@ export default function MercadoPage() {
             variant="outline"
             size="sm"
             disabled={!dados.next || anuncios.isPlaceholderData}
-            onClick={() => irPara(pagina + 1)}
+            onClick={() => setPagina(pagina + 1)}
           >
             Próxima
           </Button>
