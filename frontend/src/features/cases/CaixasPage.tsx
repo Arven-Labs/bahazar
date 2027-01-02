@@ -236,7 +236,7 @@ export default function CaixasPage() {
             variant="outline"
             size="sm"
             disabled={!dados.next || caixas.isPlaceholderData}
-            onClick={() => mudarPagina(pagina + 1)}
+            onClick={() => setPagina(pagina + 1)}
           >
             Próxima
           </Button>
