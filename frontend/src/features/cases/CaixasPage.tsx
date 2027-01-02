@@ -116,6 +116,7 @@ function Resultado({ aberta }: { aberta: Aberta }) {
 
 export default function CaixasPage() {
   const [pagina, setPagina] = useState(1);
+  const [paginaAnterior, setPaginaAnterior] = useState(1);
   const caixas = useCases(pagina);
   // A chave de idempotência pendente da abertura sobrevive à recarga (sessionStorage; ver o JSDoc
   // de `useOpenCase`).
@@ -131,11 +132,13 @@ export default function CaixasPage() {
   // aviso de erro.
   // `keepPreviousData` empresta a página anterior enquanto a próxima carrega. Não há lista da
   // página pedida para manter no retry de uma página que já falhou (`errorUpdateCount > 0`) nem
-  // ao voltar à página 1 sem cache: ali a anterior some e fica só o carregando, como na 1ª carga.
+  // ao voltar (`pagina < paginaAnterior`) sem cache: ali o placeholder seria a página da frente, que
+  // some e deixa só o carregando, como na 1ª carga.
+  const voltando = pagina < paginaAnterior;
   const semDadosDaPagina =
     caixas.isPlaceholderData &&
     caixas.isFetching &&
-    (pagina === 1 || caixas.errorUpdateCount > 0);
+    (voltando || caixas.errorUpdateCount > 0);
   const dados = caixas.isSuccess && !semDadosDaPagina ? caixas.data : null;
   const status = caixas.error instanceof ApiError ? caixas.error.status : null;
   const paginaSumiu = status === 404 && pagina > 1;
@@ -152,6 +155,7 @@ export default function CaixasPage() {
   function mudarPagina(novaPagina: number) {
     setAberta(null);
     setErro(null);
+    setPaginaAnterior(pagina);
     setPagina(novaPagina);
   }
 

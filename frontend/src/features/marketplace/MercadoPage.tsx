@@ -129,6 +129,7 @@ function Cartao({ anuncio, meuId, ocupado, onComprar, onCancelar }: CartaoProps)
 export default function MercadoPage() {
   const me = useMe();
   const [pagina, setPagina] = useState(1);
+  const [paginaAnterior, setPaginaAnterior] = useState(1);
   const anuncios = useListings(pagina);
   // Os dois hooks vivem aqui, no componente que fica montado: a chave de idempotência da compra
   // dura enquanto ele estiver (ver o JSDoc de `useBuyListing`).
@@ -148,14 +149,21 @@ export default function MercadoPage() {
   // o anúncio já vendido junto com o aviso de erro.
   // `keepPreviousData` empresta a página anterior enquanto a próxima carrega. Não há lista da
   // página pedida para manter no retry de uma página que já falhou (`errorUpdateCount > 0`) nem
-  // ao voltar à página 1 sem cache: ali a anterior some e fica só o carregando, como na 1ª carga.
+  // ao voltar (`pagina < paginaAnterior`) sem cache: ali o placeholder seria a página da frente, que
+  // some e deixa só o carregando, como na 1ª carga.
+  const voltando = pagina < paginaAnterior;
   const semDadosDaPagina =
     anuncios.isPlaceholderData &&
     anuncios.isFetching &&
-    (pagina === 1 || anuncios.errorUpdateCount > 0);
+    (voltando || anuncios.errorUpdateCount > 0);
   const dados = anuncios.isSuccess && !semDadosDaPagina ? anuncios.data : null;
   const status = anuncios.error instanceof ApiError ? anuncios.error.status : null;
   const paginaSumiu = status === 404 && pagina > 1;
+
+  function irPara(nova: number) {
+    setPaginaAnterior(pagina);
+    setPagina(nova);
+  }
 
   function comprarAnuncio(anuncio: Listing) {
     setAviso(null);
@@ -211,7 +219,7 @@ export default function MercadoPage() {
               </Button>
             )}
             {pagina > 1 && (
-              <Button variant="outline" size="sm" onClick={() => setPagina(1)}>
+              <Button variant="outline" size="sm" onClick={() => irPara(1)}>
                 Voltar à primeira página
               </Button>
             )}
@@ -258,7 +266,7 @@ export default function MercadoPage() {
             variant="outline"
             size="sm"
             disabled={!dados.previous || anuncios.isPlaceholderData}
-            onClick={() => setPagina((p) => p - 1)}
+            onClick={() => irPara(pagina - 1)}
           >
             Anterior
           </Button>
@@ -266,7 +274,7 @@ export default function MercadoPage() {
             variant="outline"
             size="sm"
             disabled={!dados.next || anuncios.isPlaceholderData}
-            onClick={() => setPagina((p) => p + 1)}
+            onClick={() => irPara(pagina + 1)}
           >
             Próxima
           </Button>

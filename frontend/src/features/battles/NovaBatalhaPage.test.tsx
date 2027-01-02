@@ -605,6 +605,119 @@ describe("NovaBatalhaPage: a lista de caixas", () => {
     expect(chamadasDa1).toBe(2);
   });
 
+  // Três páginas: a 2 tem `next` e `previous`.
+  const CAIXA_FINAL = { ...CAIXA_GELO, id: "9c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f", name: "Caixa Final" };
+  const MEIO = pagina([CAIXA_GELO], {
+    count: 3,
+    previous: "https://api.exemplo/api/v1/cases/?page=1",
+    next: "https://api.exemplo/api/v1/cases/?page=3",
+  });
+  const FIM = pagina([CAIXA_FINAL], {
+    count: 3,
+    previous: "https://api.exemplo/api/v1/cases/?page=2",
+  });
+
+  it("'Anterior' da página 3 para a 2 sem cache mostra 'Carregando caixas.' sem a lista da página 3", async () => {
+    let liberar!: () => void;
+    const espera = new Promise<void>((resolve) => (liberar = resolve));
+    let chamadasDa2 = 0;
+    servidor({
+      [CASES(1)]: { status: 200, body: PAG1 },
+      [CASES(2)]: () => {
+        chamadasDa2 += 1;
+        if (chamadasDa2 === 1) return { status: 200, body: MEIO };
+        return { status: 200, body: MEIO, wait: espera };
+      },
+      [CASES(3)]: { status: 200, body: FIM },
+    });
+    const { client } = renderApp(CAMINHO, { retryDelay: 0 });
+    await caixa("Caixa Fênix");
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await caixa("Caixa Gelo");
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await caixa("Caixa Final");
+
+    // Premissa: a página 2 saiu do cache e a página 3 está na tela.
+    client.removeQueries({ queryKey: [...CASES_ROOT_KEY, "list", 2] });
+    fireEvent.click(screen.getByRole("button", { name: "Anterior" }));
+
+    expect(await screen.findByText("Carregando caixas.")).toHaveAttribute("role", "status");
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Páginas" })).toBeNull();
+    liberar();
+
+    expect(await caixa("Caixa Gelo")).toBeInTheDocument();
+    expect(screen.queryByText("Carregando caixas.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /Caixa Final/ })).toBeNull();
+    expect(chamadasDa2).toBe(2);
+  });
+
+  it("'Anterior' da página 3 para a 2 ainda em cache mostra a página 2 direto, sem 'Carregando caixas.'", async () => {
+    let liberar!: () => void;
+    const espera = new Promise<void>((resolve) => (liberar = resolve));
+    let chamadasDa2 = 0;
+    servidor({
+      [CASES(1)]: { status: 200, body: PAG1 },
+      [CASES(2)]: () => {
+        chamadasDa2 += 1;
+        if (chamadasDa2 === 1) return { status: 200, body: MEIO };
+        return { status: 200, body: MEIO, wait: espera };
+      },
+      [CASES(3)]: { status: 200, body: FIM },
+    });
+    renderApp(CAMINHO, { retryDelay: 0 });
+    await caixa("Caixa Fênix");
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await caixa("Caixa Gelo");
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await caixa("Caixa Final");
+
+    // Premissa: a página 2 segue no cache; a releitura em segundo plano fica presa.
+    fireEvent.click(screen.getByRole("button", { name: "Anterior" }));
+    await waitFor(() => expect(chamadasDa2).toBe(2));
+
+    expect(screen.queryByText("Carregando caixas.")).not.toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Caixa Gelo/ })).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /Caixa Final/ })).toBeNull();
+    liberar();
+  });
+
+  it("de uma página 3 que falhou, 'Voltar à primeira página' e 'Próxima' sem cache mantém a lista da página 1", async () => {
+    let liberar!: () => void;
+    const espera = new Promise<void>((resolve) => (liberar = resolve));
+    let chamadasDa2 = 0;
+    servidor({
+      [CASES(1)]: { status: 200, body: PAG1 },
+      [CASES(2)]: () => {
+        chamadasDa2 += 1;
+        if (chamadasDa2 === 1) return { status: 200, body: MEIO };
+        return { status: 200, body: MEIO, wait: espera };
+      },
+      [CASES(3)]: { status: 404, body: { detail: "Página inválida." } },
+    });
+    const { client } = renderApp(CAMINHO, { retryDelay: 0 });
+    await caixa("Caixa Fênix");
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await caixa("Caixa Gelo");
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(PAGINA_SUMIU);
+    fireEvent.click(screen.getByRole("button", { name: "Voltar à primeira página" }));
+    await caixa("Caixa Fênix");
+
+    // Premissa: de volta à página 1, com a página 2 fora do cache.
+    client.removeQueries({ queryKey: [...CASES_ROOT_KEY, "list", 2] });
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await waitFor(() => expect(chamadasDa2).toBe(2));
+
+    expect(screen.queryByText("Carregando caixas.")).not.toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /Caixa Fênix/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Próxima" })).toBeDisabled();
+    liberar();
+
+    expect(await caixa("Caixa Gelo")).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /Caixa Fênix/ })).toBeNull();
+  });
+
   it("erro ao carregar a lista: texto fixo e Tentar novamente", async () => {
     // 4xx não é repetido pelo `useCases` (um 5xx esperaria ~7 s de retentativas antes do erro).
     servidor({ [CASES(1)]: { status: 403, body: { message: "TEXTO DO SERVIDOR" } } });

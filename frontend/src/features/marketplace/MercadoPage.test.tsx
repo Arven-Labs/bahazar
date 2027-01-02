@@ -763,9 +763,9 @@ describe("MercadoPage: comprar", () => {
 const PAGINA_URL = (n: number) => `http://localhost/api/v1/listings/?page=${n}`;
 
 describe("MercadoPage: paginação enquanto a outra página carrega", () => {
-  // `useListings` usa `keepPreviousData`: enquanto a página pedida não chega, a tela mostra a
-  // anterior (`isPlaceholderData`), com o `next`/`previous` DELA. Dois cliques seguidos não podem
-  // pular uma página.
+  // `useListings` usa `keepPreviousData`: ao avançar, enquanto a página pedida não chega, a tela
+  // mostra a anterior (`isPlaceholderData`), com o `next`/`previous` DELA. Dois cliques seguidos não
+  // podem pular uma página.
   it("dois cliques em Próxima com a página 2 ainda carregando pedem só a página 2", async () => {
     const { espera, liberar } = porta();
     const m = mockFetch({
@@ -790,7 +790,7 @@ describe("MercadoPage: paginação enquanto a outra página carrega", () => {
 
     await waitFor(() => expect(m.callsTo(LISTAGEM(2))).toHaveLength(1));
     // A contagem vem antes do `disabled`: a mutação que tira `isPlaceholderData` do "Próxima"
-    // (`MercadoPage.tsx:268`) precisa cair no pedido extra da página 3, não só no atributo.
+    // (em `MercadoPage.tsx`) precisa cair no pedido extra da página 3, não só no atributo.
     expect(m.callsTo(LISTAGEM(3))).toHaveLength(0);
     expect(proxima).toBeDisabled();
     expect(screen.getByRole("button", { name: "Anterior" })).toBeDisabled();
@@ -832,50 +832,43 @@ describe("MercadoPage: paginação enquanto a outra página carrega", () => {
     liberar();
   });
 
-  it("dois cliques em Anterior com a página anterior ainda carregando pedem só ela", async () => {
+  it("enquanto a página 3 carrega, Anterior fica travado mesmo com `previous` na página que a tela segura", async () => {
     const { espera, liberar } = porta();
-    let leiturasDa2 = 0;
-    const PAGINA_2 = pagina([A_GLOCK], {
-      count: 41,
-      next: PAGINA_URL(3),
-      previous: PAGINA_URL(1),
-    });
     const m = mockFetch({
       [ME]: { status: 200, body: EU },
       [LISTAGEM(1)]: { status: 200, body: pagina([A_AK], { count: 41, next: PAGINA_URL(2) }) },
-      // A 1ª leitura da página 2 é imediata; a 2ª (depois de ela sair do cache) fica presa.
-      [LISTAGEM(2)]: () =>
-        ++leiturasDa2 === 1
-          ? { status: 200, body: PAGINA_2 }
-          : { status: 200, body: PAGINA_2, wait: espera },
+      [LISTAGEM(2)]: {
+        status: 200,
+        body: pagina([A_GLOCK], { count: 41, next: PAGINA_URL(3), previous: PAGINA_URL(1) }),
+      },
       [LISTAGEM(3)]: {
         status: 200,
         body: pagina([A_P250], { count: 41, previous: PAGINA_URL(2) }),
+        wait: espera,
       },
     });
-    const { client } = renderComponent(<MercadoPage />, { retryDelay: 0 });
+    renderComponent(<MercadoPage />, { retryDelay: 0 });
     await screen.findByRole("article", { name: CARD_AK });
     fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
     await screen.findByRole("article", { name: CARD_GLOCK });
-    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
-    await screen.findByRole("article", { name: CARD_P250 });
-    // A página 2 sai do cache: voltar a ela cai no `placeholderData` (a página 3 fica na tela).
-    client.removeQueries({ queryKey: [...LISTINGS_ROOT_KEY, "list", 2] });
-    const anterior = screen.getByRole("button", { name: "Anterior" });
-
-    fireEvent.click(anterior);
-    fireEvent.click(anterior);
-
-    await waitFor(() => expect(m.callsTo(LISTAGEM(2))).toHaveLength(2));
-    expect(anterior).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Próxima" })).toBeDisabled();
-    // Premissa: a tela segue na página 3 (a que está no placeholder), e a 1ª só foi lida no início.
-    expect(screen.getByRole("article", { name: CARD_P250 })).toBeInTheDocument();
-    expect(screen.queryByRole("article", { name: CARD_AK })).toBeNull();
-    expect(m.callsTo(LISTAGEM(1))).toHaveLength(1);
-    liberar();
-    expect(await screen.findByRole("article", { name: CARD_GLOCK })).toBeInTheDocument();
+    // Página 2 assentada: tem `previous` e `next`, então os dois botões estão livres.
     expect(screen.getByRole("button", { name: "Anterior" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Próxima" })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await waitFor(() => expect(m.callsTo(LISTAGEM(3))).toHaveLength(1));
+
+    // A tela segura a página 2, cujo `previous` NÃO é nulo: só `isPlaceholderData` trava o botão.
+    expect(screen.getByRole("article", { name: CARD_GLOCK })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Anterior" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Próxima" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Anterior" }));
+
+    liberar();
+    // Chegou a página 3 pedida, e o clique no "Anterior" travado não a trocou pela 2.
+    expect(await screen.findByRole("article", { name: CARD_P250 })).toBeInTheDocument();
+    expect(m.callsTo(LISTAGEM(2))).toHaveLength(1);
+    expect(m.callsTo(LISTAGEM(1))).toHaveLength(1);
   });
 });
 
@@ -1014,6 +1007,115 @@ describe("MercadoPage: falha ao carregar a lista", () => {
     await screen.findByRole("article", { name: CARD_AK });
     expect(screen.queryByText("Carregando anúncios.")).not.toBeInTheDocument();
     expect(chamadasDa1).toBe(2);
+  });
+
+  // Três páginas: a 2 tem `next` e `previous`.
+  const PRIMEIRA = { status: 200, body: pagina([A_AK], { count: 41, next: PAGINA_URL(2) }) };
+  const MEIO = {
+    status: 200,
+    body: pagina([A_GLOCK], { count: 41, previous: PAGINA_URL(1), next: PAGINA_URL(3) }),
+  };
+  const FIM = { status: 200, body: pagina([A_AWP], { count: 41, previous: PAGINA_URL(2) }) };
+
+  it("'Anterior' da página 3 para a 2 sem cache mostra 'Carregando anúncios.' sem a lista da página 3", async () => {
+    const { espera, liberar } = porta();
+    let chamadasDa2 = 0;
+    mockFetch({
+      [ME]: { status: 200, body: EU },
+      [LISTAGEM(1)]: PRIMEIRA,
+      [LISTAGEM(2)]: () => {
+        chamadasDa2 += 1;
+        if (chamadasDa2 === 1) return MEIO;
+        return { ...MEIO, wait: espera };
+      },
+      [LISTAGEM(3)]: FIM,
+    });
+    const { client } = renderComponent(<MercadoPage />, { retryDelay: 0 });
+    await screen.findByRole("article", { name: CARD_AK });
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await screen.findByRole("article", { name: CARD_GLOCK });
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await screen.findByRole("article", { name: CARD_AWP });
+
+    // Premissa: a página 2 saiu do cache e a página 3 está na tela.
+    client.removeQueries({ queryKey: [...LISTINGS_ROOT_KEY, "list", 2] });
+    fireEvent.click(screen.getByRole("button", { name: "Anterior" }));
+
+    expect(await screen.findByText("Carregando anúncios.")).toHaveAttribute("role", "status");
+    expect(screen.queryByRole("article")).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Páginas" })).not.toBeInTheDocument();
+    liberar();
+
+    await screen.findByRole("article", { name: CARD_GLOCK });
+    expect(screen.queryByText("Carregando anúncios.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("article", { name: CARD_AWP })).not.toBeInTheDocument();
+    expect(chamadasDa2).toBe(2);
+  });
+
+  it("'Anterior' da página 3 para a 2 ainda em cache mostra a página 2 direto, sem 'Carregando anúncios.'", async () => {
+    const { espera, liberar } = porta();
+    let chamadasDa2 = 0;
+    mockFetch({
+      [ME]: { status: 200, body: EU },
+      [LISTAGEM(1)]: PRIMEIRA,
+      [LISTAGEM(2)]: () => {
+        chamadasDa2 += 1;
+        if (chamadasDa2 === 1) return MEIO;
+        return { ...MEIO, wait: espera };
+      },
+      [LISTAGEM(3)]: FIM,
+    });
+    renderComponent(<MercadoPage />, { retryDelay: 0 });
+    await screen.findByRole("article", { name: CARD_AK });
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await screen.findByRole("article", { name: CARD_GLOCK });
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await screen.findByRole("article", { name: CARD_AWP });
+
+    // Premissa: a página 2 segue no cache; a releitura em segundo plano fica presa.
+    fireEvent.click(screen.getByRole("button", { name: "Anterior" }));
+    await waitFor(() => expect(chamadasDa2).toBe(2));
+
+    expect(screen.queryByText("Carregando anúncios.")).not.toBeInTheDocument();
+    expect(screen.getByRole("article", { name: CARD_GLOCK })).toBeInTheDocument();
+    expect(screen.queryByRole("article", { name: CARD_AWP })).not.toBeInTheDocument();
+    liberar();
+  });
+
+  it("de uma página 3 que falhou, 'Voltar à primeira página' e 'Próxima' sem cache mantém a lista da página 1", async () => {
+    const { espera, liberar } = porta();
+    let chamadasDa2 = 0;
+    mockFetch({
+      [ME]: { status: 200, body: EU },
+      [LISTAGEM(1)]: PRIMEIRA,
+      [LISTAGEM(2)]: () => {
+        chamadasDa2 += 1;
+        if (chamadasDa2 === 1) return MEIO;
+        return { ...MEIO, wait: espera };
+      },
+      [LISTAGEM(3)]: { status: 404, body: { code: "not_found", message: SERVIDOR } },
+    });
+    const { client } = renderComponent(<MercadoPage />, { retryDelay: 0 });
+    await screen.findByRole("article", { name: CARD_AK });
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await screen.findByRole("article", { name: CARD_GLOCK });
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(PAGINA_SUMIU);
+    fireEvent.click(screen.getByRole("button", { name: "Voltar à primeira página" }));
+    await screen.findByRole("article", { name: CARD_AK });
+
+    // Premissa: de volta à página 1, com a página 2 fora do cache.
+    client.removeQueries({ queryKey: [...LISTINGS_ROOT_KEY, "list", 2] });
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await waitFor(() => expect(chamadasDa2).toBe(2));
+
+    expect(screen.queryByText("Carregando anúncios.")).not.toBeInTheDocument();
+    expect(screen.getByRole("article", { name: CARD_AK })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Próxima" })).toBeDisabled();
+    liberar();
+
+    await screen.findByRole("article", { name: CARD_GLOCK });
+    expect(screen.queryByRole("article", { name: CARD_AK })).not.toBeInTheDocument();
   });
 
   it("com a lista já carregada e um refetch que falha, 'Tentar novamente' fica desabilitado enquanto busca e faz UMA chamada", async () => {
