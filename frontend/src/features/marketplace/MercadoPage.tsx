@@ -153,7 +153,6 @@ export default function MercadoPage() {
   // some e deixa só o carregando, como na 1ª carga.
   const voltando = pagina < paginaAnterior;
   const semDadosDaPagina =
-    anuncios.isPlaceholderData &&
     anuncios.isFetching &&
     (voltando || anuncios.errorUpdateCount > 0);
   const dados = anuncios.isSuccess && !semDadosDaPagina ? anuncios.data : null;
