@@ -56,6 +56,7 @@ export default function NovaBatalhaPage() {
 function Formulario({ roomId }: { roomId: string }) {
   const navigate = useNavigate();
   const [pagina, setPagina] = useState(1);
+  const [paginaAnterior, setPaginaAnterior] = useState(1);
   const caixas = useCases(pagina);
   const criar = useCreateBattle();
   const [escolhida, setEscolhida] = useState<Escolhida | null>(null);
@@ -66,14 +67,21 @@ function Formulario({ roomId }: { roomId: string }) {
   // Só um sucesso mostra caixas (um refetch que falha mantém `data`: ver `CaixasPage`).
   // `keepPreviousData` empresta a página anterior enquanto a próxima carrega. Não há lista da
   // página pedida para manter no retry de uma página que já falhou (`errorUpdateCount > 0`) nem
-  // ao voltar à página 1 sem cache: ali a anterior some e fica só o carregando, como na 1ª carga.
+  // ao voltar (`pagina < paginaAnterior`) sem cache: ali o placeholder seria a página da frente, que
+  // some e deixa só o carregando, como na 1ª carga.
+  const voltando = pagina < paginaAnterior;
   const semDadosDaPagina =
     caixas.isPlaceholderData &&
     caixas.isFetching &&
-    (pagina === 1 || caixas.errorUpdateCount > 0);
+    (voltando || caixas.errorUpdateCount > 0);
   const dados = caixas.isSuccess && !semDadosDaPagina ? caixas.data : null;
   const status = caixas.error instanceof ApiError ? caixas.error.status : null;
   const paginaSumiu = status === 404 && pagina > 1;
+
+  function irPara(nova: number) {
+    setPaginaAnterior(pagina);
+    setPagina(nova);
+  }
 
   function escolher(caixa: GameCase) {
     setErro(null);
@@ -139,7 +147,7 @@ function Formulario({ roomId }: { roomId: string }) {
                 </Button>
               )}
               {pagina > 1 && (
-                <Button type="button" variant="outline" size="sm" onClick={() => setPagina(1)}>
+                <Button type="button" variant="outline" size="sm" onClick={() => irPara(1)}>
                   Voltar à primeira página
                 </Button>
               )}
@@ -177,7 +185,7 @@ function Formulario({ roomId }: { roomId: string }) {
               variant="outline"
               size="sm"
               disabled={!dados.previous || caixas.isPlaceholderData}
-              onClick={() => setPagina((p) => p - 1)}
+              onClick={() => irPara(pagina - 1)}
             >
               Anterior
             </Button>
@@ -186,7 +194,7 @@ function Formulario({ roomId }: { roomId: string }) {
               variant="outline"
               size="sm"
               disabled={!dados.next || caixas.isPlaceholderData}
-              onClick={() => setPagina((p) => p + 1)}
+              onClick={() => irPara(pagina + 1)}
             >
               Próxima
             </Button>

@@ -91,23 +91,31 @@ function Linha({ transacao }: { transacao: WalletTransaction }) {
  */
 export default function TransactionsCard() {
   const [pagina, setPagina] = useState(1);
+  const [paginaAnterior, setPaginaAnterior] = useState(1);
   const extrato = useTransactions(pagina);
   const idTitulo = useId();
 
   // Só um sucesso mostra linhas. Um refetch que falha (ex.: a página 2 passou a dar 404) MANTÉM
   // `data` no TanStack Query; usar `extrato.data` aqui deixaria na tela as linhas velhas junto com
-  // o aviso de erro (mesmo cuidado de `MercadoPage.tsx:146-156`).
+  // o aviso de erro (mesmo cuidado do `semDadosDaPagina` de `MercadoPage.tsx`).
   // `keepPreviousData` empresta a página anterior enquanto a próxima carrega. Não há lista da
   // página pedida para manter no retry de uma página que já falhou (`errorUpdateCount > 0`) nem
-  // ao voltar à página 1 sem cache: ali a anterior some e fica só o carregando, como na 1ª carga.
+  // ao voltar (`pagina < paginaAnterior`) sem cache: ali o placeholder seria a página da frente, que
+  // some e deixa só o carregando, como na 1ª carga.
+  const voltando = pagina < paginaAnterior;
   const semDadosDaPagina =
     extrato.isPlaceholderData &&
     extrato.isFetching &&
-    (pagina === 1 || extrato.errorUpdateCount > 0);
+    (voltando || extrato.errorUpdateCount > 0);
   const dados = extrato.isSuccess && !semDadosDaPagina ? extrato.data : null;
   const status = extrato.error instanceof ApiError ? extrato.error.status : null;
   const paginaSumiu = status === 404 && pagina > 1;
   const mensagem = paginaSumiu ? PAGINA_SUMIU : status === 429 ? MUITAS : CARGA;
+
+  function irPara(nova: number) {
+    setPaginaAnterior(pagina);
+    setPagina(nova);
+  }
 
   return (
     <section
@@ -139,7 +147,7 @@ export default function TransactionsCard() {
               </Button>
             )}
             {pagina > 1 && (
-              <Button variant="outline" size="sm" onClick={() => setPagina(1)}>
+              <Button variant="outline" size="sm" onClick={() => irPara(1)}>
                 Voltar à primeira página
               </Button>
             )}
@@ -169,14 +177,14 @@ export default function TransactionsCard() {
 
       {/* Enquanto a página pedida carrega, `keepPreviousData` deixa a anterior na tela com o
           `next` e o `previous` DELA: sem travar, dois cliques pulariam uma página. A página é
-          sempre pedida pelo número (`setPagina`); a URL `next` do servidor não é usada. */}
+          sempre pedida pelo número (`irPara`); a URL `next` do servidor não é usada. */}
       {dados && (dados.next || dados.previous) && (
         <nav aria-label="Páginas do extrato" className="flex gap-2">
           <Button
             variant="outline"
             size="sm"
             disabled={!dados.previous || extrato.isPlaceholderData}
-            onClick={() => setPagina((p) => p - 1)}
+            onClick={() => irPara(pagina - 1)}
           >
             Anterior
           </Button>
@@ -184,7 +192,7 @@ export default function TransactionsCard() {
             variant="outline"
             size="sm"
             disabled={!dados.next || extrato.isPlaceholderData}
-            onClick={() => setPagina((p) => p + 1)}
+            onClick={() => irPara(pagina + 1)}
           >
             Próxima
           </Button>
