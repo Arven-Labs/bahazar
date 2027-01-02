@@ -194,7 +194,7 @@ function Formulario({ roomId }: { roomId: string }) {
               variant="outline"
               size="sm"
               disabled={!dados.next || caixas.isPlaceholderData}
-              onClick={() => irPara(pagina + 1)}
+              onClick={() => setPagina(pagina + 1)}
             >
               Próxima
             </Button>
