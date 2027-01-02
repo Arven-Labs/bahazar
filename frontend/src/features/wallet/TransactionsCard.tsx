@@ -8,12 +8,12 @@ import type { TransactionKind, WalletTransaction } from "../../types/api";
 import { useTransactions } from "./useTransactions";
 
 // Os textos de erro são genéricos de propósito: o texto do servidor nunca é mostrado (mesma regra
-// de `MercadoPage.tsx:23-27`). Inspirado nos vizinhos, com origens diferentes por parte:
+// de `MercadoPage.tsx`). Inspirado nos vizinhos, com origens diferentes por parte:
 // - a leitura da lista (estados carregando/vazio/erro, `paginaSumiu`, "Tentar novamente", "Voltar
-//   à primeira página") vem de `MercadoPage.tsx:146-158,196-231`, que só distingue `paginaSumiu` e
-//   `CARGA` e NÃO trata 429;
-// - o 429 por `erro.status === 429` vem do `mensagemDoErro` de AÇÕES (`MercadoPage.tsx:57-63`,
-//   linha 61, e `TradesPage.tsx:35-39`, linha 38), aplicado aqui a uma leitura.
+//   à primeira página") vem da `MercadoPage`, que só distingue `paginaSumiu` e `CARGA` e NÃO trata
+//   429;
+// - o 429 por `erro.status === 429` vem do `mensagemDoErro` de AÇÕES (o de `MercadoPage.tsx` e o
+//   de `TradesPage.tsx`), aplicado aqui a uma leitura.
 // As frases são desta tela, não herdadas.
 const CARGA = "Não foi possível carregar o extrato. Tente novamente.";
 const MUITAS = "Muitas consultas seguidas. Espere um pouco e tente de novo.";
