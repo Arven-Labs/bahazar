@@ -104,7 +104,6 @@ export default function TransactionsCard() {
   // some e deixa só o carregando, como na 1ª carga.
   const voltando = pagina < paginaAnterior;
   const semDadosDaPagina =
-    extrato.isPlaceholderData &&
     extrato.isFetching &&
     (voltando || extrato.errorUpdateCount > 0);
   const dados = extrato.isSuccess && !semDadosDaPagina ? extrato.data : null;
