@@ -2,6 +2,17 @@
 
 Mais recente no topo.
 
+### 2027-01-01 — Sessão 235 ('Anterior' sem cache em caixas, nova batalha, mercado e extrato; PR #2087; individual)
+
+- **Pedido:** "segue a recomendação": levar às 4 telas paginadas o que a Sessão 234 fez em `TradesPage.tsx`. Quem usa: quem volta, por exemplo, da página 3 para a 2 sem a 2 no cache vê o "Carregando …" que já existe em vez da lista da página 3. **Não aproxima o 1º pagante do anchor** (produto da vez).
+- **Feito:** `CaixasPage.tsx`, `NovaBatalhaPage.tsx`, `MercadoPage.tsx` e `TransactionsCard.tsx` guardam `paginaAnterior` (atualizada em `irPara`; na de caixas, no `mudarPagina`) e o `semDadosDaPagina` usa `voltando = pagina < paginaAnterior` no lugar de `pagina === 1`. Sem texto novo de tela. Comentários que citavam linhas deslocadas de `MercadoPage.tsx` passaram a citar nomes.
+- **Testes:** rodada vermelha em `ed4d1e1` (run `53225614962`): caíram só os 4 "'Anterior' da página 3 para a 2 sem cache", por asserção; os 4 de "'Voltar' e 'Próxima' sem cache" passaram de primeira (caracterização). **Depois dela** o CI de `eae8675` (run `53226613709`) caiu em `MercadoPage.test.tsx` "dois cliques em Anterior…", que fixava o comportamento antigo (a página 3 segurada na tela): esse teste foi trocado por "enquanto a página 3 carrega, Anterior fica travado…", que passa a ser a prova da trava do botão no mercado, e entraram 4 testes de "'Anterior' … ainda em cache" (caracterização). Esses 5 não tiveram rodada vermelha; a prova deles são as mutações.
+- **Revisão (`adversarial-reviewer`, em `eae8675`):** sem crítico; 2 importantes (o CI vermelho acima, corrigido em `5b69fc9`; registro e corpo do PR, neste commit); S1 (testes com cache) aplicado; S2 (hook comum às 5 telas) foi para o `PENDING.md`; S3 (salto de layout num clique duplo na nova batalha) é hipótese não medida. Delta pós-revisão só de teste e registro, sem releitura. Sem `security-auditor` (só frontend, fora do §4).
+- **CI:** verde em `5b69fc9` (runs `53227288844` e `53227288990`, 5 checks).
+- **Mutações (base `5b69fc9`; #2088 a #2104, fechadas sem mesclar):** 17 de 17 caíram no passo Tests, cada uma no teste previsto. Por tela: "Anterior" sem `irPara` (#2088, #2092, #2096, #2100), "Próxima" (#2089, #2093, #2097, #2101), "Voltar à primeira" (#2090, #2094, #2098, #2102), sem `isPlaceholderData` no `semDadosDaPagina` (#2091, #2095, #2099, #2103; linha que o PR não mudou) e o mercado sem a trava do "Anterior" (#2104). A #2089 derrubou mais 2 ("trocar de página tira o aviso…" e "…o painel…"), porque pular `mudarPagina` também pula a limpeza.
+- **Não verificado:** nada em navegador real; frontend não roda na VM (sem `node_modules`).
+- **Próximo:** não li outras sobras além das listadas em `PENDING.md:124`.
+
 ### 2026-12-31 — Sessão 234 ('Anterior' da página 3 para a 2 sem cache em TradesPage; PR #2077; individual)
 
 - **Pedido:** "Segue a recomendação: em sessão individual, feche o limite da Sessão 230/231 em TradesPage.tsx — 'Anterior' de página 3→2 sem cache não deve mostrar a lista da página 3 como placeholder; estenda semDadosDaPagina quando o destino não está em cache, reutilizando o texto 'Carregando ofertas…' já existente, com teste em TradesPage.test.tsx." Escolha: limite de `PENDING.md:124` (Sessão 230) em `TradesPage.tsx`. Quem usa: quem está em `/trocas` na página 3 e clica "Anterior" para a 2 sem a página 2 no cache; vê "Carregando ofertas…" em vez da lista da página 3. **Não aproxima o 1º pagante do anchor** (produto da vez).
