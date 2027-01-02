@@ -192,7 +192,7 @@ export default function TransactionsCard() {
             variant="outline"
             size="sm"
             disabled={!dados.next || extrato.isPlaceholderData}
-            onClick={() => irPara(pagina + 1)}
+            onClick={() => setPagina(pagina + 1)}
           >
             Próxima
           </Button>
