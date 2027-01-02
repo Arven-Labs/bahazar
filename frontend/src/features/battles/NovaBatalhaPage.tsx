@@ -71,7 +71,6 @@ function Formulario({ roomId }: { roomId: string }) {
   // some e deixa só o carregando, como na 1ª carga.
   const voltando = pagina < paginaAnterior;
   const semDadosDaPagina =
-    caixas.isPlaceholderData &&
     caixas.isFetching &&
     (voltando || caixas.errorUpdateCount > 0);
   const dados = caixas.isSuccess && !semDadosDaPagina ? caixas.data : null;
