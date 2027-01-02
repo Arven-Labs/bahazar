@@ -493,4 +493,72 @@ describe("TransactionsCard: paginação", () => {
     expect(screen.queryByText("Carregando extrato.")).not.toBeInTheDocument();
     expect(chamadasDa1).toBe(2);
   });
+
+  // A página 1 tem 3 linhas, a 2 (`PAGINA_2_DE_3`) tem 2 e a 3, 1: a contagem diz qual é.
+  it("'Anterior' da página 3 para a 2 sem cache mostra 'Carregando extrato.' sem as linhas da página 3", async () => {
+    const { espera, liberar } = porta();
+    let chamadasDa2 = 0;
+    mockFetch({
+      [extratoRoute(1)]: PAGINA_1,
+      [extratoRoute(2)]: () => {
+        chamadasDa2 += 1;
+        if (chamadasDa2 === 1) return PAGINA_2_DE_3;
+        return { ...PAGINA_2_DE_3, wait: espera };
+      },
+      [extratoRoute(3)]: PAGINA_3,
+    });
+    const { client } = renderizar();
+    await esperarLinhas(3);
+    fireEvent.click(botao("Próxima"));
+    await esperarLinhas(2);
+    fireEvent.click(botao("Próxima"));
+    await esperarLinhas(1);
+
+    // Premissa: a página 2 saiu do cache e a página 3 está na tela.
+    client.removeQueries({ queryKey: [...TRANSACTIONS_ROOT_KEY, "list", 2] });
+    fireEvent.click(botao("Anterior"));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Carregando extrato.");
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Páginas do extrato" })).not.toBeInTheDocument();
+    liberar();
+
+    await esperarLinhas(2);
+    expect(screen.queryByText("Carregando extrato.")).not.toBeInTheDocument();
+    expect(chamadasDa2).toBe(2);
+  });
+
+  it("de uma página 3 que falhou, 'Voltar à primeira página' e 'Próxima' sem cache mantém as linhas da página 1", async () => {
+    const { espera, liberar } = porta();
+    let chamadasDa2 = 0;
+    mockFetch({
+      [extratoRoute(1)]: PAGINA_1,
+      [extratoRoute(2)]: () => {
+        chamadasDa2 += 1;
+        if (chamadasDa2 === 1) return PAGINA_2_DE_3;
+        return { ...PAGINA_2_DE_3, wait: espera };
+      },
+      [extratoRoute(3)]: { status: 404, body: { code: "not_found", message: SERVIDOR } },
+    });
+    const { client } = renderizar();
+    await esperarLinhas(3);
+    fireEvent.click(botao("Próxima"));
+    await esperarLinhas(2);
+    fireEvent.click(botao("Próxima"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(PAGINA_SUMIU);
+    fireEvent.click(botao("Voltar à primeira página"));
+    await esperarLinhas(3);
+
+    // Premissa: de volta à página 1, com a página 2 fora do cache.
+    client.removeQueries({ queryKey: [...TRANSACTIONS_ROOT_KEY, "list", 2] });
+    fireEvent.click(botao("Próxima"));
+    await waitFor(() => expect(chamadasDa2).toBe(2));
+
+    expect(screen.queryByText("Carregando extrato.")).not.toBeInTheDocument();
+    expect(linhas()).toHaveLength(3);
+    expect(botao("Próxima")).toBeDisabled();
+    liberar();
+
+    await esperarLinhas(2);
+  });
 });

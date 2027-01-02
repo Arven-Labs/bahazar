@@ -434,6 +434,85 @@ describe("CaixasPage: as páginas", () => {
     expect(screen.queryByText("Carregando caixas.")).toBeNull();
     expect(chamadasDa1).toBe(2);
   });
+
+  // Três páginas: a 2 tem `next` e `previous`.
+  const MEIO = pagina([CAIXA_GELO], {
+    count: 3,
+    previous: "http://x/api/v1/cases/?page=1",
+    next: "http://x/api/v1/cases/?page=3",
+  });
+  const FIM = pagina([CAIXA_FINAL], { count: 3, previous: "http://x/api/v1/cases/?page=2" });
+
+  it("'Anterior' da página 3 para a 2 sem cache mostra 'Carregando caixas.' sem a lista da página 3", async () => {
+    let liberar!: () => void;
+    const espera = new Promise<void>((resolve) => (liberar = resolve));
+    let chamadasDa2 = 0;
+    mockFetch({
+      [CASES(1)]: { status: 200, body: P1 },
+      [CASES(2)]: () => {
+        chamadasDa2 += 1;
+        if (chamadasDa2 === 1) return { status: 200, body: MEIO };
+        return { status: 200, body: MEIO, wait: espera };
+      },
+      [CASES(3)]: { status: 200, body: FIM },
+    });
+    const { client } = renderComponent(<CaixasPage />, { retryDelay: 0 });
+    await card("Caixa Fênix");
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await card("Caixa Gelo");
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await card("Caixa Final");
+
+    // Premissa: a página 2 saiu do cache e a página 3 está na tela.
+    client.removeQueries({ queryKey: [...CASES_ROOT_KEY, "list", 2] });
+    fireEvent.click(screen.getByRole("button", { name: "Anterior" }));
+
+    expect(await screen.findByText("Carregando caixas.")).toHaveAttribute("role", "status");
+    expect(screen.queryByRole("article")).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Páginas" })).toBeNull();
+    liberar();
+
+    expect(await card("Caixa Gelo")).toBeInTheDocument();
+    expect(screen.queryByText("Carregando caixas.")).toBeNull();
+    expect(screen.queryByRole("article", { name: "Caixa Final" })).toBeNull();
+    expect(chamadasDa2).toBe(2);
+  });
+
+  it("de uma página 3 que falhou, 'Voltar à primeira página' e 'Próxima' sem cache mantém a lista da página 1", async () => {
+    let liberar!: () => void;
+    const espera = new Promise<void>((resolve) => (liberar = resolve));
+    let chamadasDa2 = 0;
+    mockFetch({
+      [CASES(1)]: { status: 200, body: P1 },
+      [CASES(2)]: () => {
+        chamadasDa2 += 1;
+        if (chamadasDa2 === 1) return { status: 200, body: MEIO };
+        return { status: 200, body: MEIO, wait: espera };
+      },
+      [CASES(3)]: { status: 404, body: { code: "not_found", message: MENSAGEM_DO_SERVIDOR } },
+    });
+    const { client } = renderComponent(<CaixasPage />, { retryDelay: 0 });
+    await card("Caixa Fênix");
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await card("Caixa Gelo");
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Essa página não existe mais.");
+    fireEvent.click(screen.getByRole("button", { name: "Voltar à primeira página" }));
+    await card("Caixa Fênix");
+
+    // Premissa: de volta à página 1, com a página 2 fora do cache.
+    client.removeQueries({ queryKey: [...CASES_ROOT_KEY, "list", 2] });
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await waitFor(() => expect(chamadasDa2).toBe(2));
+
+    expect(screen.queryByText("Carregando caixas.")).toBeNull();
+    expect(screen.getByRole("article", { name: "Caixa Fênix" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Próxima" })).toBeDisabled();
+    liberar();
+
+    expect(await card("Caixa Gelo")).toBeInTheDocument();
+    expect(screen.queryByRole("article", { name: "Caixa Fênix" })).toBeNull();
+  });
 });
 
 describe("CaixasPage: abrir uma caixa", () => {

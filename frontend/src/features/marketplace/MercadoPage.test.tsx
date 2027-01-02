@@ -1016,6 +1016,85 @@ describe("MercadoPage: falha ao carregar a lista", () => {
     expect(chamadasDa1).toBe(2);
   });
 
+  // Três páginas: a 2 tem `next` e `previous`.
+  const PRIMEIRA = { status: 200, body: pagina([A_AK], { count: 41, next: PAGINA_URL(2) }) };
+  const MEIO = {
+    status: 200,
+    body: pagina([A_GLOCK], { count: 41, previous: PAGINA_URL(1), next: PAGINA_URL(3) }),
+  };
+  const FIM = { status: 200, body: pagina([A_AWP], { count: 41, previous: PAGINA_URL(2) }) };
+
+  it("'Anterior' da página 3 para a 2 sem cache mostra 'Carregando anúncios.' sem a lista da página 3", async () => {
+    const { espera, liberar } = porta();
+    let chamadasDa2 = 0;
+    mockFetch({
+      [ME]: { status: 200, body: EU },
+      [LISTAGEM(1)]: PRIMEIRA,
+      [LISTAGEM(2)]: () => {
+        chamadasDa2 += 1;
+        if (chamadasDa2 === 1) return MEIO;
+        return { ...MEIO, wait: espera };
+      },
+      [LISTAGEM(3)]: FIM,
+    });
+    const { client } = renderComponent(<MercadoPage />, { retryDelay: 0 });
+    await screen.findByRole("article", { name: CARD_AK });
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await screen.findByRole("article", { name: CARD_GLOCK });
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await screen.findByRole("article", { name: CARD_AWP });
+
+    // Premissa: a página 2 saiu do cache e a página 3 está na tela.
+    client.removeQueries({ queryKey: [...LISTINGS_ROOT_KEY, "list", 2] });
+    fireEvent.click(screen.getByRole("button", { name: "Anterior" }));
+
+    expect(await screen.findByText("Carregando anúncios.")).toHaveAttribute("role", "status");
+    expect(screen.queryByRole("article")).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Páginas" })).not.toBeInTheDocument();
+    liberar();
+
+    await screen.findByRole("article", { name: CARD_GLOCK });
+    expect(screen.queryByText("Carregando anúncios.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("article", { name: CARD_AWP })).not.toBeInTheDocument();
+    expect(chamadasDa2).toBe(2);
+  });
+
+  it("de uma página 3 que falhou, 'Voltar à primeira página' e 'Próxima' sem cache mantém a lista da página 1", async () => {
+    const { espera, liberar } = porta();
+    let chamadasDa2 = 0;
+    mockFetch({
+      [ME]: { status: 200, body: EU },
+      [LISTAGEM(1)]: PRIMEIRA,
+      [LISTAGEM(2)]: () => {
+        chamadasDa2 += 1;
+        if (chamadasDa2 === 1) return MEIO;
+        return { ...MEIO, wait: espera };
+      },
+      [LISTAGEM(3)]: { status: 404, body: { code: "not_found", message: SERVIDOR } },
+    });
+    const { client } = renderComponent(<MercadoPage />, { retryDelay: 0 });
+    await screen.findByRole("article", { name: CARD_AK });
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await screen.findByRole("article", { name: CARD_GLOCK });
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(PAGINA_SUMIU);
+    fireEvent.click(screen.getByRole("button", { name: "Voltar à primeira página" }));
+    await screen.findByRole("article", { name: CARD_AK });
+
+    // Premissa: de volta à página 1, com a página 2 fora do cache.
+    client.removeQueries({ queryKey: [...LISTINGS_ROOT_KEY, "list", 2] });
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    await waitFor(() => expect(chamadasDa2).toBe(2));
+
+    expect(screen.queryByText("Carregando anúncios.")).not.toBeInTheDocument();
+    expect(screen.getByRole("article", { name: CARD_AK })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Próxima" })).toBeDisabled();
+    liberar();
+
+    await screen.findByRole("article", { name: CARD_GLOCK });
+    expect(screen.queryByRole("article", { name: CARD_AK })).not.toBeInTheDocument();
+  });
+
   it("com a lista já carregada e um refetch que falha, 'Tentar novamente' fica desabilitado enquanto busca e faz UMA chamada", async () => {
     const { espera, liberar } = porta();
     let leituras = 0;
